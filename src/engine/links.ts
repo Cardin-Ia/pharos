@@ -3,7 +3,7 @@ import { SOURCES } from '../connect'
 import { keyName, refuse } from '../connect/gate'
 import { Trouble, type Answer, type Ask, type Count, type Dated, type Fact, type Io, type Link, type Source } from '../connect/types'
 import type { CalEvent } from '../core/types'
-import { platform } from '../platform'
+import { caps, platform } from '../platform'
 import { hear, say } from '../platform/channel'
 import { isDemo } from '../platform/storage'
 import { broughtBy, linkSet, nameOf, NOTHING, useBrought, useLinks } from '../store/links'
@@ -21,7 +21,7 @@ export function ioFor(l: Link, src: Source): Io {
   const ask = async (a: string | Ask): Promise<Answer> => { const r = await platform.ask(l.id, typeof a === 'string' ? { url: a } : a); if (!r.ok) throw new Trouble(r.error); return r.data }
   const good = async (a: string | Ask) => { const r = await ask(a); if (r.status < 200 || r.status > 299) throw refuse(src.name, r, now); return r.text }
   return {
-    now, set: linkSet(l), has: (k) => l.keys.includes(k), ask, text: good,
+    now, desktop: caps.desktop, set: linkSet(l), has: (k) => l.keys.includes(k), ask, text: good,
     json: async (a) => { const t = await good(a); try { return JSON.parse(t) } catch { throw new Trouble(`${src.name} did not answer with data. The address may be wrong.`) } },
   }
 }

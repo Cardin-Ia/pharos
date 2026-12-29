@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto'
 import { expect, it } from 'vitest'
-import { activePage, useLayout } from '../src/store/layout'
+import { activePage, ownPages, useLayout } from '../src/store/layout'
 import { change, redo, undo, useUndo } from '../src/store/undo'
 
 const page = () => activePage(useLayout.getState())
@@ -29,4 +29,52 @@ it('brings back what setup left out, on every page, in one step', () => {
   expect(all()).not.toContain('"weather"'); expect(useUndo.getState().past).toHaveLength(1)
   undo(); expect(all()).toBe(before)
   redo(); expect(all()).not.toContain('"weather"')
+})
+
+/** What another window does goes past this window's list of steps. */
+const elsewhere = (fn: () => void) => fn()
+const only = (...types: string[]) => { const l = useLayout.getState(); l.addPage('Clean'); useUndo.setState({ past: [], next: [] }); return types.map((t) => l.addWidget(t, { w: 4, h: 4 })) }
+const stacks = () => page().items.map((x) => x.widgets.map((w) => w.type))
+
+it('leaves a widget where another window has stacked it', () => {
+  const [a, b] = only('clock', 'weather')
+  change('Add', () => useLayout.getState().addWidget('tasks', { w: 4, h: 4 }))
+  elsewhere(() => useLayout.getState().stack(b!, a!))
+  undo()
+  expect(stacks()).toEqual([['clock', 'weather']]); expect(page().layouts.lg!.map((c) => c.i)).toEqual([a])
+  redo(); expect(stacks()).toEqual([['clock', 'weather'], ['tasks']])
+})
+it('takes a stack apart again and keeps what else was put on it', () => {
+  const [a, b, c] = only('clock', 'weather', 'tasks')
+  change('Stack', () => useLayout.getState().stack(b!, a!))
+  elsewhere(() => useLayout.getState().stack(c!, a!))
+  undo()
+  expect(stacks()).toEqual([['clock', 'tasks'], ['weather']]); expect(clash()).toBe(false)
+})
+it('leaves settings alone that it did not set, and a place somebody else chose', () => {
+  const [a, b] = only('clock', 'weather')
+  const w = () => page().items.find((x) => x.id === a)!.widgets[0]!
+  change('Move', () => useLayout.getState().nudge(a!, 'lg', { y: 1 }))
+  elsewhere(() => { useLayout.getState().setWidget(w().id, { title: 'Home' }); useLayout.getState().nudge(b!, 'lg', { h: 2 }) })
+  undo()
+  expect(w().set).toEqual({ title: 'Home' }); expect(page().layouts.lg!.find((c) => c.i === b)!.h).toBe(6); expect(clash()).toBe(false)
+  change('Change', () => useLayout.getState().setWidget(w().id, { title: 'Away' })); undo()
+  expect(w().set).toEqual({ title: 'Home' })
+})
+it('never reaches a copy of the layout, also one from before copies had pages of their own', () => {
+  const l = () => useLayout.getState()
+  const first = l().active
+  l().addProfile('Copy', true)
+  const ids = l().profiles.flatMap((p) => p.pages.map((g) => g.id)); expect(new Set(ids).size).toBe(ids.length)
+  useUndo.setState({ past: [], next: [] })
+  const n = page().items.length
+  change('Add', () => l().addWidget('notes', { w: 4, h: 4 })); expect(useUndo.getState().past).toHaveLength(1)
+  l().setProfile(first); const own = page().items.length
+  change('Add', () => l().addWidget('github', { w: 4, h: 4 })); undo(); expect(page().items).toHaveLength(own)
+  undo(); expect(page().items).toHaveLength(n)
+
+  const g = { id: 'g', name: 'Home', items: [], layouts: {} }
+  const old = [{ id: 'one', name: '1', icon: '', pages: [g], page: 'g' }, { id: 'two', name: '2', icon: '', pages: [g, { ...g, id: 'h' }], page: 'g' }]
+  const own2 = ownPages(old); expect(own2.map((p) => [p.page, ...p.pages.map((x) => x.id)])).toEqual([['g', 'g'], ['g-two', 'g-two', 'h']])
+  expect(ownPages(old)).toEqual(own2); expect(ownPages(own2)).toEqual(own2)
 })

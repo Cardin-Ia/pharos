@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { dueText } from '../core/when'
 import { caps } from '../platform'
 import { hear } from '../platform/channel'
+import { keepFeedsRight } from '../engine/feeds'
 import { backupNow, backups, removeBackup, restore, type Backup, type Why } from '../store/backup'
 import { useSettings } from '../store/settings'
 import { confirmBox, toast } from '../store/ui'
@@ -40,7 +41,7 @@ export function Backups() {
       title: 'Put this one back?', yes: 'Put it back', danger: true,
       body: `This is how it was: ${when(b)}, with ${holds(b)}. It takes the place of your tasks, notes, deadlines, reminders, buttons, layouts, rules, signals and settings. What you have now is kept as a backup first, so you can still change your mind.`,
     }))) return
-    await run(async () => { await restore(b.id); useUndo.setState({ past: [], next: [] }); return `Back to how it was: ${when(b)}.` }, 'That could not be put back. Nothing was changed.')
+    await run(async () => { await keepFeedsRight(() => restore(b.id)); useUndo.setState({ past: [], next: [] }); return `Back to how it was: ${when(b)}.` }, 'That could not be put back. Nothing was changed.')
   }
   const remove = async (b: Backup) => {
     if (await confirmBox({ title: 'Remove this backup?', body: `${when(b)}, with ${holds(b)}. What you have now stays as it is.`, yes: 'Remove', danger: true })) await run(async () => { await removeBackup(b.id); return 'Backup removed.' }, 'That could not be removed.')

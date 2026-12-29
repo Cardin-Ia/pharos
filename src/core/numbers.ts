@@ -7,13 +7,26 @@ export interface Kept { tasks: Task[]; deadlines: Deadline[]; doneLog?: DoneEntr
 export const dayKey = (t: number | Date) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export const plusDays = (t: number, n: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime() }
 
+/** A live item takes the place of its archived copy, even when it has been reopened. */
+export function archived(k: Pick<Kept, 'tasks' | 'deadlines' | 'doneLog'>) {
+  if (!k.doneLog?.length) return []
+  const tasks = new Set(k.tasks.map((t) => t.id))
+  const deadlines = new Set(k.deadlines.map((d) => d.id))
+  return k.doneLog.filter((d) => {
+    const seen = d.kind === 'task' ? tasks : deadlines
+    if (seen.has(d.id)) return false
+    seen.add(d.id)
+    return true
+  })
+}
+
 export const doneTasks = (k: Kept) => [
   ...k.tasks.filter((t) => t.done && t.doneAt).map((t) => ({ id: t.id, title: t.title, at: t.doneAt!, due: t.due })),
-  ...(k.doneLog ?? []).filter((d) => d.kind === 'task' && d.at > 0),
+  ...archived(k).filter((d) => d.kind === 'task' && d.at > 0),
 ]
 export const doneDeadlines = (k: Kept) => [
   ...k.deadlines.filter((d) => d.doneAt).map((d) => ({ id: d.id, title: d.title, at: d.doneAt!, due: d.at })),
-  ...(k.doneLog ?? []).filter((d) => d.kind === 'deadline' && d.at > 0),
+  ...archived(k).filter((d) => d.kind === 'deadline' && d.at > 0),
 ]
 
 export type Days = Map<string, number>

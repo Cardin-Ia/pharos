@@ -12,6 +12,24 @@ const t = (...a: [number, number, number, number?, number?]) => new Date(a[0], a
 const rem = (s: string) => parseCapture(s, now) as Extract<ReturnType<typeof parseCapture>, { kind: 'reminder' }>
 
 describe('repeats', () => {
+  it('starts a relative repeat in the requested minute today', () => {
+    const start = new Date(2026, 11, 29, 11, 13, 35, 500)
+    for (const span of ['day', 'week', 'month', 'year']) {
+      expect(parseCapture(`remind me to stretch every ${span} starting in 20 minutes`, start)).toMatchObject({ at: t(2026, 12, 29, 11, 33) })
+    }
+    expect(parseCapture('remind me to stretch every hour starting in 20 minutes', start)).toMatchObject({ at: +start + 20 * 60e3 })
+  })
+  it('rejects a start outside the calendar and stops when no date can match', () => {
+    const far = 'in 9999999999999 days'
+    expect(parseWhen(far, now)).toBeNull()
+    expect(rem(`remind me to stretch every day starting ${far}`)).toBeNull()
+    expect(rem(`remind me to stretch every day starting ${far}.`)).toBeNull()
+    expect(unclear(`remind me to stretch every month starting ${far}`, now)?.why).toBeTruthy()
+    expect(nextTime(NaN, { every: 'day', n: 1 }, +now)).toBeNaN()
+    expect(nextTime(+now, { every: 'week', n: 1, days: [9] }, +now)).toBeNaN()
+    expect(nextTime(+now, { every: 'year', n: 1 }, 8.64e15)).toBeNaN()
+    expect(nextTime(+now, { every: 'week', n: 999, days: [2] }, +now)).toBe(t(2026, 12, 29 + 999 * 7, 11))
+  })
   it('reads the usual ways to say it', () => {
     for (const [s, r] of [['every day', 'every day'], ['daily', 'every day'], ['every other day', 'every other day'], ['every weekday', 'every weekday'], ['on weekdays', 'every weekday'], ['every 2 hours', 'every 2 hours'],
       ['every monday and thursday', 'every Mon and Thu'], ['every mon, wed and fri', 'every Mon, Wed and Fri'], ['every other friday', 'every 2 weeks on Fri'], ['weekly', 'every week'], ['every 3 months', 'every 3 months'], ['every year', 'every year']] as const) {
@@ -112,8 +130,9 @@ describe('more the command bar understands', () => {
 })
 
 describe('a repeat across a clock change', () => {
-  const zone = process.env.TZ
-  afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  // Taking TZ away again does not bring the old zone back on Windows, so it is named.
+  const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  afterEach(() => { process.env.TZ = zone })
   const said = (x: number) => { const d = new Date(x); return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
   /** Rings and moves on the way the app does it, from where the last one left off. */
   const run = (at: number, r: Parameters<typeof nextTime>[1], n: number) => Array.from({ length: n }, () => { const x = said(at); at = nextTime(at, r, at + 1000); return x })

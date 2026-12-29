@@ -3,12 +3,12 @@ import { useLook } from '../app/theme'
 import { pace } from '../backgrounds/pace'
 import type { BuddyId } from '../store/settings'
 import type { Brain } from './brain'
-import { CELLS, clipOf, COLUMNS, frameOf, START, type Clip } from './clips'
+import { ACT_START, actClip, actFrame, CELLS, clipOf, COLUMNS, frameOf, START, type ActClip, type Clip } from './clips'
 import { drawFace, type Face } from './face'
 import data from './faces.json'
-import { said, THING, type Pose } from './pose'
+import { fret, glad, said, THING, type Pose } from './pose'
 
-const FACES = data as unknown as Record<BuddyId, { faces: Face[]; held: [number, number] }>
+const FACES = data as unknown as Record<BuddyId, { faces: Face[]; acts: Face[]; held: [number, number] }>
 const THINGS = ['letter', 'clock', 'coin', 'star', 'parcel', 'cloud'] as const
 const BOX = 26
 /** The row of cells they stand on. */
@@ -36,8 +36,10 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
     const c = ref.current!
     const ctx = c.getContext('2d')!
     const sheet = picture(`${id}.sheet`), things = picture('things')
-    const { faces, held } = FACES[id]
-    let clip: Clip = 'idle'
+    const { faces, acts, held } = FACES[id]
+    let clip: Clip | ActClip = 'idle'
+    // Fetched with the first act.
+    let more: HTMLImageElement | null = null
     let since = 0
     let shown = ''
     const fit = () => {
@@ -49,12 +51,17 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       c.style.width = c.style.height = `${size}px`
       c.style.left = `${Math.round(((width - size) / 2) * dpr) / dpr}px`
     }
+    const again = () => { shown = ''; draw(0) }
     const draw = (dt: number) => {
       const b = brain.current
-      const want = clipOf(b.mood, b.goal !== null && !still)
+      const act = actClip(b)
+      if (act && !more) { more = picture(`${id}.acts`); more.addEventListener('load', again) }
+      const played = act && more?.naturalWidth ? act : null
+      const want = played ?? clipOf(b.mood, b.goal !== null && !still)
       if (want !== clip) { clip = want; since = 0 } else since += dt
-      const n = START[clip] + frameOf(clip, clip === 'poke' ? pose.age : since, pose.stride, still)
-      const f = faces[n]!
+      // An act follows its own clock, which is also the one the mouth and the eyes go by.
+      const n = played ? ACT_START[played] + actFrame(played, played === 'dream' ? since : b.age, still) : START[clip as Clip] + frameOf(clip as Clip, clip === 'poke' ? pose.age : since, pose.stride, still)
+      const f = (played ? acts : faces)[n]!
       const hop = !still && b.mood === 'deliver' && b.age < 0.55 ? Math.round(Math.sin((b.age / 0.55) * Math.PI) * 5) : 0
       const squash = Math.round(Math.sin(Math.min(1, pose.thud) * Math.PI) * 6)
       const up = pose.carrying > 0.1 ? Math.round((1 - pose.carrying) * 12) : -1
@@ -63,10 +70,10 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       const left = b.face < 0
       // Looking and blinking also change in whole steps.
       const look = { x: Math.round(pose.look.x * (left ? -1 : 1) * 2) / 2, y: Math.round(pose.look.y * 2) / 2 }
-      const eyes = pose.eyes < 0.45 ? 0 : 1, mouth = Math.round(said(pose) * 4) / 4
+      const eyes = pose.eyes < 0.45 ? 0 : pose.do.sleepy > 0.5 ? 0.6 : 1, brow = id === 'gus' ? 0 : fret(pose) > 0.4 ? 1 : pose.do.sulk > 0.5 ? -1 : 0, mouth = Math.round(said(pose) * 4) / 4
       const far = Math.min(3, Math.round(b.y / 50))
-      const glow = Math.round((1 + 0.5 * pose.alarm * (Math.sin(pose.t * 14) > 0 ? 1 : -0.6) + 0.4 * pose.joy - 0.75 * pose.nap) * 4) / 4
-      const key = [n, hop, squash, up, thing, wave, left, look.x, look.y, eyes, mouth, far, glow, sheet.complete, things.complete].join()
+      const glow = Math.round((1 + 0.5 * pose.alarm * (Math.sin(pose.t * 14) > 0 ? 1 : -0.6) + 0.4 * glad(pose) - 0.35 * pose.do.sleepy - 0.75 * pose.nap) * 4) / 4
+      const key = [played ? 'act' : '', n, brow, hop, squash, up, thing, wave, left, look.x, look.y, eyes, mouth, far, glow, sheet.complete, things.complete].join()
       if (key === shown) return
       shown = key
       ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -85,13 +92,12 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       // Landing squashes it towards the floor.
       if (squash) { ctx.translate(0, FLOOR); ctx.scale(1, 1 - squash / 48); ctx.translate(0, -FLOOR) }
       ctx.translate(0, -hop)
-      ctx.drawImage(sheet, (n % COLUMNS) * CELLS, Math.floor(n / COLUMNS) * CELLS, CELLS, CELLS, 0, 0, CELLS, CELLS)
-      drawFace(ctx, f, { look, eyes, joy: pose.joy, nap: pose.nap, said: mouth }, id === 'pinch' ? '#ff7352' : undefined)
+      ctx.drawImage(played ? more! : sheet, (n % COLUMNS) * CELLS, Math.floor(n / COLUMNS) * CELLS, CELLS, CELLS, 0, 0, CELLS, CELLS)
+      drawFace(ctx, f, { look, eyes, joy: glad(pose), nap: pose.nap, said: mouth, brow }, id === 'pinch' ? '#ff7352' : undefined)
       ctx.restore()
       if (up >= 0 && things.complete) ctx.drawImage(things, wave * BOX, thing * BOX, BOX, BOX, held[0] - BOX / 2, held[1] - BOX / 2 + up - hop, BOX, BOX)
     }
     fit()
-    const again = () => { shown = ''; draw(0) }
     sheet.addEventListener('load', again); things.addEventListener('load', again)
     addEventListener('resize', fit)
     // Standing still it needs few pictures. Walking across the page has to stay smooth.
@@ -99,7 +105,7 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
     const size = new ResizeObserver(fit)
     size.observe(c.parentElement!)
     again()
-    return () => { stop(); size.disconnect(); removeEventListener('resize', fit); sheet.removeEventListener('load', again); things.removeEventListener('load', again); cell.current = 0 }
+    return () => { stop(); size.disconnect(); removeEventListener('resize', fit); sheet.removeEventListener('load', again); things.removeEventListener('load', again); more?.removeEventListener('load', again); cell.current = 0 }
   }, [id, brain, pose, turn, least, still, dark, cell])
   return <div className="sprite"><canvas ref={ref} width={CELLS} height={CELLS} aria-hidden /></div>
 }

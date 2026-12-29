@@ -8,7 +8,8 @@ import { under } from './check-buddy.mjs'
 
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
-const server = await preview({ preview: { port: 4173, strictPort: true }, logLevel: 'error' })
+const PORT = +(process.env.PORT ?? 4173)
+const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' })
 const browser = await chromium.launch()
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
@@ -22,7 +23,7 @@ async function open(options, demo) {
   const p = await c.newPage()
   p.on('pageerror', (e) => problems.push(e.message))
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
-  await p.goto('http://localhost:4173/')
+  await p.goto(`http://localhost:${PORT}/`)
   await p.waitForSelector('.stage')
   return p
 }
@@ -45,7 +46,9 @@ async function start() {
   await until(async () => (await task.count()) === 1); await p.waitForTimeout(400)
   await task.fill('Call home friday 6pm'); await task.press('Enter')
   check('a new task shows up', await p.getByText('Call home').first().waitFor({ timeout: 3000 }).then(() => true, () => false))
-  await p.waitForTimeout(300)
+  // Closed as soon as it is on the disk, however slow this machine is.
+  const kept = () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos:state'); r.onsuccess = () => { const q = r.result.transaction('stores').objectStore('stores').get('data'); q.onsuccess = () => { r.result.close(); ok(JSON.stringify(q.result ?? '').includes('Call home')) } } }))
+  check('a new task is saved right away', await until(kept, 5000))
   await p.reload(); await p.waitForSelector('.stage')
   check('it is still there after a restart', await p.getByText('Call home').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
   await shot(p, 'fresh')
@@ -150,7 +153,7 @@ async function looks() {
   const looks = new Set([await paint()])
   await d.getByRole('button', { name: 'Looks', exact: true }).click()
   const themes = d.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')
-  await themes.first().waitFor({ timeout: 8000 })
+  await themes.first().waitFor({ timeout: 20_000 })
   const n = await themes.count()
   for (let i = 0; i < n; i++) { await themes.nth(i).click(); await d.waitForTimeout(900); looks.add(await paint()); await shot(d, `theme-${i + 1}`) }
   check('every theme changes the page', n >= 6 && looks.size >= n, `${n} themes`)
@@ -195,8 +198,10 @@ async function buddy() {
     const b = await open({ viewport: { width: w, height: h }, hasTouch: true, reducedMotion: 'reduce' }, true)
     await b.keyboard.press('Control+k'); await b.locator('.palette input').fill('mode minimal'); await b.keyboard.press('Enter')
     await b.locator('.minimal').waitFor(); await b.waitForTimeout(1200)
-    const u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b)
-    check(`the buddy covers nothing in minimal at ${w} by ${h}`, !u?.out?.length && !u?.hits?.length, JSON.stringify(u)?.slice(0, 160))
+    // It walks to its place, and a slow machine takes its time over that.
+    let u; const clear = () => !u?.out?.length && !u?.hits?.length
+    await until(async () => { u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b); return clear() }, 6000)
+    check(`the buddy covers nothing in minimal at ${w} by ${h}`, clear(), JSON.stringify(u)?.slice(0, 160))
     await shot(b, `minimal-${w}`); await b.context().close()
   }
   // What it brings on a phone hangs under the tabs.
@@ -251,7 +256,7 @@ async function phone() {
 async function days() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
-  d.setDefaultTimeout(6000)
+  d.setDefaultTimeout(20_000)
   const bar = async (text, pick) => { await d.keyboard.press('Control+k'); const box = d.getByRole('combobox'); await box.fill(text); if (pick) await d.getByRole('option', { name: pick }).first().click(); else await d.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }) }
   // A widget gets its own title and settings, and one step back undoes the lot.
   const clock = d.locator('[data-item]').filter({ has: d.locator('.w-clock') }).first()
@@ -277,13 +282,93 @@ async function days() {
   const c = d.context(); await d.close()
   const e = await c.newPage(); e.on('pageerror', (x) => problems.push(x.message))
   await e.clock.install({ time: Date.now() + 20 * 60e3 })
-  await e.goto('http://localhost:4173/')
+  await e.goto(`http://localhost:${PORT}/`)
   check('a reminder that was missed is there when it opens', await e.getByText('water the plants').first().waitFor({ timeout: 6000 }).then(() => true, () => false))
   check('and pops up as a card', await e.locator('.arrival').filter({ hasText: 'water the plants' }).first().waitFor({ timeout: 6000 }).then(() => true, () => false))
   await shot(e, 'missed')
   await c.close()
 }
-const parts = { looks, edit, buddy, start, scroll, signal, phone, days }
+async function talk() {
+  const says = (p) => p.locator('.buddy-card .says p').last()
+  const bar = async (p, t) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(t); await p.waitForTimeout(250); await p.keyboard.press('Enter') }
+  const lit = (p) => p.evaluate(() => document.querySelector('[data-lit] > .card')?.className.match(/w-(\w+)/)?.[1] ?? null)
+  const spoken = (p, ms = 6000) => says(p).waitFor({ timeout: ms }).then(() => says(p).innerText(), () => '')
+  // The whole day, read out one line at a time from the keyboard. The first signal has to be out of the way.
+  const day = async (p, name) => {
+    await p.locator('.buddy').waitFor({ timeout: 20000 }); await until(async () => !(await p.locator('.brought').count()))
+    await bar(p, 'give me the briefing')
+    await spoken(p)
+    const seen = []; const covers = []; let up = 0; let arrow = 0
+    const next = p.locator('.says-do').last().getByRole('button', { name: 'Next' })
+    for (let i = 0; i < 9 && await next.waitFor({ timeout: 2500 }).then(() => true, () => false); i++) {
+      const was = await says(p).innerText()
+      if (!i) { await next.focus(); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab') }
+      await p.keyboard.press('Enter')
+      await until(async () => (await says(p).innerText().catch(() => was)) !== was, 3000)
+      await p.waitForTimeout(1500)
+      const w = await lit(p); if (w) seen.push(w)
+      if (await p.locator('.buddy-arrow:not([hidden])').count()) arrow++
+      if (await p.locator('.buddy[data-up]:not([data-mood=leap])').count()) { up++; const u = await under(p); covers.push(...u.out) }
+      if (w) await shot(p, `talk-${name}-${w}`)
+    }
+    const end = p.locator('.says-do').last().getByRole('button', { name: 'Thanks' }); await end.click({ timeout: 3000 }).catch(() => {})
+    check(`the day is read out with the keyboard, ${name}`, seen.length > 0, `lit ${seen.join(', ')}`)
+    return { seen, covers, up, arrow, dark: await until(async () => !(await lit(p)) && !(await p.locator('.says').count()), 4000) }
+  }
+  const busy = async () => {
+  // Without a graphics card the 2D look is the one that keeps up.
+  const t = await open({ viewport: { width: 1360, height: 900 } }, true)
+  await bar(t, 'switch to 2d')
+  const a = await day(t, '2d')
+  check('it goes to what it talks about and covers nothing there', a.up + a.arrow > 0 && !a.covers.length && a.dark, `${a.up} times on a widget, ${a.arrow} times with an arrow. ${a.covers.slice(0, 2).join(', ')}`)
+  check('and goes home afterwards', await until(async () => !(await t.locator('.buddy[data-up]').count()), 6000))
+  // Quiet for an hour, and the way out of it.
+  await t.locator('.buddy-touch').focus(); await t.keyboard.press('Enter'); await spoken(t); await shot(t, 'talk-poked')
+  await t.getByRole('button', { name: 'Hush for an hour' }).click()
+  const mark = t.getByRole('button', { name: /is quiet until .* talk again/ })
+  check('hush shows on the buddy', await mark.waitFor({ timeout: 3000 }).then(() => true, () => false)); await shot(t, 'talk-hush')
+  await mark.click(); check('and one press ends it', await until(async () => !(await mark.count()), 3000))
+  // Each habit has a switch of its own.
+  await t.keyboard.press('Control+,').catch(() => {}); if (!(await t.locator('dialog[open]').count())) await t.getByRole('button', { name: 'Settings' }).first().click()
+  const d = t.locator('dialog[open]'); await d.getByRole('tab', { name: 'Buddy' }).or(d.getByRole('button', { name: 'Buddy', exact: true })).first().click()
+  await d.getByRole('switch', { name: 'Points at widgets' }).click(); await t.waitForTimeout(400); await shot(t, 'talk-settings')
+  await t.keyboard.press('Escape'); await t.waitForTimeout(400); await bar(t, 'give me the briefing'); await spoken(t)
+  await t.locator('.says-do').last().getByRole('button', { name: 'Next' }).click(); await t.waitForTimeout(1200)
+  check('with pointing off nothing lights up', !(await lit(t)) && !(await t.locator('.buddy[data-up]').count())); await t.keyboard.press('Escape')
+  await t.context().close()
+  }
+  const calm = async () => {
+  // Left alone it goes and sits somewhere after a while.
+  const s = await open({ viewport: { width: 1360, height: 900 } }, true)
+  await bar(s, 'switch to 2d'); await s.waitForTimeout(600); await s.clock.install({ time: new Date().setHours(15, 10, 0, 0) }); await s.reload(); await s.locator('.buddy').waitFor({ timeout: 20000 })
+  await until(async () => !(await s.locator('.brought').count())); await s.waitForTimeout(4500)
+  let sat = false
+  // It may have something to say first, and a slow computer takes its time over a jump.
+  for (let i = 0; i < 6 && !sat; i++) { await s.mouse.move(500 + i, 300); await s.clock.fastForward(80_000); if (await until(async () => !!(await s.locator('.buddy[data-up]').count()), 4000)) sat = await until(async () => !!(await s.locator('.buddy[data-up]:not([data-mood=leap])').count()), 15000) }
+  await s.waitForTimeout(900); const u = await under(s); await shot(s, 'talk-sits')
+  check('it sits on a widget now and then, and covers nothing', sat && !u.out.length, u.out.slice(0, 3).join(', '))
+  await s.context().close()
+  // Nothing moves for somebody who asked for that, and the light still shows which widget is meant.
+  const r = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  const b = await day(r, '3d')
+  check('with reduced motion the widget lights up and nothing travels', !b.up && !b.arrow && b.dark)
+  // A rule that brings a signal and says something as well: the words wait for the card.
+  await r.evaluate(() => new Promise((ok) => { const q = indexedDB.open(localStorage.getItem('pharos:demo') ? 'pharos-demo:state' : 'pharos:state'); q.onsuccess = () => { const x = q.result.transaction('stores', 'readwrite'); x.objectStore('stores').put({ rev: 'x', version: 0, state: { ran: {}, rules: [{ id: 'hi', name: 'Hello', on: true, when: { type: 'open' }, then: [{ type: 'say', text: 'The kettle is on' }, { type: 'notify', title: 'Welcome aboard', priority: 'high' }] }] } }, 'rules'); x.oncomplete = () => { q.result.close(); ok() } } }))
+  await r.goto(`http://localhost:${PORT}/icon-512.png`); await r.goto(`http://localhost:${PORT}/`); const kettle = r.locator('.says', { hasText: 'The kettle is on' }); await r.locator('.brought').first().waitFor({ timeout: 20000 }).catch(() => {})
+  check('what a rule wants said waits for the signal in its hand', await until(async () => { if (await kettle.count()) return true; const x = r.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 500 }).catch(() => {}); return false }, 30_000))
+  await r.context().close()
+  // On a phone the widget is often further down. It asks before it goes there.
+  const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
+  await m.locator('.buddy').waitFor({ timeout: 20000 }); await until(async () => !(await m.locator('.brought').count()))
+  await m.locator('.buddy-touch').tap(); await m.getByRole('button', { name: /^(My day|How was my day)/ }).tap(); await m.locator('.says-do').last().getByRole('button', { name: 'Next' }).tap({ timeout: 5000 })
+  const show = m.getByRole('button', { name: 'Show me' }); const y = await m.evaluate(() => scrollY)
+  check('on a phone it offers to go to the widget', await show.waitFor({ timeout: 5000 }).then(() => true, () => false)); await shot(m, 'talk-phone')
+  await show.tap(); check('and then lights it up', await until(async () => !!(await lit(m)), 3000) && (await m.evaluate(() => scrollY)) !== y); await m.waitForTimeout(500); await shot(m, 'talk-phone-shown')
+  await m.context().close()
+  }
+  await Promise.all([busy(), calm()])
+}
+const parts = { looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

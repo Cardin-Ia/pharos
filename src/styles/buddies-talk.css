@@ -1,0 +1,35 @@
+/* What a buddy says, and how it shows which widget it means. */
+.buddy-skin, .buddy-skin > * { position: absolute !important; inset: 0; }
+/* A line without buttons is only there to be read. A press goes through it to whatever is behind. */
+.says:not(.with) { pointer-events: none; }
+.says.with { display: grid; gap: 8px; padding: 11px 15px 12px; }
+.buddy-card.small:has(.with) { max-width: min(340px, calc(100vw - 24px)); }
+.says-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.says-do small { flex: 1 0 auto; color: var(--dim); font-weight: 500; }
+.says .says-do button { min-height: 32px; margin: 0; padding: 0 12px; background: var(--well-2); color: var(--ink); }
+.says .says-do button:hover { background: var(--accent); color: var(--accent-ink); }
+.says .says-do button:first-of-type { background: var(--accent); color: var(--accent-ink); }
+@media (hover: none) { .says .says-do button { min-height: 40px; } }
+
+/* Kept quiet: a mark on the buddy, and the way out of it. */
+.hush-mark { position: absolute; right: 12%; top: 14%; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface); border: var(--border) solid var(--line); box-shadow: var(--drop); color: var(--ink); pointer-events: auto; }
+.hush-mark:hover { background: var(--accent); color: var(--accent-ink); }
+.buddy[data-docked] .hush-mark { right: -6%; top: 40%; width: 26px; height: 26px; }
+
+/* Up on a widget only its body can be pressed, and never what is below the edge it sits on. */
+.buddy[data-up] .buddy-touch { height: 58%; }
+
+/* The widget it is talking about. This one stays lit for as long as it takes, also when nothing may move. */
+.react-grid-item[data-lit] { z-index: 4; }
+[data-lit] > .card { outline: 3px solid var(--accent); outline-offset: 5px; box-shadow: 0 0 0 5px color-mix(in oklab, var(--accent) 22%, transparent), 0 0 60px color-mix(in oklab, var(--accent) 34%, transparent), var(--drop); animation: lit 1.6s ease-in-out infinite alternate; }
+@keyframes lit { from { outline-offset: 5px; } to { outline-offset: 8px; } }
+
+/* Dots that run from its hand to the widget. In 2D they are square. */
+.buddy-arrow { position: fixed; z-index: 45; left: 0; top: 0; height: 14px; transform-origin: 0 50%; pointer-events: none; color: var(--accent); }
+.buddy-arrow::before { content: ''; position: absolute; inset: 4px 16px 4px 0; background: radial-gradient(circle at 3px 50%, currentColor 2.6px, transparent 3.2px) 0 0 / 14px 100% repeat-x; filter: drop-shadow(0 0 5px var(--accent)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.5)); animation: dots 500ms linear infinite; }
+.buddy-arrow::after { content: ''; position: absolute; right: 0; top: 50%; width: 15px; height: 18px; translate: 0 -50%; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%, 24% 50%); }
+.buddy-arrow[data-flat]::before { background: linear-gradient(90deg, currentColor 6px, transparent 6px) 0 0 / 12px 100% repeat-x; filter: none; animation-duration: 430ms; }
+.buddy-arrow[data-flat]::after { clip-path: polygon(0 0, 33% 0, 33% 17%, 67% 17%, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 83%, 33% 83%, 33% 100%, 0 100%); }
+@keyframes dots { to { background-position-x: 14px; } }
+.buddy-arrow[data-flat]::before { animation-name: squares; }
+@keyframes squares { to { background-position-x: 12px; } }

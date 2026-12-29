@@ -23,9 +23,11 @@ try {
   for (const id of ['wick', 'gus', 'pinch', 'bob']) {
     const { png, portrait, ...rest } = await page.evaluate(([id, n]) => window.bakeBody(id, n), [id, cells])
     const { size } = await save(png, `${id}.sheet.png`)
-    faces[id] = rest
+    const more = await page.evaluate(([id, n]) => window.bakeBody(id, n, true), [id, cells])
+    const acts = await save(more.png, `${id}.acts.png`)
+    faces[id] = { ...rest, acts: more.faces }
     await sharp(Buffer.from(portrait.split(',')[1], 'base64')).trim().png({ palette: true }).toFile(`${out}${id}.2d.png`)
-    console.log(id, rest.faces.length, 'frames,', size, 'bytes')
+    console.log(id, rest.faces.length, 'frames,', size, 'bytes, and', more.faces.length, 'for acts,', acts.size, 'bytes')
   }
   await save(await page.evaluate((n) => window.bakeThings(n, 26), cells), 'things.png')
   writeFileSync(`${root}src/buddies/faces.json`, JSON.stringify(faces) + '\n')

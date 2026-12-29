@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { createContext, useContext, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { newPose, said, THING, type Pose } from './pose'
+import { fret, glad, newPose, sad, said, THING, type Pose } from './pose'
 
 export const PoseNow = createContext<Pose>(newPose())
 export const usePose = () => useContext(PoseNow)
@@ -97,23 +97,31 @@ const INK = '#12181a'
 const arc = (size: number) => horn(Array.from({ length: 9 }, (_, i): P3 => { const a = Math.PI * (0.08 + 0.84 * (i / 8)); return [Math.cos(a) * size, Math.sin(a) * size * 0.86 - size * 0.4, 0] }), size * 0.17, size * 0.17, 1, 10, 24)
 
 /** Two glossy eyes that follow the pointer, blink, curve up in joy and rest in sleep. `lid` makes them eyes on stalks. */
-export function Eyes({ at, size = 0.1, lid }: { at: Spot; size?: number; lid?: string }) {
+export function Eyes({ at, size = 0.1, lid, brows = true }: { at: Spot; size?: number; lid?: string; /** Off for one that has brows of its own. */ brows?: boolean }) {
   const pose = usePose()
   const both = useRef<THREE.Group>(null)
   const dark = useMemo(eyeball, [])
   const line = useClay(INK, 0.35, 0, 0.8)
   const white = useClay('#fdfcf7', 0.25, 0, 1)
   const skin = useClay(lid ?? INK)
+  const brow = useMemo(() => horn([[-size * 0.85, 0, 0], [0, size * 0.12, 0], [size * 0.85, 0, 0]], size * 0.2, size * 0.2, 1, 10, 16), [size])
   const curve = useMemo(() => arc(size * (lid ? 0.62 : 0.8)), [size, lid])
   useFrame(() => both.current?.children.forEach((e, i) => {
     const side = i ? 1 : -1
-    const wide = 1 + 0.14 * pose.alarm + 0.1 * pose.hang
+    const wide = 1 + 0.14 * pose.alarm + 0.1 * pose.hang + 0.22 * pose.do.startle + 0.08 * pose.do.worry
     const { x = 0 } = at
     if (lid) { e.position.set(side * x, at.y, at.r); e.rotation.set(0, side * 0.12, 0) } else put(e, { ...at, x: side * x + pose.look.x * size * 0.3, y: at.y + pose.look.y * size * 0.26 })
-    const [ball, shut, cap] = e.children as [THREE.Object3D, THREE.Object3D, THREE.Object3D]
-    const closed = pose.eyes < 0.4 && (pose.joy > 0.4 || pose.nap > 0.4)
+    const [ball, shut, cap, line] = e.children as [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D]
+    // Brows only come out when there is something to frown or fret about.
+    const frown = pose.do.sulk, worry = fret(pose)
+    line.visible = brows && Math.max(frown, worry) > 0.1
+    line.scale.setScalar(Math.max(frown, worry, 0.01))
+    line.position.set(0, size * (lid ? 1.32 : 1.62) - size * 0.3 * frown, size * (lid ? 0.8 : 0.3))
+    line.rotation.z = side * (0.42 * frown - 0.42 * worry)
+    const joy = glad(pose)
+    const closed = pose.eyes < 0.4 && (joy > 0.4 || pose.nap > 0.4)
     shut.visible = closed
-    shut.rotation.z = pose.nap > pose.joy ? Math.PI : 0
+    shut.rotation.z = pose.nap > joy ? Math.PI : 0
     if (lid) {
       const [, pupil] = ball.children as [THREE.Object3D, THREE.Object3D]
       ball.scale.setScalar(wide)
@@ -130,6 +138,7 @@ export function Eyes({ at, size = 0.1, lid }: { at: Spot; size?: number; lid?: s
           : <group><mesh material={dark} scale={[size * 0.86, size * 1.12, size * 0.4]}><sphereGeometry args={[1, 32, 24]} /></mesh></group>}
         <mesh geometry={curve} material={line} position={[0, 0, lid ? size * 1.04 : size * 0.06]} />
         {lid ? <mesh material={skin}><sphereGeometry args={[size * 1.07, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh> : <group />}
+        <mesh name="brow" geometry={brow} material={line} />
       </group>
     ))}</group>
   )
@@ -140,7 +149,7 @@ export function Cheeks({ at, size = 0.1, color = '#ff6f55', strength = 0.5 }: { 
   const pose = usePose()
   const both = useRef<THREE.Group>(null)
   const m = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, k: { value: 0 } }, vertexShader: FLAT, fragmentShader: `varying vec2 p; uniform vec3 color; uniform float k; void main() { gl_FragColor = vec4(color, k * smoothstep(1.0, 0.15, length(p))); }` }), [color])
-  useFrame(() => { m.uniforms.k.value = strength * (1 + 0.5 * pose.joy); both.current?.children.forEach((c, i) => put(c, { ...at, x: (i ? 1 : -1) * (at.x ?? 0) }, 0.012)) })
+  useFrame(() => { m.uniforms.k.value = strength * (1 + 0.5 * glad(pose)); both.current?.children.forEach((c, i) => put(c, { ...at, x: (i ? 1 : -1) * (at.x ?? 0) }, 0.012)) })
   return <group ref={both} name="cheeks">{[0, 1].map((i) => <mesh key={i} material={m} renderOrder={1}><planeGeometry args={[size * 2.3, size * 1.7]} /></mesh>)}</group>
 }
 
@@ -160,7 +169,7 @@ export function Mouth({ at, size = 0.09 }: { at: Spot; size?: number }) {
   useFrame(() => {
     const open_ = said(pose)
     if (all.current) put(all.current, { ...at, x: (at.x ?? 0) + pose.look.x * size * 0.2 }, 0.014)
-    if (smile.current) { smile.current.visible = open_ < 0.2; smile.current.scale.set(1 - 0.45 * pose.nap, 1 - 0.55 * pose.nap, 0.6) }
+    if (smile.current) { smile.current.visible = open_ < 0.2; smile.current.scale.set(1 - 0.45 * pose.nap - 0.2 * sad(pose), 1 - 0.55 * pose.nap - 0.25 * sad(pose), 0.6); smile.current.rotation.z = sad(pose) > 0.4 ? Math.PI : 0 }
     if (open.current) { open.current.visible = open_ >= 0.2; open.current.scale.set(size * (0.85 + 0.3 * pose.joy - 0.25 * pose.alarm), size * (0.35 + 0.8 * open_), 1) }
   })
   return <group ref={all} name="mouth"><mesh ref={smile} geometry={geo.smile} material={m} /><mesh ref={open} geometry={geo.open} material={inside} position={[0, 0.01, 0]} /></group>

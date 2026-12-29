@@ -44,6 +44,41 @@ beforeEach(async () => {
 })
 
 describe('only buttons the person made can run', () => {
+  it('restores desktop approvals only when the registry still agrees', async () => {
+    const backup = await import('../src/store/backup')
+    const { caps, platform } = app.platform
+    caps.commands = true
+    const buttons = ['gone', 'changed', 'kept'].map((id) => button(id, [{ type: 'command', command: 'echo hi' }]))
+    for (const a of [...buttons, site('page')]) { put(a); app.deck.useDeck.getState().trust(a) }
+    const old = (await backup.backupNow('hand'))!
+    app.deck.useDeck.getState().removeSlot('home', 'gone')
+    const approvals = vi.spyOn(platform.deck, 'approvals').mockResolvedValue({ changed: 'different', kept: app.actions.fingerprint(buttons[2]!) })
+    await backup.restore(old.id)
+    expect(allActions(app.deck.useDeck.getState()).filter(app.deck.isTrusted).map((a) => a.id)).toEqual(['kept', 'page'])
+    expect((await app.persist.readSaved()).deck!.state).toEqual(expect.objectContaining({ trusted: app.deck.useDeck.getState().trusted }))
+    approvals.mockRejectedValue(new Error('Unavailable'))
+    await backup.restore(old.id)
+    expect(allActions(app.deck.useDeck.getState()).filter(app.deck.isTrusted).map((a) => a.id)).toEqual(['page'])
+    caps.commands = false
+  })
+  it('clears saved headers when a restore removes the last button using them', async () => {
+    const backup = await import('../src/store/backup')
+    app.data.useData.getState().addTask('before')
+    const old = (await backup.backupNow('hand'))!
+    put(button('later', [{ type: 'request', method: 'GET', url: 'https://example.com/', headers: 'Authorization: {{saved:later}}' }]))
+    await app.persist.settled()
+    const clear = vi.spyOn(app.platform.platform.secrets, 'clear')
+    const drop = IDBObjectStore.prototype.delete
+    const full = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+      if (this.name === 'stores' && key === 'deck') throw new Error('Write failed')
+      return drop.call(this, key)
+    })
+    await expect(backup.restore(old.id)).rejects.toThrow('Write failed')
+    full.mockRestore()
+    expect(clear).not.toHaveBeenCalled()
+    await backup.restore(old.id)
+    expect(clear).toHaveBeenCalledExactlyOnceWith('deck.later')
+  })
   it('runs a saved, approved button', async () => {
     const a = site('mine')
     await app.run.approveAction(a)
@@ -111,6 +146,46 @@ describe('importing a file', () => {
     app: 'pharos', version: 1,
     deck: { pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [{ kind: 'action', id: 'd-github', action: site('d-github') }] } } },
     ...x,
+  })
+  it('points imported rules and their notifications at the new button', async () => {
+    const rules = [{ name: 'Open', on: true, when: { type: 'open' }, then: [
+      { type: 'button', id: 'd-github' }, { type: 'notify', title: 'Ready', button: 'd-github' },
+    ] }]
+    const { rules: [rule] } = await app.io.applyImport(file({ rules }))
+    const [a] = allActions(app.deck.useDeck.getState())
+    expect(a!.id).not.toBe('d-github')
+    expect(rule).toMatchObject({ on: false, then: [{ type: 'button', id: a!.id }, { type: 'notify', button: a!.id }] })
+    expect(app.deck.isTrusted(a!)).toBe(false)
+    const { deck } = file()
+    deck.boards.p.slots.push(...deck.boards.p.slots)
+    const ambiguous = app.io.planImport({ app: 'pharos', deck, rules })
+    expect(ambiguous.rules[0]?.on).toBe(false)
+    expect(ambiguous.rules[0]?.then[0]).toEqual({ type: 'button', id: 'd-github' })
+  })
+  it('counts a completion once when a partial import brings cleared items back', async () => {
+    const { doneTasks, doneDeadlines } = await import('../src/core/numbers')
+    const data = app.data.useData
+    const d = data.getState()
+    d.toggleTask(d.addTask('Read'))
+    const id = d.addDeadline({ title: 'Essay', at: Date.now() })
+    d.toggleDeadline(id)
+    const { tasks, deadlines } = data.getState()
+    d.clearDone()
+    d.removeDeadline(id)
+    d.toggleTask(d.addTask('Other'))
+    d.clearDone()
+    const { doneLog } = data.getState()
+    const older = { ...data.getState(), tasks, deadlines }
+    expect(doneTasks(older)).toHaveLength(2)
+    expect(doneDeadlines(older)).toHaveLength(1)
+    await app.io.applyImport({ app: 'pharos', content: { tasks, deadlines } })
+    expect(data.getState().doneLog.map((x) => x.title)).toEqual(['Other'])
+    expect(doneTasks(data.getState())).toHaveLength(2)
+    expect(doneDeadlines(data.getState())).toHaveLength(1)
+    await app.io.applyImport({ app: 'pharos', content: { doneLog } })
+    expect(data.getState().doneLog.map((x) => x.title)).toEqual(['Other'])
+    await app.io.applyImport({ app: 'pharos', content: { tasks, deadlines, doneLog } })
+    expect(data.getState().doneLog.map((x) => x.title)).toEqual(['Other'])
   })
   it('brings buttons in switched off, even when they reuse the id of a trusted one', async () => {
     const mine = site('d-github')

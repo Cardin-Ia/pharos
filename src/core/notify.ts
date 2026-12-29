@@ -30,7 +30,14 @@ export const dndActive = (r: DeliveryRules, now: number) => r.dnd && (!r.dndUnti
 export function quietEnds(q: QuietHours, now: Date): number {
   const d = new Date(now)
   d.setHours(0, q.to, 0, 0)
-  if (d <= now) { d.setDate(d.getDate() + 1); d.setHours(0, q.to, 0, 0) }
+  if (d <= now) {
+    // When the clock goes back, setHours picks the first of two matching times.
+    const shift = new Date(+d + 86400e3).getTimezoneOffset() - d.getTimezoneOffset()
+    const later = new Date(+d + shift * 60e3)
+    if (later > now && later.getHours() * 60 + later.getMinutes() === q.to) return +later
+    d.setDate(d.getDate() + 1)
+    d.setHours(0, q.to, 0, 0)
+  }
   return d.getTime()
 }
 

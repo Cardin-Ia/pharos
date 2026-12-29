@@ -1,5 +1,4 @@
 import { amount, text } from '../../core/options'
-import { caps } from '../../platform'
 import { source, Trouble, type Io } from '../types'
 
 export interface Quote { symbol: string; name: string; price: number; /** The last close, or the price a day ago for coins, which never close. */ before: number; at: number; line: number[]; coin?: true; currency: string }
@@ -43,10 +42,10 @@ export default source<MarketData>({
     const names = [...new Set(String(io.set.symbols).toUpperCase().split(/[\s,]+/).filter((s) => /^[A-Z0-9.^=-]{1,15}$/.test(s)))].slice(0, 25)
     if (!names.length) throw new Trouble('Type what to follow, like NVDA or BTC.')
     const isCoin = (s: string) => COINS.test(s) || /-(USD|EUR|GBP)$/.test(s)
-    if (!io.has('finnhub') && !caps.desktop && names.every((s) => !isCoin(s))) throw new Trouble('A browser needs a free Finnhub key to read stocks. Coins like BTC work without one.')
+    if (!io.has('finnhub') && !io.desktop && names.every((s) => !isCoin(s))) throw new Trouble('A browser needs a free Finnhub key to read stocks. Coins like BTC work without one.')
     const missing: string[] = []
     const all = await Promise.all(names.map(async (s) => {
-      if (!isCoin(s) && !io.has('finnhub') && !caps.desktop) { missing.push(s); return null }
+      if (!isCoin(s) && !io.has('finnhub') && !io.desktop) { missing.push(s); return null }
       const q = await (isCoin(s) ? coin(io, s.includes('-') ? s : `${s}-USD`) : io.has('finnhub') ? finnhub(io, s) : yahoo(io, s))
       if (!q) missing.push(s)
       return q

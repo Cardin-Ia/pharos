@@ -13,6 +13,8 @@ export class Trouble extends Error {
 
 export interface Io {
   now: number
+  /** In the desktop app, where a request may go to places a browser is not let into. */
+  desktop: boolean
   set: Settings
   /** Whether this optional key was filled in. */
   has(key: string): boolean

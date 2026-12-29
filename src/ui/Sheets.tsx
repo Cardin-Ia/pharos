@@ -1,3 +1,4 @@
+import { spot } from './reveal'
 import { Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useLayout } from '../store/layout'
@@ -22,7 +23,7 @@ function Picker() {
     let id = ''
     change(`Add ${w.name}`, () => { id = add(t, w.size) })
     toast(`${w.name} added`, 'good')
-    setTimeout(() => document.querySelector(`[data-item="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80)
+    spot(id)
   }
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Add a widget" className="drawer">

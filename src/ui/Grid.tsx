@@ -169,7 +169,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
   ]
   return (
     <section className={cx('card', bare && 'bare', bare && !def.bare && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} style={look.accent ? { '--accent': look.accent, '--accent-ink': inkOn(look.accent) } as CSSProperties : undefined}>
-      <div className="card-in">
+      <div className="card-in" inert={editing}>
         {title && <h2 className="card-title">{title}</h2>}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: flat ? 0 : -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: flat ? 0 : 30, y: -14 }} transition={{ duration: 0.28 }}>
