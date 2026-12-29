@@ -225,9 +225,11 @@ function World({ still }: { still: boolean }) {
     gull.set(theme.dark ? bg2 : '#ffffff').lerp(new THREE.Color(theme.dark ? '#dfeeea' : bg), theme.dark ? 0.4 : 0.05)
     sky.current!.color.copy(u.low.value)
     sky.current!.groundColor.set(bg)
-    sky.current!.intensity = theme.dark ? 1.25 + 1.1 * day : 1.55
+    // Against a sky that is nearly white, full sun turns the walls the same white and the middle of the tower disappears.
+    const pale = theme.dark ? 0 : THREE.MathUtils.smoothstep((u.low.value.r + u.low.value.g + u.low.value.b) / 3, 0.78, 0.86)
+    sky.current!.intensity = theme.dark ? 1.25 + 1.1 * day : 1.55 - 0.35 * pale
     sun.current!.color.copy(u.orbColor.value).lerp(u.glow.value, u.warm.value * 0.7)
-    sun.current!.intensity = theme.dark ? 1.7 + 0.9 * day : 3
+    sun.current!.intensity = theme.dark ? 1.7 + 0.9 * day : 3 - 1.35 * pale
     // Light thrown back by the sea. Without it the faces turned away from the moon are as dark as the sky, and look cut off.
     fill.current!.color.copy(u.orbColor.value).lerp(u.low.value, 0.35)
     fill.current!.intensity = theme.dark ? 1.15 + 0.35 * day : 0.7
