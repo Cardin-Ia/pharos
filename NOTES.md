@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T23:38:13Z
+Heartbeat: 2026-12-29T23:43:15Z
 Status: IN PROGRESS
 
 ## Exact next step
-CI run on main for phase 6; Astra review 51 running (output scratchpad/astra/review-51.md); then fix, README, final proofs, v2.0.0
+two helpers fix review 51 (fix-phone2 in pharos-5, fix-rest in pharos-r); merge into phase-6, push main, Astra re-reviews after 04:01 UTC, then proofs and v2.0.0
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -39,6 +39,7 @@ CI run on main for phase 6; Astra review 51 running (output scratchpad/astra/rev
 - themes + widget styles done; day view, codes, sounds, keys merged; review 41 received (25 findings)
 - phone fixes and the optional model for the command bar merged into phase-6
 - phase 6, themes, widget colors, model key and the review 41 fixes merged and pushed to main
+- Astra review 51 done (25 findings, list in scratchpad/astra/review-51.md); README for version 2 written
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
