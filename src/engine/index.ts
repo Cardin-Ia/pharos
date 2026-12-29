@@ -4,7 +4,7 @@ import { playSound } from '../core/sound'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
-import { nextTime } from '../core/repeat'
+import { keepClock, nextTime } from '../core/repeat'
 import type { NewNotif, Notif, Reminder } from '../core/types'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
@@ -111,7 +111,7 @@ export async function checkReminders(now: number) {
     }
     if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed or asleep`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
     // What rang long ago has served its purpose. A repeat goes to its next time ahead, however many were missed.
-    const reminders = d.reminders.filter((r) => !r.firedAt || now - r.firedAt < 30 * 86400e3).map((r) => (!due(r) ? r : r.repeat ? { ...r, at: nextTime(r.at, r.repeat, now) } : { ...r, firedAt: now }))
+    const reminders = d.reminders.filter((r) => !r.firedAt || now - r.firedAt < 30 * 86400e3).map((r) => (!due(r) ? r : r.repeat ? { ...r, repeat: keepClock(r.repeat, r.at), at: nextTime(r.at, r.repeat, now) } : { ...r, firedAt: now }))
     return [[{ reminders: reminders.sort((a, b) => a.at - b.at) }, { list: next.list, sent: next.sent }], null]
   })
 }
