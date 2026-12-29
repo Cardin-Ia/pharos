@@ -89,7 +89,7 @@ export async function readFolders(ask: boolean) {
     const torn = r.torn.length && sum(r.buckets) < sum(had?.buckets) ? r.torn : []
     if (had && (fresh.length || torn.length)) {
       const names = [...new Set([...fresh.map((x) => x.name), ...torn])]
-      const rest = ask && r.replies > 0 && (await confirmBox({ title: `${names.length === 1 ? 'One file' : `${names.length} files`} could not be read in full`, body: `What could be read holds ${r.replies.toLocaleString()} replies. Using it replaces the totals you have now.`, code: [...fresh.map((x) => `${x.name}: ${x.why}`), ...torn.map((n) => `${n}: Some rows are damaged`)].join('\n'), yes: 'Use that' }))
+      const rest = ask && r.replies > 0 && (await confirmBox({ title: `${names.length === 1 ? 'One file' : `${names.length} files`} could not be read in full`, body: `What could be read holds ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'}. Using it replaces the totals you have now.`, code: [...fresh.map((x) => `${x.name}: ${x.why}`), ...torn.map((n) => `${n}: Some rows are damaged`)].join('\n'), yes: 'Use that' }))
       if (!rest) { useFolders.setState({ trouble: `${some(names)} could not be read, so these are still the totals from before.` }); return }
       localStorage.setItem(LEFT, JSON.stringify(bad.map(mark)))
     }
