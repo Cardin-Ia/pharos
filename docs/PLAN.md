@@ -98,11 +98,12 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 **Phase 5, decided along the way**
 
 - *Sharing a button* also shares what it runs, because that is what the deck on a phone is for. A press from a paired device on a button with a command, a script or a file still asks at the computer first. That can be switched off for each button. Known destructive steps always ask.
-- *Where a press came from* is remembered in the desktop part and not by the page. One that turns up late is refused.
-- *A rule that presses buttons* can only be switched on from a phone when each of those buttons is shared and needs no question. Switching off always works.
-- *A website in a browser* needs its own switch on the computer, over the Wi-Fi as well. The question that comes up lists everything a device will see and may do.
-- *Added means saved.* A phone says "added" only after the computer has written it down.
-- *Removing a device* holds at once. If the disk refuses, saving is tried again and Settings says so.
+- *Where a press came from* is remembered in the desktop part and not by the page. Each press from a phone or a hotkey gets a number of its own that the page hands back, and it counts once. One that turns up late is refused.
+- *A rule that presses buttons* can only be switched on from a phone when each of those buttons is shared and needs no question. The rule remembers that, and each button is looked at again when it goes off. Switching the rule on at the computer ends that. Switching off always works.
+- *A rule in a question.* The desktop part asks with the name and the effects that the rule has at that moment.
+- *A website in a browser* needs its own switch on the computer, over the Wi-Fi as well. Switched off, it is cut off at once and stays paired for later. The question that comes up lists everything a device will see and may do.
+- *Added means saved.* A phone says "added" only after the computer has written it down. When there is no answer in time it says that this is not certain, and asking again is never a second time.
+- *Removing a device* holds at once, also for the steps that are left of a button it pressed. If the disk refuses, saving is tried again and Settings says so.
 - *Old phones* have to be paired once more, because the link is encrypted now.
 
 **Phase 6, decided along the way**
