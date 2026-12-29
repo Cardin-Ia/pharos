@@ -2,7 +2,8 @@ import { createContext, useContext, useMemo } from 'react'
 import { amount, onOff, pick, text, tint, valuesOf, type Options, type Settings, type ValuesOf } from '../core/options'
 import { useDeck } from '../store/deck'
 import { useNotifs } from '../store/notifs'
-import type { WidgetRef, WidgetType } from '../store/layout'
+import type { BuiltIn, WidgetRef } from '../store/layout'
+import { MORE } from './more'
 
 const HOURS = (v: number) => `${v} hours`
 const DAYS = (v: number) => (v ? `${v} days` : 'None')
@@ -33,10 +34,10 @@ export const OPTIONS = {
     columns: amount('Buttons across', 0, 0, 8, 1, (v) => (v ? String(v) : 'As in Settings')),
   },
   signals: { from: pick('Only from', '', () => [{ id: '', name: 'Everything' }, ...[...new Set(useNotifs.getState().list.map((n) => n.source))].sort().map((s) => ({ id: s, name: s }))]) },
-} satisfies Partial<Record<WidgetType, Options>>
+} satisfies Partial<Record<BuiltIn, Options>>
 type Own = typeof OPTIONS
 
-export const optionsFor = (type: string): Options => (Object.hasOwn(OPTIONS, type) ? (OPTIONS as Record<string, Options>)[type]! : {})
+export const optionsFor = (type: string): Options => (Object.hasOwn(OPTIONS, type) ? (OPTIONS as Record<string, Options>)[type]! : (MORE[type]?.options ?? {}))
 
 /** The widget that is being drawn, so that the ones inside it need not pass anything on. */
 export const ThisWidget = createContext<WidgetRef | null>(null)
@@ -45,4 +46,9 @@ export function useOptions<K extends keyof Own>(type: K): ValuesOf<Own[K]> {
   const w = useContext(ThisWidget)
   const set: Settings | undefined = w?.type === type ? w.set : undefined
   return useMemo(() => valuesOf(OPTIONS[type] as Options, set) as ValuesOf<Own[K]>, [type, set])
+}
+/** The same for a widget from src/widgets/more, which passes in the options from its own description. */
+export function useMine<O extends Options>(options: O): ValuesOf<O> {
+  const w = useContext(ThisWidget)
+  return useMemo(() => valuesOf(options, w?.set), [options, w?.set])
 }

@@ -1,6 +1,8 @@
 import { fetchGitHub } from '../core/github'
 import { safeUrl } from '../core/notify'
 import { fillHeaders } from '../core/secrets'
+import { packKey, ready, send } from '../connect/gate'
+import { Trouble } from '../connect/types'
 import { parseICal } from '../core/ical'
 import { alertAway } from './alerts'
 import { PREFIX } from './storage'
@@ -33,6 +35,19 @@ export function webPlatform(role: Role = 'main'): Platform {
       present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, xaiManagement: false, gmail: false }),
     },
     deck: { approve: async () => true, approvals: async () => ({}), sync: () => {}, begin: () => no(), runStep: () => no() },
+    ask: async (link, ask) => {
+      let host = 'It'
+      try {
+        const r = ready(ask, link, read)
+        host = new URL(r.url).hostname
+        return { ok: true, data: await send(r, fetch) }
+      } catch (e) {
+        if (e instanceof Trouble) return { ok: false, error: e.message }
+        if ((e as Error).name === 'TimeoutError') return { ok: false, error: `${host} took too long to answer.` }
+        return { ok: false, error: navigator.onLine ? `${host} cannot be reached, or it does not let a browser read this. The desktop app may still manage.` : 'You seem to be offline.' }
+      }
+    },
+    keep: async (name, v, hosts, remember) => { for (const s of [sessionStorage, localStorage]) s.removeItem(KEY + name); (remember ? localStorage : sessionStorage).setItem(KEY + name, packKey(v, hosts)); return { ok: true, data: true } },
     request: async (s) => {
       try {
         const r = await fetch(s.url, { method: s.method, headers: fillHeaders(s.headers, read), body: s.method === 'GET' ? undefined : s.body, signal: AbortSignal.timeout(20_000) })

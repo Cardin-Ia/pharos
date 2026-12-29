@@ -2,6 +2,7 @@ import type { LayoutItem } from 'react-grid-layout'
 import { cleanSettings, type Settings, type Value } from '../core/options'
 import { firstFit, reflow, rise, step, tidy } from '../core/grid'
 import { saved, uid } from './persist'
+import { MORE } from '../widgets/more'
 
 export type Bp = 'lg' | 'md' | 'sm' | 'xs'
 export const BREAKPOINTS: Record<Bp, number> = { lg: 1180, md: 820, sm: 540, xs: 0 }
@@ -14,7 +15,10 @@ export interface Page { id: string; name: string; items: Item[]; layouts: Layout
 export interface Profile { id: string; name: string; icon: string; pages: Page[]; page: string }
 
 export const WIDGET_TYPES = ['clock', 'weather', 'deadlines', 'calendar', 'tasks', 'notes', 'focus', 'github', 'inbox', 'tokens', 'stats', 'media', 'deck', 'signals', 'streak', 'reminders'] as const
-export type WidgetType = (typeof WIDGET_TYPES)[number]
+export type BuiltIn = (typeof WIDGET_TYPES)[number]
+export type WidgetType = BuiltIn | (string & {})
+/** Every kind there is: the ones above, and the ones in src/widgets/more. */
+export const isWidget = (t: unknown): t is WidgetType => typeof t === 'string' && ((WIDGET_TYPES as readonly string[]).includes(t) || Object.hasOwn(MORE, t))
 
 type Cell = [type: string | string[], x: number, y: number, w: number, h: number]
 
@@ -257,7 +261,7 @@ export function cleanProfiles(x: unknown): Profile[] | null {
       if (!g || !Array.isArray(g.items)) continue
       const items: Item[] = []
       for (const it of g.items.slice(0, 60)) {
-        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => WIDGET_TYPES.includes(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id), type: w.type as string, ...(set && { set }) } })
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id), type: w.type as string, ...(set && { set }) } })
         if (widgets.length) items.push({ id: once(it.id), widgets, active: int(it.active, 0, widgets.length - 1, 0) })
       }
       const layouts: Layouts = {}

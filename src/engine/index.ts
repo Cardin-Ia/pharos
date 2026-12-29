@@ -17,7 +17,10 @@ import { useLive } from '../store/live'
 import { fresh, land, notify, onArrival, useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { seedDemo } from './demo'
+import { deliver, listed } from './deliver'
 import { refresh } from './feeds'
+import { gather, loadAll, type Told } from './links'
+import type { News } from '../connect/types'
 import { runAction } from './run'
 import { checkRules, watchRules } from './rules'
 import { allActions } from '../core/actions'
@@ -25,26 +28,6 @@ import { findTheme } from '../theme/themes'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !settings().clock24 })
 
-const BURST = 4
-/**
- * Puts a signal on the list for each item that was not there last time. The first look after connecting an account
- * only takes stock, so it does not set off a flood. A burst becomes a few signals and one that sums up the rest.
- * What counts as seen is saved together with the signals, so nothing can be marked as seen and then lost.
- */
-export async function deliver<T extends { id: string; title: string }>(name: string, items: T[], one: (x: T) => NewNotif, rest: (more: T[]) => NewNotif): Promise<void> {
-  const known = useNotifs.getState().seen[name]
-  if (known && items.every((i) => known.includes(i.id))) return
-  await transact([useNotifs], (s) => {
-    const old = s.seen[name]
-    const had = new Set(old)
-    const news = old ? items.filter((i) => !had.has(i.id)) : []
-    const few = news.length > BURST + 1 ? news.slice(0, BURST) : news
-    let next: Pick<typeof s, 'list' | 'sent'> = { list: s.list, sent: s.sent }
-    for (const n of [...few.map(one), ...(few.length < news.length ? [rest(news.slice(few.length))] : [])]) next = land(next, fresh(n)) ?? next
-    return [[{ ...next, seen: { ...s.seen, [name]: [...new Set([...items.map((i) => i.id), ...had])].slice(0, 1000) } }], null]
-  })
-}
-const listed = (x: { title: string }[]) => x.slice(0, 4).map((i) => i.title).join(', ') + (x.length > 4 ? ` and ${x.length - 4} more` : '')
 
 /** "is in 2 minutes", "is in 5 hours", "is tomorrow". Always the real time left. */
 export function dueWords(at: number, now: number): string {
@@ -223,7 +206,7 @@ function tick() {
 }
 
 async function slow() {
-  await Promise.all([refresh('calendar'), refresh('github'), refresh('mail'), refresh('tokens')])
+  await Promise.all([refresh('calendar'), refresh('github'), refresh('mail'), refresh('tokens'), loadAll()])
   checkBrief(new Date())
   checkBudget()
   if (isDemo) return
@@ -232,6 +215,10 @@ async function slow() {
     (more) => ({ title: `${more.length} more on GitHub`, body: listed(more), source: 'GitHub', kind: 'code', priority: 'normal', url: 'https://github.com/notifications' }))
   if (live.mail.data) await deliver('mail', live.mail.data.filter((x) => x.unread).map((m) => ({ ...m, title: m.subject })), (m) => ({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` }),
     (more) => ({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
+  for (const { link, name, items } of gather('news') as Told<News>[]) {
+    await deliver(`link:${link.id}`, items, (n) => ({ title: n.title, body: n.body, source: name, kind: n.kind ?? 'info', priority: n.priority ?? 'normal', url: n.url, dedupeKey: `ln:${link.id}:${n.id}` }),
+      (more) => ({ title: `${more.length} more from ${name}`, body: listed(more), source: name, kind: 'info', priority: 'normal' }))
+  }
 }
 
 /** What a paired phone sees: labels and a little status. What a button does never leaves this computer. */

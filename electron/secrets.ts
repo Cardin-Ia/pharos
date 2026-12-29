@@ -1,3 +1,4 @@
+import { KEY_NAME } from '../src/connect/gate'
 import type { Account, Result, SecretName } from '../src/platform/types'
 import { jsonFile } from './files'
 
@@ -7,7 +8,7 @@ interface Dependencies {
   vault: { available(): boolean; encrypt(text: string): Buffer; decrypt(data: Buffer): string }
 }
 const ACCOUNTS: Account[] = ['github', 'ical', 'anthropicAdmin', 'openaiAdmin', 'xaiManagement', 'gmail']
-const allowed = (n: unknown): n is SecretName => typeof n === 'string' && (ACCOUNTS.includes(n as Account) || /^deck\.[\w.-]{1,120}$/.test(n))
+const allowed = (n: unknown): n is SecretName => typeof n === 'string' && (ACCOUNTS.includes(n as Account) || /^deck\.[\w.-]{1,120}$/.test(n) || KEY_NAME.test(n))
 
 /** Keys go in encrypted and only main can read them back. Pages learn which ones exist and nothing else. */
 export function createSecrets({ path, vault }: Dependencies) {

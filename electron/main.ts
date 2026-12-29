@@ -9,6 +9,7 @@ import type { Action, Mode } from '../src/core/types'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
 import { createDeckRegistry, type DeckSource } from './deck'
 import { jsonFile } from './files'
+import { createAsk } from './ask'
 import { createGmail } from './gmail'
 import { createParts } from './parts'
 import { createExecutor } from './steps'
@@ -84,6 +85,7 @@ function start() {
     },
   })
 
+  const links = createAsk({ fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
   const gmail = createGmail({ fetch: get, open: openUrl, load: () => parts.secrets.get('gmail') ?? null, save: (v) => parts.secrets.set('gmail', v) })
 
   let list: Action[] = []
@@ -160,7 +162,10 @@ function start() {
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
     erase: async () => { gmail.forget(); deck.erase(); await parts.erase(); await change(defaults) },
-    'secrets.set': (_, name, value) => parts.secrets.set(name, value),
+    // Keys of a connection come in through `keep` alone, which ties them to their hosts.
+    'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
+    ask: (_, link, ask) => links.ask(link, ask),
+    keep: (_, name, value, hosts) => links.keep(name, value, hosts),
     'secrets.clear': (_, name) => { if (name === 'gmail') gmail.forget(); return parts.secrets.clear(name) },
     'secrets.present': () => parts.secrets.present(),
     'deck.approve': (_, a) => deck.approve(a),

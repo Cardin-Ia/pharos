@@ -24,6 +24,8 @@ const bridge: Platform = {
     approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
     begin: (id) => call('deck.begin', id), runStep: (run, i) => call('deck.runStep', run, i),
   },
+  ask: (link, ask) => call('ask', link, ask),
+  keep: (name, value, hosts) => call('keep', name, value, hosts),
   // Buttons with a web request go through runStep, where the approved copy is used.
   request: async () => ({ ok: false, error: 'That request has to be a saved button.' }),
   calendar: (from, to) => call('calendar', from, to),

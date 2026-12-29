@@ -1,3 +1,4 @@
+import type { Answer, Ask } from '../connect/types'
 import type { ScanResult, UsageBucket } from '../core/tokens/types'
 import type { Action, CalEvent, Mode, Step } from '../core/types'
 
@@ -6,7 +7,7 @@ export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'remote'
 export type Result<T> = { ok: true; data: T; note?: string } | { ok: false; error: string }
 export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'xaiManagement' | 'gmail'
 /** An account key, or one header value that belongs to a deck button. */
-export type SecretName = Account | `deck.${string}`
+export type SecretName = Account | `deck.${string}` | `link.${string}`
 
 export interface Caps {
   desktop: boolean
@@ -66,6 +67,10 @@ export interface Platform {
     begin(actionId: string): Promise<Result<string>>
     runStep(run: string, index: number): Promise<Result<string>>
   }
+  /** A request of a connection. The keys it names are put in on the way out. */
+  ask(link: string, ask: Ask): Promise<Result<Answer>>
+  /** Keeps a key of a connection, together with the only hosts it may go to. */
+  keep(name: string, value: string, hosts: string[], remember?: boolean): Promise<Result<true>>
   /** Sends one saved web request from the browser. The desktop app sends its own through runStep. */
   request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
   calendar(from: number, to: number): Promise<Result<CalEvent[]>>
