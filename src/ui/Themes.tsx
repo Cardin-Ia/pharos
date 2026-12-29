@@ -6,10 +6,11 @@ import { uid } from '../store/persist'
 import { findTheme, FONTS, LOOKS, THEMES, type BackgroundId, type LookId, type Theme } from '../theme/themes'
 import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
+import { DepthRow } from './Depth'
 import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
 
-const BGS: { id: BackgroundId; name: string; kind: '3D scene' | 'Shader' | 'Still' | 'Yours' }[] = [
-  { id: 'lighthouse', name: 'Lighthouse', kind: '3D scene' }, { id: 'lens', name: 'Great lens', kind: '3D scene' },
+const BGS: { id: BackgroundId; name: string; kind: 'Scene' | 'Shader' | 'Still' | 'Yours' }[] = [
+  { id: 'lighthouse', name: 'Lighthouse', kind: 'Scene' }, { id: 'lens', name: 'Great lens', kind: 'Scene' },
   { id: 'aurora', name: 'Aurora', kind: 'Shader' }, { id: 'contours', name: 'Depth lines', kind: 'Shader' }, { id: 'radar', name: 'Radar sweep', kind: 'Shader' }, { id: 'flags', name: 'Signal flags', kind: 'Shader' },
   { id: 'godrays', name: 'Lamp rays', kind: 'Shader' }, { id: 'mesh', name: 'Soft swirl', kind: 'Shader' },
   { id: 'gradient', name: 'Gradient', kind: 'Still' }, { id: 'none', name: 'Plain', kind: 'Still' }, { id: 'image', name: 'My image', kind: 'Yours' }, { id: 'video', name: 'My video', kind: 'Yours' },
@@ -21,6 +22,7 @@ export function ThemeSheet() {
   if (!open) return null
   return (
     <Dialog open onClose={() => { setTab('themes'); ui({ sheet: 'none' }) }} title="Looks" className="drawer looks">
+      <DepthRow />
       <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'themes', name: 'Themes' }, { id: 'edit', name: 'Editor' }, { id: 'background', name: 'Background' }, { id: 'buddy', name: 'Buddy' }]} />
       {tab === 'themes' && <Pick edit={() => setTab('edit')} />}
       {tab === 'edit' && <Edit />}
@@ -80,6 +82,7 @@ function Edit() {
 
 function Backdrop() {
   const s = useSettings()
+  const kindOf = (k: string) => (k === 'Scene' ? (s.depth === '2d' ? 'Pixel scene' : '3D scene') : k === 'Shader' && s.depth === '2d' ? 'Pixel pattern' : k)
   const theme = findTheme(s.theme, s.customThemes)
   const now = s.background ?? theme.background
   const own = s.background === 'gradient' ? s.gradient : { from: theme.colors.bg, to: theme.colors.bg2, angle: 168 }
@@ -96,7 +99,7 @@ function Backdrop() {
   }
   return (
     <>
-      <Radios manual className="bg-grid" label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{b.kind}</small></button>)}</Radios>
+      <Radios manual className="bg-grid" label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{kindOf(b.kind)}</small></button>)}</Radios>
       {s.background && <Button small onClick={() => s.set({ background: null })}>Use the theme's own</Button>}
       <Row title="Dim it"><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
       {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={own.from} onChange={(e) => blend({ from: e.target.value })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={own.to} onChange={(e) => blend({ to: e.target.value })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={own.angle} set={(angle) => blend({ angle })} /></Row></>}
@@ -105,12 +108,12 @@ function Backdrop() {
 }
 
 function BuddyPick() {
-  const { buddy, set } = useSettings()
+  const { buddy, depth, set } = useSettings()
   const put = (p: Partial<typeof buddy>) => set({ buddy: { ...buddy, ...p } })
   return (
     <>
       <Row title="Buddy" hint="Brings your signals in person. Drag it anywhere along the bottom."><Switch label="Buddy" on={buddy.on} set={(on) => put({ on })} /></Row>
-      <Radios className="buddy-grid" label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><img src={`./buddies/${b.id}.webp`} alt="" width={72} height={72} loading="lazy" /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</Radios>
+      <Radios className="buddy-grid" label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><img className={cx(depth === '2d' && 'pixels')} src={`./buddies/${b.id}${depth === '2d' ? '.2d.png' : '.webp'}`} alt="" width={72} height={72} loading="lazy" /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</Radios>
       <Row title="Size"><Slider label="Buddy size" min={0.6} max={1.8} step={0.1} value={buddy.size} show={(v) => `${Math.round(v * 100)}%`} set={(size) => put({ size })} /></Row>
       <Button small onClick={cheer} disabled={!buddy.on}>Make it celebrate</Button>
     </>

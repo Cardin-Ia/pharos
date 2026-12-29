@@ -19,6 +19,8 @@ export interface Settings {
   gradient: { from: string; to: string; angle: number }
   performance: 'auto' | 'high' | 'low'
   motion: 'system' | 'full' | 'reduced'
+  /** Everything with depth, or everything flat with pixel art. */
+  depth: '3d' | '2d'
   tilt: boolean
   clock24: boolean
   celsius: boolean
@@ -47,7 +49,7 @@ export interface Settings {
 export const defaults: Settings = {
   welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, customThemes: [], background: null, backgroundDim: 0.15,
   gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
-  performance: 'auto', motion: 'system', tilt: true, clock24: false, celsius: false, place: null, githubUser: '',
+  performance: 'auto', motion: 'system', depth: '3d', tilt: true, clock24: false, celsius: false, place: null, githubUser: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 },
   sound: { on: false, volume: 0.5 },

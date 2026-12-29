@@ -128,7 +128,7 @@
 .buddy-card.small { width: max-content; max-width: min(300px, calc(100vw - 24px)); }
 .brought, .says { transform-origin: var(--tip) 100%; pointer-events: auto; }
 .brought::after, .says::after { content: ''; position: absolute; left: var(--tip); bottom: -6px; width: 14px; height: 14px; margin-left: -7px; rotate: 45deg; background: var(--surface); border: solid var(--line); border-width: 0 var(--border) var(--border) 0; }
-.says { display: flex; align-items: center; gap: 10px; padding: 9px 15px; border-radius: min(var(--r), 20px); background: var(--surface); border: var(--border) solid var(--line); box-shadow: var(--shadow); font-weight: 600; }
+.says { display: flex; align-items: center; gap: 10px; padding: 9px 15px; border-radius: min(var(--r), 20px); background: var(--surface); border: var(--border) solid var(--line); box-shadow: var(--drop); font-weight: 600; }
 .says button { min-height: 28px; padding: 0 11px; margin-right: -7px; border-radius: 16px; background: var(--accent); color: var(--accent-ink); font-size: 0.8rem; font-weight: 640; }
 .more-waiting { position: absolute; right: 14px; top: -13px; height: 26px; padding: 0 11px; border-radius: 14px; background: var(--ink); color: var(--surface); font-size: 0.76rem; font-weight: 640; }
 .zzz { position: absolute; left: 60%; top: 16%; opacity: 0; transition: opacity 600ms; font: 700 1rem/1 var(--font-display); color: var(--ink); text-shadow: 0 0 8px var(--bg); }

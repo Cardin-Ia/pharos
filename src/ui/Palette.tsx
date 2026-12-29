@@ -41,6 +41,7 @@ export function Palette() {
   const deck = useDeck()
   const layout = useLayout()
   const custom = useSettings((s) => s.customThemes)
+  const depth = useSettings((s) => s.depth)
   useEffect(() => { if (open) setQ('') }, [open])
   const cap = useMemo(() => parseCapture(q), [q])
   if (!open) return null
@@ -72,6 +73,7 @@ export function Palette() {
             <Command.Item onSelect={go(() => ui({ editing: true }))}><Icon name="layout-grid" size={16} />Edit this layout</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'widgets', editing: true }))}><Icon name="sparkles" size={16} />Add a widget</Command.Item>
             <Command.Item onSelect={go(() => toggleDnd('toggle'))}><Icon name="bell-off" size={16} />Toggle do not disturb</Command.Item>
+            <Command.Item value={depth === '2d' ? 'switch to 3d look' : 'switch to 2d look pixel sprites flat'} onSelect={go(() => useSettings.getState().set({ depth: depth === '2d' ? '3d' : '2d' }))}><Icon name="sparkles" size={16} />Switch to {depth === '2d' ? '3D' : '2D'}</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'tokens' }))}><Icon name="chart-column" size={16} />Token log and costs</Command.Item>
             <Command.Item onSelect={go(() => testSignal())}><Icon name="send" size={16} />Send a test signal</Command.Item>
             <Command.Item onSelect={go(() => openSettings('general'))}><Icon name="settings" size={16} />Settings</Command.Item>

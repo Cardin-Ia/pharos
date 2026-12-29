@@ -132,15 +132,17 @@ export const VIZ = {
   dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'],
 }
 
-export function applyTheme(t: Theme, opts: { calm: boolean; lowPower: boolean }, root = document.documentElement) {
+export function applyTheme(t: Theme, opts: { calm: boolean; lowPower: boolean; depth?: '3d' | '2d' }, root = document.documentElement) {
   const s = root.style
   const set = (k: string, v: string | number) => s.setProperty(`--${k}`, String(v))
   for (const [k, v] of Object.entries(t.colors)) set(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v)
   // Mona Sans swaps in slashed zeros when asked for even figures, so its own are used as they are.
   set('nums', t.fonts.display === 'Mona Sans' || t.fonts.body === 'Mona Sans' ? 'normal' : 'tabular-nums')
-  const solid = opts.lowPower ? Math.max(t.opacity, 0.94) : t.opacity
+  // In 2D cards are flat paper: nearly solid, and nothing behind them is blurred.
+  const flat = opts.lowPower || opts.depth === '2d'
+  const solid = flat ? Math.max(t.opacity, 0.94) : t.opacity
   set('card', `color-mix(in oklab, ${t.colors.surface} ${Math.round(solid * 100)}%, transparent)`)
-  set('blur', opts.lowPower ? '0px' : `${t.blur}px`)
+  set('blur', flat ? '0px' : `${t.blur}px`)
   set('glow', t.glow)
   set('radius', `${t.radius}px`)
   set('border', `${t.border}px`)
@@ -156,5 +158,6 @@ export function applyTheme(t: Theme, opts: { calm: boolean; lowPower: boolean },
   root.dataset.theme = t.id
   root.dataset.look = t.look
   root.dataset.tone = t.dark ? 'dark' : 'light'
+  root.dataset.depth = opts.depth ?? '3d'
   root.dataset.calm = opts.calm ? 'true' : 'false'
 }

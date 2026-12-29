@@ -1,0 +1,21 @@
+/* 2D: the same app without depth. Nothing tilts, floats or has a thick edge, and pictures are pixel art. */
+[data-depth='2d'] { --drop: 0 0 0 1px light-dark(rgb(20 40 50 / 0.08), rgb(0 0 0 / 0.3)); }
+[data-depth='2d'] .card { transform: none; }
+[data-depth='2d'] :is(.card-in, .arrivals, .sig-group ul) { perspective: none; }
+[data-depth='2d'] .board .react-grid-item.react-draggable-dragging .card { box-shadow: 0 0 0 3px var(--accent); }
+[data-depth='2d'] .arrival { box-shadow: var(--drop); }
+[data-depth='2d'] .key:not(.new) { --lift: 0px; background: var(--key); box-shadow: none; transition: scale 90ms; }
+[data-depth='2d'] .key:not(.locked, .new) > .key-cap { background: none; box-shadow: none; }
+[data-depth='2d'] .key:active { scale: 0.95; }
+[data-depth='2d'] .key:hover > .key-cap { filter: none; }
+[data-depth='2d'] .key:not(.new):hover { background: color-mix(in oklab, var(--key) 88%, #fff); }
+/* The lamp's sweep turns in steps and has hard edges. */
+[data-depth='2d'] .beam i { background: conic-gradient(transparent 0deg 6deg, color-mix(in oklab, var(--beam) 26%, transparent) 6deg 11deg, color-mix(in oklab, var(--beam) 52%, transparent) 11deg 25deg, color-mix(in oklab, var(--beam) 26%, transparent) 25deg 30deg, transparent 30deg); animation-timing-function: steps(26); }
+[data-depth='2d'] .beam.urgent i { animation-timing-function: steps(20); }
+[data-depth='2d'] .confetti i { width: 8px; height: 8px; clip-path: none; animation-timing-function: steps(12); }
+
+.pixels, .sprite canvas { image-rendering: pixelated; }
+.sprite { display: grid; place-items: end center; }
+[data-depth='2d'] .zzz { font-family: ui-monospace, monospace; text-shadow: 2px 0 var(--bg), -2px 0 var(--bg), 0 2px var(--bg), 0 -2px var(--bg); }
+[data-depth='2d'] .zzz b { animation-timing-function: steps(9); }
+[data-depth='2d'] .buddy-grid button:hover img { transform: translateY(-4px); }

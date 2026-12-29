@@ -46,7 +46,7 @@ export function Dashboard() {
   const page = useLayout(activePage)
   const setLayouts = useLayout((s) => s.setLayouts)
   const editing = useUi((s) => s.editing)
-  const tilt = useSettings((s) => s.tilt)
+  const tilt = useSettings((s) => s.tilt && s.depth === '3d')
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true })
   const bp: Bp = getBreakpointFromWidth(BREAKPOINTS, width)
   const calm = useCalm()
@@ -85,6 +85,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
   const w = item.widgets[item.active] ?? item.widgets[0]!
   const def = WIDGETS[w.type as WidgetType]
   const many = item.widgets.length > 1
+  const flat = useSettings((s) => s.depth === '2d')
   if (!def) return null
   const View = def.view
   const name = (i: Item) => WIDGETS[(i.widgets[i.active] ?? i.widgets[0]!).type as WidgetType]?.name ?? 'Widget'
@@ -125,7 +126,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     <section className={cx('card', def.bare && 'bare', `w-${w.type}`)} aria-label={def.name}>
       <div className="card-in">
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: 30, y: -14 }} transition={{ duration: 0.28 }}><View /></motion.div>
+          <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: flat ? 0 : -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: flat ? 0 : 30, y: -14 }} transition={{ duration: 0.28 }}><View /></motion.div>
         </AnimatePresence>
       </div>
       {many && <nav className="dots" aria-label="Stacked widgets">

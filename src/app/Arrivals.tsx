@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Notif } from '../core/types'
 import { platform } from '../platform'
 import { useNotifs } from '../store/notifs'
+import { useSettings } from '../store/settings'
 import { useArrivals } from '../ui/Beam'
 import { cx, IconButton, Menu } from '../ui/kit'
 import { KIND_ICON, snoozeItems } from '../ui/Signals'
@@ -28,11 +29,12 @@ export function Arrival({ n, done }: { n: Notif; done: () => void }) {
 export function Arrivals() {
   const [list, drop] = useArrivals(4)
   const [fan, setFan] = useState(false)
+  const flat = useSettings((s) => s.depth === '2d')
   return (
     <ol className={cx('arrivals', fan && 'fan')} aria-live="polite" aria-label="New signals" onPointerEnter={() => setFan(true)} onPointerLeave={() => setFan(false)} onFocus={() => setFan(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFan(false) }}>
       <AnimatePresence initial={false}>
         {list.map((n, i) => (
-          <motion.li key={n.id} layout style={{ zIndex: 10 - i }} initial={{ opacity: 0, y: -70, rotateX: 50, scale: 0.9 }}
+          <motion.li key={n.id} layout style={{ zIndex: 10 - i }} initial={{ opacity: 0, y: -70, rotateX: flat ? 0 : 50, scale: 0.9 }}
             animate={{ opacity: fan || i < 3 ? 1 : 0, y: 0, rotateX: 0, scale: fan ? 1 : 1 - i * 0.05 }} exit={{ opacity: 0, x: 120, transition: { duration: 0.2 } }} transition={{ type: 'spring', stiffness: 340, damping: 30 }}
             drag="x" dragSnapToOrigin dragElastic={{ left: 0.1, right: 0.8 }} dragConstraints={{ left: 0, right: 0 }} onDragEnd={(_, d) => { if (d.offset.x > 110 || d.velocity.x > 600) { useNotifs.getState().dismiss([n.id]); drop(n.id) } }}
             aria-hidden={!fan && i > 0}>

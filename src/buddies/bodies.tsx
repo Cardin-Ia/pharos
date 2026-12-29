@@ -55,7 +55,7 @@ function Wick() {
     bail: new THREE.TorusGeometry(0.56, 0.03, 14, 60, Math.PI).scale(1, 1.18, 1),
     boot: box(0.31, 0.21, 0.42, 0.1),
     leg: horn([[0, 0.38, 0], [0, 0.24, 0], [0, 0.1, 0]], 0.062, 0.062),
-    arms: [-1, 1].map((s) => horn([[0, 0, 0], [s * 0.13, -0.15, 0.04], [s * 0.12, -0.33, 0.12]], 0.05, 0.05)),
+    arms: [-1, 1].map((s) => horn([[0, 0, 0], [s * 0.15, -0.07, 0.04], [s * 0.21, -0.23, 0.1]], 0.05, 0.05)),
   }), [])
   useFrame(() => {
     const bright = 1 + 0.5 * pose.alarm + 0.45 * pose.joy - 0.7 * pose.nap
@@ -74,14 +74,14 @@ function Wick() {
       <group position={[0, 0.36, 0]}>
         <mesh geometry={geo.base} material={teal} />
         <mesh material={brass} position={[0, 0.31, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[0.45, 0.042, 14, 60]} /></mesh>
-        <mesh geometry={geo.glass} material={glass} position={[0, 0.31, 0]} />
+        <mesh name="glass" geometry={geo.glass} material={glass} position={[0, 0.31, 0]} />
         <Eyes at={{ r: 0.68, x: 0.21, y: 0.76, tilt: 0.02 }} size={0.105} />
         <Cheeks at={{ r: 0.675, x: 0.36, y: 0.6 }} size={0.1} color="#ff5b2e" strength={0.42} />
         <Mouth at={{ r: 0.675, y: 0.62 }} size={0.08} />
         <mesh geometry={geo.cap} material={teal} position={[0, 1.22, 0]} />
         <mesh material={brass} position={[0, 1.225, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[0.49, 0.042, 14, 60]} /></mesh>
         <group ref={handle} position={[0, 1.24, 0]}><mesh geometry={geo.bail} material={brass} />{[-1, 1].map((s) => <mesh key={s} material={brass} position={[s * 0.56, 0, 0]}><sphereGeometry args={[0.055, 18, 14]} /></mesh>)}</group>
-        {arms.map((r, i) => { const s = i ? 1 : -1; return <group key={i} ref={r} position={[s * 0.5, 0.2, 0.08]}><mesh material={brass} geometry={geo.arms[i]} /><mesh material={teal} position={[s * 0.12, -0.37, 0.13]}><sphereGeometry args={[0.115, 24, 18]} /></mesh></group> })}
+        {arms.map((r, i) => { const s = i ? 1 : -1; return <group key={i} ref={r} position={[s * 0.5, 0.2, 0.08]}><mesh material={brass} geometry={geo.arms[i]} /><mesh material={teal} position={[s * 0.215, -0.26, 0.11]}><sphereGeometry args={[0.115, 24, 18]} /></mesh></group> })}
       </group>
       <Glow color="#ffb347" size={3.4} position={[0, 1.12, 0.2]} strength={(p) => (0.46 + 0.04 * sin(p.t * 8)) * (1 + 0.9 * p.alarm + 0.8 * p.joy - 0.75 * p.nap)} />
       <Held position={[0.98, 1.28, 0.3]} />
@@ -311,7 +311,7 @@ function Bob() {
   })
   return (
     <group>
-      <mesh geometry={geo.water} material={water} position={[0, 0.02, 0]} />
+      <mesh name="water" geometry={geo.water} material={water} position={[0, 0.02, 0]} />
       <group ref={all}>
         <mesh geometry={geo.hull} material={red} /><mesh geometry={geo.band} material={cream} /><mesh geometry={geo.top} material={red} />
         <mesh geometry={geo.ring} material={iron} position={[0, 0.34, 0]} />

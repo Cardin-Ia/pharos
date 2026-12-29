@@ -16,6 +16,7 @@ import { HotkeyInput } from './DeckEditor'
 import { eraseAll, exportFile, importFile } from './io'
 import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
 import { testSignal } from './Palette'
+import { DepthRow } from './Depth'
 
 const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
 
@@ -52,7 +53,8 @@ function General() {
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
       <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
-      <Row title="Tilting cards"><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>
+      <DepthRow />
+      {s.depth === '3d' && <Row title="Tilting cards"><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>}
       <Row title="Focus lengths" hint="Work and break, in minutes."><span className="btn-line"><input type="number" min={1} max={240} aria-label="Work minutes" value={s.focus.work} onChange={(e) => s.set({ focus: { ...s.focus, work: Math.max(1, +e.target.value) } })} /><input type="number" min={1} max={120} aria-label="Break minutes" value={s.focus.short} onChange={(e) => s.set({ focus: { ...s.focus, short: Math.max(1, +e.target.value) } })} /></span></Row>
       <Row title="Deck buttons across"><Slider label="Deck buttons across" min={2} max={8} step={1} value={s.deckColumns} set={(deckColumns) => s.set({ deckColumns })} /></Row>
     </>

@@ -2,7 +2,6 @@ import { MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect } from 'react'
 import { setMode } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
-import { canDraw } from '../backgrounds/can'
 import { Dock } from '../modes/Dock'
 import { DeckMode } from '../modes/DeckMode'
 import { Island } from '../modes/Island'
@@ -90,8 +89,8 @@ function Main() {
         {view === 'deck' && <DeckMode />}
       </div>
       <Beam />
-      {/* Until the buddy has loaded, or where 3D cannot be drawn, signals land in the corner instead. */}
-      {view === 'island' ? null : buddy && view !== 'dock' && canDraw() ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
+      {/* Until the buddy has loaded, signals land in the corner instead. */}
+      {view === 'island' ? null : buddy && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
       <Confetti n={cheers} />
       <DemoLabel />
       <Sheets />

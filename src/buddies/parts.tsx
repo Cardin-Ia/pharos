@@ -2,32 +2,8 @@ import { useFrame } from '@react-three/fiber'
 import { createContext, useContext, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import type { NotifKind } from '../core/types'
-import type { Mood } from './brain'
+import { newPose, said, THING, type Pose } from './pose'
 
-/** Everything a body needs to know for this frame. One object that changes in place, so nothing re-renders. */
-export interface Pose {
-  t: number
-  dt: number
-  mood: Mood
-  age: number
-  /** Each eases between 0 and 1. */
-  walking: number
-  carrying: number
-  alarm: number
-  joy: number
-  nap: number
-  hang: number
-  shy: number
-  /** Which foot is forward, in turns. */
-  stride: number
-  look: { x: number; y: number }
-  /** 1 open, 0 shut. */
-  eyes: number
-  thud: number
-  kind: NotifKind
-}
-export const newPose = (): Pose => ({ t: 0, dt: 0.016, mood: 'idle', age: 0, walking: 0, carrying: 0, alarm: 0, joy: 0, nap: 0, hang: 0, shy: 0, stride: 0, look: { x: 0, y: 0 }, eyes: 1, thud: 0, kind: 'info' })
 export const PoseNow = createContext<Pose>(newPose())
 export const usePose = () => useContext(PoseNow)
 
@@ -81,6 +57,7 @@ export function feather(wide: number, long: number, thick: number, sweep: number
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   g.computeVertexNormals()
+  g.userData = { color, tip }
   return g
 }
 
@@ -94,7 +71,7 @@ export function Glow({ color, size, strength, position }: { color: string; size:
     fragmentShader: `varying vec2 p; uniform vec3 color; uniform float k; void main() { float d = length(p); gl_FragColor = vec4(color * k * (exp(-d * 4.2) * 0.8 + exp(-d * d * 26.0) * 0.4) * smoothstep(1.0, 0.55, d), 1.0); }`,
   }), [color])
   useFrame(() => { m.uniforms.k.value = strength(pose) })
-  return <mesh material={m} position={position} renderOrder={5}><planeGeometry args={[size, size]} /></mesh>
+  return <mesh name="glow" material={m} position={position} renderOrder={5}><planeGeometry args={[size, size]} /></mesh>
 }
 
 /** A spot on a round body: how wide the body is there, how far to the side, how high, and how much it leans back. */
@@ -146,7 +123,7 @@ export function Eyes({ at, size = 0.1, lid }: { at: Spot; size?: number; lid?: s
     } else { ball.visible = !closed; ball.scale.set(wide, Math.max(0.1, pose.eyes) * wide, 1) }
   }))
   return (
-    <group ref={both}>{[0, 1].map((i) => (
+    <group ref={both} name="eyes">{[0, 1].map((i) => (
       <group key={i}>
         {lid
           ? <group><mesh material={white}><sphereGeometry args={[size, 32, 24]} /></mesh><mesh material={dark} scale={[size * 0.6, size * 0.7, size * 0.42]}><sphereGeometry args={[1, 28, 20]} /></mesh></group>
@@ -164,7 +141,7 @@ export function Cheeks({ at, size = 0.1, color = '#ff6f55', strength = 0.5 }: { 
   const both = useRef<THREE.Group>(null)
   const m = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, k: { value: 0 } }, vertexShader: FLAT, fragmentShader: `varying vec2 p; uniform vec3 color; uniform float k; void main() { gl_FragColor = vec4(color, k * smoothstep(1.0, 0.15, length(p))); }` }), [color])
   useFrame(() => { m.uniforms.k.value = strength * (1 + 0.5 * pose.joy); both.current?.children.forEach((c, i) => put(c, { ...at, x: (i ? 1 : -1) * (at.x ?? 0) }, 0.012)) })
-  return <group ref={both}>{[0, 1].map((i) => <mesh key={i} material={m} renderOrder={1}><planeGeometry args={[size * 2.3, size * 1.7]} /></mesh>)}</group>
+  return <group ref={both} name="cheeks">{[0, 1].map((i) => <mesh key={i} material={m} renderOrder={1}><planeGeometry args={[size * 2.3, size * 1.7]} /></mesh>)}</group>
 }
 
 /** A smile that opens when there is something to say. */
@@ -181,16 +158,13 @@ export function Mouth({ at, size = 0.09 }: { at: Spot; size?: number }) {
   }, [size])
   const inside = useMemo(() => new THREE.ShaderMaterial({ vertexShader: `varying vec2 q; void main() { q = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: `varying vec2 q; void main() { float d = length((q - vec2(0.0, -1.02)) * vec2(0.9, 1.0)); gl_FragColor = vec4(mix(vec3(0.95, 0.42, 0.4), vec3(0.32, 0.08, 0.11), smoothstep(0.55, 0.6, d)), 1.0); }` }), [])
   useFrame(() => {
-    const said = Math.max(pose.joy, pose.alarm * (0.6 + 0.4 * Math.sin(pose.t * 17)), pose.mood === 'poked' ? 1 - Math.min(1, pose.age) : 0, pose.hang * 0.7)
+    const open_ = said(pose)
     if (all.current) put(all.current, { ...at, x: (at.x ?? 0) + pose.look.x * size * 0.2 }, 0.014)
-    if (smile.current) { smile.current.visible = said < 0.2; smile.current.scale.set(1 - 0.45 * pose.nap, 1 - 0.55 * pose.nap, 0.6) }
-    if (open.current) { open.current.visible = said >= 0.2; open.current.scale.set(size * (0.85 + 0.3 * pose.joy - 0.25 * pose.alarm), size * (0.35 + 0.8 * said), 1) }
+    if (smile.current) { smile.current.visible = open_ < 0.2; smile.current.scale.set(1 - 0.45 * pose.nap, 1 - 0.55 * pose.nap, 0.6) }
+    if (open.current) { open.current.visible = open_ >= 0.2; open.current.scale.set(size * (0.85 + 0.3 * pose.joy - 0.25 * pose.alarm), size * (0.35 + 0.8 * open_), 1) }
   })
-  return <group ref={all}><mesh ref={smile} geometry={geo.smile} material={m} /><mesh ref={open} geometry={geo.open} material={inside} position={[0, 0.01, 0]} /></group>
+  return <group ref={all} name="mouth"><mesh ref={smile} geometry={geo.smile} material={m} /><mesh ref={open} geometry={geo.open} material={inside} position={[0, 0.01, 0]} /></group>
 }
-
-/** What it is holding tells you what sort of signal came in, before you have read a word. */
-const THING: Record<NotifKind, 'letter' | 'clock' | 'coin' | 'star' | 'parcel' | 'cloud'> = { info: 'letter', mail: 'letter', deadline: 'clock', event: 'clock', focus: 'clock', money: 'coin', success: 'star', warning: 'parcel', code: 'parcel', system: 'parcel', weather: 'cloud' }
 
 export function Held({ position }: { position: [number, number, number] }) {
   const pose = usePose()
@@ -224,7 +198,7 @@ export function Held({ position }: { position: [number, number, number] }) {
     for (const c of shake.current!.children) c.visible = c.name === what
   })
   return (
-    <group ref={all} position={position}><group ref={shake}>
+    <group ref={all} name="held" position={position}><group ref={shake}>
       <group name="letter"><mesh material={paper} geometry={useMemo(() => box(0.64, 0.44, 0.06, 0.03), [])} /><mesh material={line} geometry={flap} position={[0, 0, 0.028]} /><mesh material={red} position={[0, 0, 0.06]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.055, 0.055, 0.03, 18]} /></mesh></group>
       <group name="clock"><mesh material={red} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.29, 0.29, 0.13, 32]} /></mesh><mesh material={paper} position={[0, 0, 0.055]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.235, 0.235, 0.04, 32]} /></mesh>{[-1, 1].map((s) => <mesh key={s} material={gold} position={[s * 0.19, 0.27, 0]}><sphereGeometry args={[0.095, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.7]} /></mesh>)}<mesh material={dark} position={[0, 0.06, 0.085]}><boxGeometry args={[0.03, 0.14, 0.015]} /></mesh><group position={[0, 0, 0.09]}><mesh ref={hand} material={dark}><boxGeometry args={[0.022, 0.36, 0.015]} /></mesh></group></group>
       <group name="coin"><mesh material={gold} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.28, 0.28, 0.08, 40]} /></mesh><mesh material={gold} position={[0, 0, 0.045]}><torusGeometry args={[0.225, 0.022, 10, 40]} /></mesh><mesh material={gold} position={[0, 0, 0.05]}><boxGeometry args={[0.055, 0.22, 0.03]} /></mesh></group>
