@@ -1,3 +1,4 @@
+import { AskModel } from '../ask-model/AskModel'
 import { Command } from 'cmdk'
 import { AlarmClock, Flag, ListChecks, PictureInPicture2, StickyNote, Timer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -119,6 +120,7 @@ export function Palette() {
     <Dialog open onClose={close} title="Commands" className="palette">
       <Command loop label="Commands" value={at} onValueChange={(v) => setAt(v.startsWith('maybe') && !chose.current ? `none ${++none.current}` : v)} onKeyDownCapture={(e) => { if (/^(Arrow|Home|End|Tab)/.test(e.key)) chose.current = true }} onPointerMoveCapture={() => { chose.current = true }} filter={(v, s) => { if (/^(answer|capture|sum|place|before)\b/.test(v)) return 2; if (v.startsWith('found ')) return 0.2; if (v.startsWith('maybe')) return 0.001; const a = v.toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
         <Command.Input data-first value={q} onValueChange={(v) => { chose.current = false; setQ(v) }} placeholder='Ask, add or find: "what is due", "12% of 80", "remind me to stretch every 2 hours"' />
+        {maybe.length > 0 && !huh && <AskModel q={q} close={close} />}
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
           {/* The list moves loose rows below every group, so the direct answer has a group of its own, and it is the first. */}
@@ -180,7 +182,7 @@ export function Palette() {
           </Command.Group>
           <Command.Group heading="Themes">{[...THEMES, ...custom].map((t) => <Command.Item key={t.id} value={`theme ${t.name}`} onSelect={go(() => useSettings.getState().set({ theme: t.id, background: null }))}><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</Command.Item>)}</Command.Group>
           <Found q={q} go={go} />
-          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No answer for that yet. Keep it?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
+          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No local answer. Keep this question?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
         </Command.List>
       </Command>
     </Dialog>

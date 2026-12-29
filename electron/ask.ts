@@ -1,3 +1,4 @@
+import { desktopModel } from '../src/ask-model/desktop'
 import { accounts } from '../src/connect/accounts'
 import { createSignIns } from '../src/connect/signin'
 import { loopback } from './signin'
@@ -26,6 +27,7 @@ export function createAsk({ fetch, get, set, open, vault }: Dependencies) {
   return {
     ...auth,
     async ask(link: unknown, ask: Ask): Promise<Result<Answer>> {
+      if (link === 'ask-model' && ask?.method === 'POST') return desktopModel(ask, { get, fetch })
       try {
         if (typeof link !== 'string') return { ok: false, error: 'That connection does not exist.' }
         return { ok: true, data: await auth.ask(link, ask, get) }

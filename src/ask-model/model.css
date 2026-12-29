@@ -1,0 +1,13 @@
+.model-setup .row-control select, .model-setup .row-control .f input { width: 100%; }
+.model-setup [role='status']:empty { display: none; }
+.model-question { display: flex; align-items: center; gap: 12px; padding: 9px 20px; border-bottom: 1px solid var(--hair); background: var(--well); }
+.model-question .answer { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24dvh; overflow: auto; }
+.model-question .btn { flex: none; }
+@media (max-width: 520px) {
+  .model-setup .row-control .secret input:not([type='checkbox']) { flex-basis: 100%; }
+  .model-setup .secret .btn { flex: 1; }
+  .model-setup .switch::after { content: ''; position: absolute; inset: -9px 0; }
+  .model-question { flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 14px 12px; }
+  .model-question .answer { flex: auto; }
+  .model-setup :is(.btn, input:not([type='checkbox']), select, .check), .model-question .btn { min-height: 44px; }
+}
