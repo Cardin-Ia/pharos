@@ -292,6 +292,48 @@ describe('repeats that are hard to get right', () => {
     const text = cal(['UID:w', 'SUMMARY:Lab', 'DTSTART:20261201T100000Z', 'DTEND:20261201T110000Z', 'RRULE:FREQ=DAILY;COUNT=5'], ['UID:w', 'SUMMARY:Lab', 'RECURRENCE-ID;RANGE=THISANDFUTURE:20261203T100000Z', 'DTSTART:20261203T080000Z', 'DTEND:20261203T083000Z'])
     expect(parseICal(text, Date.UTC(2026, 11, 4, 7), Date.UTC(2026, 11, 4, 9)).map((x) => new Date(x.start).toISOString().slice(8, 13))).toEqual(['04T08'])
   })
+  // Every copy counted one by one, which is slow and cannot be wrong. The event itself always counts as the first.
+  const byHand = (start: number, every: number, fits: (d: Date) => boolean, count: number, from: number, to: number) => {
+    const all: number[] = []
+    for (let t = start, n = 0; n < count && t <= to; t += every * 1000) if (t === start || fits(new Date(t))) { n++; if (t + 60e3 >= from) all.push(t) }
+    return all
+  }
+  const at = Date.UTC(2026, 0, 6, 14, 37, 20)
+  const wide: [string, number, (d: Date) => boolean, number][] = [
+    ['MINUTELY;COUNT=100000;BYDAY=MO,WE,FR', 60, (d) => [1, 3, 5].includes(d.getUTCDay()), 100000],
+    ['MINUTELY;INTERVAL=7;COUNT=9000;BYHOUR=8,9,23', 420, (d) => [8, 9, 23].includes(d.getUTCHours()), 9000],
+    ['MINUTELY;INTERVAL=1441;COUNT=130;BYMONTH=2,3,5', 86460, (d) => [1, 2, 4].includes(d.getUTCMonth()), 130],
+    ['SECONDLY;INTERVAL=50;COUNT=9000;BYHOUR=1,2;BYMINUTE=0,1,30,59', 50, (d) => [1, 2].includes(d.getUTCHours()) && [0, 1, 30, 59].includes(d.getUTCMinutes()), 9000],
+    ['HOURLY;INTERVAL=5;COUNT=250;BYMONTHDAY=1,2,13,31;BYDAY=SU,TH,FR', 18000, (d) => [1, 2, 13, 31].includes(d.getUTCDate()) && [0, 4, 5].includes(d.getUTCDay()), 250],
+    ['HOURLY;INTERVAL=36;BYDAY=SA,SU', 129600, (d) => [0, 6].includes(d.getUTCDay()), Infinity],
+    ['HOURLY;BYMONTHDAY=-1', 3600, (d) => new Date(+d + 86400e3).getUTCDate() === 1, Infinity],
+    ['MINUTELY;INTERVAL=11;UNTIL=20260514T093000Z;BYDAY=TH', 660, (d) => d.getUTCDay() === 4 && +d <= Date.UTC(2026, 4, 14, 9, 30), Infinity],
+  ]
+  it.each(wide)('%s gives the same copies as counting them one by one', (rule, every, fits, count) => {
+    const text = cal(['UID:r', 'SUMMARY:Rule', 'DTSTART:20260106T143720Z', 'DURATION:PT1M', `RRULE:FREQ=${rule}`])
+    let seen = 0
+    for (const from of [Date.UTC(2026, 0, 5), Date.UTC(2026, 1, 1, 5), Date.UTC(2026, 3, 30, 23, 30), Date.UTC(2026, 4, 13), Date.UTC(2026, 6, 1)]) {
+      const to = from + 2 * 86400e3
+      const got = parseICal(text, from, to).map((x) => x.start)
+      expect(got).toEqual(byHand(at, every, fits, count, from, to))
+      seen += got.length
+    }
+    expect(seen).toBeGreaterThan(0)
+  })
+  it('a counted repeat leaves out the exception without counting on for it, on the clock of its own zone', () => {
+    const zone = ['BEGIN:VTIMEZONE', 'TZID:Home', 'BEGIN:DAYLIGHT', 'DTSTART:20260329T020000', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'DTSTART:20251026T030000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'END:STANDARD', 'END:VTIMEZONE']
+    const text = ['BEGIN:VCALENDAR', ...zone, 'BEGIN:VEVENT', 'UID:z', 'SUMMARY:Round', 'DTSTART;TZID=Home:20260105T100000', 'DURATION:PT5M', 'RRULE:FREQ=HOURLY;INTERVAL=12;BYDAY=MO;COUNT=30', 'EXDATE;TZID=Home:20260413T100000', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+    const seen = (a: number, b: number) => parseICal(text, a, b).map((x) => new Date(x.start).toISOString().slice(0, 16))
+    // Two on each Monday, so the thirtieth is on April 13. Ten in the morning is 08:00 UTC once the clock has gone forward.
+    expect(seen(Date.UTC(2026, 2, 23), Date.UTC(2026, 3, 7))).toEqual(['2026-03-23T09:00', '2026-03-23T21:00', '2026-03-30T08:00', '2026-03-30T20:00', '2026-04-06T08:00', '2026-04-06T20:00'])
+    expect(seen(Date.UTC(2026, 3, 7), Date.UTC(2026, 5, 1))).toEqual(['2026-04-13T20:00'])
+  })
+  it('a rule that never fits again ends instead of being searched forever', () => {
+    // Every 24 hours from 14:37 is never at nine.
+    const text = cal(['UID:n', 'SUMMARY:Never', 'DTSTART:20260106T143720Z', 'DURATION:PT1M', 'RRULE:FREQ=MINUTELY;INTERVAL=1440;BYHOUR=9'])
+    expect(parseICal(text, Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).map((x) => x.start)).toEqual([at])
+    expect(parseICal(text, day(1), day(20))).toEqual([])
+  })
   it('says which event has too many copies to show', () => {
     const cut: string[] = []
     const got = parseICal(cal(['UID:m', 'SUMMARY:Every minute', 'DTSTART:20261201T000000Z', 'DTEND:20261201T000100Z', 'RRULE:FREQ=MINUTELY']), day(1), day(20), undefined, (t) => cut.push(t))
