@@ -73,8 +73,8 @@ export function peekOver(s: Scene): (Point & { clip: string }) | null {
 }
 
 const closest = (b: Box, p: Point): Point => ({ x: clamp(p.x, b.left, b.right), y: clamp(p.y, b.top, b.bottom) })
-/** Standing at this place: which way is the widget, and from where to where does it point? */
-function aim(seen: Box, x: number, y: number, size: number, who: BuddyId): Pick<Spot, 'dir' | 'from' | 'to'> {
+/** Being at this place: which way is the widget, and from where to where does it point? */
+export function aim(seen: Box, x: number, y: number, size: number, who: BuddyId): Pick<Spot, 'dir' | 'from' | 'to'> {
   const cx = x + size / 2
   const head = y + size * 0.4
   // Up when it is overhead: more above than beside.

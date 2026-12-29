@@ -105,6 +105,7 @@ function mend(docs: Docs, present: Docs): Docs {
       timer: s.timer?.endsAt && s.timer.endsAt <= now ? null : (s.timer ?? null),
     })),
     ...patch('notifs', (s, t) => ({ sent: { ...s.sent, ...t.sent }, seen: { ...s.seen, ...t.seen } })),
+    ...patch('buddy', (s, t) => ({ memory: t.memory ?? s.memory, seen: t.seen ?? s.seen })),
     ...patch('rules', (s, t) => ({ ran: { ...s.ran, ...t.ran } })),
     ...patch('settings', (s, t) => ({ welcomed: t.welcomed ?? s.welcomed, mode: t.mode ?? s.mode })),
   }

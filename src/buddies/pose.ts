@@ -82,7 +82,7 @@ export function feel(pose: Pose, b: Brain, dt: number, calm: boolean, look: { x:
   pose.age = calm ? 9 : b.age
   const moving = !calm && b.goal !== null
   pose.walking = ease(pose.walking, moving)
-  if (moving) pose.stride += dt * (b.mood === 'urgent' ? 3.6 : 1.55)
+  if (moving) pose.stride += dt * (b.mood === 'urgent' ? 3.6 : Math.min(3.6, 1.55 * Math.sqrt(b.pace / 62)))
   pose.carrying = ease(pose.carrying, !!b.carrying && b.mood !== 'celebrate' && b.mood !== 'act', 7)
   pose.alarm = ease(pose.alarm, b.mood === 'urgent')
   pose.joy = ease(pose.joy, b.mood === 'celebrate')

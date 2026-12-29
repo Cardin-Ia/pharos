@@ -6,6 +6,7 @@ import { clockText, dueText } from '../core/when'
 import type { FocusEntry, Timer } from '../store/data'
 import type { WidgetType } from '../store/layout'
 import type { Act } from './brain'
+import { hushed, type Chat, type Memory, type TalkSetting } from './habits'
 import type { Situation, Values } from './lines'
 
 /** Works out what is worth saying. Only from what it is given: nothing in here reads a clock, a store or a page, and nothing is made up. */
@@ -39,14 +40,7 @@ export interface Facts {
   quiet: boolean
 }
 
-export type Chat = 'quiet' | 'normal' | 'chatty'
-export interface TalkSetting { chat: Chat; /** Not a word until this moment. */ hushUntil?: number; /** The morning briefing and the evening wrap-up. */ brief: boolean }
-export const TALK: TalkSetting = { chat: 'normal', brief: true }
-export const hushed = (t: Pick<TalkSetting, 'hushUntil'>, now: number) => !!t.hushUntil && t.hushUntil > now
-
-/** What was said when. Small, and safe to save. */
-export interface Memory { at: Record<string, number>; last: number }
-export const newMemory = (): Memory => ({ at: {}, last: 0 })
+export { TALK, hushed, newMemory, type Chat, type Memory, type TalkSetting } from './habits'
 
 export interface Line { text: string; widget?: WidgetType }
 export interface Thought {
@@ -180,7 +174,7 @@ function* thoughts(f: Facts, brief: boolean): Generator<Thought> {
   }
   for (const e of f.calendar?.data?.events ?? []) {
     const left = e.start - now
-    if (!e.allDay && left > 0 && left <= 15 * MIN) yield { situation: 'eventSoon', values: { title: e.title, left: span(left), time: time(e.start) }, key: `event:${e.uid}:${e.start}:${left <= 5 * MIN ? 1 : 0}`, urgency: left <= 5 * MIN ? 'urgent' : 'high', own: true, widget: 'calendar' }
+    if (!e.allDay && left > 0 && left <= 15 * MIN) yield { situation: 'eventSoon', values: { title: e.title, left: span(left), time: time(e.start) }, key: `event:${e.uid}:${e.start}:${left <= 5 * MIN ? 1 : 0}`, urgency: left <= 5 * MIN ? 'urgent' : 'high', own: true, widget: 'calendar', signal: news.find((n) => n.source === 'Calendar' && n.title === e.title)?.id }
   }
   for (const x of due) {
     const late = now - x.at
@@ -276,6 +270,18 @@ export function think(f: Facts, m: Memory, talk: TalkSetting): Thought | null {
   if (hushed(talk, f.now)) return null
   for (const t of thoughts(f, talk.brief)) if (allowed(t, f, m, talk)) return t
   return null
+}
+
+/** For when somebody asks: the most pressing thing that was not said yet, or else the most pressing thing there is. The day has a briefing of its own. */
+export function anything(f: Facts, m: Memory): Thought | null {
+  const all = [...thoughts(f, false)].filter((t) => !/^hello|^back$|^ignored$/.test(t.situation))
+  return all.find((t) => !Object.hasOwn(m.at, t.key)) ?? all[0] ?? null
+}
+
+/** What the sky does to a buddy. Null when nothing is known, or nothing to speak of is going on. */
+export function airOf(f: Pick<Facts, 'now' | 'weather'>): 'rain' | 'snow' | 'cold' | null {
+  const w = f.weather?.data && f.now - (f.weather.okAt ?? f.now) < OLD ? f.weather.data.now : null
+  return !w ? null : SNOW(w.code) ? 'snow' : RAIN(w.code) ? 'rain' : w.feels <= 2 ? 'cold' : null
 }
 
 const KEEP = 4 * 86400e3

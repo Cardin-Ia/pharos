@@ -1,9 +1,9 @@
 import type { BuddyId } from '../store/settings'
+import type { VoiceSetting } from './habits'
 
 /** Reads a buddy's lines out loud with the voices that are installed on this device. Off until somebody turns it on. */
 
-export interface VoiceSetting { on: boolean; volume: number; /** The voiceURI that was picked, or null for the first good one. */ uri: string | null }
-export const VOICE: VoiceSetting = { on: false, volume: 0.8, uri: null }
+export { VOICE, type VoiceSetting } from './habits'
 /** The same voice, but each of them talks in its own way. */
 export const TONE: Record<BuddyId, { pitch: number; rate: number }> = { wick: { pitch: 1.2, rate: 0.98 }, gus: { pitch: 0.85, rate: 1.18 }, pinch: { pitch: 1.6, rate: 0.92 }, bob: { pitch: 0.55, rate: 0.86 } }
 
@@ -87,3 +87,7 @@ export function createVoice(world: VoiceWorld = here(), now: () => number = () =
     dispose: () => { stop(); heard.clear(); synth.removeEventListener?.('voiceschanged', changed); page?.removeEventListener('visibilitychange', hidden) },
   }
 }
+
+let one: Voice | null = null
+/** The voice of this page. There is one, so that a line never talks over another. */
+export const theVoice = () => (one ??= createVoice())

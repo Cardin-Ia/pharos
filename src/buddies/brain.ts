@@ -71,9 +71,12 @@ export interface Brain {
   night: boolean
   /** Seconds left of moving its mouth. */
   talk: number
+  /** How fast it walks, in pixels a second. */
+  pace: number
 }
 
-export const newBrain = (home: number, width: number): Brain => ({ mood: 'idle', age: 0, x: home * width, y: 0, vy: 0, face: home > 0.5 ? -1 : 1, home, goal: null, nextStroll: 14, carrying: null, room: width, thud: 0, act: null, dir: 'right', until: 0, seat: false, then: null, leap: null, pokes: 0, calmFor: 99, bored: 0, nextFidget: 7, night: false, talk: 0 })
+const SPEED = { walk: 62, urgent: 330 }
+export const newBrain = (home: number, width: number): Brain => ({ mood: 'idle', age: 0, x: home * width, y: 0, vy: 0, face: home > 0.5 ? -1 : 1, home, goal: null, nextStroll: 14, carrying: null, room: width, thud: 0, act: null, dir: 'right', until: 0, seat: false, then: null, leap: null, pokes: 0, calmFor: 99, bored: 0, nextFidget: 7, night: false, talk: 0, pace: SPEED.walk })
 
 const go = (b: Brain, mood: Mood) => { if (b.mood !== mood) { b.mood = mood; b.age = 0 } }
 const settle = (b: Brain, room: Room) => {
@@ -86,7 +89,6 @@ const settle = (b: Brain, room: Room) => {
 const begin = (b: Brain, act: Act, dir?: Dir, seconds: number = ACTS[act]) => { b.mood = 'act'; b.act = act; b.age = 0; b.until = seconds; if (dir) b.dir = dir }
 /** Being held or falling comes before everything else. */
 const busy = (b: Brain) => b.mood === 'dragged' || b.mood === 'fall' || b.mood === 'leap'
-const SPEED = { walk: 62, urgent: 330 }
 
 export function arrive(b: Brain, p: Priority, room: Room) {
   b.carrying = p
@@ -104,7 +106,7 @@ export function delivered(b: Brain, room: Room) {
   b.carrying = null
   if (b.mood !== 'deliver' && b.mood !== 'urgent') return
   settle(b, room)
-  if (!room.calm && !b.y && Math.abs(b.x - within(b.home * room.width, room)) > 4) { b.goal = b.home * room.width; go(b, 'walk') }
+  if (!room.calm && !b.y && Math.abs(b.x - within(b.home * room.width, room)) > 4) { b.goal = b.home * room.width; b.pace = SPEED.walk; go(b, 'walk') }
 }
 export function celebrate(b: Brain) { if (!busy(b)) { b.act = null; go(b, 'celebrate'); b.age = 0 } }
 /** Several pokes in a row make it dizzy. How many there were is in `pokes`. */
@@ -148,7 +150,12 @@ export function walkTo(b: Brain, x: number, room: Room, then?: Brain['then']): b
   b.seat = false
   b.then = then ?? null
   if (b.y > 0) { leapTo(b, x, 0, room, then ?? undefined); return true }
-  if (room.calm || Math.abs(within(x, room) - b.x) < 2) { b.x = within(x, room); arriveAt(b, room) } else { b.goal = x; go(b, 'walk') }
+  if (room.calm || Math.abs(within(x, room) - b.x) < 2) { b.x = within(x, room); arriveAt(b, room) } else {
+    b.goal = x
+    // Sent somewhere it does not dawdle: what it is on about would be over before it got there.
+    b.pace = clamp(Math.abs(within(x, room) - b.x) / 2.2, SPEED.walk, SPEED.urgent)
+    go(b, 'walk')
+  }
   return true
 }
 /** Jumps to a place above the floor, like the top edge of a widget. `y` is the height above the floor in pixels. */
@@ -228,7 +235,7 @@ export function step(b: Brain, dt: number, room: Room) {
   if (b.goal !== null) {
     const goal = within(b.goal, room)
     const left = goal - b.x
-    const most = SPEED[b.mood === 'urgent' ? 'urgent' : 'walk'] * dt
+    const most = (b.mood === 'urgent' ? SPEED.urgent : b.pace) * dt
     if (Math.abs(left) <= most) { b.x = goal; b.goal = null; if (b.mood === 'walk') arriveAt(b, room) } else { b.x += Math.sign(left) * most; b.face += (Math.sign(left) - b.face) * Math.min(1, dt * 12) }
   } else if (b.mood !== 'walk') {
     // Standing still, it turns towards the room.
@@ -249,6 +256,7 @@ export function step(b: Brain, dt: number, room: Room) {
     const home = b.home * room.width
     b.goal = within(Math.abs(b.x - within(home, room)) > 30 ? home : home + (room.rand() - 0.5) * 320, room)
     b.nextStroll = 9 + room.rand() * 20
+    b.pace = SPEED.walk
     b.bored = 0
     go(b, 'walk')
   } else if (b.age > b.nextFidget) begin(b, fidget(room))

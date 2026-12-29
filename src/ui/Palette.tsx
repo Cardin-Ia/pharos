@@ -12,6 +12,8 @@ import { runAction, setMode, toggleDnd } from '../engine/run'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
 import { backupNow } from '../store/backup'
+import { askBuddy, hush, unhush } from '../store/buddy'
+import { hushed } from '../buddies/habits'
 import { useDeck } from '../store/deck'
 import { activeProfile, useLayout } from '../store/layout'
 import { notify, useNotifs } from '../store/notifs'
@@ -81,6 +83,7 @@ export function Palette() {
   const layout = useLayout()
   const custom = useSettings((s) => s.customThemes)
   const depth = useSettings((s) => s.depth)
+  const buddyOn = useSettings((s) => s.buddy.on), hushUntil = useSettings((s) => s.hushUntil)
   useEffect(() => { if (open) { setQ(''); setAt('') } }, [open])
   const asked = useMemo(() => parseAsk(q), [q])
   const sum = useMemo(() => (asked ? null : reckon(q)), [q, asked])
@@ -128,6 +131,9 @@ export function Palette() {
           </Command.Group>
           <Command.Group heading="Do">
             <Command.Item onSelect={go(() => ui({ sheet: 'signals' }))}><Icon name="bell" size={16} />Open signals</Command.Item>
+            <Command.Item value="give me the briefing my day wrap-up buddy" onSelect={go(() => askBuddy('brief'))}><Icon name="book-open" size={16} />Give me the briefing</Command.Item>
+            <Command.Item value="talk to me buddy" onSelect={go(() => askBuddy('talk'))}><Icon name="sparkles" size={16} />Talk to me</Command.Item>
+            {buddyOn && (hushed({ hushUntil }, Date.now()) ? <Command.Item value="let the buddy talk again unhush" onSelect={go(unhush)}><Icon name="bell" size={16} />Let the buddy talk again</Command.Item> : <Command.Item value="hush the buddy for an hour quiet" onSelect={go(() => hush(60))}><Icon name="moon" size={16} />Hush the buddy for an hour</Command.Item>)}
             <Command.Item onSelect={go(() => ui({ editing: true }))}><Icon name="layout-grid" size={16} />Edit this layout</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'widgets', editing: true }))}><Icon name="sparkles" size={16} />Add a widget</Command.Item>
             <Command.Item onSelect={go(() => toggleDnd('toggle'))}><Icon name="bell-off" size={16} />Toggle do not disturb</Command.Item>

@@ -22,6 +22,7 @@ import { HotkeyInput } from './DeckEditor'
 import { eraseAll, exportFile, importFile } from './io'
 import { install, useInstall } from '../platform/install'
 import { Backups } from './Backups'
+import { BuddySettings } from './BuddySettings'
 import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
 import { SystemAlerts } from './SystemAlerts'
 import { toCalendar } from './toCalendar'
@@ -29,13 +30,13 @@ import { testSignal } from './Palette'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 
-const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
+const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['buddy', 'Buddy'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
 
 export function SettingsSheet() {
   const open = useUi((s) => s.sheet === 'settings')
   const tab = useUi((s) => s.settingsTab)
   if (!open) return null
-  const V = { general: General, alerts: Alerts, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
+  const V = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Settings" className="wide settings">
       <nav className="tabs" aria-label="Settings sections">{TABS.map(([id, name]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => ui({ settingsTab: id })}>{name}</button>)}</nav>
@@ -156,7 +157,7 @@ function Alerts() {
       <Sources />
       <SystemAlerts />
       <Row title="Warn me before events" hint="Minutes ahead of each calendar event."><Slider label="Minutes before events" min={0} max={60} step={5} value={s.eventLead} show={(v) => `${v} min`} set={(eventLead) => s.set({ eventLead })} /></Row>
-      <Row title="First light" hint="One quiet summary of your day each morning."><Switch label="First light" on={s.brief} set={(brief) => s.set({ brief })} /></Row>
+      <Row title="First light" hint="One quiet summary of your day each morning. When a buddy reads you the day, this one stays away."><Switch label="First light" on={s.brief} set={(brief) => s.set({ brief })} /></Row>
       <Row title="Try it" wide><span className="chips">{(['low', 'normal', 'high', 'urgent'] as const).map((p) => <Button small key={p} onClick={() => { ui({ sheet: 'none' }); testSignal(p) }}>{p[0]!.toUpperCase() + p.slice(1)}</Button>)}</span></Row>
       <Row title="In your own calendar" hint="A file with your reminders, deadlines and dated tasks. Your calendar rings a day and an hour before each one, also when Pharos is closed. Bring in a new one after changes, it updates what is there."><Button small onClick={() => void toCalendar()}>Make a file</Button></Row>
       <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{dueText(r.at, Date.now(), { h24: s.clock24 })}{r.repeat ? `, ${repeatAt(r.repeat, r.at, s.clock24)}` : r.before ? `, ${leadText(r.before.ms)}` : ''}{quietNow(s, new Date(r.at)) && '. During quiet hours, and it will still ring'}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>

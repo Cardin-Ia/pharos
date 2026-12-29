@@ -16,6 +16,7 @@ import { onSaveFailed, transact } from '../store/persist'
 import { useLive } from '../store/live'
 import { fresh, land, notify, onArrival, useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
+import { buddyHasMorning } from '../store/buddy'
 import { seedDemo } from './demo'
 import { refresh } from './feeds'
 import { runAction } from './run'
@@ -177,7 +178,7 @@ export function briefText(now = new Date()): string {
 
 function checkBrief(now: Date) {
   const s = settings()
-  if (!s.brief || !s.welcomed || now.getHours() < 5 || quietNow(s, now)) return
+  if (!s.brief || !s.welcomed || now.getHours() < 5 || quietNow(s, now) || buddyHasMorning(now.getTime())) return
   const body = briefText(now)
   if (body) notify({ title: 'First light', body, source: 'Pharos', kind: 'info', priority: 'low', dedupeKey: `brief:${localDay(now.getTime())}` })
 }
