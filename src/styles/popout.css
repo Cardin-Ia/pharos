@@ -4,6 +4,7 @@
 .part-grid > .card { height: auto; grid-column: span 2; grid-row: span 3; transform: none; }
 .part-grid > .part-s { grid-column: span 1; grid-row: span 2; }
 .part-grid > .part-l { grid-row: span 5; }
+.part-grid > .part-s:only-child { grid-column: span 2; }
 @container parts (max-width: 270px) { .part-grid > .part-s { grid-column: span 2; } }
 @container parts (min-width: 640px) { .part-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
 @container parts (min-width: 1000px) { .part-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -24,6 +25,7 @@ html[data-role='pop'] { background: var(--bg); }
 .pop-body[data-kind='w'] > .card:not(.bare) { box-shadow: none; }
 .pop-body > .empty { padding: 20px; }
 .pop-body .island-panel { width: auto; max-width: 980px; margin-inline: auto; max-height: none; padding: 4px 4px 12px; }
+:is(.pop, .pop-here) :is(.island-do button, .island-keys .key) { border-radius: min(var(--r), 18px); }
 .pop .arrivals { top: 10px; right: 10px; width: calc(100vw - 20px); max-width: 390px; }
 .pop :is(.icon-btn) { min-width: 32px; min-height: 32px; }
 .pop-here { width: min(560px, 100vw); }
@@ -35,7 +37,8 @@ html[data-role='pop'] { background: var(--bg); }
 .beneath[data-side='right'] { padding-right: 98px; }
 .beneath[data-side='left'] { padding-left: 98px; }
 .beneath[data-side] { padding-top: calc(var(--demo) + 16px); }
-.beneath + .way-back { bottom: max(16px, env(safe-area-inset-bottom)); }
+.beneath + .way-back { opacity: 1; bottom: max(16px, env(safe-area-inset-bottom)); }
+.beneath + .way-back :is(.btn, .icon-btn) { background: var(--surface); }
 .pop-offer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 16px; padding: 12px 16px; border-radius: var(--r); background: color-mix(in oklab, var(--surface) 88%, transparent); border: max(1px, var(--border)) solid var(--line); }
 .pop-offer > div { display: grid; gap: 2px; flex: 1 1 260px; }
 .pop-offer small { color: var(--dim); max-width: 70ch; }

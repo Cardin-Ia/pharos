@@ -25,7 +25,7 @@
 .timer-ring { fill: none; stroke-width: 3; }
 .timer-ring circle { stroke: var(--well-2); }
 .timer-ring circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 1s linear; }
-.island-panel { display: grid; gap: 14px; max-height: calc(100dvh - 40px); overflow: hidden auto; scrollbar-width: none; width: min(440px, calc(100vw - 20px)); padding: 14px 16px 16px; }
+.island-panel { display: grid; gap: 14px; max-height: calc(100dvh - var(--demo) - 28px); overflow: hidden auto; scrollbar-width: none; width: min(440px, calc(100vw - 20px)); padding: 14px 16px 16px; }
 .island-panel > header { display: flex; align-items: center; gap: 10px; }
 .island-panel > header > b { font: 700 1.45rem/1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); }
 .island-panel > header > span { flex: 1; color: var(--dim); font-size: 0.82rem; }

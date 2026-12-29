@@ -19,7 +19,8 @@ async function open(options, demo) {
   const c = await browser.newContext(options)
   // Nothing leaves the machine during a test.
   await c.route((u) => u.hostname !== 'localhost', (r) => r.abort())
-  if (demo) await c.addInitScript(() => localStorage.setItem('pharos:demo', '1'))
+  // This runs in frames as well, and a framed page may not have any storage.
+  if (demo) await c.addInitScript(() => { try { localStorage.setItem('pharos:demo', '1') } catch { /* Not one of ours. */ } })
   const p = await c.newPage()
   p.on('pageerror', (e) => problems.push(e.message))
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
@@ -407,7 +408,102 @@ async function connect() {
   check('disconnecting empties the other tab as well, and deletes the key', await until(async () => !(await b.locator('body').innerText()).includes('Gull Point')) && !(await b.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('the-right-key'))))
   await c.close()
 }
-const parts = { connect, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+/** Modes that hold what somebody puts in them, and the window that stays on top of other tabs. */
+async function modes() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  const c = p.context()
+  /** The page inside the floating window. The window itself is empty but for a frame. */
+  const out = async () => { let f = null; await until(async () => { for (const w of c.pages()) { if (w === p) continue; f = w.frames().find((x) => x.url().includes('role=pop')); if (f && (await f.locator('.pop-main').count().catch(() => 0))) return true } f = null; return false }); return f }
+  const outShot = async (n) => { const w = c.pages().find((x) => x !== p); if (w) { await w.setViewportSize({ width: 460, height: 600 }).catch(() => {}); await w.waitForTimeout(500); await shot(w, n) } }
+  const none = () => until(async () => c.pages().length === 1)
+  const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(350); await p.keyboard.press('Enter') }
+  const mode = async (name) => { await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).click() }
+  const drawer = p.locator('dialog.contents')
+  const rows = () => drawer.locator('.part-rows li[data-part] b').allInnerTexts()
+
+  // The island and the dock are as they were until somebody changes them.
+  await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitem', { name: /What is in each mode/ }).click(); await drawer.waitFor()
+  check('the island starts with what it always had', (await rows()).join() === 'Focus timer,Quiet button,Commands,Dashboard,What is next,Deck buttons,Signals', (await rows()).join())
+  await drawer.getByLabel('Find something to add').fill('scratch'); await drawer.locator('.picker button').first().click()
+  await drawer.getByLabel('Find something to add').fill('tasks'); await drawer.locator('.picker button', { hasText: 'A list that' }).click()
+  await drawer.getByLabel('Find something to add').fill('')
+  await drawer.getByRole('radiogroup', { name: 'Size of Tasks' }).getByRole('radio', { name: 'S' }).click()
+  await drawer.getByRole('button', { name: 'Take Quiet button out' }).click()
+  const grip = drawer.getByRole('button', { name: /^Move Tasks/ }); await grip.focus(); for (let i = 0; i < 6; i++) { await p.keyboard.press('ArrowUp'); await p.waitForTimeout(60) }
+  check('widgets go in, move and come out', /^Focus timer,Tasks|^Tasks/.test((await rows()).join()) && !(await rows()).includes('Quiet button'), (await rows()).join())
+  const wanted = (await rows()).join()
+  await drawer.getByRole('button', { name: /^Undo/ }).click(); check('a step can be undone', (await rows()).join() !== wanted); await drawer.getByRole('button', { name: /^Redo/ }).click(); check('and done again', (await rows()).join() === wanted)
+  await shot(p, 'contents')
+  await drawer.getByRole('radio', { name: 'Side dock' }).click(); await drawer.getByLabel('Find something to add').fill('notes'); await drawer.locator('.picker button', { hasText: 'Quick colored' }).click()
+  check('each mode has its own', !(await rows()).includes('Tasks') && (await rows()).includes('Notes'), (await rows()).join())
+  await drawer.getByRole('button', { name: 'Done' }).click()
+
+  // Picking the island is a click, so it opens in its own window at once.
+  await mode('Island')
+  let f = await out()
+  check('the island opens in a window of its own', !!f)
+  check('with the widgets that were put in it', await f.locator('.w-tasks').waitFor({ timeout: 8000 }).then(() => true, () => false) && await f.locator('.w-scratchpad').count() === 1)
+  await outShot('pop-island'); await shot(p, 'mode-island-out')
+  check('the tab says where it is, and keeps the dashboard', await p.getByText('The island is in its own window').isVisible() && await p.locator('.board .card').count() > 3)
+  // Both are the same thing: what is typed in one shows in the other.
+  await f.getByLabel(/Scratch/i).locator('textarea').or(f.locator('.w-scratchpad textarea')).first().fill('Written in the small window'); await p.waitForTimeout(700)
+  await p.locator('.island-rest').click()
+  check('what is written there shows in the tab', await until(() => p.locator('.island .w-scratchpad textarea').inputValue().then((v) => v === 'Written in the small window', () => false)))
+  await shot(p, 'mode-island-open')
+  await p.evaluate(() => { document.activeElement?.blur?.() })
+  // Another theme reaches it, and a menu opens inside it and not in the tab.
+  const ground = () => f.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg'))
+  const was = await ground(); await p.keyboard.press('Escape'); await p.waitForTimeout(300)
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('theme '); await p.waitForTimeout(300); await p.locator('.palette [cmdk-item]', { has: p.locator('.theme-dot') }).nth(3).click()
+  check('a new theme reaches it', await until(async () => (await ground()) !== was))
+  // A signal shows inside it.
+  await command('send a test signal'); check('a signal shows inside it', await f.locator('.arrival').first().waitFor({ timeout: 6000 }).then(() => true, () => false)); await outShot('pop-signal')
+  await f.locator('.arrival').first().getByRole('button', { name: 'Snooze' }).click(); check('and its menu opens there', await f.locator('.menu').isVisible() && !(await p.locator('.menu').count())); await p.waitForTimeout(100); await f.locator('.menu button').first().press('Escape')
+  await p.getByRole('button', { name: 'Bring it back' }).click(); check('bringing it back closes the window', await none())
+
+  // The dock: a widget opens next to it.
+  await p.getByRole('button', { name: 'Dashboard' }).first().click(); await mode('Side dock'); f = await out(); check('the side dock pops out as well', !!f && await f.locator('.w-notes').waitFor({ timeout: 8000 }).then(() => true, () => false)); await outShot('pop-dock')
+  await p.locator('.dock').getByRole('button', { name: 'Notes' }).click(); check('a widget in the dock opens next to it', await p.locator('.dock-fly .w-notes').isVisible()); await p.waitForTimeout(300); await shot(p, 'dock-widget'); await p.keyboard.press('Escape'); check('and Escape closes it', !(await p.locator('.dock-fly').count()))
+  await p.locator('.way-back').getByRole('button', { name: 'Dashboard' }).click(); check('leaving the mode takes its window along', await none())
+
+  // One widget, a page and the buddy.
+  await command('pop out: this page'); f = await out(); check('a whole page pops out', !!f && await f.locator('.part-grid .card').count() > 5); await outShot('pop-page')
+  await command('pop out: tasks'); await p.waitForTimeout(600); f = await out(); check('one widget takes its place', c.pages().length === 2 && !!f && await f.locator('.card').count() === 1 && await f.locator('.w-tasks').count() === 1); await outShot('pop-widget')
+  await command('pop out: your buddy'); await p.waitForTimeout(600); f = await out(); check('the buddy pops out and leaves the tab', !!f && await f.locator('.buddy').waitFor({ timeout: 20_000 }).then(() => true, () => false) && await until(async () => !(await p.locator('.buddy').count()))); await outShot('pop-buddy')
+  await c.pages().find((x) => x !== p).close(); check('closed by hand, it comes back to the tab', await p.locator('.buddy').waitFor({ timeout: 20_000 }).then(() => true, () => false))
+
+  // A player is never in two places.
+  await p.getByRole('button', { name: 'Edit layout' }).click(); await p.getByRole('button', { name: 'Add a widget' }).click(); await p.getByLabel('Find a widget').fill('web player'); await p.locator('.picker button').first().click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click()
+  const web = p.locator('.card.w-webpage'); await web.getByLabel('Address').fill('https://youtu.be/dQw4w9WgXcQ'); await web.getByLabel('Address').press('Enter'); await web.locator('iframe').waitFor()
+  await web.getByRole('button', { name: 'Pop out' }).click(); f = await out()
+  check('the player moves over', !!f && await f.locator('.w-webpage iframe').waitFor({ timeout: 8000 }).then(() => true, () => false) && await until(async () => !(await web.locator('iframe').count())))
+  check('and the tab says so', await web.getByText('The player is in the pop-out').isVisible()); await web.scrollIntoViewIfNeeded(); await shot(p, 'player-out')
+  await web.getByRole('button', { name: 'Bring it back' }).click(); check('it plays in the tab again', await none() && await web.locator('iframe').waitFor().then(() => true, () => false))
+  await c.close()
+
+  // Without the floating window it is an ordinary one, and says so once.
+  const old = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await old.route((u) => u.hostname !== 'localhost', (r) => r.abort()); await old.addInitScript(() => { localStorage.setItem('pharos:demo', '1'); delete window.documentPictureInPicture })
+  const q = await old.newPage(); q.on('pageerror', (e) => problems.push(e.message)); await q.goto(`http://localhost:${PORT}/`); await q.waitForSelector('.stage')
+  await q.getByRole('button', { name: 'Change mode' }).first().click(); const [w] = await Promise.all([old.waitForEvent('page'), q.getByRole('menuitem', { name: /Pop out this page/ }).click()])
+  check('elsewhere it is a normal window that says it cannot stay in front', await w.getByText('cannot keep a window in front').waitFor({ timeout: 8000 }).then(() => true, () => false)); await w.setViewportSize({ width: 460, height: 600 }); await w.waitForTimeout(500); await shot(w, 'pop-window')
+  await w.getByRole('button', { name: 'Got it' }).click(); await w.reload(); await w.locator('.part-grid').waitFor(); check('and only says it once', !(await w.locator('.pop-note').count()))
+  // Something with no room there opens in the tab it came from.
+  await w.evaluate(() => 0); await old.close()
+
+  // A phone: the same contents, on the page itself.
+  const ph = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
+  await ph.evaluate(() => { delete window.documentPictureInPicture })
+  await ph.getByRole('button', { name: 'Change mode' }).first().click(); await ph.getByRole('menuitemradio', { name: /^Island/ }).click(); await ph.locator('.pop-offer').waitFor(); await ph.waitForTimeout(400); await shot(ph, 'phone-island')
+  check('on a phone nothing sticks out in island mode', await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await ph.getByRole('button', { name: 'Open it' }).click(); check('on a phone it opens on the page', await ph.locator('dialog.pop-here .island-do').waitFor({ timeout: 8000 }).then(() => true, () => false)); await ph.waitForTimeout(400); await shot(ph, 'phone-pop'); await ph.keyboard.press('Escape')
+  await ph.getByRole('button', { name: 'Choose what is in it' }).click(); await ph.locator('dialog.contents').waitFor(); await ph.waitForTimeout(400); await shot(ph, 'phone-contents')
+  const small = await ph.locator('dialog.contents').locator('.part-rows button, footer button, .picker button').evaluateAll((l) => l.map((b) => b.getBoundingClientRect()).filter((r) => r.width && (r.height < 39 || r.width < 33)).length)
+  check('what is pressed there is big enough for a thumb', small === 0, `${small} too small`)
+  check('on a phone nothing sticks out there', await ph.evaluate(() => { const d = document.querySelector('dialog.contents .dialog-body'); return d.scrollWidth <= d.clientWidth + 1 }))
+  await ph.context().close()
+}
+const parts = { connect, modes, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

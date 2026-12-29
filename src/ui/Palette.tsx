@@ -143,10 +143,10 @@ export function Palette() {
             {MODES.map((m) => <Command.Item key={m.id} value={`mode ${m.name}`} disabled={m.id === 'tray' && !caps.tray} onSelect={go(() => setMode(m.id as Mode))}><Icon name={m.icon} size={16} />{m.name}{m.id === 'tray' && !caps.tray && <DesktopBadge />}</Command.Item>)}
           </Command.Group>
           {(!q || /\b(pop|float|window|pin)/i.test(q)) && <Command.Group heading="Pop out">
-            {activePage(layout).items.flatMap((i) => i.widgets).map((w) => WIDGETS[w.type] && <Command.Item key={w.id} value={`pop out ${WIDGETS[w.type]!.name} float window ${w.id}`} onSelect={go(() => void popOut(`w:${w.id}`))}><PictureInPicture2 size={16} />Pop out: {typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : WIDGETS[w.type]!.name}</Command.Item>)}
-            <Command.Item value="pop out this page float window" onSelect={go(() => void popOut(`p:${activePage(layout).id}`))}><PictureInPicture2 size={16} />Pop out: this page</Command.Item>
-            {PLACES.map((p) => <Command.Item key={p} value={`pop out mode ${PLACE_INFO[p].name} float window`} onSelect={go(() => void popOut(`m:${p}`))}><PictureInPicture2 size={16} />Pop out: {PLACE_INFO[p].name}</Command.Item>)}
-            {buddyOn && <Command.Item value="pop out the buddy float window" onSelect={go(() => void popOut('buddy'))}><PictureInPicture2 size={16} />Pop out: your buddy</Command.Item>}
+            {activePage(layout).items.flatMap((i) => i.widgets).map((w) => WIDGETS[w.type] && <Command.Item key={w.id} value={`pop out: ${WIDGETS[w.type]!.name} float window ${w.id}`} onSelect={go(() => void popOut(`w:${w.id}`))}><PictureInPicture2 size={16} />Pop out: {typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : WIDGETS[w.type]!.name}</Command.Item>)}
+            <Command.Item value="pop out: this page float window" onSelect={go(() => void popOut(`p:${activePage(layout).id}`))}><PictureInPicture2 size={16} />Pop out: this page</Command.Item>
+            {PLACES.map((p) => <Command.Item key={p} value={`pop out: ${PLACE_INFO[p].name} float window`} onSelect={go(() => void popOut(`m:${p}`))}><PictureInPicture2 size={16} />Pop out: {PLACE_INFO[p].name}</Command.Item>)}
+            {buddyOn && <Command.Item value="pop out: your buddy float window" onSelect={go(() => void popOut('buddy'))}><PictureInPicture2 size={16} />Pop out: your buddy</Command.Item>}
           </Command.Group>}
           <Command.Group heading="Do">
             <Command.Item value="what is in each mode island dock deck taskbar contents customize" onSelect={go(() => ui({ sheet: 'modes', settingsTab: 'island' }))}><Icon name="layout-grid" size={16} />What is in each mode</Command.Item>
