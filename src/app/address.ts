@@ -1,5 +1,5 @@
 import { parseWhen } from '../core/capture'
-import { readCopy, withCopy } from '../phone/copy'
+import { type Copy, freshOf, readCopy, withCopy } from '../phone/copy'
 import { useData } from '../store/data'
 import { findCode } from '../share/find'
 import { settings, useSettings } from '../store/settings'
@@ -7,13 +7,17 @@ import { confirmBox, toast, ui } from '../store/ui'
 
 async function takeCopy(hash: string) {
   history.replaceState(history.state, '', location.pathname + location.search)
-  const c = await readCopy(hash)
-  const n = c ? c.tasks.length + c.deadlines.length + c.reminders.length + c.notes.length : 0
-  if (!c || !n) { toast('That copy could not be read.', 'bad'); return }
+  const all = await readCopy(hash)
+  const count = (x: Copy) => x.tasks.length + x.deadlines.length + x.reminders.length + x.notes.length
+  if (!all || !count(all)) { toast('That copy could not be read.', 'bad'); return }
+  const c = freshOf(useData.getState(), all)
+  const [n, had] = [count(c), count(all) - count(c)]
+  if (!n) { toast(had === 1 ? 'What is in that copy is already here. Nothing was added.' : `All ${had} things in that copy are already here. Nothing was added.`); return }
   const titles = [...c.deadlines, ...c.tasks, ...c.reminders].map((x) => x.title).concat(c.notes.map((x) => x.text.split('\n')[0]!))
-  if (!(await confirmBox({ title: `Add ${n === 1 ? 'this' : `these ${n}`} to Pharos on this device?`, body: 'They came with the address you opened. What you have here stays as it is.', code: titles.join('\n'), yes: 'Add' }))) return
+  if (!(await confirmBox({ title: `Add ${n === 1 ? 'this' : `these ${n}`} to Pharos on this device?`, body: `They came with the address you opened. What you have here stays as it is.${had ? ` ${had} more ${had === 1 ? 'is' : 'are'} here already.` : ''}`, code: titles.join('\n'), yes: 'Add' }))) return
+  const added = count(freshOf(useData.getState(), c))
   useData.setState((d) => withCopy(d, c))
-  toast(`Added ${n}.`, 'good')
+  toast(added ? `Added ${added}.` : 'All of it was here already.', 'good')
 }
 
 /** A link with a theme or a layout in it, like #share=pharos1.abc. It opens the preview, and that asks before anything changes. */

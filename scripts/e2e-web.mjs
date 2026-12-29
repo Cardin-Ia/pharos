@@ -335,6 +335,8 @@ async function pocket() {
   check('a copy asks before anything goes in', await ask.waitFor({ timeout: 8000 }).then(() => true, () => false) && !w.url().includes('#copy') && await ask.getByText('Pack the boat').isVisible()); await shot(w, 'copy-ask')
   await ask.getByRole('button', { name: 'Add' }).click()
   check('and then it is there', await w.getByText('Added 2.').waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await w.waitForTimeout(600); await w.goto('about:blank'); await w.goto(`http://localhost:${PORT}/#copy=${hash}`)
+  check('scanned again it says that nothing is new', await w.getByText('All 2 things in that copy are already here.').waitFor({ timeout: 8000 }).then(() => true, () => false))
   await w.getByRole('button', { name: 'Settings' }).first().click()
   await w.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click(); await w.waitForTimeout(500); await shot(w, 'settings-phone')
   await w.getByRole('button', { name: 'Show the code' }).click()

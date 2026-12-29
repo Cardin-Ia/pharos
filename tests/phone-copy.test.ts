@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { makeCopy, readCopy, withCopy, type Copy } from '../src/phone/copy'
+import { freshOf, makeCopy, readCopy, withCopy, type Copy } from '../src/phone/copy'
 
 const now = 1_800_000_000_000
 const day = 86400e3
@@ -37,4 +37,32 @@ it('reads nothing it does not know, whoever made the address', async () => {
   expect(got).toEqual({ tasks: [{ id: 'x', title: 'Fine', done: false, createdAt: now }], deadlines: [], reminders: [], notes: [] })
   // A few letters that unpack into a great deal are refused.
   expect(await readCopy(await pack([['n', 'x', 'a'.repeat(900_000)]]))).toBeNull()
+})
+it('says what is cut and what stays behind, by name', async () => {
+  const none: Copy = { tasks: [], deadlines: [], reminders: [], notes: [] }
+  const long = await makeCopy({ ...none, notes: [{ id: 'n', text: 'a'.repeat(5000), updatedAt: 1, tint: 0 }], reminders: [{ id: 'r', title: 'Pills', at: now + 1, priority: 'high', repeat: { every: 'day', n: 1 } }] }, now)
+  expect(long).toMatchObject({ sent: 1, left: 0, out: [], cut: ['a'.repeat(60)], repeats: 1 })
+  expect((await readCopy(hash(long.url), now))!.notes[0]!.text.length).toBe(4000)
+  // Letters that pack well fit in the picture, and still have to be few enough to be read again.
+  const many = await makeCopy({ ...none, notes: Array.from({ length: 90 }, (_, i) => ({ id: `n${i}`, text: 'b'.repeat(4000), updatedAt: 1, tint: 0 })) }, now)
+  expect(many.sent).toBeGreaterThan(0)
+  expect(many.out.length).toBe(90 - many.sent)
+  expect((await readCopy(hash(many.url), now))!.notes).toHaveLength(many.sent)
+})
+it('counts only what was not there yet', async () => {
+  const c = await makeCopy(mine(3), now)
+  const got = (await readCopy(hash(c.url), now))!
+  const first = freshOf(mine(1), got)
+  expect([first.tasks.length, first.deadlines.length, first.reminders.length, first.notes.length]).toEqual([1, 0, 0, 0])
+  const after = { ...mine(1), ...withCopy(mine(1), got) }
+  expect(Object.values(freshOf(after, got)).flat()).toEqual([])
+})
+it('takes a day along as a day', async () => {
+  const zone = process.env.TZ
+  try {
+    process.env.TZ = 'Europe/Brussels'
+    const c = await makeCopy({ tasks: [{ id: 't', title: 'Pack', done: false, createdAt: 1, due: new Date(2030, 0, 5).getTime(), dueDay: true }], deadlines: [], reminders: [], notes: [] }, now)
+    process.env.TZ = 'America/Los_Angeles'
+    expect((await readCopy(hash(c.url), now))!.tasks[0]).toMatchObject({ due: new Date(2030, 0, 5).getTime(), dueDay: true })
+  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone }
 })

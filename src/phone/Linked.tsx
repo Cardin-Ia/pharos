@@ -59,14 +59,20 @@ export function LinkSettings() {
   )
 }
 
+const names = (l: string[]) => l.slice(0, 12).map((x) => `"${x}"`).join(', ') + (l.length > 12 ? ` and ${l.length - 12} more` : '')
 function CopyBox({ close }: { close: () => void }) {
   const d = useData()
-  const [got, set] = useState<{ img: string; sent: number; left: number } | null>(null)
+  const [got, set] = useState<(Awaited<ReturnType<typeof makeCopy>> & { img: string }) | null>(null)
   useEffect(() => { void makeCopy(d).then(async (c) => set({ ...c, img: await qr.toDataURL(c.url, { margin: 2, width: 880, errorCorrectionLevel: 'L' }) })) }, [d])
   return (
     <Dialog open onClose={close} title="Take a copy to your phone" footer={<><span className="grow" /><Button tone="main" onClick={close}>Done</Button></>}>
-      {!got ? <p role="status">Making the code.</p> : !got.sent ? <p>There is nothing open to take along yet.</p> : <div className="copy-qr"><img src={got.img} alt="QR code with a copy of your tasks, dates, reminders and notes" /><p>Scan it with the camera of your phone. Pharos opens there and asks before it adds anything.</p>
-        <p className="fine">{got.sent} {got.sent === 1 ? 'thing fits' : 'things fit'} in the code{got.left ? `, ${got.left} did not. Use Export under Your data for all of it` : ''}. It is all inside the picture and is not sent to anyone, so do not share the picture itself.</p></div>}
+      {!got ? <p role="status">Making the code.</p> : !got.sent ? <p>{got.left ? 'What you have is too long for one code.' : got.repeats ? 'There is nothing to take along but reminders that repeat.' : 'There is nothing open to take along yet.'}</p> : <div className="copy-qr"><img src={got.img} alt="QR code with a copy of your tasks, dates, reminders and notes" /><p>Scan it with the camera of your phone. Pharos opens there and asks before it adds anything.</p>
+        <p className="fine">{got.sent} {got.sent === 1 ? 'thing is' : 'things are'} in the code. It is all inside the picture and is not sent to anyone, so do not share the picture itself.</p></div>}
+      {got && (got.left > 0 || got.cut.length > 0 || got.repeats > 0) && <div className="fine" role="status">
+        {got.cut.length > 0 && <p>Too long, so only the start goes along: {names(got.cut)}.</p>}
+        {got.left > 0 && <p>{got.left} did not fit and {got.left === 1 ? 'stays' : 'stay'} here: {names(got.out)}.</p>}
+        {got.repeats > 0 && <p>{got.repeats === 1 ? 'One reminder that repeats stays' : `${got.repeats} reminders that repeat stay`} here.</p>}
+        <p>Use Export under Your data to take everything.</p></div>}
     </Dialog>
   )
 }
