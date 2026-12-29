@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:14:16Z
+Heartbeat: 2026-12-29T12:24:40Z
 Status: IN PROGRESS
 
 ## Exact next step
-Phase 0 review in (9 should-fix). A fixes them on phase-0 in worktree pharos-0, then merges into phase-1. New reviewer reads phase-1 f425372..c03f2db in pharos-r
+Phase 0 merged to main; watch CI and live site, then merge into phase-1 with the offline branch
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -13,6 +13,7 @@ Phase 0 review in (9 should-fix). A fixes them on phase-0 in worktree pharos-0, 
 - Phase 0 complete on branch phase-0, pushed; unit 379 pass, web and desktop browser tests pass
 - Phase 1 core: repeats, rules, statistics, search, sums, keys (tests green)
 - Phase 0 review done, no blockers
+- Phase 0 review fixes done and merged to main
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
