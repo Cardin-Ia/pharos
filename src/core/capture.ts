@@ -161,6 +161,9 @@ const BEFORE = new RegExp(`^remind(?:\\s+me)?\\s+${LONG}\\s+(?:before|ahead of)\
 /** "add task read chapter 3" and "new note" mean what "task" and "note" mean. */
 const plain = (input: string) => input.trim().replace(/^(?:please\s+)?(?:add|new|create|make|set|start)\s+(?:an?\s+|the\s+|me\s+an?\s+)?(?=(?:task|to-?do|note|reminder|deadline|timer|focus)\b(?!\s+lists?\b))/i, '')
 
+/** What is typed where everything is a reminder, with or without "remind me" in front. */
+export const asReminder = (text: string) => (/^(?:remind me|reminder)\b/i.test(text.trim()) ? text.trim() : `remind me ${text.trim()}`)
+
 /** A reminder that was asked for but cannot be set as it was said. */
 export interface Unclear { /** What is in the way, as a sentence. */ why: string; /** What may have been meant. Nothing is set until one is picked. */ offer: Remind[] }
 /** Why `parseCapture` gave nothing for a reminder. Null for everything else, and for a reminder it can read. */

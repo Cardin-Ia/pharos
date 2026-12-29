@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseCapture, parseWhen, unclear } from '../src/core/capture'
+import { asReminder, parseCapture, parseWhen, unclear } from '../src/core/capture'
 import { cleanRepeat, keepClock, nextTime, parseRepeat, repeatAt, repeatText } from '../src/core/repeat'
 import { calc, convert, copyText, reckon } from '../src/core/sums'
 import { maybes, parseAsk } from '../src/core/ask'
@@ -203,6 +203,12 @@ describe('repeats said in other ways', () => {
   })
   it('offers to write down what was meant, without a time it could not read', () => {
     expect(maybes('remind me to call every monday until march', now)).toEqual([{ kind: 'task', title: 'call every monday until march' }, { kind: 'note', text: 'remind me to call every monday until march' }])
+  })
+  it('takes a reminder without the words in front, where only reminders go', () => {
+    const c = (s: string) => parseCapture(asReminder(s), now)
+    expect(c('2 hours before the essay is due')).toEqual({ kind: 'before', ms: 2 * 3600e3, words: 'essay' }); expect(c('remind me a day before the exam')).toMatchObject({ kind: 'before', words: 'exam' })
+    expect(c('stretch every 2 hours')).toMatchObject({ kind: 'reminder', title: 'stretch' }); expect(c('remind Sam to pay friday 5pm')).toMatchObject({ title: 'remind Sam to pay' }); expect(c('to call mum tomorrow')).toMatchObject({ title: 'call mum' })
+    expect(unclear(asReminder('stretch every 30 minutes'), now)!.why).toContain('"every 30 minutes"'); expect(unclear(asReminder('call mum'), now)!.why).toMatch(/^Say when/)
   })
   it('stays quick on long nonsense', () => {
     const t0 = performance.now()
