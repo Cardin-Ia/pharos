@@ -82,6 +82,8 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
     }
   } else {
     at.setHours(part ?? 9, 0, 0, 0)
+    // "today" said in the afternoon means later today, not this morning.
+    if (part === null && at.getTime() <= now.getTime() && at.toDateString() === now.toDateString() && day) { at.setHours(18, 0, 0, 0); if (at <= now) at.setTime(Math.min(now.getTime() + 3600e3, new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59).getTime())) }
     if (!day && at.getTime() <= now.getTime()) { at.setDate(at.getDate() + 1); if (part !== 24) at.setHours(part ?? 9, 0, 0, 0) }
   }
   return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim(), timed: !!tm || part !== null }
@@ -116,13 +118,14 @@ function firstTime(rest: string, repeat: Repeat, now: Date): { title: string; at
 
 export function parseCapture(input: string, now = new Date()): Capture | null {
   // "add task read chapter 3" and "new note" mean what "task" and "note" mean.
-  const s = input.trim().replace(/^(?:please\s+)?(?:add|new|create|make|set|start)\s+(?:an?\s+|the\s+|me\s+an?\s+)?(?=(?:task|to-?do|note|reminder|deadline|timer|focus)\b)/i, '')
-  let m = s.match(/^(?:start\s+)?(\d+(?:\.\d+)?)\s*-?(minutes?|mins?|m|hours?|hrs?|h)(?:\s+(?:of\s+)?(timer|focus|break))?(?:\s+(?:on|for|of)?\s*(.+))?$/i)
+  const s = input.trim().replace(/^(?:please\s+)?(?:add|new|create|make|set|start)\s+(?:an?\s+|the\s+|me\s+an?\s+)?(?=(?:task|to-?do|note|reminder|deadline|timer|focus)\b(?!\s+lists?\b))/i, '')
+  if (/^(?:tasks?|to[- ]?do)\s+lists?$/i.test(s)) return null
+  let m = s.match(/^(?:(?:start|set|make|begin)\s+)?(?:an?\s+)?(\d+(?:\.\d+)?)\s*-?(minutes?|mins?|m|hours?|hrs?|h)(?:\s+(?:of\s+)?(timer|focus|break))?(?:\s+(?:on|for|of)?\s*(.+))?$/i)
   if (m && (/^start\s/i.test(s) || m[3] || !m[4])) {
     const minutes = parseFloat(m[1]!) * (m[2]!.toLowerCase().startsWith('h') ? 60 : 1)
     return minutes > 0 && minutes <= 1440 ? { kind: 'timer', minutes, label: m[3]?.toLowerCase() === 'break' ? 'Break' : m[4] || undefined, ...(!/timer|break/i.test(m[3] ?? '') && { work: true as const }) } : null
   }
-  m = s.match(/^(?:timer|focus)\s+(\d+(?:\.\d+)?)(?:\s*(minutes?|mins?|m|hours?|hrs?|h)(?=\s|$))?(?:\s+(.*))?$/i)
+  m = s.match(/^(?:timer|focus)\s+(?:for\s+)?(\d+(?:\.\d+)?)(?:\s*(minutes?|mins?|m|hours?|hrs?|h)(?=\s|$))?(?:\s+(.*))?$/i)
   if (m) {
     const minutes = parseFloat(m[1]!) * (m[2]?.toLowerCase().startsWith('h') ? 60 : 1)
     return minutes > 0 && minutes <= 1440 ? { kind: 'timer', minutes, label: m[3] || undefined, ...(/^focus/i.test(s) && { work: true as const }) } : null
@@ -152,7 +155,7 @@ export function parseCapture(input: string, now = new Date()): Capture | null {
     const w = parseWhen(m[1]!.replace(AHEAD, ''), now)
     return w ? { kind: 'deadline', title: w.rest || 'Deadline', at: w.at, ...(ahead && { remind: long(ahead[1]!, ahead[2]!) }) } : null
   }
-  m = s.match(/^(?:(?:task|to-?do)[:\s]\s*(?:to\s+)?|add[:\s]\s*)(.+)$/i)
+  m = s.match(/^(?:(?:task|to-?do)(?!\s+lists?\b)[:\s]\s*(?:to\s+)?|add[:\s]\s*)(.+)$/i)
   if (m) {
     const ahead = m[1]!.match(AHEAD)
     const w = parseWhen(ahead ? m[1]!.replace(AHEAD, '') : m[1]!, now)

@@ -36,11 +36,11 @@ function Answer({ ask, go }: { ask: Ask; go: (fn: () => void) => () => void }) {
   const now = Date.now()
   let r: Reply | null = null
   if (ask.kind === 'weather') {
-    if (feed.data) r = answerWeather(ask, feed.data as Parameters<typeof answerWeather>[1], { place: place?.name ?? '', celsius })
+    if (feed.data) r = answerWeather(ask, feed.data as Parameters<typeof answerWeather>[1], { place: place?.name ?? '', celsius, h24: clock24 })
     else if (!place) return <Command.Item value="answer place" onSelect={go(() => openSettings('general'))}><Icon name="cloud-sun" size={18} /><span className="answer"><b>Which town?</b><small>Pick your town in Settings and this answers right here.</small></span></Command.Item>
   } else {
     const f = { tasks, deadlines, focusLog, h24: clock24, events: (feed.data as { events: Parameters<typeof answerAgenda>[1]['events'] } | null)?.events ?? null }
-    r = ask.kind === 'due' ? answerDue(ask, f, now) : ask.kind === 'agenda' ? answerAgenda(ask, f, now) : ask.kind === 'done' ? answerDone(ask, kept) : ask.kind === 'streak' ? answerStreak(kept, now) : answerFocus(ask, f)
+    r = ask.kind === 'due' ? answerDue(ask, f, now) : ask.kind === 'agenda' ? answerAgenda(ask, f, now, feed) : ask.kind === 'done' ? answerDone(ask, kept) : ask.kind === 'streak' ? answerStreak(kept, now) : answerFocus(ask, f)
   }
   const icon = { weather: 'cloud-sun', due: 'flag', agenda: 'calendar', focus: 'timer', done: 'list-checks', streak: 'flame' }[ask.kind]
   return (
@@ -133,9 +133,9 @@ export function Palette() {
             <Command.Item onSelect={go(() => testSignal())}><Icon name="send" size={16} />Send a test signal</Command.Item>
             <Command.Item onSelect={go(() => openSettings('general'))}><Icon name="settings" size={16} />Settings</Command.Item>
           </Command.Group>
-          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No answer for that yet. Keep it?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
           <Command.Group heading="Themes">{[...THEMES, ...custom].map((t) => <Command.Item key={t.id} value={`theme ${t.name}`} onSelect={go(() => useSettings.getState().set({ theme: t.id, background: null }))}><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</Command.Item>)}</Command.Group>
           <Found q={q} go={go} />
+          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No answer for that yet. Keep it?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
         </Command.List>
       </Command>
     </Dialog>

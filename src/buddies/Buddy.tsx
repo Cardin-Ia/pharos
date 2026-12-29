@@ -22,7 +22,18 @@ const Figure = lazy(() => import('./Figure'))
 
 /** What a buddy never stands in front of. */
 const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside'
-const slotBox = () => { for (const el of document.querySelectorAll('[data-buddy-slot]')) { const r = el.getBoundingClientRect(); if (r.width && r.bottom > 0 && r.top < innerHeight) return r } return null }
+const slotBox = () => {
+  for (const el of document.querySelectorAll('[data-buddy-slot]')) {
+    const r = el.getBoundingClientRect()
+    if (!r.width || r.bottom <= 0 || r.top >= innerHeight) continue
+    // The bar at the top covers whatever scrolls behind it. Anywhere else a low screen can push the page into this place, and then it is not free.
+    if (el.closest('.top')) return r
+    const cx = r.left + r.width / 2
+    if ([...document.querySelectorAll(IN_THE_WAY)].some((x) => { if (x.contains(el) || x.nextElementSibling === el) return false; const q = x.getBoundingClientRect(); return q.width && q.left < cx + r.width / 2 && q.right > cx - r.width / 2 && q.top < r.bottom && q.bottom > r.top })) continue
+    return r
+  }
+  return null
+}
 
 /**
  * Lives along the bottom of the screen, brings new signals in person, and can be picked up.
@@ -41,6 +52,10 @@ export default function Buddy() {
   const own = platform.role === 'buddy'
   const [docked, setDocked] = useState(false)
   const dock = useRef<DOMRect | null>(null)
+  /** No room on the floor and none in the bar: it steps out of sight, and still brings what comes in. */
+  const [away, setAway] = useState(false)
+  /** Where the bar it sits in ends. What it brings hangs below that, not over the tabs. */
+  const under = useRef(0)
   const full = useCallback(() => Math.round((innerWidth < 700 ? 150 : 200) * size), [size])
   const span = () => (docked && dock.current ? Math.round(dock.current.height * 1.5) : full())
   const pose = useMemo(newPose, [])
@@ -81,6 +96,7 @@ export default function Buddy() {
       const at = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2))
       c.style.left = `${at - left}px`
       // A tall card on a low screen sits lower rather than losing its top.
+      c.style.top = seat && under.current ? `${Math.max(s * 0.96, under.current + 8 - el.offsetTop - down)}px` : ''
       c.style.translate = seat ? '' : `0 ${Math.max(0, Math.round(8 - (el.offsetTop + s * 0.12 - b.y - c.offsetHeight)))}px`
       c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - at))}px`)
     }
@@ -120,6 +136,9 @@ export default function Buddy() {
       const spans = freeSpans(innerWidth, s, top, things)
       const at = nearest(spans, docked ? b.home * room.current.width : b.x)
       const seat = slotBox()
+      setAway(!at && !seat)
+      const bar = seat && document.querySelector('.top')?.getBoundingClientRect()
+      under.current = bar && seat.top < bar.bottom ? bar.bottom : 0
       const shifted = docked && seat && dock.current && (Math.abs(seat.left - dock.current.left) > 0.5 || Math.abs(seat.bottom - dock.current.bottom) > 0.5)
       dock.current = seat
       // With motion turned off nothing else would move it along when its place in the bar moves.
@@ -196,7 +215,7 @@ export default function Buddy() {
   const flat = depth === '2d' || !canDraw()
   const sprite = <Sprite key={id} id={id} brain={brain} pose={pose} turn={turn} least={least} still={calm} cell={cell} />
   return (
-    <div ref={box} className="buddy" data-docked={docked || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
+    <div ref={box} className="buddy" data-docked={docked || undefined} data-away={away || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
       {flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={turn} least={least} still={calm} /></Suspense></Safe>}
       <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
       <button type="button" className="buddy-touch" aria-label={`${who.name}, ${who.what}. Press to say hello, arrow keys to move.`} onPointerDown={(e) => { dragged.current = false; down(e) }} onPointerMove={(e) => { move(e); if (grab.current?.up) dragged.current = true }} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!dragged.current) hello(); dragged.current = false }} onKeyDown={key} {...solid} />

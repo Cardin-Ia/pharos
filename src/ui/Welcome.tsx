@@ -8,7 +8,8 @@ import { defaultProfiles, useLayout, type WidgetType } from '../store/layout'
 import { useLive } from '../store/live'
 import { settled } from '../store/persist'
 import { useSettings } from '../store/settings'
-import { toast } from '../store/ui'
+import { toast, useUi } from '../store/ui'
+import { change } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { DepthRow } from './Depth'
 import { Button, Dialog, Radios, Row } from './kit'
@@ -44,7 +45,7 @@ export default function Welcome() {
   const [step, setStep] = useState(0)
   const [starters, setStarters] = useState(false)
   const [idle, setIdle] = useState<WidgetType[]>([])
-  const [trim, setTrim] = useState(true)
+  const [trim, setTrim] = useState(() => !useUi.getState().again)
   const top = useRef<HTMLParagraphElement>(null)
   const has = Object.values(boards).some((b) => b.slots.length)
   useEffect(() => { if (step) top.current?.focus() }, [step])
@@ -57,7 +58,7 @@ export default function Welcome() {
   useEffect(() => { if (last) void waiting().then(setIdle) }, [last])
   const next = () => {
     if (!last) return setStep(step + 1)
-    if (trim && out.length) { useLayout.getState().leaveOut(new Set(out)); toast(`Left out for now: ${names}. Connect them in Settings, then add them with the pencil.`) }
+    if (trim && out.length) { change('Leave out empty widgets', () => useLayout.getState().leaveOut(new Set(out)), profiles.flatMap((p) => p.pages)); toast(`Left out for now: ${names}. The pencil can undo this or add them later.`) }
     done()
   }
   return (

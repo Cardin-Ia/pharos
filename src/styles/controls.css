@@ -8,9 +8,9 @@
 .btn.danger:hover:not(:disabled) { background: var(--bad); color: light-dark(#fff, #240703); }
 .btn.small { min-height: 32px; padding: 0 12px; font-size: 0.82rem; }
 .icon-btn { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--r-ctl); color: var(--ink); transition: background var(--t), color var(--t); }
-.icon-btn:hover:not(:disabled), .icon-btn[aria-expanded='true'] { background: var(--well-2); }
+.icon-btn:hover:not(:disabled, [aria-disabled='true']), .icon-btn[aria-expanded='true'] { background: var(--well-2); }
 .icon-btn[aria-pressed='true'], .icon-btn.main { background: var(--accent); color: var(--accent-ink); }
-.icon-btn:disabled { opacity: 0.35; }
+.icon-btn:is(:disabled, [aria-disabled='true']) { opacity: 0.35; }
 @media (pointer: coarse) {
   .btn.small { min-height: 38px; }
   .icon-btn { width: 40px; height: 40px; }

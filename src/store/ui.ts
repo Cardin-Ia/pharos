@@ -16,6 +16,8 @@ interface Ui {
   askText: AskText | null
   toasts: Toast[]
   editSlot: { board: string; id: string | null; action?: Action } | null
+  /** Setup is being gone through once more, so nothing is suggested that would change what is there. */
+  again: boolean
   /** Rises with each celebration so buddies and confetti can react. */
   cheer: number
   /** What the buddy was asked to say. The number tells the same words said twice apart. */
@@ -25,7 +27,7 @@ interface Ui {
 }
 
 export const useUi = create<Ui>(() => ({
-  sheet: 'none', settingsTab: 'general', palette: false, editing: false, ask: null, askText: null, toasts: [], editSlot: null, cheer: 0, spoken: null, lowPower: false, output: null,
+  sheet: 'none', settingsTab: 'general', palette: false, editing: false, ask: null, askText: null, toasts: [], editSlot: null, again: false, cheer: 0, spoken: null, lowPower: false, output: null,
 }))
 export const ui = useUi.setState
 export const openSettings = (tab: string) => ui({ sheet: 'settings', settingsTab: tab })

@@ -156,6 +156,7 @@
 .buddy[data-docked] .buddy-card { bottom: auto; top: 96%; }
 .buddy[data-docked] :is(.brought, .says) { transform-origin: var(--tip) 0; }
 .buddy[data-docked] :is(.brought, .says)::after { bottom: auto; top: -7px; border-width: var(--border) 0 0 var(--border); }
+.buddy[data-away] > :not(.buddy-card) { opacity: 0; visibility: hidden; }
 .buddy[data-docked] .buddy-touch { left: 10%; top: 8%; width: 80%; height: 90%; }
 .way-back { display: flex; align-items: center; gap: 6px; }
 

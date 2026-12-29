@@ -179,7 +179,7 @@ async function checkHeld(now: number) {
   if (quietNow(settings(), new Date(now)) || !heldBack(useNotifs.getState().list).length) return
   await transact([useNotifs], (n) => {
     const held = heldBack(n.list)
-    const say = quietSummary(held.filter((x) => now - x.ts < 36 * 3600e3))
+    const say = quietSummary(held.filter((x) => now - x.ts < 7 * 86400e3))
     const list = n.list.map((x) => (held.includes(x) ? { ...x, told: true } : x))
     return [[say ? land({ list, sent: n.sent }, fresh(say, now), now) : { list }], null]
   })

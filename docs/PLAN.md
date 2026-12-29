@@ -42,10 +42,11 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 **Phase 0, decided while fixing what was broken**
 
 - *Quiet hours.* What the person set themselves (reminders, timers, dated tasks, a snoozed signal, a test) carries a mark that only the app can give, and nothing holds it. Everything else waits and comes back as one summary. Ending quiet hours early lasts until the next time they start.
+- *Deadlines at night.* "In 2 days" does not wake anybody. Only the last alert of a deadline is urgent and comes through. A dated task or a reminder rings at its time. Reminders from an imported copy ring too, since the person agreed to bring them in. What a phone press sends is held like everything from outside.
 - *Sounds.* Reminders and timers make a sound even when other sounds are off, with a switch of its own.
 - *Command bar.* It looks for a question first, then for a clear command. For anything else it offers choices, and Enter does nothing until one is picked.
 - *Dragging widgets.* The page is always worked out from how it was when the card was picked up. Several places near the pointer are tried, and the one that moves the fewest others and leaves the fewest holes wins. What shows while dragging is what stays.
-- *Undo* lasts until the app closes. It is kept in memory, not saved.
-- *Buddy.* It stands only on a stretch of floor as wide as its body with nothing on it. Without one it waits, small, in the bar at the top, where a place is kept free for it.
+- *Undo* lasts until the app closes. It is kept in memory, not saved. It only takes back its own step: what another window added or removed since stays that way.
+- *Buddy.* It stands only on a stretch of floor as wide as its body with nothing on it. Without one it waits, small, in the bar at the top, where a place is kept free for it. If that place is taken too, it steps out of sight and still brings what comes in.
 - *Demo.* The label is a strip that takes its own room above the page. Connections shows the real page, switched off.
 - *Setup.* Five steps, each can be passed over, and each choice counts at once. At the end it offers to leave out widgets that have nothing to show yet.

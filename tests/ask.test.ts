@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerAgenda, answerDue, answerFocus, answerWeather, maybes, parseAsk } from '../src/core/ask'
+import { answerAgenda, answerDue, answerFocus, answerWeather, isQuestion, maybes, parseAsk } from '../src/core/ask'
 import { parseCapture } from '../src/core/capture'
 import { dueText, dueWordsAt } from '../src/core/when'
 
@@ -79,5 +79,33 @@ describe('dates next to a task', () => {
     expect([dueText(on(29, 18), t), dueText(on(30, 18), t), dueText(on(30, 18, 30), t), dueText(on(28, 9), t), dueText(on(32, 9), t, { allDay: true }), dueText(on(31, 18), t), dueText(on(45, 18), t), dueText(on(30), t, { allDay: true }), dueText(on(30, 18), t, { h24: true })].map(flat))
       .toEqual(['6 PM', 'Tomorrow 6 PM', 'Tomorrow 6:30 PM', 'Yesterday 9 AM', 'Fri, Jan 1', 'Thu 6 PM', 'Thu, Jan 14, 6 PM', 'Tomorrow', 'Tomorrow 18:00'])
     expect(flat(dueWordsAt(on(30, 3), t))).toBe('tomorrow at 3 AM')
+  })
+})
+
+describe('what the review found', () => {
+  const now = new Date(2026, 11, 29, 14, 0)
+  it('keeps things to do apart from questions', () => {
+    for (const s of ['do laundry tomorrow at 5pm', 'do math homework friday', 'show slides to Anna friday 3pm', 'will call Sam tomorrow', 'do homework']) {
+      expect([s, isQuestion(s), parseAsk(s, now)]).toEqual([s, false, null]); expect(maybes(s, now).some((c) => c.kind === 'task')).toBe(true)
+    }
+    for (const s of ['do i have homework', 'will it rain tomorrow', 'show me my tasks', 'can i go out', 'what is due']) expect([s, isQuestion(s)]).toEqual([s, true])
+    expect(parseAsk('do i have homework', now)).toMatchObject({ kind: 'due' }); expect(parseAsk('what do i have to do today', now)).toMatchObject({ kind: 'due', label: 'today' })
+  })
+  it('shows a list instead of making a task called list', () => {
+    for (const s of ['task list', 'todo list', 'to-do list', 'my to do list']) { expect([s, parseCapture(s, now)]).toEqual([s, null]); expect([s, parseAsk(s, now)?.kind]).toEqual([s, 'due']) }
+    expect(parseCapture('add a to-do list for the trip', now)).toMatchObject({ kind: 'task', title: 'a to-do list for the trip' })
+  })
+  it('starts a timer however it is said', () => {
+    for (const s of ['set a timer for 10 minutes', 'timer for 10 minutes', '10 minute timer', 'start a 10 minute timer', 'timer 10']) expect([s, parseCapture(s, now)]).toMatchObject([s, { kind: 'timer', minutes: 10 }])
+  })
+  it('never sets a reminder for a time today that is over', () => {
+    const at = (h: number, m = 0) => (parseCapture('remind me to call mom today', new Date(2026, 11, 29, h, m)) as { at: number }).at
+    expect(at(7)).toBe(new Date(2026, 11, 29, 9).getTime()); expect(at(14)).toBe(new Date(2026, 11, 29, 18).getTime()); expect(at(20)).toBe(new Date(2026, 11, 29, 21).getTime()); expect(at(23, 30)).toBe(new Date(2026, 11, 29, 23, 59).getTime())
+  })
+  it('says what is wrong with the calendar, and lists only late things for overdue', () => {
+    const f = { tasks: [{ id: 'a', title: 'Old', done: false, createdAt: 0, due: +now - 3600e3 }, { id: 'b', title: 'New', done: false, createdAt: 0, due: +now + 3600e3 }], deadlines: [], events: null, focusLog: [], h24: false }
+    const day = { kind: 'agenda' as const, from: +new Date(2026, 11, 29), to: +new Date(2026, 11, 30), label: 'today' }
+    expect(answerAgenda(day, f, +now, { error: 'Could not be read.' }).title).toBe('Could not be read.'); expect(answerAgenda(day, f, +now, { busy: true }).title).toContain('Looking'); expect(answerAgenda(day, f, +now).title).toBe('No calendar is connected')
+    expect(answerDue(parseAsk('overdue', now) as never, f, +now)).toMatchObject({ title: '1 late', lines: ['Late. Old: ' + answerDue(parseAsk('overdue', now) as never, f, +now).lines[0]!.slice(11)] })
   })
 })
