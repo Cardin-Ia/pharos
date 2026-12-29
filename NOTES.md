@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T18:25:15Z
+Heartbeat: 2026-12-29T18:32:35Z
 Status: IN PROGRESS
 
 ## Exact next step
-Now-playing upgrade in pharos-0 (uncommitted: src/core/player.ts, lyrics.ts, engine/player.ts, widgets/player.tsx); merge phase-3-signin when Astra ends
+Player: browser test 'music' (Connect Spotify button not clickable in the test), then mini player and merge of helpers
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -27,6 +27,7 @@ Now-playing upgrade in pharos-0 (uncommitted: src/core/player.ts, lyrics.ts, eng
 - Connections review fixed, 720 tests
 - Review 32 fixed (rejected: second half of 21, see below), 739 tests, all browser parts and offline good
 - main = 6540f6c, CI 52584211861 running
+- Sign-in merged into phase-3-base; Astra on phase-3-calendars; main 6540f6c green and live
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
