@@ -1,3 +1,4 @@
+import { useWorld } from '../../world/now'
 import { pace } from '../pace'
 
 export type Ctx = CanvasRenderingContext2D
@@ -22,13 +23,15 @@ export function run(canvas: HTMLCanvasElement, still: boolean, scene: (w: number
   let draw = (_s: number, _dt: number) => {}
   let minute = -1
   let was = ''
+  let sky = useWorld.getState().sky
   const fit = () => {
     const cell = cellSize()
     const w = Math.ceil(innerWidth / cell), h = Math.ceil(innerHeight / cell)
     const now = Math.floor(Date.now() / 60_000)
     const key = [w, h, cell].join()
-    if (key === was && now === minute) return
-    minute = now
+    const air = useWorld.getState().sky
+    if (key === was && now === minute && air === sky) return
+    minute = now; sky = air
     if (key !== was) { canvas.width = w; canvas.height = h; canvas.style.width = `${w * cell}px`; canvas.style.height = `${h * cell}px` }
     was = key
     draw = scene(w, h, cell)
@@ -36,8 +39,9 @@ export function run(canvas: HTMLCanvasElement, still: boolean, scene: (w: number
   const once = () => { fit(); draw(30, 0) }
   once()
   addEventListener('resize', once)
+  const off = still ? useWorld.subscribe(once) : () => {}
   const often = still ? setInterval(() => { if (!document.hidden) once() }, 60_000) : 0
   // Twelve pictures a second is the look of the thing, and it costs next to nothing.
-  const stop = still ? () => {} : pace((s, dt) => { fit(); draw(30 + s, dt) }, undefined, () => 82)
-  return () => { stop(); clearInterval(often); removeEventListener('resize', once) }
+  const stop = still ? () => {} : pace((s, dt) => { fit(); draw(30 + s, dt) }, undefined, () => 82, true)
+  return () => { stop(); off(); clearInterval(often); removeEventListener('resize', once) }
 }

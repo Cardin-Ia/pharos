@@ -2,8 +2,10 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode 
 import { useLook } from '../app/theme'
 import { useSettings } from '../store/settings'
 import type { BackgroundId } from '../theme/themes'
+import { useWorld, watchWorld } from '../world/now'
 import { canDraw } from './can'
 import { getMedia } from './media'
+import { slowTo } from './pace'
 import { LENS2, RAYS2, SWIRL2 } from './pixel/shaders'
 import { AURORA, CONTOURS, FLAGS, RADAR } from './shaders'
 
@@ -51,6 +53,8 @@ function Mine({ kind, still }: { kind: 'image' | 'video'; still: boolean }) {
     document.addEventListener('visibilitychange', set)
     return () => document.removeEventListener('visibilitychange', set)
   }, [url, still])
+  const slow = useWorld((s) => s.focus)
+  useEffect(() => { if (clip.current) clip.current.playbackRate = slow ? 0.5 : 1 }, [url, slow])
   if (!url) return null
   return kind === 'image' ? <img src={url} alt="" /> : <video ref={clip} src={url} muted loop playsInline preload="auto" />
 }
@@ -59,11 +63,17 @@ export function Backdrop() {
   const { background, calm, low, depth } = useLook()
   // A theme that asks for a gradient gets one from its own colors. Picked colors only count once a gradient was picked.
   const { backgroundDim, gradient, background: picked } = useSettings()
+  const light = useWorld((s) => s.light)
+  const focus = useWorld((s) => s.focus)
+  useEffect(watchWorld, [])
+  useEffect(() => { slowTo(focus ? 0.4 : 1); const d = document.documentElement.dataset; if (focus) d.focus = 'on'; else delete d.focus }, [focus])
+  useEffect(() => { const d = document.documentElement.dataset; if (light) d.lamp = light.priority; else delete d.lamp }, [light])
   return (
     <div className="backdrop" data-bg={background} aria-hidden style={picked === 'gradient' ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
       {(background === 'image' || background === 'video') && <Mine key={background} kind={background} still={calm || low} />}
       <Safe key={background + depth}><Suspense><Moving id={background} still={calm || low} flat={depth === '2d'} /></Suspense></Safe>
       <i className="dimmer" style={{ opacity: backgroundDim }} />
+      <i className="iris" />
     </div>
   )
 }

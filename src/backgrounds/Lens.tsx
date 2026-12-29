@@ -2,6 +2,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useLook } from '../app/theme'
+import { lampHue } from '../world/light'
+import { useWorld } from '../world/now'
 import { pulse, since } from './pace'
 import { Scene } from './Scene'
 
@@ -18,7 +20,7 @@ function World({ still }: { still: boolean }) {
   const all = useRef<THREE.Group>(null)
   const eye = useRef({ x: 0, y: 0 })
   const geo = useMemo(() => RINGS.map(({ r, w, slope }) => { const g = ring(r, w, slope); g.computeVertexNormals(); return g.rotateX(Math.PI / 2) }), [])
-  const u = useMemo(() => ({ t: { value: 0 }, bg: { value: new THREE.Color() }, bg2: { value: new THREE.Color() }, accent: { value: new THREE.Color() }, support: { value: new THREE.Color() }, dark: { value: 1 }, hit: { value: 0 }, age: { value: 99 } }), [])
+  const u = useMemo(() => ({ t: { value: 0 }, bg: { value: new THREE.Color() }, bg2: { value: new THREE.Color() }, accent: { value: new THREE.Color() }, lampTo: { value: new THREE.Color() }, support: { value: new THREE.Color() }, dark: { value: 1 }, hit: { value: 0 }, age: { value: 99 } }), [])
   const glass = useMemo(() => new THREE.ShaderMaterial({
     uniforms: u, transparent: true, side: THREE.DoubleSide, depthWrite: false,
     vertexShader: `varying vec3 n, v, l; void main() { vec4 w = modelMatrix * vec4(position, 1.0); n = normalize(mat3(modelMatrix) * normal); v = normalize(cameraPosition - w.xyz); l = position; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -53,8 +55,12 @@ function World({ still }: { still: boolean }) {
     fragmentShader: `varying vec2 p; uniform vec3 accent; uniform float t, hit, age, dark; void main() { float d = length(p); float k = 1.0 + 0.05 * sin(t * 2.1) + 0.9 * hit * exp(-age * 1.6); gl_FragColor = vec4(mix(accent, vec3(1.0), exp(-d * 14.0)) * (exp(-d * d * 60.0) + 0.5 * exp(-d * 5.0)) * k * smoothstep(1.0, 0.6, d) * mix(0.4, 1.0, dark), 1.0); }`,
   }), [u])
   useLayoutEffect(() => {
-    for (const k of ['bg', 'bg2', 'accent', 'support'] as const) u[k].value.setStyle(theme.colors[k], THREE.LinearSRGBColorSpace)
+    // The flame, and with it everything that catches its light, has the color of what is waiting.
+    const lamp = () => u.lampTo.value.setStyle(lampHue(theme.colors.accent, useWorld.getState().light?.priority), THREE.LinearSRGBColorSpace)
+    for (const k of ['bg', 'bg2', 'support'] as const) u[k].value.setStyle(theme.colors[k], THREE.LinearSRGBColorSpace)
+    u.accent.value.copy(lamp())
     u.dark.value = theme.dark ? 1 : 0
+    return useWorld.subscribe((a, b) => { if (a.light !== b.light) lamp() })
   }, [theme, u])
   useLayoutEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
@@ -73,6 +79,7 @@ function World({ still }: { still: boolean }) {
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime
     u.t.value = t
+    u.accent.value.lerp(u.lampTo.value, still ? 1 : 1 - Math.exp(-dt * 1.7))
     u.age.value = still ? 99 : Math.min(99, (performance.now() - pulse.at) / 1000)
     u.hit.value = pulse.force
     const g = all.current

@@ -9,6 +9,7 @@ import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
 import { BuddySettings } from './BuddySettings'
 import { DepthRow } from './Depth'
+import { WorldSwitches } from '../world/Switches'
 import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
 
 const BGS: { id: BackgroundId; name: string; kind: 'Scene' | 'Shader' | 'Still' | 'Yours' }[] = [
@@ -103,6 +104,7 @@ function Backdrop() {
       {s.background && <Button small onClick={() => s.set({ background: null })}>Use the theme's own</Button>}
       <Row title="Dim it"><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
       {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={own.from} onChange={(e) => blend({ from: e.target.value })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={own.to} onChange={(e) => blend({ to: e.target.value })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={own.angle} set={(angle) => blend({ angle })} /></Row></>}
+      <WorldSwitches now={now} />
     </>
   )
 }

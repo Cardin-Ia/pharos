@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useLook } from '../app/theme'
 import { NOISE } from './glsl'
-import { pace, pulse, ratio } from './pace'
+import { MOST, RAYS, RING, waterLine } from '../world/day'
+import { lampHue } from '../world/light'
+import { useWorld } from '../world/now'
+import { pace, pulse, ratio, slowness, tempo } from './pace'
 import { cellSize } from './pixel/grid'
 
 const VERT = `#version 300 es
@@ -9,10 +12,12 @@ in vec2 p; void main() { gl_Position = vec4(p, 0, 1); }`
 const HEAD = `#version 300 es
 precision highp float;
 uniform vec2 size; uniform float t; uniform vec3 bg, bg2, ink, accent, support; uniform float dark; uniform float hit; uniform float hitAge; uniform vec2 point;
+// What comes from the person's own day and from the weather. Everything is 0 when there is nothing to show.
+uniform vec3 lampTint; uniform float air, wind, known, tide; uniform vec4 echo[${MOST}], ray[${RAYS}];
 out vec4 o;
 ${NOISE}
 /** A warm lamp added over a blue-green night turns green, so it starts out a little redder. */
-vec3 lampColor() { return accent.r > accent.b ? mix(accent, vec3(1.0, 0.56, 0.24), 0.36 * dark) : accent; }
+vec3 lampColor(vec3 c) { return c.r > c.b ? mix(c, vec3(1.0, 0.56, 0.24), 0.36 * dark) : c; }
 `
 /** For 2D: a few steps of brightness, with a narrow weave where one step meets the next. */
 const PIXELS = /* glsl */ `
@@ -55,7 +60,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
       const p = gl.getAttribLocation(prog, 'p')
       gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
-      at = Object.fromEntries(['size', 't', 'bg', 'bg2', 'ink', 'accent', 'support', 'dark', 'hit', 'hitAge', 'point'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+      at = Object.fromEntries(['size', 't', 'bg', 'bg2', 'ink', 'accent', 'support', 'dark', 'hit', 'hitAge', 'point', 'lampTint', 'air', 'wind', 'known', 'tide', 'echo', 'ray'].map((n) => [n, gl.getUniformLocation(prog, n)]))
       return true
     }
     if (!setup()) return
@@ -67,12 +72,38 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
     }
     const eye = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
     const move = (e: PointerEvent) => { eye.tx = e.clientX / innerWidth; eye.ty = 1 - e.clientY / innerHeight }
+    // Each of these moves towards what is true now, so a change is seen and never jumps.
+    const own = { lamp: null as [number, number, number] | null, air: 40, wind: 0.3, tide: 0, known: 0, echo: new Float32Array(MOST * 4), ray: new Float32Array(RAYS * 4) }
+    const world = (dt: number) => {
+      const w = useWorld.getState()
+      const k = still || !own.lamp ? 1 : 1 - Math.exp(-dt * 1.7)
+      const lamp = rgb(lampHue(colors.current.colors.accent, w.light?.priority))
+      own.lamp = own.lamp ? own.lamp.map((v, i) => v + (lamp[i]! - v) * k) as [number, number, number] : lamp
+      own.wind += ((w.sky ? w.sky.wind : 0.3) - own.wind) * k
+      own.tide += ((w.tide ? waterLine(w.tide.times) : 0) - own.tide) * k
+      own.known += ((w.tide ? 1 : 0) - own.known) * k
+      const wake = still ? 0 : pulse.force * Math.exp((pulse.at - performance.now()) / 1100)
+      own.air += dt * tempo.now * slowness() * (0.4 + 2 * own.wind + 1.3 * wake)
+      for (let i = 0; i < MOST; i++) {
+        const e = w.echoes[i], at = i * 4
+        if (e) { own.echo[at] = e.from * Math.PI * 2; own.echo[at + 1] = (e.hours / RING) * 150; own.echo[at + 2] = e.size }
+        own.echo[at + 3]! += ((e ? 1 : 0) - own.echo[at + 3]!) * k
+      }
+      for (let i = 0; i < RAYS; i++) {
+        const r = w.rays[i], at = i * 4
+        if (r) { own.ray[at] = (((0.36 + i * 0.618034) % 1) - 0.5) * 0.94 * (c.width / c.height); own.ray[at + 1] = r.focus ? 1 : 0 }
+        own.ray[at + 2]! += ((r ? 1 : 0) - own.ray[at + 2]!) * k
+      }
+      gl.uniform3fv(at.lampTint!, own.lamp); gl.uniform1f(at.air!, own.air); gl.uniform1f(at.wind!, own.wind); gl.uniform1f(at.tide!, own.tide); gl.uniform1f(at.known!, own.known)
+      gl.uniform4fv(at.echo!, own.echo); gl.uniform4fv(at.ray!, own.ray)
+    }
     // Starts well into the movement, so a still picture is not the plain first frame.
     const draw = (s: number, dt: number) => {
       const { colors: k, dark } = colors.current
       eye.x += (eye.tx - eye.x) * Math.min(1, dt * 2.5); eye.y += (eye.ty - eye.y) * Math.min(1, dt * 2.5)
       gl.uniform2f(at.size!, c.width, c.height)
       time = s
+      world(dt)
       gl.uniform1f(at.t!, 40 + s * speed)
       for (const n of ['bg', 'bg2', 'ink', 'accent', 'support'] as const) gl.uniform3fv(at[n]!, rgb(k[n]))
       gl.uniform1f(at.dark!, dark ? 1 : 0)
@@ -83,16 +114,17 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
     }
     const once = () => { fit(); draw(time, 0) }
     redraw.current = once
-    const start = () => { stop?.(); stop = null; once(); if (!still) { const from = time; stop = pace((s, dt) => draw(from + s, dt), fit, flat ? () => 82 : undefined) } }
+    const start = () => { stop?.(); stop = null; once(); if (!still) { const from = time; stop = pace((s, dt) => draw(from + s, dt), fit, flat ? () => 82 : undefined, true) } }
     const lost = (e: Event) => { e.preventDefault(); stop?.(); stop = null }
     const back = () => { if (setup()) start() }
     start()
     const size = () => (still ? once() : fit())
     addEventListener('resize', size)
+    const off = still ? useWorld.subscribe(once) : () => {}
     if (!still) addEventListener('pointermove', move, { passive: true })
     c.addEventListener('webglcontextlost', lost); c.addEventListener('webglcontextrestored', back)
     return () => {
-      stop?.(); redraw.current = () => {}
+      stop?.(); off(); redraw.current = () => {}
       removeEventListener('resize', size); removeEventListener('pointermove', move)
       c.removeEventListener('webglcontextlost', lost); c.removeEventListener('webglcontextrestored', back)
       // React may mount the same canvas twice while developing, and a lost context cannot be used again.
