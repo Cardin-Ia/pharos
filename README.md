@@ -4,7 +4,11 @@ A lookout for your day: a notification center, a widget dashboard, a shortcut de
 
 **[Open it in your browser](https://cardin-ia.github.io/pharos/)** and choose "Look around with demo data" to see it filled in.
 
-![The dashboard at night, with demo data](docs/screens/dashboard.png)
+![The dashboard at night, with demo data](docs/screens/dashboard.jpg)
+
+| Pixel sprites and flat scenes in 2D mode | On a phone | The desktop app's phone deck |
+| --- | --- | --- |
+| ![2D mode](docs/screens/regatta-2d.jpg) | <img src="docs/screens/phone.jpg" width="200" alt="On a phone"> | <img src="docs/screens/phone-deck.jpg" width="200" alt="Phone deck"> |
 
 There is no account and no server. What you put in stays on your device.
 

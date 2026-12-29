@@ -1,5 +1,5 @@
 // Starts the built desktop app and checks it the way a person would meet it. On Linux run it with xvfb-run.
-import { mkdtempSync, mkdirSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, chromium } from 'playwright'
@@ -10,7 +10,10 @@ let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 200)) } }
 
-const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], env: { ...process.env, PHAROS_PHONE_HOST: '127.0.0.1', PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
+// Made-up logs with a total worked out by hand in docs/token-check.md. Real logs on this computer are never read here.
+const home = mkdtempSync(join(tmpdir(), 'pharos-logs-'))
+for (const [from, to] of [['home/.claude', '.claude'], ['home/.codex', '.codex'], ['extra/gemini', '.gemini'], ['extra/grok', '.grok']]) cpSync(join('tests/fixtures', from), join(home, to), { recursive: true })
+const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], env: { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), GEMINI_CLI_HOME: home, GROK_HOME: join(home, '.grok'), PHAROS_PHONE_HOST: '127.0.0.1', PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
 const problems = []
 app.on('window', (w) => { w.on('pageerror', (e) => problems.push(e.message)); w.on('console', (m) => m.type() === 'error' && problems.push(m.text())) })
 const page = await app.firstWindow()
@@ -41,6 +44,11 @@ try {
   await shot('signal')
   await page.evaluate(() => window.pharos.settings.set({ webhook: { enabled: false, port: 42717 } }))
   check('turned off, it no longer listens', await post(hook).then(() => false, () => true))
+
+  const used = await page.evaluate(async () => { const r = await window.pharos.tokens(); return r.ok ? r.data.buckets.reduce((a, b) => a + b.input + b.output + b.cacheRead + b.cacheWriteShort + b.cacheWriteLong, 0) : r.error })
+  check('the token total is the one worked out by hand', used === 1012750, String(used))
+  const stats = await page.evaluate(() => window.pharos.stats())
+  check('computer figures are there', stats.ok && stats.data.memTotal > 0)
 
   // The system dialogs are answered here, and what they would have shown is kept.
   const answer = (n) => app.evaluate(({ dialog }, n) => { globalThis.shown ??= []; dialog.showMessageBox = async (...a) => { globalThis.shown.push(a.at(-1)); return { response: n } } }, n)

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import type { DesktopSettings, Platform, Result } from '../src/platform/types'
+import type { DesktopSettings } from '../src/platform/types'
 import { jsonFile } from './files'
+import { createLogs } from './logs'
 import { createPhone, lanAddress } from './phone'
 import { phonePage } from './phone-page'
 import { createSecrets } from './secrets'
@@ -18,12 +19,12 @@ interface Dependencies {
   /** Only for tests, on machines without a home network. */
   phoneHost?: string
 }
-const later = async (): Promise<Result<never>> => ({ ok: false, error: 'Not built yet.' })
 interface Server { port: number; close(): Promise<void> }
 
 /** The modules behind the desktop features, put together in one place. */
 export function createParts({ data, vault, self, fetch, incoming, press, phoneHost }: Dependencies) {
   const secrets = createSecrets({ path: data('keys.json'), vault })
+  const logs = createLogs()
   const media = createMedia({ platform: process.platform })
   const stats = createStats({ self, folder: data('.') })
   const devices = jsonFile<Parameters<Parameters<typeof createPhone>[0]['store']['save']>[0]>(data('phones.json'), [])
@@ -73,7 +74,7 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
         return phone.info(fresh)
       },
     },
-    tokens: later as Platform['tokens'], officialUsage: createUsage({ fetch, key: secrets.get }),
+    tokens: logs.tokens, officialUsage: createUsage({ fetch, key: secrets.get }),
     webhookToken: async (rotate: boolean) => (webhook ? token(rotate) : null),
     /** One change at a time, so two quick clicks cannot leave a server behind. */
     serve(s: DesktopSettings) {
@@ -86,6 +87,6 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
       return run
     },
     erase: async () => { secrets.erase(); phone.erase() },
-    stop: () => { media.stop(); void webhook?.close(); void phoneServer?.close() },
+    stop: () => { media.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close() },
   }
 }

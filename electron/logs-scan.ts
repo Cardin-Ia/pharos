@@ -7,8 +7,10 @@ import { LogReader } from '../src/core/tokens/reader'
 import type { Provider, ScanResult, UsageRecord } from '../src/core/tokens/types'
 import type { LogRoot } from './logs'
 
+// Windows can give two device numbers for one file, depending on how it is asked.
+const device = (s: Stats) => process.platform === 'win32' ? 0 : s.dev
 function stamp(s: Stats) {
-  return [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(':')
+  return [device(s), s.ino, s.size, s.mtimeMs, s.ctimeMs].join(':')
 }
 
 /** Read a bounded snapshot. Never retain the source text or commit a partial decompression. */
@@ -28,7 +30,7 @@ export function readLog(path: string, provider: Provider, before: Stats) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const opened = fstatSync(fd)
-    if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) throw new Error('Log replaced')
+    if (!opened.isFile() || opened.ino !== before.ino || device(opened) !== device(before)) throw new Error('Log replaced')
     let left = opened.size
     while (left) {
       const buffer = new Uint8Array(Math.min(left, 64 * 1024))
