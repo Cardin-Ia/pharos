@@ -26,7 +26,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 | Widgets on a grid: clock, weather, tasks, notes, deadlines, calendar, focus timer, GitHub and more | yes | yes |
 | Pages, stacks, layouts and profiles, with import and export | yes | yes |
 | Signals with snooze, quiet hours, grouping and history | yes | yes |
-| Eight themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
+| Eleven themes, a color, photo, font and corners for each widget, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
 | Four buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
 | Dashboard, minimal, island, dock and deck modes | yes, and each can open in a small window on top of other tabs (Chrome and Edge) | yes, and pop-outs float on top |
 | Deck buttons: websites, web requests, timers, sounds, themes | yes | yes |

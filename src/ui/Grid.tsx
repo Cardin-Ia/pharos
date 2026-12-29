@@ -1,9 +1,8 @@
 import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, PictureInPicture2, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
-import { valuesOf } from '../core/options'
 import { shownOn, useSmall } from '../phone/small'
 import { useSwipe } from '../phone/swipe'
 import { popOut } from '../popout/pops'
@@ -11,11 +10,11 @@ import { activePage, activeProfile, BREAKPOINTS, COLS, useLayout, type Bp, type 
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
-import { inkOn } from '../theme/contrast'
 import { WIDGETS } from '../widgets'
-import { COMMON, ThisWidget } from '../widgets/options'
+import { ThisWidget } from '../widgets/options'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
 import { useCalm } from './calm'
+import { useSkin } from './useSkin'
 import { Icon } from './Icon'
 import { Guard } from './Guard'
 
@@ -145,11 +144,10 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
   const many = item.widgets.length > 1
   const flat = useSettings((s) => s.depth === '2d')
   const [told, setTold] = useState('')
+  const skin = useSkin(w)
   if (!def) return null
   const View = def.view
-  const look = valuesOf(COMMON, w.set)
-  const title = look.title.trim()
-  const bare = look.look === 'auto' ? !!def.bare : look.look === 'bare'
+  const { title } = skin
   const label = title || def.name
   const name = (i: Item) => WIDGETS[(i.widgets[i.active] ?? i.widgets[0]!).type as WidgetType]?.name ?? 'Widget'
   /** Drag this handle onto another card to stack the two. */
@@ -188,7 +186,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },
   ]
   return (
-    <section className={cx('card', bare && 'bare', bare && !def.bare && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} style={look.accent ? { '--accent': look.accent, '--accent-ink': inkOn(look.accent) } as CSSProperties : undefined}>
+    <section className={cx('card', skin.bare && 'bare', skin.loose && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} {...skin.attrs}>
       <div className="card-in" inert={editing}>
         {title && <h2 className="card-title">{title}</h2>}
         <AnimatePresence mode="popLayout" initial={false}>

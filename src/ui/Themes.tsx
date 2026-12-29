@@ -10,6 +10,7 @@ import { BUDDIES } from '../buddies/list'
 import { BuddySettings } from './BuddySettings'
 import { DepthRow } from './Depth'
 import { WorldSwitches } from '../world/Switches'
+import { DressAll } from './Dress'
 import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
 
 const BGS: { id: BackgroundId; name: string; kind: 'Scene' | 'Shader' | 'Still' | 'Yours' }[] = [
@@ -27,7 +28,7 @@ export function ThemeSheet() {
     <Dialog open onClose={() => { setTab('themes'); ui({ sheet: 'none' }) }} title="Looks" className="drawer looks">
       <DepthRow />
       <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'themes', name: 'Themes' }, { id: 'edit', name: 'Editor' }, { id: 'background', name: 'Background' }, { id: 'buddy', name: 'Buddy' }]} />
-      {tab === 'themes' && <Pick edit={() => setTab('edit')} />}
+      {tab === 'themes' && <><Pick edit={() => setTab('edit')} /><DressAll /></>}
       {tab === 'edit' && <Edit />}
       {tab === 'background' && <Backdrop />}
       {tab === 'buddy' && <BuddyPick />}

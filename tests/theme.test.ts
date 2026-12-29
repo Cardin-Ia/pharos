@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { skin, SWATCHES, VEIL } from '../src/theme/skin'
 import { cleanTheme, THEMES } from '../src/theme/themes'
 
 const lum = (h: string) => {
@@ -23,5 +24,21 @@ describe('themes', () => {
     expect(t.blur).toBe(40)
     expect(t.fonts.display).toBe('Mona Sans')
     expect(cleanTheme({ name: 1 })).toBeNull()
+  })
+})
+
+describe('a widget with a color of its own', () => {
+  const bad = (from: string, to = '', accent = '', least = 4.5) => {
+    const s = skin(from, to, accent)
+    return [s.from, s.to].flatMap((b) => [[s.ink, least], [s.dim, 4.5], [s.accent, 4.5], [s.support, 4.5]].filter(([c, n]) => contrast(c as string, b) < (n as number) - 0.02).map(([c, n]) => `${c} on ${b} is under ${n}`)).concat(contrast(s.accentInk, s.accent) < 4.5 ? ['text on the main color'] : [])
+  }
+  it.each(SWATCHES.map((s) => [s.name, s] as const))('%s is readable', (_n, s) => expect(bad(s.from, s.to, '', 7)).toEqual([]))
+  it('any color can be read, also ones that fade from light to dark', () => {
+    const some = ['#000000', '#ffffff', '#808080', '#ff0000', '#00ff00', '#0000ff', '#777700', '#ff00ff', '#00aacc', '#c0a080']
+    expect(some.flatMap((a) => ['', ...some].flatMap((b) => bad(a, b, '#ffff00')))).toEqual([])
+  })
+  it('white is readable on a white photo under the veil', () => {
+    const grey = Math.round(255 * (1 - VEIL)).toString(16).padStart(2, '0')
+    expect(contrast('#ffffff', `#${grey.repeat(3)}`)).toBeGreaterThan(5)
   })
 })

@@ -1,7 +1,7 @@
 export type BackgroundId = 'lighthouse' | 'lens' | 'aurora' | 'contours' | 'radar' | 'flags' | 'godrays' | 'mesh' | 'gradient' | 'image' | 'video' | 'none'
 
 /** How cards, buttons and headings are built, apart from their colors. */
-export const LOOKS = { lamp: 'Lamp lit', stone: 'Cut stone', flag: 'Flag blocks', tube: 'Screen tube', glass: 'Thick glass', chart: 'Chart paper', mist: 'Soft mist', puff: 'Blown up' } as const
+export const LOOKS = { lamp: 'Lamp lit', stone: 'Cut stone', flag: 'Flag blocks', tube: 'Screen tube', glass: 'Thick glass', chart: 'Chart paper', mist: 'Soft mist', puff: 'Blown up', pastel: 'Pastel widgets', pixel: 'Pixel blocks', ticket: 'Paper ticket' } as const
 export type LookId = keyof typeof LOOKS
 
 export interface Theme {
@@ -47,6 +47,9 @@ export const FONTS: Record<string, string> = {
   'Hanken Grotesk': "'Hanken Grotesk Variable', system-ui, sans-serif",
   Fredoka: "'Fredoka Variable', system-ui, sans-serif",
   Nunito: "'Nunito Variable', system-ui, sans-serif",
+  'Young Serif': "'Young Serif', Georgia, serif",
+  'Shantell Sans': "'Shantell Sans Variable', 'Comic Sans MS', cursive",
+  'Pixelify Sans': "'Pixelify Sans Variable', ui-monospace, monospace",
 }
 
 const f = (display: string, body: string, displayWeight = 650, stretch = '100%', upper = false) => ({ display, body, displayWeight, stretch, upper })
@@ -91,6 +94,21 @@ export const THEMES: Theme[] = [
     id: 'regatta', name: 'Regatta', blurb: 'Round, bright, a bit silly', dark: false,
     colors: { bg: '#ff8f8a', bg2: '#42c6d6', surface: '#fffaf5', ink: '#3a1740', dim: '#74527a', line: '#f3d3dc', accent: '#c4266b', accentInk: '#ffffff', support: '#0e8b9b' },
     opacity: 0.94, fonts: f('Fredoka', 'Nunito', 600), blur: 0, glow: 0.15, radius: 34, border: 2, density: 1.08, motion: 1.3, background: 'mesh', look: 'puff',
+  },
+  {
+    id: 'aesthetic', name: 'Aesthetic', blurb: 'Pastel widgets, each one yours to dress', dark: false,
+    colors: { bg: '#ffe1e6', bg2: '#dfe9fb', surface: '#fffaf8', ink: '#3d2f3a', dim: '#6d5a68', line: '#ecd9de', accent: '#a83e62', accentInk: '#ffffff', support: '#3c6c8c' },
+    opacity: 1, fonts: f('Young Serif', 'Nunito', 400), blur: 0, glow: 0, radius: 30, border: 0, density: 1.08, motion: 1, background: 'mesh', look: 'pastel',
+  },
+  {
+    id: 'arcade', name: 'Harbor Arcade', blurb: 'Chunky pixels at sunset', dark: true,
+    colors: { bg: '#2a0f22', bg2: '#a63a3f', surface: '#1c0b18', ink: '#fff1d6', dim: '#dcb9a4', line: '#ff7b54', accent: '#ffd23f', accentInk: '#2a0f22', support: '#5ce0c2' },
+    opacity: 0.96, fonts: f('Pixelify Sans', 'Archivo', 600), blur: 0, glow: 0, radius: 0, border: 0, density: 1, motion: 0.8, background: 'lighthouse', look: 'pixel',
+  },
+  {
+    id: 'ferry-ticket', name: 'Ferry Ticket', blurb: 'Punched paper and red stamps', dark: false,
+    colors: { bg: '#bfa26d', bg2: '#e4d2a8', surface: '#fbf2dc', ink: '#1c2947', dim: '#525a72', line: '#c9b486', accent: '#b02a1c', accentInk: '#ffffff', support: '#235a86' },
+    opacity: 1, fonts: f('Barlow Condensed', 'Barlow', 600, '100%', true), blur: 0, glow: 0, radius: 7, border: 0, density: 1, motion: 0.7, background: 'contours', look: 'ticket',
   },
 ]
 

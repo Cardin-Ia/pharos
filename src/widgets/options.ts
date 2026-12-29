@@ -4,6 +4,7 @@ import { heard } from '../engine/player'
 import { useDeck } from '../store/deck'
 import { useNotifs } from '../store/notifs'
 import type { BuiltIn, WidgetRef } from '../store/layout'
+import { CORNERS, WEARS } from '../theme/skin'
 import { MORE } from './more'
 
 const HOURS = (v: number) => `${v} hours`
@@ -13,7 +14,12 @@ const DAYS = (v: number) => (v ? `${v} days` : 'None')
 export const COMMON = {
   title: text('Title', 40, 'None', 'Shows above it. Handy when you have two of the same.'),
   look: pick('Background', 'auto', [{ id: 'auto', name: 'As it comes' }, { id: 'card', name: 'Card' }, { id: 'bare', name: 'None' }]),
-  accent: tint('Color', 'In place of the main color of the theme.'),
+  accent: tint('Main color', 'For buttons, rings and marks on it.'),
+  paint: tint('Card color'),
+  fade: tint('Fades into'),
+  photo: text('Photo', 40),
+  font: pick('Letters', 'auto', Object.entries(WEARS).map(([id, x]) => ({ id, name: x.name }))),
+  corners: pick('Corners', 'auto', Object.entries(CORNERS).map(([id, x]) => ({ id, name: x.name }))),
 } satisfies Options
 
 /**

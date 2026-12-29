@@ -8,6 +8,7 @@ import { change, changeMode } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { COMMON } from '../widgets/options'
 import { Button, Dialog, Row, Segmented, Slider, Switch } from './kit'
+import { Dress } from './Dress'
 
 export function Field({ o, v, set }: { o: Option; v: Value; set: (v: Value | undefined) => void }) {
   switch (o.kind) {
@@ -28,6 +29,9 @@ export function Field({ o, v, set }: { o: Option; v: Value; set: (v: Value | und
     }
   }
 }
+
+/** These have a panel of their own, see ./Dress.tsx. */
+const { paint: _p, fade: _f, photo: _i, ...PLAIN } = COMMON
 
 export function WidgetOptions() {
   const at = useUi((s) => s.editWidget)
@@ -67,7 +71,7 @@ function Fields({ w, close }: { w: WidgetRef; close: () => void }) {
   return (
     <Dialog open onClose={close} title={infoOf(w.type)!.name} className="drawer" footer={<>{w.set && <Button onClick={() => setWidget(w.id, Object.fromEntries(Object.keys(w.set!).map((k) => [k, undefined])))}>Start over</Button>}<span className="grow" /><Button tone="main" onClick={close}>Done</Button></>}>
       {fields(settingsOf(w.type))}
-      {!isBlock(w.type) && fields(COMMON)}
+      {!isBlock(w.type) && <><Dress w={w} />{fields(PLAIN)}</>}
     </Dialog>
   )
 }

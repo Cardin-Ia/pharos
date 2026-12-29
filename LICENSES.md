@@ -13,7 +13,7 @@ No outside models, textures, pictures or recordings are used.
 
 ## Fonts, all under the SIL Open Font License 1.1
 
-Archivo, Barlow, Barlow Condensed, Figtree, Fredoka, Hanken Grotesk, Marcellus, Martian Mono, Mona Sans, Nunito, Outfit, Unbounded. Packaged by Fontsource.
+Archivo, Barlow, Barlow Condensed, Figtree, Fredoka, Hanken Grotesk, Marcellus, Martian Mono, Mona Sans, Nunito, Outfit, Pixelify Sans, Shantell Sans, Unbounded, Young Serif. Packaged by Fontsource.
 
 ## Code that ships in the app
 

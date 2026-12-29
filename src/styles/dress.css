@@ -1,0 +1,46 @@
+/* Widgets with a color or a photo of their own. The colors come from src/ui/useSkin.ts. */
+.card[data-skin] { color: var(--ink); backdrop-filter: none; }
+.card[data-skin='color']:not(.bare) { background: var(--fill); }
+.card[data-skin='photo']:not(.bare) { background: var(--photo) center / cover; }
+.card[data-skin='photo'] :is(b, h2, .big, .clock-time) { text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }
+html[data-depth='2d'] .card[data-skin='color']:not(.bare) { background: var(--surface); }
+
+.dress { display: grid; gap: 4px; margin-top: 14px; }
+.dress h3 { margin: 0 0 6px; font-size: 1rem; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 9px; padding: 4px 4px 10px; }
+.swatches button { aspect-ratio: 1; min-width: 40px; border-radius: 32%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.13); transition: scale var(--t); }
+.swatches button:hover { scale: 1.08; }
+.swatches [aria-checked='true'] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--accent); }
+.sw-theme { display: grid; place-items: center; background: var(--well-2); color: var(--ink); }
+.dress-all { justify-self: start; margin: 10px 0 4px; }
+.dress-page { margin-top: 14px; }
+
+/* Pastel widgets: no edges, big round corners and a soft lift, like a home screen */
+[data-look='pastel'] .card:not(.bare) { box-shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 16px 30px -20px rgb(94 58 82 / 0.42); }
+[data-look='pastel'] .card::before, [data-look='pastel'] .card::after { display: none; }
+[data-look='pastel'] .card-body { padding: calc(var(--pad) + 3px); }
+[data-look='pastel'] :is(.btn, .segmented, .segmented button, .profile) { border-radius: 40px; }
+[data-look='pastel'] .tick { border-radius: 50%; }
+[data-look='pastel'] .key { --lift: 3px; border-radius: 24px; box-shadow: none; }
+[data-look='pastel'] .key-cap { background: linear-gradient(160deg, color-mix(in oklab, var(--key) 62%, #fff), var(--key)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6); }
+
+/* Pixel blocks: stepped corners and a hard ledge below, drawn with shadows so nothing is cut off */
+[data-look='pixel'] .card:not(.bare) { --px: 4px; border-radius: 0; box-shadow: 0 calc(var(--px) * -1) 0 var(--line), 0 var(--px) 0 var(--line), var(--px) 0 0 var(--line), calc(var(--px) * -1) 0 0 var(--line), var(--px) calc(var(--px) * 2) 0 rgb(0 0 0 / 0.42), 0 calc(var(--px) * 2) 0 var(--px) rgb(0 0 0 / 0.42); }
+[data-look='pixel'] .card::before, [data-look='pixel'] .card::after { display: none; }
+[data-look='pixel'] :is(.btn, .segmented, .segmented button, .profile, .icon-btn, .tick, input, select, textarea, .key, .key-cap) { border-radius: 0; }
+[data-look='pixel'] .btn { box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.28); transition: none; }
+[data-look='pixel'] .btn:active:not(:disabled) { translate: 0 2px; box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.28); }
+[data-look='pixel'] .key { --lift: 6px; background: color-mix(in oklab, var(--key) 45%, #000); box-shadow: none; transition: none; }
+[data-look='pixel'] .key-cap { background: var(--key); box-shadow: inset 4px 4px 0 rgb(255 255 255 / 0.35), inset -4px -4px 0 rgb(0 0 0 / 0.16); }
+
+/* Paper ticket: two punched holes and a line to tear along */
+[data-look='ticket'] .card:not(.bare) { --hole: 9px; --at: calc(100% - 26px); box-shadow: none; -webkit-mask: radial-gradient(circle var(--hole) at 0 var(--at), #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--hole) at 100% var(--at), #0000 97%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle var(--hole) at 0 var(--at), #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--hole) at 100% var(--at), #0000 97%, #000) right / 51% 100% no-repeat; }
+[data-look='ticket'] .card::before { display: none; }
+[data-look='ticket'] .card:not(.bare)::after { inset: auto 16px 26px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--line); opacity: 1; }
+[data-look='ticket'] .card:not(.bare) .card-body { height: calc(100% - 27px); padding-bottom: 8px; }
+[data-look='ticket'] .card:not(.bare) .card-in::after { content: 'Pharos'; position: absolute; left: 18px; bottom: 5px; font: 600 0.66rem / 1 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
+/* What reaches outside of a card may not be cut off. */
+[data-look='ticket'] :is([data-lit] > .card, .editing .card, .card:has(.menu, dialog[open])) { -webkit-mask: none; mask: none; }
+[data-look='ticket'] .btn { border-radius: 4px; }
+[data-look='ticket'] .key { --lift: 2px; border-radius: 6px; background: color-mix(in oklab, var(--key) 60%, #000); box-shadow: none; }
+[data-look='ticket'] .key-cap { background: var(--key); box-shadow: inset 0 0 0 3px var(--key), inset 0 0 0 4px rgb(255 255 255 / 0.4); }

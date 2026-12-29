@@ -1,21 +1,19 @@
-import { Suspense, type CSSProperties, type ReactNode } from 'react'
-import { valuesOf } from '../core/options'
+import { Suspense, type ReactNode } from 'react'
 import type { WidgetRef } from '../store/layout'
-import { inkOn } from '../theme/contrast'
 import { WIDGETS } from '../widgets'
-import { COMMON, ThisWidget } from '../widgets/options'
+import { ThisWidget } from '../widgets/options'
 import { Guard } from './Guard'
 import { cx } from './kit'
+import { useSkin } from './useSkin'
 
 /** One widget on a card, outside the dashboard: in a mode or in a pop-out. */
 export function WidgetCard({ w, className, children }: { w: WidgetRef; className?: string; children?: ReactNode }) {
   const def = WIDGETS[w.type]
+  const skin = useSkin(w)
   if (!def) return null
-  const look = valuesOf(COMMON, w.set)
-  const title = look.title.trim()
-  const bare = look.look === 'auto' ? !!def.bare : look.look === 'bare'
+  const { title } = skin
   return (
-    <section className={cx('card', bare && 'bare', bare && !def.bare && 'loose', title && 'named', `w-${w.type}`, className)} aria-label={title || def.name} style={look.accent ? { '--accent': look.accent, '--accent-ink': inkOn(look.accent) } as CSSProperties : undefined}>
+    <section className={cx('card', skin.bare && 'bare', skin.loose && 'loose', title && 'named', `w-${w.type}`, className)} aria-label={title || def.name} {...skin.attrs}>
       <div className="card-in">
         {title && <h2 className="card-title">{title}</h2>}
         <div className="card-body">

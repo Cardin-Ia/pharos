@@ -4,8 +4,6 @@ import { both } from '../../../core/both'
 import { dayName, WEEK } from '../../../core/classes'
 import { everyWidget, useContents } from '../../../store/contents'
 import { useLayout } from '../../../store/layout'
-import { getPicture, sweep } from '../../../store/pictures'
-import { useThings } from '../../../store/things'
 import { toast } from '../../../store/ui'
 import { Button, cx, Dialog, IconButton, Radios } from '../../../ui/kit'
 import { ThisWidget } from '../../options'
@@ -149,19 +147,7 @@ function Box({ text, save, label, hint, mono }: Text) {
 /** Copies text and says so. */
 export const copy = (text: string, what = 'Copied') => navigator.clipboard.writeText(text).then(() => toast(what, 'good'), () => toast('The browser did not allow copying.', 'bad'))
 
-/** The address of a kept picture, undefined while it is looked up, and null when it is no longer on this device. */
-export function usePicture(id: string | undefined): string | null | undefined {
-  const [got, set] = useState<{ id: string; url: string | null } | null>(null)
-  useEffect(() => {
-    if (!id) return
-    let url: string | null = null
-    let off = false
-    void getPicture(id).catch(() => null).then((b) => { if (off) return; url = b && URL.createObjectURL(b); set({ id, url }) })
-    return () => { off = true; if (url) URL.revokeObjectURL(url) }
-  }, [id])
-  useEffect(() => sweep(() => { const s = useThings.getState(); return new Set([...s.photos, ...s.clips].map((x) => x.id)) }), [])
-  return got?.id === id ? got?.url : undefined
-}
+export { usePicture } from '../../../ui/picture'
 /** Lets go of files, links and text on a widget. */
 export function useDrop(take: (d: DataTransfer) => void) {
   const [over, set] = useState(false)
