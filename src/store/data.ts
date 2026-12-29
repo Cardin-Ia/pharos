@@ -1,4 +1,4 @@
-import type { Deadline, Note, Reminder, Task } from '../core/types'
+import type { Deadline, DoneEntry, Note, Reminder, Task } from '../core/types'
 import type { UsageBucket } from '../core/tokens/types'
 import { saved, uid } from './persist'
 
@@ -20,6 +20,8 @@ export interface DataState {
   notes: Note[]
   reminders: Reminder[]
   focusLog: FocusEntry[]
+  /** Finished things that were cleared away. What is still on the lists is not in here. */
+  doneLog: DoneEntry[]
   timer: Timer | null
   addTask: (title: string, due?: number, dueDay?: boolean) => void
   toggleTask: (id: string) => boolean
@@ -29,10 +31,13 @@ export interface DataState {
   addDeadline: (d: Omit<Deadline, 'id' | 'createdAt'>) => void
   editDeadline: (id: string, patch: Partial<Deadline>) => void
   removeDeadline: (id: string) => void
+  /** Marks it as handed in, or takes that back. Gives the new state. */
+  toggleDeadline: (id: string) => boolean
   addNote: (text?: string) => string
   editNote: (id: string, patch: Partial<Note>) => void
   removeNote: (id: string) => void
   addReminder: (r: Omit<Reminder, 'id'>) => void
+  editReminder: (id: string, patch: Partial<Reminder>) => void
   removeReminder: (id: string) => void
   startTimer: (minutes: number, kind?: Timer['kind'], label?: string) => void
   pauseTimer: () => void
@@ -49,8 +54,13 @@ export interface Bulk {
 /** Big things that rarely change, saved apart so that ticking off a task does not write megabytes. */
 export const useBulk = saved<Bulk>('bulk', () => ({ icsFile: null, imported: null }))
 
+const doneTask = (t: Task): DoneEntry => ({ id: t.id, kind: 'task', title: t.title, at: t.doneAt ?? t.createdAt, ...(t.due && { due: t.due }) })
+const kept = (s: DataState, more: DoneEntry[]) => (more.length ? { doneLog: [...(s.doneLog ?? []), ...more].slice(-5000) } : {})
+/** A reminder that goes by something that is gone has nothing to go by. */
+const loose = (all: Reminder[], id: string) => all.filter((r) => r.before?.id !== id)
+
 export const useData = saved<DataState>('data', (set, get) => ({
-  tasks: [], deadlines: [], notes: [], reminders: [], focusLog: [], timer: null,
+  tasks: [], deadlines: [], notes: [], reminders: [], focusLog: [], doneLog: [], timer: null,
   addTask: (title, due, dueDay) => { const t = { id: uid(), title, done: false, createdAt: Date.now(), due, ...(due && dueDay && { dueDay }) }; set((s) => ({ tasks: [t, ...s.tasks] })) },
   toggleTask: (id) => {
     const done = !get().tasks.find((t) => t.id === id)?.done
@@ -59,11 +69,16 @@ export const useData = saved<DataState>('data', (set, get) => ({
     return done
   },
   editTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
-  removeTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
-  clearDone: () => set((s) => ({ tasks: s.tasks.filter((t) => !t.done) })),
+  removeTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), reminders: loose(s.reminders, id), ...kept(s, s.tasks.filter((t) => t.id === id && t.done).map(doneTask)) })),
+  clearDone: () => set((s) => { const gone = s.tasks.filter((t) => t.done); return { tasks: s.tasks.filter((t) => !t.done), reminders: s.reminders.filter((r) => !gone.some((t) => t.id === r.before?.id)), ...kept(s, gone.map(doneTask)) } }),
   addDeadline: (d) => { const x = { ...d, id: uid(), createdAt: Date.now() }; set((s) => ({ deadlines: [...s.deadlines, x].sort((a, b) => a.at - b.at) })) },
   editDeadline: (id, patch) => set((s) => ({ deadlines: s.deadlines.map((d) => (d.id === id ? { ...d, ...patch } : d)).sort((a, b) => a.at - b.at) })),
-  removeDeadline: (id) => set((s) => ({ deadlines: s.deadlines.filter((d) => d.id !== id) })),
+  removeDeadline: (id) => set((s) => ({ deadlines: s.deadlines.filter((d) => d.id !== id), reminders: loose(s.reminders, id), ...kept(s, s.deadlines.filter((d) => d.id === id && d.doneAt).map((d) => ({ id: d.id, kind: 'deadline', title: d.title, at: d.doneAt!, due: d.at }))) })),
+  toggleDeadline: (id) => {
+    const doneAt = get().deadlines.find((d) => d.id === id)?.doneAt ? undefined : Date.now()
+    set((s) => ({ deadlines: s.deadlines.map((d) => (d.id === id ? { ...d, doneAt } : d)) }))
+    return !!doneAt
+  },
   addNote: (text = '') => {
     const id = uid()
     const now = Date.now()
@@ -73,6 +88,7 @@ export const useData = saved<DataState>('data', (set, get) => ({
   editNote: (id, patch) => { const now = Date.now(); set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: now } : n)) })) },
   removeNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
   addReminder: (r) => { const x = { ...r, id: uid() }; set((s) => ({ reminders: [...s.reminders, x].sort((a, b) => a.at - b.at) })) },
+  editReminder: (id, patch) => set((s) => ({ reminders: s.reminders.map((r) => (r.id === id ? { ...r, ...patch } : r)).sort((a, b) => a.at - b.at) })),
   removeReminder: (id) => set((s) => ({ reminders: s.reminders.filter((r) => r.id !== id) })),
   startTimer: (minutes, kind = 'timer', label) => set({ timer: { id: uid(), kind, label, total: minutes * 60e3, endsAt: Date.now() + minutes * 60e3 } }),
   pauseTimer: () => { const now = Date.now(); const id = get().timer?.id; set((s) => (s.timer?.endsAt && s.timer.id === id ? { timer: { ...s.timer, left: Math.max(0, s.timer.endsAt - now), endsAt: undefined } } : {})) },

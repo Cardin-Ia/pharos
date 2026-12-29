@@ -19,12 +19,20 @@ export interface Notif {
   /** The same key goes out once. */
   dedupeKey?: string
   /** Set when quiet hours or do not disturb held back the animation. */
-  held?: 'dnd' | 'quiet'
+  held?: 'dnd' | 'quiet' | 'muted'
   /** Something the person set or asked for themselves, like a reminder or a timer. Never held back. */
   own?: boolean
   /** The summary after a quiet stretch has counted this one. */
   told?: boolean
+  /** The thing in the app that this is about, so that it can be dealt with right here. Only the app itself sets this. */
+  about?: About
+  /** A saved button to offer, by its id. Only a rule the person made sets this. */
+  button?: string
+  /** Sent by a rule. Rules never react to these, so two of them cannot set each other off forever. */
+  rule?: boolean
 }
+
+export interface About { kind: 'task' | 'deadline' | 'reminder' | 'timer'; id: string }
 
 export type NewNotif = Omit<Notif, 'id' | 'ts' | 'read'> & { ts?: number }
 
@@ -106,6 +114,8 @@ export interface Deadline {
   title: string
   at: number
   createdAt: number
+  /** When it was handed in or finished. */
+  doneAt?: number
   tag?: string
   color?: string
 }
@@ -117,13 +127,49 @@ export interface Note {
   tint: number
 }
 
+export interface Repeat {
+  every: 'hour' | 'day' | 'week' | 'month' | 'year'
+  /** Every so many of them. */
+  n: number
+  /** Only for weeks: 0 is Sunday. */
+  days?: number[]
+  /** For months and years: the day of the month that was meant, which short months cannot always keep. */
+  day?: number
+}
+
 export interface Reminder {
   id: string
   title: string
   at: number
   priority: Priority
   firedAt?: number
+  /** With this it moves on to its next time instead of being done. */
+  repeat?: Repeat
+  /** Goes by when a task or deadline is due, and moves along with it. */
+  before?: { kind: 'task' | 'deadline'; id: string; ms: number }
 }
+
+/** What stays of a finished task or deadline after it was cleared away, so that the statistics stay true. */
+export interface DoneEntry { id: string; kind: 'task' | 'deadline'; title: string; at: number; due?: number }
+
+/** When this happens. What comes from outside the app is marked as such in core/rules. */
+export type Trigger =
+  | { type: 'time'; at: number; days: number[] }
+  | { type: 'deadline'; hours: number; words?: string }
+  | { type: 'signal'; source?: string; kind?: NotifKind; words?: string }
+  | { type: 'song'; words?: string }
+  | { type: 'focus'; what: 'start' | 'end' }
+  | { type: 'task' }
+  | { type: 'open' }
+export type Effect =
+  | { type: 'notify'; title: string; body?: string; priority: Priority; button?: string }
+  | { type: 'profile'; profile: string }
+  | { type: 'theme'; theme: string }
+  | { type: 'mode'; mode: Mode }
+  | { type: 'dnd'; value: 'on' | 'off' }
+  | { type: 'button'; id: string }
+  | { type: 'say'; text: string }
+export interface Rule { id: string; name: string; on: boolean; when: Trigger; then: Effect[] }
 
 export interface CalEvent {
   uid: string
