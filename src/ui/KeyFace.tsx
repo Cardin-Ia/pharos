@@ -61,10 +61,15 @@ function Slide({ k, now, style, className, also, title, tag, children, disabled,
     setOwn(x)
     clearTimeout(rest.current)
     if (done) rest.current = setTimeout(() => setOwn(null), 1500)
+    // A timer starts where the slider is let go and nowhere on the way there.
+    else if (now?.mins) return
     if (!done && Date.now() - sent.current < 90) return
     sent.current = Date.now()
     onSlide(x, done)
   }
+  const drop = () => { held.current = false; setOwn(null) }
+  /** Let go beside it, with some room for a finger that slides past the end. */
+  const beside = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return e.clientX < r.left - 24 || e.clientX > r.right + 24 || e.clientY < r.top - 24 || e.clientY > r.bottom + 24 }
   const at = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return (e.clientX - r.left - 14) / (r.width - 28) }
   const word = now?.off ? 'Not known' : own !== null ? now?.mins ? (minutesAt(own) ? `${minutesAt(own)} min` : 'Off') : `${Math.round(own * 100)} %` : (now?.text ?? '')
   return (
@@ -72,8 +77,8 @@ function Slide({ k, now, style, className, also, title, tag, children, disabled,
       aria-label={`${k.label}${also}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} aria-valuetext={word} aria-disabled={disabled || undefined}
       onPointerDown={(e) => { if (disabled || e.button) return; held.current = true; e.currentTarget.setPointerCapture(e.pointerId); go(at(e), false) }}
       onPointerMove={(e) => { if (held.current) go(at(e), false) }}
-      onPointerUp={(e) => { if (held.current) { held.current = false; go(at(e), true) } }} onPointerCancel={() => { held.current = false; setOwn(null) }}
-      onKeyDown={(e) => { const by = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05, PageUp: 0.2, PageDown: -0.2, Home: -1, End: 1 }[e.key]; if (by && !disabled && !e.altKey) { e.preventDefault(); e.stopPropagation(); go(v + by, true) } }}>
+      onPointerUp={(e) => { if (!held.current) return; if (now?.mins && beside(e)) { drop(); return } held.current = false; go(at(e), true) }} onPointerCancel={drop}
+      onKeyDown={(e) => { if (e.key === 'Escape' && held.current && now?.mins) { e.preventDefault(); e.stopPropagation(); drop(); return } const by = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05, PageUp: 0.2, PageDown: -0.2, Home: -1, End: 1 }[e.key]; if (by && !disabled && !e.altKey) { e.preventDefault(); e.stopPropagation(); go(v + by, true) } }}>
       <span className="key-cap"><Icon name={k.icon} size={26} stroke={1.9} /></span>
       <span className="key-label">{k.label}<small className="key-now">{word}</small></span>
       {tag}{children}

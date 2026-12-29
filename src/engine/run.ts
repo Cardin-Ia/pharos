@@ -198,7 +198,7 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
-/** Moves a slider. A phone sends where it is while it moves, so a timer waits until the finger rests. */
+/** Moves a slider. A timer waits a moment, because with the arrow keys it goes step by step. */
 export function slideAction(id: string, value: number, from: 'deck' | 'phone' = 'deck'): boolean {
   const a = findAction(useDeck.getState(), id)
   if (!a?.slide || !(value >= 0 && value <= 1) || (from === 'phone' && !a.phone) || !isTrusted(a)) return false
@@ -217,7 +217,9 @@ export function slideAction(id: string, value: number, from: 'deck' | 'phone' = 
         useSystem.setState({ sliding: null })
         const d = useData.getState()
         const m = slideMinutes(value)
+        const loud = from === 'phone' ? quietly() : () => {}
         if (m) d.startTimer(m, 'work', a.label); else d.stopTimer()
+        loud()
       }, 500)
       return true
   }
