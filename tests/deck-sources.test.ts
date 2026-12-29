@@ -56,6 +56,82 @@ describe('a rule that is switched on from elsewhere', () => {
   })
 })
 
+describe('a rule that a paired device has switched on', () => {
+  const rule = (id: string, x: Partial<Rule> = {}): Rule => ({ id, name: id, on: false, when: { type: 'time', at: 540, days: [] }, then: [{ type: 'button', id: 'fog' }], ...x })
+  const flip = (r: string, value: 'on' | 'off' | 'toggle') => put(button(`${value}-${r}`, [{ type: 'rule', rule: r, value }], { phone: true }))
+  const get = (id = 'r') => app.rules.getState().rules.find((r) => r.id === id)!
+  const theme = () => app.settings.settings().theme
+  const signals = async () => (await import('../src/store/notifs')).useNotifs.getState().list.filter((n) => n.title.includes('did not press'))
+  beforeEach(() => {
+    put(button('fog', [{ type: 'theme', theme: 'fog' }], { phone: true })); flip('r', 'on'); flip('r', 'off')
+    app.rules.setState({ rules: [rule('r')] })
+    app.settings.settings().set({ theme: 'night-watch' })
+  })
+  it('only presses what that device may press by itself when it goes off, and says so once when it may not', async () => {
+    expect(await app.run.runAction('on-r', 'phone')).toBe(true)
+    expect(get()).toMatchObject({ on: true, away: true })
+    await app.acts.carryOut(get(), {}); expect(theme()).toBe('fog')
+    app.settings.settings().set({ theme: 'night-watch' })
+    // Not shared any more, or shared again with its question.
+    for (const x of [{ phone: undefined }, { phone: true, confirm: true }]) {
+      put(button('fog', [{ type: 'theme', theme: 'fog' }], x))
+      await app.acts.carryOut(get(), {}); expect(theme()).toBe('night-watch'); expect(await signals()).toHaveLength(1)
+    }
+    // Here it is the person who tries it, or who switches it on.
+    put(button('fog', [{ type: 'theme', theme: 'fog' }]))
+    await app.acts.tryOut(get(), {}); expect(theme()).toBe('fog')
+    expect(await app.run.runAction('on-r')).toBe(true)
+    expect(get()).toEqual(rule('r', { on: true }))
+    app.settings.settings().set({ theme: 'night-watch' })
+    await app.acts.carryOut(get(), {}); expect(theme()).toBe('fog')
+    // A device that says "on" to one that is on already does not make it its own.
+    await app.run.runAction('on-r', 'phone'); expect(get().away).toBeUndefined()
+    app.rules.getState().turn('r', false, true); expect(get().away).toBeUndefined()
+  })
+  it('hands that on to a rule which it switches on itself', async () => {
+    app.rules.setState({ rules: [rule('first', { on: true, away: true, then: [{ type: 'button', id: 'on-r' }] }), rule('r')] })
+    await app.acts.carryOut(get('first'), {})
+    expect(get()).toMatchObject({ on: true, away: true })
+    app.rules.getState().turn('r', false)
+    put(button('fog', [{ type: 'theme', theme: 'fog' }]))
+    await app.acts.carryOut(get('first'), {}); expect(get().on).toBe(false)
+  })
+})
+
+describe('what a paired device started', () => {
+  it('stops in the page as well when that device is removed', async () => {
+    put(button('slow', [{ type: 'wait', ms: 120 }, { type: 'theme', theme: 'fog' }], { phone: true }))
+    app.settings.settings().set({ theme: 'night-watch' })
+    const one = app.run.runAction('slow', 'phone', { by: 'one', press: 1 })
+    app.run.endRuns(['one'])
+    expect(await one).toBe(false); expect(app.settings.settings().theme).toBe('night-watch')
+    const two = app.run.runAction('slow', 'phone', { by: 'two', press: 2 }), mine = app.run.runAction('slow')
+    app.run.endRuns(['one'])
+    expect(await Promise.all([two, mine])).toEqual([true, true]); expect(app.settings.settings().theme).toBe('fog')
+  })
+})
+
+describe('the question of the desktop app about a button with a rule', () => {
+  it('gets the name and the effects that are saved right then, and the number of the press', async () => {
+    app.platform.caps.commands = true
+    const a = button('both', [{ type: 'copy', text: 'x' }, { type: 'rule', rule: 'r', name: 'Lights off', value: 'on' }, { type: 'rule', rule: 'gone', name: 'Old', value: 'on' }], { phone: true })
+    put(a)
+    const r: Rule = { id: 'r', name: 'Lights off', on: false, when: { type: 'time', at: 1320, days: [] }, then: [{ type: 'dnd', value: 'on' }] }
+    app.rules.setState({ rules: [r] })
+    const begin = vi.spyOn(app.platform.platform.deck, 'begin').mockResolvedValue({ ok: true, data: 'run' })
+    vi.spyOn(app.platform.platform.deck, 'runStep').mockResolvedValue({ ok: true, data: '' })
+    app.rules.getState().put({ ...r, name: 'Deploy', then: [{ type: 'button', id: 'both' }] })
+    await app.run.runAction('both', 'phone', { by: 'd', press: 7 })
+    expect(begin.mock.lastCall!.slice(0, 3)).toEqual(['both', undefined, { kind: 'phone', press: 7 }])
+    expect(Object.keys(begin.mock.lastCall![3]!)).toEqual(['r'])
+    expect(begin.mock.lastCall![3]!.r).toMatch(/^"Deploy"\. At .* every day, press "both"\.$/)
+    // Changed while the question was open: that is not what got the yes.
+    app.rules.setState({ rules: [r] })
+    begin.mockImplementationOnce(async () => { app.rules.getState().put({ ...r, then: [{ type: 'mode', mode: 'minimal' }] }); return { ok: true, data: 'run' } })
+    expect(await app.run.runAction('both')).toBe(false); expect(said()).toContain('changed just now'); expect(app.rules.getState().rules[0]!.on).toBe(false)
+  })
+})
+
 describe('a rule in a button from a file', () => {
   const rule = (id: string, name: string, x: object = {}) => ({ id, name, on: false, when: { type: 'time', at: 540, days: [] }, then: [{ type: 'theme', theme: 'fog' }], ...x })
   const file = (steps: object[], x: object = {}, a: object = {}) => ({ app: 'pharos', version: 1, deck: { pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [{ kind: 'action', id: 'b', action: { id: 'b', label: 'B', icon: 'zap', color: '#ffffff', steps, ...a } }] } } }, ...x })

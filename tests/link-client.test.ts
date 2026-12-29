@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createPhone } from '../electron/phone'
+import { createPhone, UNSURE } from '../electron/phone'
 import { connect, NoLink, pair, readAddress, type Line, type Status } from '../src/link/client'
 import { cleanParts, cleanVerb, type Hub, MAY, PAGES, PARTS } from '../src/link/words'
 
@@ -11,7 +11,7 @@ afterEach(async () => { for (const f of stop.splice(0)) await f() })
 
 async function hub() {
   let saved: unknown = []
-  const act = vi.fn((_v: unknown) => {})
+  const act = vi.fn((_v: unknown, _d?: unknown, _once?: string): void | Promise<string | null> => {})
   const phone = createPhone({ page: '', host: '127.0.0.1', act, vault, store: { load: () => saved, save: (d) => { saved = d } } })
   let server = await phone.start(0)
   stop.push(() => server.close())
@@ -48,6 +48,25 @@ describe('a device and its computer', () => {
     await vi.waitFor(() => { line.wake(); expect(status.at(-1)).toBe('removed') }, 5000)
     expect(await line.say({ do: 'press', id: 'desk' })).toMatchObject({ ok: false })
     expect(act).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again under the same name when nobody knows what came of it, and a new one after that', async () => {
+    const { phone, act } = await hub()
+    phone.publish(deck)
+    const at = readAddress((await phone.info())!.scan)!
+    const { line } = follow(await pair(at.url, at.secret!, 'scan', 'Phone', 'phone'))
+    const names = () => act.mock.calls.map(([, , once]) => once)
+    act.mockResolvedValueOnce(UNSURE).mockResolvedValue(null)
+    // What is written down it asks by itself, so the person hears what really came of it.
+    expect(await line.say({ do: 'note', text: 'Room 4' })).toEqual({ ok: true })
+    expect(names()).toHaveLength(2); expect(new Set(names()).size).toBe(1)
+    // A press is not sent again by itself. Pressing again is the same press, until its outcome is known.
+    act.mockClear(); act.mockResolvedValueOnce(UNSURE)
+    const press = () => line.say({ do: 'press', id: 'desk' })
+    expect(await press()).toEqual({ ok: false, error: UNSURE })
+    expect(await press()).toEqual({ ok: true }); expect(await press()).toEqual({ ok: true })
+    const [a, b, c] = names()
+    expect(a).toBe(b); expect(c).not.toBe(b)
   })
 
   it('does not trust a computer that cannot prove it is the right one', async () => {
