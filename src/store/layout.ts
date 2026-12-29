@@ -295,6 +295,8 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
   }
 }, { version: 2, migrate: (old) => ({ ...old, ...(Array.isArray(old?.profiles) && { profiles: ownPages(old.profiles) }) }) })
 
+/** More than anybody makes by hand, so only a file that is broken or a trap is ever cut short. */
+export const ROOM = { layouts: 200, pages: 200, items: 500, widgets: 60, tall: 400, far: 20_000 }
 const str = (v: unknown, d: string, max = 40) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : d)
 const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)
 
@@ -311,17 +313,17 @@ export function cleanProfiles(x: unknown, copies: [string, string][] = []): Prof
   const used = new Set<string>()
   /** Ids are kept so buttons can still name a layout, but the second use of one gets a new id. */
   const once = (v: unknown, taken?: (old: string, id: string) => void) => { const k = str(v, uid()); const id = used.has(k) ? uid() : k; used.add(id); if (id !== k) taken?.(k, id); return id }
-  for (const p of x.slice(0, 20) as any[]) {
+  for (const p of x.slice(0, ROOM.layouts) as any[]) {
     if (!p || !Array.isArray(p.pages)) continue
     const pages: Page[] = []
     let open = p.page
-    for (const g of p.pages.slice(0, 20)) {
+    for (const g of p.pages.slice(0, ROOM.pages)) {
       if (!g || !Array.isArray(g.items)) continue
       const items: Item[] = []
       /** What an item was called in the file. Its place there goes by that. */
       const was = new Map<string, unknown>()
-      for (const it of g.items.slice(0, 60)) {
-        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id, (a, b) => copies.push([a, b])), type: w.type as string, ...(set && { set }) } })
+      for (const it of g.items.slice(0, ROOM.items)) {
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, ROOM.widgets).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id, (a, b) => copies.push([a, b])), type: w.type as string, ...(set && { set }) } })
         if (!widgets.length) continue
         const id = once(it.id)
         was.set(id, it.id)
@@ -332,7 +334,7 @@ export function cleanProfiles(x: unknown, copies: [string, string][] = []): Prof
         layouts[bp] = items.map((it, n) => {
           const c = (Array.isArray(g.layouts?.[bp]) ? g.layouts[bp] : []).find((q: any) => q?.i === was.get(it.id))
           const w = int(c?.w, 1, COLS[bp], Math.min(4, COLS[bp]))
-          return { i: it.id, w, h: int(c?.h, 1, 40, 4), x: int(c?.x, 0, COLS[bp] - w, 0), y: int(c?.y, 0, 5000, n * 4) }
+          return { i: it.id, w, h: int(c?.h, 1, ROOM.tall, 4), x: int(c?.x, 0, COLS[bp] - w, 0), y: int(c?.y, 0, ROOM.far, n * 4) }
         })
       }
       const id = once(g.id, (a, b) => { if (open === a && !pages.some((q) => q.id === a)) open = b })

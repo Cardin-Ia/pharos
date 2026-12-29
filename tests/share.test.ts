@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { findCode, layoutCode, MOST, pack, readCode, themeCode } from '../src/share/code'
-import type { Profile } from '../src/store/layout'
+import { findCode, layoutCode, leftOut, MOST, pack, readCode, themeCode } from '../src/share/code'
+import { page, type Profile } from '../src/store/layout'
 import { THEMES, type Theme } from '../src/theme/themes'
 
 const mine: Theme = { ...THEMES[4]!, id: 'my-1', name: 'For Ana, call 555 0100', blurb: 'private words', custom: true, background: 'video' }
@@ -65,6 +65,39 @@ describe('a code for a layout', () => {
     const w = { id: 'w', type: 'clock', tint: '#ffd1dc', note: 'my words' } as Profile['pages'][0]['items'][0]['widgets'][0]
     const code = layoutCode({ ...home, pages: [{ ...home.pages[0]!, items: [{ id: 'a', active: 0, widgets: [w] }] }] })
     expect(words(code)).toContain('#ffd1dc'); expect(words(code)).not.toContain('my words')
+  })
+})
+
+describe('all of a big layout', () => {
+  const big = (pages: Profile['pages']): Profile => ({ ...home, pages, page: pages[0]!.id })
+  const read = (p: Profile) => { const r = readCode(layoutCode(p)); if (!('layout' in r)) throw new Error(r && 'why' in r ? r.why : ''); return r.layout }
+  it('comes out of its code again', () => {
+    const p = big([...Array.from({ length: 13 }, (_, i) => page(`P${i}`, [['clock', 0, i, 4, 4]])), page('Stack', [[Array.from({ length: 12 }, () => 'notes'), 0, 0, 6, 60]]), page('Many', Array.from({ length: 90 }, (_, i) => ['tasks', (i % 3) * 4, 4 * Math.floor(i / 3), 4, 4] as [string, number, number, number, number]))])
+    const l = read(p)
+    expect(l.pages.map((g) => [g.items.length, g.items[0]!.widgets.length])).toEqual(p.pages.map((g) => [g.items.length, g.items[0]!.widgets.length]))
+    expect(l.pages.map((g) => g.layouts.lg!.map(({ x, y, w, h }) => [x, y, w, h]))).toEqual(p.pages.map((g) => g.layouts.lg!.map(({ x, y, w, h }) => [x, y, w, h]))); expect(leftOut(p, l)).toBe('')
+  })
+  it('fits in however long it gets, up to the limit', () => {
+    const p = big(Array.from({ length: 40 }, () => page('P', Array.from({ length: 100 }, (_, i) => ['clock', 0, i * 4, 4, 4] as [string, number, number, number, number]))))
+    expect(read(p).pages.flatMap((g) => g.items)).toHaveLength(4000)
+  })
+  it('keeps what shows only on a phone or on a wide screen, and one that has no place yet', () => {
+    const g = page('P', [['clock', 0, 0, 4, 4], ['tasks', 4, 0, 4, 4], ['notes', 0, 4, 4, 4]])
+    g.items[0]!.on = 'phone'; g.items[1]!.on = 'wide'; g.layouts.lg = g.layouts.lg!.slice(0, 2)
+    const l = read(big([g])).pages[0]!
+    expect(l.items.map((x) => [x.widgets[0]!.type, x.on])).toEqual([['clock', 'phone'], ['tasks', 'wide'], ['notes', undefined]]); expect(l.layouts.lg![2]).toMatchObject({ x: 0, y: 4 })
+  })
+  it('is said to be less when it is', () => {
+    const p = big([page('P', [['clock', 0, 0, 4, 4]]), page('Empty', []), page('Empty', [])]); expect(leftOut(p, read(p))).toBe('2 empty pages are left out.')
+  })
+  it('opens from a code made before', () => {
+    const old = 'pharos1.' + Buffer.from(JSON.stringify({ k: 'layout', p: [[[['clock', ['tasks', { order: 'due' }]], 0, 0, 6, 4], [[['notes', {}, { tint: 2 }]], 6, 0, 6, 4]]] })).toString('base64url')
+    const r = readCode(old); expect('layout' in r && r.layout.pages[0]!.items.map((x) => x.widgets.map((w) => w.type))).toEqual([['clock', 'tasks'], ['notes']])
+  })
+  it('is refused as a whole when anything in it is of the wrong kind', () => {
+    const box = (...b: unknown[]) => pack({ k: 'layout', p: [[[['clock'], 0, 0, 4, 4], b]] })
+    for (const x of [box([{ toString: 0 }], 0, 0, 4, 4), box([[{ toString: 0 }, {}]], 0, 0, 4, 4), box([['clock', 'x']], 0, 0, 4, 4), box([['clock', {}, []]], 0, 0, 4, 4), box([7], 0, 0, 4, 4), box('clock', 0, 0, 4, 4), box(['clock'], '0', 0, 4, 4), box(['clock'], 0, null, 4, 4), box(['clock'], 0, 0, 4), box(['clock'], 0, 0, 4, 4, {}), pack({ k: 'layout', p: [[null]] }), pack({ k: 'layout', p: { length: 1 } }), pack({ k: 'theme', t: { fonts: 3, colors: [], background: { toString: 0 } } })]) expect(() => readCode(x)).not.toThrow()
+    expect(readCode(box([{ toString: 0 }], 0, 0, 4, 4))).toEqual({ why: expect.stringContaining('did not put there') }); expect(readCode(box(['clock'], '0', 0, 4, 4))).toHaveProperty('why'); expect(readCode(box(['clock'], 0, 0, 4, 4))).toHaveProperty('layout')
   })
 })
 
