@@ -3,9 +3,9 @@ import { AlarmClock, Flag, ListChecks, StickyNote, Timer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { allActions, needsDesktop } from '../core/actions'
 import { answerAgenda, answerDone, answerDue, answerFocus, answerStreak, answerWeather, isQuestion, maybes, parseAsk, type Ask, type Reply } from '../core/ask'
-import { parseCapture } from '../core/capture'
+import { parseCapture, unclear } from '../core/capture'
 import { parseOpen, search, snippet } from '../core/find'
-import { reckon } from '../core/sums'
+import { copyText, reckon } from '../core/sums'
 import type { Mode } from '../core/types'
 import { useFeed } from '../engine/feeds'
 import { runAction, setMode, toggleDnd } from '../engine/run'
@@ -86,6 +86,7 @@ export function Palette() {
   const sum = useMemo(() => (asked ? null : reckon(q)), [q, asked])
   const place = useMemo(() => (asked ? null : parseOpen(q)), [q, asked])
   const cap = useMemo(() => (asked || sum ? null : parseCapture(q)), [q, asked, sum])
+  const huh = useMemo(() => (asked || cap || sum || place ? null : unclear(q)), [q, asked, cap, sum, place])
   const maybe = useMemo(() => (asked || cap || sum || place ? [] : maybes(q)), [q, asked, cap, sum, place])
   const [at, setAt] = useState('')
   /** True once the person moved the highlight themselves. Until then a guess is never the thing Enter would do. */
@@ -106,7 +107,7 @@ export function Palette() {
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
           {asked && <Answer ask={asked} go={go} />}
-          {sum && <Command.Item value="sum" onSelect={go(() => { void navigator.clipboard?.writeText(sum.text).then(() => toast(`Copied ${sum.text}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
+          {sum && <Command.Item value="sum" onSelect={go(() => { const all = copyText(q) ?? sum.text; void navigator.clipboard?.writeText(all).then(() => toast(`Copied ${all}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
           {place && <Command.Item value="place" onSelect={go(() => platform.openUrl(place.url))}><Icon name="globe" size={18} /><span className="answer"><b>Open {place.name}</b><small>{place.url}</small></span></Command.Item>}
           {cap?.kind === 'before' && (() => {
             const all = datedLike(cap.words)
@@ -114,6 +115,8 @@ export function Palette() {
             return <Command.Group heading={`Remind me ${leadText(cap.ms)}`}>{all.map((x) => <Command.Item key={x.id} value={`before ${x.id}`} onSelect={go(() => remindBefore(x, cap.ms))}><AlarmClock size={16} /><span className="answer"><span>{x.title}</span><small>Due {when(x.at)}</small></span></Command.Item>)}</Command.Group>
           })()}
           {cap && cap.kind !== 'before' && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}
+          {huh && <Command.Item value="before unclear" disabled><AlarmClock size={16} />{huh.why}</Command.Item>}
+          {huh && huh.offer.length > 0 && <Command.Group heading="Did you mean this? Nothing is set until you pick.">{huh.offer.map((o, i) => <Command.Item key={i} value={`maybe offer ${i}`} onSelect={go(() => saveCapture(o))}><AlarmClock size={16} />{describe(o)}</Command.Item>)}</Command.Group>}
           <Command.Group heading="Deck">{buttons.map((a) => {
             const off = needsDesktop(a) && !caps.commands
             return <Command.Item key={a.id} value={`${a.label} deck ${a.id}`} disabled={off} onSelect={go(() => void runAction(a.id, 'palette'))}><Icon name={a.icon} size={16} />{a.label}{off && <DesktopBadge />}</Command.Item>

@@ -1,6 +1,6 @@
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
-import { parseCapture, parseWhen } from '../core/capture'
+import { asReminder, parseCapture, unclear } from '../core/capture'
 import { ringsAnyway } from '../core/notify'
 import { repeatAt } from '../core/repeat'
 import { dueText } from '../core/when'
@@ -8,8 +8,8 @@ import { useData } from '../store/data'
 import { useSettings } from '../store/settings'
 import { toast } from '../store/ui'
 import { cx, IconButton, Menu, useNow } from '../ui/kit'
-import { leadText } from '../ui/remind'
-import { saveCapture } from '../ui/save'
+import { leadText, remindBefore } from '../ui/remind'
+import { datedLike, saveCapture } from '../ui/save'
 
 /** Everything that is going to ring, soonest first. */
 export function Reminders() {
@@ -21,8 +21,16 @@ export function Reminders() {
   const add = () => {
     const t = text.trim()
     if (!t) return
-    const c = parseCapture(/^remind/i.test(t) ? t : `remind me to ${t}`)
-    if (c?.kind !== 'reminder') { toast(parseWhen(t) ? 'Say when, like "in 20m" or "tomorrow 9am".' : 'Add a time, like "stretch every 2 hours" or "call mum friday 6pm".', 'bad'); return }
+    const said = asReminder(t)
+    const c = parseCapture(said)
+    if (c?.kind === 'before') {
+      const [x, ...more] = datedLike(c.words)
+      if (!x) { toast(c.words ? `Nothing with "${c.words}" has a date ahead.` : 'Nothing with a date is ahead.', 'bad'); return }
+      if (more.length) { toast(`That fits ${[x, ...more].map((o) => `"${o.title}"`).join(', ')}. Say which one.`, 'bad'); return }
+      if (remindBefore(x, c.ms)) setText('')
+      return
+    }
+    if (c?.kind !== 'reminder') { toast(unclear(said)?.why ?? 'Add a time, like "stretch every 2 hours" or "call mum friday 6pm".', 'bad'); return }
     saveCapture(c)
     setText('')
   }

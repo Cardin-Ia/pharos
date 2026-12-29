@@ -14,7 +14,7 @@ const utc = (at: number) => `${new Date(at).toISOString().replace(/[-:]|\.\d+/g,
  * A time without a zone, which means "whatever the clock on the wall says". A daily repeat at 9 AM stays at 9 AM
  * when the clocks change. In UTC it would drift to 8 or 10 for half of the year.
  */
-const floating = (at: number) => { const d = new Date(at); return `${date(d)}T${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}` }
+const floating = (at: number, clock?: number) => { const d = new Date(at); return `${date(d)}T${clock === undefined ? `${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}` : `${two(Math.floor(clock / 60))}${two(clock % 60)}00`}` }
 
 const escape = (s: string) => s.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n')
 
@@ -98,7 +98,7 @@ export function toICal({ reminders = [], deadlines = [], tasks = [] }: Dated, { 
     if (joined.has(r)) continue
     if (!r.repeat) { add(`reminder-${r.id}`, r.title, [`DTSTART:${utc(r.at)}`], [0]); continue }
     // Every so many hours is a stretch of real time, which a clock change does not make longer or shorter.
-    const time = r.repeat.every === 'hour' ? utc : floating
+    const time = (at: number) => (r.repeat!.every === 'hour' ? utc(at) : floating(at, r.repeat!.clock))
     repeatRules(r.repeat, r.at).forEach((x, i) => add(`reminder-${r.id}${i ? `-${i + 1}` : ''}`, r.title, [`DTSTART:${time(x.at)}`, `RRULE:${x.rule}`, ...(x.not ? [`EXDATE:${x.not.map(time).join(',')}`] : [])], [0]))
   }
   lines.push('END:VCALENDAR')

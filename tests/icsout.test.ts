@@ -23,6 +23,11 @@ describe.each(['America/New_York', 'Europe/Berlin', 'Asia/Tokyo', 'UTC'])('repea
       expect(got.every((s) => s.endsWith(' 9:00'))).toBe(true)
     }
   }))
+  it('at the hour that was meant, also when the first one had to ring later', go(() => {
+    const start = new Date(2027, 2, 14, 2, 30)
+    expect(back(start, { every: 'day', n: 1, clock: 150 }, 3).slice(1, 3)).toEqual(['2027-3-15 2:30', '2027-3-16 2:30'])
+    expect(lines(toICal({ reminders: [reminder(+start, { every: 'day', n: 1, clock: 150 })] }))).toContain('DTSTART:20270314T023000')
+  }))
   it('every third day', go(() => expect(back(new Date(2026, 0, 30, 18, 30), { every: 'day', n: 3 }, 8)).toEqual(['2026-1-30 18:30', '2026-2-2 18:30', '2026-2-5 18:30'])))
   it('every 5 hours of real time', go(() => {
     const start = new Date(2026, 2, 7, 22)
