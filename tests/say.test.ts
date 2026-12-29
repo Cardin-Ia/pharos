@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseCapture, parseWhen, unclear } from '../src/core/capture'
 import { cleanRepeat, keepClock, nextTime, parseRepeat, repeatAt, repeatText } from '../src/core/repeat'
-import { calc, convert, reckon } from '../src/core/sums'
+import { calc, convert, copyText, reckon } from '../src/core/sums'
 import { maybes, parseAsk } from '../src/core/ask'
 import { parseOpen, search, snippet } from '../src/core/find'
 import { cleanKeys, keyFrom, pressed, taken } from '../src/core/keys'
@@ -208,5 +208,25 @@ describe('repeats said in other ways', () => {
     const t0 = performance.now()
     for (const s of ['every ' + '1'.repeat(5000), 'every ' + 'other '.repeat(3000), 'every monday ' + 'and '.repeat(4000), 'every day until ' + 'x '.repeat(4000), ' '.repeat(5000) + 'every']) { parseCapture(`remind me ${s}`, now); unclear(`remind me ${s}`, now) }
     expect(performance.now() - t0).toBeLessThan(1000)
+  })
+})
+
+describe('sums that came out wrong', () => {
+  const text = (s: string) => reckon(s)?.text ?? null
+  it('shows every digit it knows, and copies the number itself', () => {
+    for (const [s, shown, copied] of [['1234567*1234567', '1,524,155,677,489', '1524155677489'], ['123456789*98765', '12,193,209,765,585', '12193209765585'], ['2^53 - 1', '9,007,199,254,740,991', '9007199254740991'], ['1234.5678 + 0', '1,234.5678', '1234.5678'], ['10/3', '3.3333', '3.33333333333333'], ['0.1 + 0.2', '0.3', '0.3'], ['1.1 * 1.1', '1.21', '1.21'],
+      ['2^70', '1.1806e+21', '1.18059162071741e+21'], ['1/10^9', '1e-9', '1e-9'], ['0 * 5', '0', '0'], ['72f to c', '22.2222 °C', '22.2222222222222']] as const) expect([s, text(s), copyText(s)]).toEqual([s, shown, copied])
+    expect(copyText('call mum')).toBeNull()
+  })
+  it('answers short sums and still leaves dates alone', () => {
+    for (const [s, v] of [['100/4', '25'], ['1000/12', '83.3333'], ['9/3', '3'], ['3/4', '0.75'], ['50-8', '42'], ['10-3', '7'], ['2020-20', '2,000'], ['= 100/4', '25'], ['=12/24', '0.5'], ['calc 12/29', '0.413793'], ['100-1', '99']] as const) expect([s, text(s)]).toEqual([s, v])
+    for (const s of ['12/29', '1/15', '12/29/2026', '1/2/2026', '2026-12-29', '2026-12', '510-555-0100', '29-12-2026']) expect([s, text(s)]).toEqual([s, null])
+  })
+  it('keeps what already worked', () => {
+    for (const [s, v] of [['80+15%', '92'], ['100-10%-10%', '81'], ['1,250 * 2', '2,500'], ['1,000+5', '1,005'], ['200*10%', '20'], ['1/2 cup to ml', '118.2941 ml'], ['5 min in hours', '0.083333 hours'], ['0k to c', '-273.15 °C']] as const) expect([s, text(s)]).toEqual([s, v])
+  })
+  it('tells bits from bytes and knows how cold it can get', () => {
+    for (const [s, v] of [['100 Mb in MB', '12.5 MB'], ['1 Gb to MB', '125 MB'], ['8 gb in mb', '8,000 MB'], ['100 mbit in mb', '12.5 MB'], ['10 MB in Mb', '80 Mbit'], ['5 KB in B', '5,000 B'], ['-40 f in c', '-40 °C']] as const) expect([s, text(s)]).toEqual([s, v])
+    for (const s of ['-300c to f', '-500 f to c', '-1 k to c']) expect([s, reckon(s), copyText(s)]).toEqual([s, null, null])
   })
 })
