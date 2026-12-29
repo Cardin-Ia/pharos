@@ -57,13 +57,17 @@ export const useNotifs = saved<NotifState>('notifs', (set, get) => ({
     set((s) => land(s, item) ?? {})
     return item
   },
-  dismiss: (ids) => set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, dismissedAt: Date.now(), read: true, snoozedUntil: undefined } : n)) })),
+  dismiss: (ids) => { const now = Date.now(); set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, dismissedAt: now, read: true, snoozedUntil: undefined } : n)) })) },
   restore: (id) => set((s) => ({ list: s.list.map((n) => (n.id === id ? { ...n, dismissedAt: undefined } : n)) })),
   snooze: (id, until) => set((s) => ({ list: s.list.map((n) => (n.id === id ? { ...n, snoozedUntil: until, read: true } : n)) })),
   wake: (now) => {
     if (!get().list.some((n) => n.snoozedUntil && n.snoozedUntil <= now)) return
     // A woken item gets a new id so every window treats it as a fresh arrival.
-    set((s) => ({ list: s.list.map((n) => (n.snoozedUntil && n.snoozedUntil <= now ? { ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: heldBy(n, settings(), new Date(now)) } : n)) }))
+    // It goes to the front, or the next arrival could push it straight off the end.
+    set((s) => {
+      const due = (n: Notif) => !!n.snoozedUntil && n.snoozedUntil <= now
+      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: heldBy(n, settings(), new Date(now)) })), ...s.list.filter((n) => !due(n))] }
+    })
   },
   read: (ids) => { if (ids.length) set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)) })) },
   clearHistory: () => set((s) => ({ list: s.list.filter((n) => !n.dismissedAt) })),

@@ -1,13 +1,13 @@
-import { describeStep, findAction, isPrivileged, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
+import { describeStep, findAction, fingerprint, isPrivileged, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
 import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
 import type { Action, Step } from '../core/types'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
-import { isTrusted, useDeck } from '../store/deck'
+import { isTrusted, useDeck, withSlot } from '../store/deck'
 import { useLayout } from '../store/layout'
 import { notify } from '../store/notifs'
-import { uid } from '../store/persist'
+import { transact, uid } from '../store/persist'
 import { settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 
@@ -102,11 +102,12 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
  * A browser cannot run desktop buttons, so it does not record a yes for them either.
  */
 export async function approveAction(a: Action): Promise<boolean> {
-  if (needsDesktop(a) && !caps.commands) return true
-  if (caps.commands && needsApproval(a) && !(await platform.deck.approve(a))) return false
+  if (needsDesktop(a) && !caps.commands) { useDeck.getState().untrust(a.id); return true }
+  if (!(await allowed(a))) return false
   useDeck.getState().trust(a)
   return true
 }
+const allowed = async (a: Action) => !(caps.commands && needsApproval(a)) || platform.deck.approve(a)
 
 /** Saves a button from the editor. Keys typed into headers go to the key store first, so the deck never holds them. */
 export async function saveAction(board: string, slot: string | null, draft: Action): Promise<boolean> {
@@ -115,7 +116,15 @@ export async function saveAction(board: string, slot: string | null, draft: Acti
     const r = await platform.secrets.set(k as `deck.${string}`, v, true)
     if (!r.ok) { toast(r.error, 'bad'); return false }
   }
-  if (!(await approveAction(action))) { for (const k of Object.keys(secrets)) void platform.secrets.clear(k); return false }
-  useDeck.getState().putSlot(board, { kind: 'action', id: slot ?? action.id, action })
+  const forget = () => { for (const k of Object.keys(secrets)) void platform.secrets.clear(k); return false }
+  if (!(await allowed(action))) return forget()
+  try {
+    // The button and its yes land together. If they cannot, the values stored for it go again.
+    await transact([useDeck], (s) => {
+      const { [action.id]: _, ...trusted } = s.trusted
+      if (!needsDesktop(action) || caps.commands) trusted[action.id] = fingerprint(action)
+      return [[{ boards: withSlot(s, board, { kind: 'action', id: slot ?? action.id, action }), trusted }], null]
+    })
+  } catch { toast('That button could not be saved. Nothing was changed.', 'bad'); return forget() }
   return true
 }

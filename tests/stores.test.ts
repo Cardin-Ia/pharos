@@ -29,6 +29,124 @@ const titles = (w: Awaited<ReturnType<typeof openWindow>>) => w.data.getState().
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); globalThis.indexedDB = new IDBFactory() })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+describe('erasing and saving at the same time', () => {
+  it('a window with changes still waiting writes none of them back', async () => {
+    const a = await openWindow()
+    const b = await openWindow()
+    const again = vi.spyOn(location, 'reload').mockImplementation(() => {})
+    b.data.getState().addTask('old')
+    await calm(a, b)
+    // Neither has heard from the other: one erases while the other still has something to save.
+    const gone = a.persist.clearSaved()
+    b.data.getState().addTask('back from the dead')
+    await gone
+    await calm(b)
+    expect(again).toHaveBeenCalled()
+    expect(titles(await openWindow())).toEqual([])
+  })
+})
+
+describe('changes made while something bigger is being saved', () => {
+  it('land on top of it instead of getting lost', async () => {
+    const a = await openWindow()
+    a.data.getState().addTask('before')
+    const big = a.persist.transact([a.data], (d) => [[{ tasks: [...d.tasks, { id: 'x', title: 'from the file', done: false, createdAt: 1 }] }], null])
+    a.data.getState().addTask('typed meanwhile')
+    await big
+    await calm(a)
+    expect(titles(a)).toEqual(['before', 'from the file', 'typed meanwhile'])
+    expect(titles(await openWindow())).toEqual(titles(a))
+  })
+  it('replacing the list keeps what was typed after', async () => {
+    const a = await openWindow()
+    a.data.getState().addTask('before')
+    await calm(a)
+    const big = a.persist.transact([a.data], () => [[{ tasks: [] }], null])
+    a.data.getState().addTask('after')
+    await big
+    await calm(a)
+    expect(titles(await openWindow())).toEqual(['after'])
+  })
+  it('a theme or price added in another window survives bringing in a copy', async () => {
+    const a = await openWindow()
+    const { planImport, commitImport } = await import('../src/ui/io')
+    const { THEMES } = await import('../src/theme/themes')
+    const plan = planImport({ app: 'pharos', themes: [{ ...THEMES[0], id: 'mine-1', name: 'From the file' }] })
+    const b = await openWindow()
+    b.settings().set({ customThemes: [{ ...THEMES[0]!, id: 'mine-2', name: 'Made meanwhile' }] })
+    await calm(b)
+    await commitImport(plan)
+    await calm(a, b)
+    expect((await openWindow()).settings().customThemes.map((t) => t.name).sort()).toEqual(['From the file', 'Made meanwhile'])
+  })
+  it('a fault in something that reacts to a save does not hold up the next one', async () => {
+    const a = await openWindow()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const off = a.data.subscribe(() => { throw new Error('listener') })
+    await a.persist.transact([a.data], () => [[{ focusLog: [{ at: 1, minutes: 5 }] }], null])
+    off()
+    a.data.getState().addTask('still works')
+    await calm(a)
+    expect(titles(await openWindow())).toEqual(['still works'])
+  })
+})
+
+describe('two windows at the same layout, deck and timer', () => {
+  const both = async () => {
+    const a = await openWindow()
+    const la = (await import('../src/store/layout')).useLayout, da = (await import('../src/store/deck')).useDeck
+    await calm(a)
+    const b = await openWindow()
+    const lb = (await import('../src/store/layout')).useLayout, db = (await import('../src/store/deck')).useDeck
+    return { a, b, la, lb, da, db }
+  }
+  it('moving a card keeps the place of one the other window just added', async () => {
+    const { a, b, la, lb } = await both()
+    const page = la.getState().profiles.find((p) => p.id === la.getState().active)!.pages[0]!
+    const stale = page.layouts.lg!.map((c) => ({ ...c }))
+    lb.getState().addWidget('notes', { w: 4, h: 4 })
+    la.getState().setLayouts(page.id, { lg: stale })
+    await calm(a, b)
+    const now = la.getState().profiles.flatMap((p) => p.pages).find((p) => p.id === page.id)!
+    expect(now.items).toHaveLength(page.items.length + 1)
+    expect(now.layouts.lg!.map((c) => c.i).sort()).toEqual(now.items.map((x) => x.id).sort())
+  })
+  it('taking the same widget out twice does not take its neighbour', async () => {
+    const { a, b, la, lb } = await both()
+    const page = () => la.getState().profiles.find((p) => p.id === la.getState().active)!.pages[0]!
+    const [one, two] = page().items
+    la.getState().stack(one!.id, two!.id)
+    await calm(a, b)
+    const it2 = page().items.find((x) => x.widgets.length > 1)!
+    const w = it2.widgets[0]!.id
+    la.getState().removeWidget(it2.id, w)
+    lb.getState().removeWidget(it2.id, w)
+    await calm(a, b)
+    expect(page().items.find((x) => x.id === it2.id)!.widgets).toHaveLength(it2.widgets.length - 1)
+  })
+  it('a button goes next to the one it was dropped on, whatever the other window did', async () => {
+    const { a, b, da, db } = await both()
+    const board = da.getState().pages[0]!
+    const mk = (id: string) => ({ kind: 'action' as const, id, action: { id, label: id, icon: 'zap', color: 0, steps: [] } as any })
+    for (const id of ['a', 'b', 'c', 'd']) da.getState().putSlot(board, mk(id))
+    await calm(a, b)
+    db.getState().removeSlot(board, 'a')
+    da.getState().moveSlot(board, 1, 2)
+    await calm(a, b)
+    expect(da.getState().boards[board]!.slots.map((s) => s.id)).toEqual(['c', 'b', 'd'])
+  })
+  it('pausing or stopping an old timer leaves the new one alone', async () => {
+    const { a, b } = await both()
+    a.data.getState().startTimer(25)
+    await calm(a, b)
+    b.data.getState().startTimer(5, 'work', 'new')
+    a.data.getState().stopTimer()
+    await calm(a, b)
+    // Whichever was saved first, the only timer that may be gone is the old one.
+    expect(a.data.getState().timer?.label).toBe('new')
+  })
+})
+
 describe('two windows', () => {
   it('neither loses what the other saved', async () => {
     const a = await openWindow()
@@ -306,5 +424,28 @@ describe('demo mode', () => {
     expect(titles(await openWindow())).toEqual(['Real task'])
     localStorage.setItem('pharos:demo', '1')
     expect(Object.keys(localStorage).filter((k) => !(k in real)).every((k) => k.startsWith('pharos-demo:'))).toBe(true)
+  })
+})
+
+describe('demo mode', () => {
+  it('fills itself in, keeps to its own storage, and leaves nothing behind', async () => {
+    vi.spyOn(location, 'reload').mockImplementation(() => {})
+    const real = await openWindow()
+    real.data.getState().addTask('really mine')
+    await calm(real)
+    localStorage.setItem('pharos:demo', '1')
+    const demo = await openWindow()
+    await (await import('../src/engine/demo')).seedDemo()
+    demo.data.getState().addTask('only a demo')
+    await calm(demo)
+    expect(titles(demo)).toContain('only a demo')
+    expect(titles(demo).length).toBeGreaterThan(1)
+    expect(titles(demo)).not.toContain('really mine')
+    const storage = await import('../src/platform/storage')
+    await storage.setDemo(false)
+    const after = await openWindow()
+    expect(titles(after)).toEqual(['really mine'])
+    localStorage.setItem('pharos:demo', '1')
+    expect(titles(await openWindow())).not.toContain('only a demo')
   })
 })

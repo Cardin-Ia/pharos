@@ -4,29 +4,41 @@ import type { Action, Deck, Step } from './types'
 const SAVED = /^\{\{saved(?::([\w-]+))?\}\}$/
 const GONE = '{{saved}}'
 
-const NAMES = /auth|token|secret|passw|cookie|credential|session|signature|api[-_]?key|(^|[-_])(key|sig|pwd|pass)$/i
+/** Words that make a name private. They are compared word by word, so `author` and `max_tokens` are left alone. */
+const WORDS = new Set(['auth', 'authorization', 'authentication', 'bearer', 'jwt', 'token', 'secret', 'password', 'passwd', 'passphrase', 'passcode', 'pwd', 'pass', 'pin', 'cookie', 'cookies', 'credential', 'credentials', 'signature', 'sig', 'apikey', 'sessionid'])
+/** The same, for names written as one word. */
+const RUN = /(token|secret|password|passwd|passphrase|passcode|apikey|accesskey|privatekey|secretkey|sessionid|sessionkey)$/
+const isPrivateName = (name: string) => {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  return words.some((w) => WORDS.has(w) || RUN.test(w)) || words.at(-1) === 'key' || /session (id|key)$/.test(words.join(' '))
+}
 /** More names that carry a key in the address of a request. On an ordinary page, `k` or `code` is just part of a search. */
-const PARAM = /^(k|code|pin|pw|hash|hmac|access|appid|app_id|client_id|sid|jwt)$/i
+const PARAM = /^(k|code|pw|hash|hmac|access|appid|app_id|client_id|sid)$/i
 /** Headers that say what is being sent and never who is sending it. Every other header is treated as private. */
 const OPEN = /^(accept|accept-(charset|encoding|language)|cache-control|content-(encoding|language|type)|date|dnt|expect|if-(match|none-match|modified-since)|origin|pragma|prefer|range|referer|user-agent|x-requested-with|title|x-title|priority|x-priority|tags|x-tags|markdown)$/i
-const Q = `"[^"\\n]*"|'[^'\\n]*'`
+/** Something in quotes, with any quotes inside it, also when the quotes themselves are escaped. */
+const Q = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\\"(?:(?!\\").)*\\"`
+const NAME = String.raw`(?:api[-_]?key|access[-_]?key|private[-_]?key|token|secret|passw(?:or)?d|pwd|passphrase|passcode|signature|sig|authorization|cookie)`
+const FLAG = String.raw`(?<=(?:^|\s)--?(?:[\w-]*-)?(?:password|passwd|pass|token|secret|api-?key|key|auth)(?:\s+|=))`
 /** Shapes that well-known services use for keys, plus `token=...` style pairs. */
 const SHAPES = [
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, /\bsk-[A-Za-z0-9_-]{16,}\b/g, /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g, /\bAIza[0-9A-Za-z_-]{30,}\b/g, /\bey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b/g,
-  /(?<=\b(?:bearer|basic)\s+)[A-Za-z0-9._~+/=-]{8,}/gi,
+  /(?<=\b(?:bearer|basic)\s+)(?!REMOVED)[A-Za-z0-9._~+/=-]{8,}/gi,
   // name="two words", then name: to the end of the line, then name=word
-  new RegExp(`(?<=(?:api[-_]?key|access[-_]?token|token|secret|passw(?:or)?d|pwd|passphrase|passcode|signature|sig)["']?\\s*[=:]\\s*)(?:${Q})`, 'gi'),
-  /(?<=(?:api[-_]?key|access[-_]?token|token|secret|passw(?:or)?d|pwd|passphrase|passcode|signature|sig)\s*:\s+)(?!\{\{|REMOVED|"|')[^\n",;}]{4,}/gi,
-  /(?<=(?:api[-_]?key|access[-_]?token|token|secret|passw(?:or)?d|pwd|passphrase|passcode|signature|sig)["']?\s*[=:]\s*)(?!\{\{|REMOVED)[^\s"'&,;}]{4,}/gi,
-  new RegExp(`(?<=--?(?:password|passwd|pass|token|secret|api-key|key)(?:\\s+|=))(?:${Q})`, 'gi'),
-  /(?<=--?(?:password|passwd|pass|token|secret|api-key)(?:\s+|=))(?!REMOVED)[^\s"'-][^\s"']{3,}/gi,
+  new RegExp(String.raw`(?<=${NAME}\\?["']?\s*[=:]\s*)(?:${Q})`, 'gi'),
+  new RegExp(String.raw`(?<=${NAME}\s*:\s+)(?!\{\{|(?:bearer |basic )?REMOVED|\\?["'{[])[^\n",;}]+`, 'gi'),
+  new RegExp(String.raw`(?<=${NAME}\\?["']?\s*[=:]\s*)(?!\{\{|(?:bearer |basic )?REMOVED|\\?["'{[])[^\s"'&,;}]+`, 'gi'),
+  new RegExp(`${FLAG}(?:${Q})`, 'gi'),
+  new RegExp(String.raw`${FLAG}(?!REMOVED)[^\s"'-][^\s"']{2,}`, 'gi'),
   /(?<=\s-(?:u|-user)\s+["']?[^\s:"']+:)[^\s"']+/g,
   /(?<=:\/\/[^\s/:@]+:)[^\s/@]+(?=@)/g,
 ]
 /** Long runs that mix cases and digits are nearly always a key. Words, dates and plain numbers are not. */
 const RANDOM = /[A-Za-z0-9_-]{20,}/g
-const random = (s: string) => /[0-9]/.test(s) && /[a-z]/.test(s) && /[A-Z]/.test(s) || /^[0-9a-f]{32,}$/i.test(s) || (s.length >= 24 && /[0-9]/.test(s) && /[a-z]/i.test(s) && !/[-_]/.test(s))
+/** ProjectReportDecember2026 falls apart into a few long words. A key falls apart into many short scraps. */
+const wordy = (s: string) => s.length / (s.match(/[A-Z]?[a-z]+|[A-Z]+|\d+/g)?.length ?? 1) >= 5
+const random = (s: string) => /^[0-9a-f]{32,}$/i.test(s) || (!wordy(s) && ((/[0-9]/.test(s) && /[a-z]/.test(s) && /[A-Z]/.test(s)) || (s.length >= 24 && /[0-9]/.test(s) && /[a-z]/i.test(s) && !/[-_]/.test(s))))
 
 export interface HeaderLine { name: string; value: string }
 export const readHeaders = (text = ''): HeaderLine[] =>
@@ -34,7 +46,7 @@ export const readHeaders = (text = ''): HeaderLine[] =>
 const writeHeaders = (h: HeaderLine[]) => h.map((x) => `${x.name}: ${x.value}`).join('\n')
 
 /** Better one harmless header too many in the key store than one key in a file. */
-export const isSecretHeader = (h: HeaderLine) => !SAVED.test(h.value) && h.value !== '' && (!OPEN.test(h.name) || blank(h.value).found > 0)
+export const isSecretHeader = (h: HeaderLine) => !SAVED.test(h.value) && h.value !== '' && (!OPEN.test(h.name) || blankUrl(h.value).found > 0)
 /** Names in the key store that this action's headers point at. */
 export const savedKeys = (a: Pick<Action, 'steps'>): string[] =>
   a.steps.flatMap((s) => (s.type === 'request' ? readHeaders(s.headers).flatMap((h) => { const m = SAVED.exec(h.value); return m?.[1] ? [`deck.${m[1]}`] : [] }) : []))
@@ -48,12 +60,49 @@ export function stripHeaders(headers: string): { text: string; removed: number }
 function blank(text: string, strict = true): { text: string; found: number } {
   let found = 0
   let out = text
-  const gone = () => { found++; return 'REMOVED' }
+  // Quotes stay, so what is left can still be read as what it was.
+  const gone = (m: string) => { found++; const q = /^\\?["']/.exec(m)?.[0] ?? ''; return `${q}REMOVED${q}` }
   for (const re of SHAPES) out = out.replace(re, gone)
-  if (strict) out = out.replace(RANDOM, (s) => (random(s) ? gone() : s))
+  if (strict) out = out.replace(RANDOM, (s) => (random(s) ? gone(s) : s))
   return { text: out, found }
 }
-export const looksSecret = (text: string) => blank(text).found > 0
+
+/** What a request sends. JSON and form fields are gone through by name, so the result is still JSON or a form. */
+function blankBody(text: string): { text: string; found: number } {
+  let j: unknown
+  try { j = JSON.parse(text) } catch { j = undefined }
+  if (j && typeof j === 'object') {
+    let found = 0
+    const walk = (v: unknown, hot: boolean): unknown => {
+      if (typeof v === 'string' || typeof v === 'number') {
+        if (v === '') return v
+        if (hot) { found++; return 'REMOVED' }
+        if (typeof v === 'number') return v
+        const b = /^https?:/i.test(v) ? blankUrl(v) : blankBody(v)
+        found += b.found
+        return b.text
+      }
+      if (Array.isArray(v)) return v.map((x) => walk(x, hot))
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, hot || isPrivateName(k))]))
+      return v
+    }
+    const out = walk(j, false)
+    return { text: found ? JSON.stringify(out, null, text.includes('\n') ? 2 : undefined) : text, found }
+  }
+  if (/^[^\s=&]+=[^\s&]*(&[^\s=&]+=[^\s&]*)*$/.test(text)) {
+    let found = 0
+    const read = (x: string) => { try { return decodeURIComponent(x.replace(/\+/g, ' ')) } catch { return x } }
+    const out = text.split('&').map((p) => {
+      const i = p.indexOf('=')
+      const v = read(p.slice(i + 1))
+      if (!v || !(isPrivateName(read(p.slice(0, i))) || blank(v).found)) return p
+      found++
+      return `${p.slice(0, i)}=REMOVED`
+    }).join('&')
+    return { text: out, found }
+  }
+  return blank(text)
+}
 
 /**
  * Addresses often carry a key after the question mark, in a hook's path, or before the @. A page that opens in the
@@ -65,7 +114,8 @@ function blankUrl(text: string, strict = true): { text: string; found: number } 
   let found = 0
   const secret = (s: string) => blank(s, strict).found > 0
   if (u.password) { u.password = 'REMOVED'; found++ }
-  for (const [k, v] of [...u.searchParams]) if (v && (NAMES.test(k) || (strict && PARAM.test(k)) || secret(v))) { u.searchParams.set(k, 'REMOVED'); found++ }
+  if (u.username && secret(u.username)) { u.username = 'REMOVED'; found++ }
+  for (const [k, v] of [...u.searchParams]) if (v && (isPrivateName(k) || (strict && PARAM.test(k)) || secret(v))) { u.searchParams.set(k, 'REMOVED'); found++ }
   const path = u.pathname.split('/').map((p) => (p && secret(p) ? (found++, 'REMOVED') : p)).join('/')
   if (path !== u.pathname) u.pathname = path
   if (u.hash && secret(u.hash)) { u.hash = ''; found++ }
@@ -111,7 +161,7 @@ export function deckForExport(d: Deck): { deck: Deck; removed: number } {
   const heads = (v: string | undefined) => { if (!v) return v; const h = stripHeaders(v); removed += h.removed; return h.text }
   const step = (s: Step): Step => {
     switch (s.type) {
-      case 'request': return { ...s, url: wipe(s.url, (x) => blankUrl(x))!, body: wipe(s.body), headers: heads(s.headers) }
+      case 'request': return { ...s, url: wipe(s.url, (x) => blankUrl(x))!, body: wipe(s.body, blankBody), headers: heads(s.headers) }
       case 'url': return { ...s, url: wipe(s.url, (x) => blankUrl(x, false))! }
       case 'command': return { ...s, command: wipe(s.command)! }
       case 'script': case 'app': return { ...s, args: wipe(s.args) }

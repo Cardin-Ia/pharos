@@ -44,7 +44,7 @@ function General() {
     <>
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
-        <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
+        <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" data-first={s.place ? undefined : true} value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
           <IconButton label="Use where I am" onClick={() => (isDemo ? toast('Demo mode does not ask where you are.') : navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad')))}><MapPin size={15} /></IconButton></form>
         {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void reload('weather') }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
       </Row>

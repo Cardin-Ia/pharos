@@ -60,7 +60,14 @@ interface DeckState extends Deck {
   addStarters: () => void
 }
 
-export const useDeck = saved<DeckState>('deck', (set) => {
+/** The boards with this button in place, new or in the spot it had. */
+export const withSlot = (s: Pick<Deck, 'boards'>, board: string, slot: Slot): Deck['boards'] => {
+  const b = s.boards[board]
+  if (!b) return s.boards
+  return { ...s.boards, [board]: { ...b, slots: b.slots.some((x) => x.id === slot.id) ? b.slots.map((x) => (x.id === slot.id ? slot : x)) : [...b.slots, slot] } }
+}
+
+export const useDeck = saved<DeckState>('deck', (set, get) => {
   const editBoard = (id: string, fn: (b: Board) => Board) => set((s) => (s.boards[id] ? { boards: { ...s.boards, [id]: fn(s.boards[id]) } } : s))
   /** Takes boards out whole, along with every approval their buttons had. */
   const without = (s: DeckState, gone: Set<string>, extra: Action[] = []): Pick<DeckState, 'boards' | 'trusted'> => {
@@ -71,13 +78,22 @@ export const useDeck = saved<DeckState>('deck', (set) => {
   return {
     ...emptyDeck(),
     trusted: {},
-    putSlot: (board, slot) => editBoard(board, (b) => ({ ...b, slots: b.slots.some((x) => x.id === slot.id) ? b.slots.map((x) => (x.id === slot.id ? slot : x)) : [...b.slots, slot] })),
-    moveSlot: (board, from, to) => editBoard(board, (b) => {
-      if (to < 0 || to >= b.slots.length) return b
-      const slots = [...b.slots]
-      slots.splice(to, 0, ...slots.splice(from, 1))
-      return { ...b, slots }
-    }),
+    putSlot: (board, slot) => set((s) => ({ boards: withSlot(s, board, slot) })),
+    moveSlot: (board, from, to) => {
+      // Told by neighbour and not by number, because another window may add or remove buttons in between.
+      const now = get().boards[board]?.slots ?? []
+      const id = now[from]?.id
+      const next = now[to]?.id
+      if (!id || !next || id === next) return
+      editBoard(board, (b) => {
+        const it = b.slots.find((x) => x.id === id)
+        const slots = b.slots.filter((x) => x.id !== id)
+        const at = slots.findIndex((x) => x.id === next)
+        if (!it || at < 0) return b
+        slots.splice(to > from ? at + 1 : at, 0, it)
+        return { ...b, slots }
+      })
+    },
     removeSlot: (board, id) => set((s) => {
       const b = s.boards[board]
       const gone = b?.slots.find((x) => x.id === id)
@@ -121,5 +137,7 @@ const printOf = (a: Action) => { let p = prints.get(a); if (!p) prints.set(a, (p
 /** Approved exactly as it stands now, and the only button with its id. */
 export const isTrusted = (a: Action) => {
   const s = useDeck.getState()
-  return Object.hasOwn(s.trusted, a.id) && s.trusted[a.id] === printOf(a) && findAction(s, a.id) !== null
+  const now = findAction(s, a.id)
+  // The button may have been replaced while a question about the old one was open.
+  return !!now && Object.hasOwn(s.trusted, a.id) && s.trusted[a.id] === printOf(a) && printOf(now) === printOf(a)
 }

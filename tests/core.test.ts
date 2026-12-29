@@ -145,6 +145,31 @@ describe('keys inside buttons', () => {
     expect(text).toContain('application/json')
     expect(removed).toBe(8)
   })
+  it('finds keys in every form they come in, and leaves what is left readable', () => {
+    const step = (s: Action['steps'][number]) => { const r = deckForExport(deck([s])); const x = r.deck.boards.p!.slots[0]!; return { s: x.kind === 'action' ? (x.action.steps[0] as any) : null, removed: r.removed } }
+    const post = (body: string, headers = '') => step({ type: 'request', method: 'POST', url: 'https://x.dev/', headers, body })
+    expect(post('', 'Referer: https://x.dev/?key=MARKref').s.headers).not.toContain('MARK')
+    const quoted = post(JSON.stringify({ password: 'one "MARK" two', note: 'hello', max_tokens: 1000, author: 'Alice' }))
+    expect(JSON.parse(quoted.s.body)).toEqual({ password: 'REMOVED', note: 'hello', max_tokens: 1000, author: 'Alice' })
+    expect(JSON.parse(post(JSON.stringify({ authorization: 'MARK', user: { credentials: { id: 'MARK' } }, inner: '{"secret":"MARK"}' })).s.body)).toEqual({ authorization: 'REMOVED', user: { credentials: { id: 'REMOVED' } }, inner: '{"secret":"REMOVED"}' })
+    expect(post('user=me&password=MARK+two&page=2').s.body).toBe('user=me&password=REMOVED&page=2')
+    for (const c of ['tool --key MARKcli --out x', 'tool --client-secret=MARKcli --out x', 'tool --password abc --out x', String.raw`curl -d "{\"password\":\"MARK two\"}" --out x`, String.raw`tool --token "a \"MARK\" b" --out x`, 'curl -H "Authorization: Token MARKcli" --out x']) {
+      const { s, removed } = step({ type: 'command', command: c })
+      expect(s.command, c).not.toMatch(/MARK|abc/)
+      expect(s.command, c).toContain('--out x')
+      expect(removed, c).toBe(1)
+    }
+  })
+  it('leaves names that only look private alone', () => {
+    const same: Action['steps'] = [
+      { type: 'url', url: 'https://x.dev/?author=Alice&session=morning' }, { type: 'request', method: 'GET', url: 'https://x.dev/?author=Alice&session=morning' },
+      { type: 'request', method: 'POST', url: 'https://x.dev/files/ProjectReportDecember2026.pdf', body: '{ "monkey": "business", "tokens": 5 }' }, { type: 'command', command: 'open ProjectReportDecember2026.pdf' },
+    ]
+    const r = deckForExport(deck(same))
+    expect(r.removed).toBe(0)
+    const s = r.deck.boards.p!.slots[0]!
+    expect(s.kind === 'action' && s.action.steps).toMatchObject(same)
+  })
   it('moves key headers out of a button when it is saved, and back in only when it runs', () => {
     let n = 0
     const { action, secrets } = splitSecrets(act([{ type: 'request', method: 'POST', url: 'https://x.dev/', headers: 'Authorization: Bearer abcdefgh123\nAccept: */*' }]), () => `k${++n}`)
@@ -172,7 +197,9 @@ describe('quick capture', () => {
   })
   it('sorts entries by first word', () => {
     expect(parseCapture('timer 25m reading', now)).toEqual({ kind: 'timer', minutes: 25, label: 'reading' })
-    expect(parseCapture('remind me to stretch in 1h!!', now)).toBeNull()
+    expect(parseCapture('remind me to stretch in 1h!!', now)).toMatchObject({ kind: 'reminder', title: 'stretch', at: now.getTime() + 3600e3, priority: 'urgent' })
+    expect(parseCapture('remind me call mum 7pm!!', now)).toMatchObject({ title: 'call mum', at: new Date(2026, 11, 29, 19).getTime(), priority: 'urgent' })
+    expect(parseCapture('remind me lunch 12:30!!', now)).toMatchObject({ title: 'lunch', at: new Date(2026, 11, 29, 12, 30).getTime(), priority: 'urgent' })
     expect(parseCapture('remind me to stretch in 1h', now)).toMatchObject({ kind: 'reminder', title: 'stretch', at: now.getTime() + 3600e3 })
     expect(parseCapture('task buy milk', now)).toEqual({ kind: 'task', title: 'buy milk' })
     expect(parseCapture('due essay friday', now)).toMatchObject({ kind: 'deadline', title: 'essay' })
@@ -187,7 +214,7 @@ describe('quick capture', () => {
     expect(parseCapture('timer 5', now)).toEqual({ kind: 'timer', minutes: 5, label: undefined })
   })
   it('turns down times and dates that do not exist', () => {
-    for (const x of ['call at 12:75', 'call at 25:00', 'call at 13pm', 'call at 0am', 'pay rent feb 30', 'party feb 29 2027', 'trip apr 31']) expect(parseWhen(x, now), x).toBeNull()
+    for (const x of ['call at 12:75', 'call at 25:00', 'call at 13pm', 'call at 0am', 'pay rent feb 30', 'party feb 29 2027', 'trip apr 31', 'call friday at 12:', 'call friday at 9.30']) expect(parseWhen(x, now), x).toBeNull()
     expect(new Date(parseWhen('party feb 29', now)!.at)).toEqual(new Date(2028, 1, 29, 9))
     expect(new Date(parseWhen('lunch 12pm', now)!.at)).toEqual(new Date(2026, 11, 29, 12))
   })
@@ -246,6 +273,24 @@ describe('repeats that are hard to get right', () => {
     for (let t = Date.UTC(2026, 0, 1, 0, 3); t <= day(22); t += 7 * 60e3) if (t + 60e3 >= from && new Date(t).getUTCHours() === 9) want.push(t)
     expect(want.length).toBeGreaterThan(10)
     expect(got).toEqual(want)
+  })
+  it('a counted repeat by the minute is found months later too, and is over when its count is', () => {
+    const text = cal(['UID:m', 'SUMMARY:Sample', 'DTSTART:20260101T000000Z', 'DTEND:20260101T000100Z', 'RRULE:FREQ=MINUTELY;COUNT=600000'])
+    const began = performance.now()
+    expect(parseICal(text, day(20), day(20) + 3599e3)).toHaveLength(61)
+    // 600000 minutes after New Year is February 21.
+    expect(parseICal(text, Date.UTC(2027, 1, 21, 15, 50), Date.UTC(2027, 1, 23)).map((x) => new Date(x.start).toISOString().slice(0, 16)).at(-1)).toBe('2027-02-21T15:59')
+    expect(parseICal(text, Date.UTC(2027, 2, 1), Date.UTC(2027, 2, 2))).toEqual([])
+    expect(performance.now() - began).toBeLessThan(400)
+  })
+  it('a repeat that cannot be followed far enough says so instead of showing an empty day', () => {
+    const cut: string[] = []
+    const got = parseICal(cal(['UID:m', 'SUMMARY:Odd', 'DTSTART:20260101T000000Z', 'DTEND:20260101T000100Z', 'RRULE:FREQ=MINUTELY;COUNT=600000;BYDAY=MO,TU,WE,TH,FR,SA,SU']), day(20), day(20) + 3600e3, undefined, (t) => cut.push(t))
+    expect(got.length > 0 || cut.length === 1).toBe(true)
+  })
+  it('"this and all after" moved to earlier shows up in a range that ends before the old time', () => {
+    const text = cal(['UID:w', 'SUMMARY:Lab', 'DTSTART:20261201T100000Z', 'DTEND:20261201T110000Z', 'RRULE:FREQ=DAILY;COUNT=5'], ['UID:w', 'SUMMARY:Lab', 'RECURRENCE-ID;RANGE=THISANDFUTURE:20261203T100000Z', 'DTSTART:20261203T080000Z', 'DTEND:20261203T083000Z'])
+    expect(parseICal(text, Date.UTC(2026, 11, 4, 7), Date.UTC(2026, 11, 4, 9)).map((x) => new Date(x.start).toISOString().slice(8, 13))).toEqual(['04T08'])
   })
   it('says which event has too many copies to show', () => {
     const cut: string[] = []

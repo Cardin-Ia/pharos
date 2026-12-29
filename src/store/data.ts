@@ -3,6 +3,7 @@ import type { UsageBucket } from '../core/tokens/types'
 import { saved, uid } from './persist'
 
 export interface Timer {
+  id?: string
   kind: 'work' | 'break' | 'timer'
   label?: string
   total: number
@@ -53,7 +54,8 @@ export const useData = saved<DataState>('data', (set, get) => ({
   addTask: (title, due) => { const t = { id: uid(), title, done: false, createdAt: Date.now(), due }; set((s) => ({ tasks: [t, ...s.tasks] })) },
   toggleTask: (id) => {
     const done = !get().tasks.find((t) => t.id === id)?.done
-    set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, done, doneAt: done ? Date.now() : undefined } : t)) }))
+    const now = Date.now()
+    set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, done, doneAt: done ? now : undefined } : t)) }))
     return done
   },
   editTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
@@ -64,15 +66,17 @@ export const useData = saved<DataState>('data', (set, get) => ({
   removeDeadline: (id) => set((s) => ({ deadlines: s.deadlines.filter((d) => d.id !== id) })),
   addNote: (text = '') => {
     const id = uid()
-    set((s) => ({ notes: [{ id, text, updatedAt: Date.now(), tint: s.notes.length % 6 }, ...s.notes] }))
+    const now = Date.now()
+    set((s) => ({ notes: [{ id, text, updatedAt: now, tint: s.notes.length % 6 }, ...s.notes] }))
     return id
   },
-  editNote: (id, patch) => set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)) })),
+  editNote: (id, patch) => { const now = Date.now(); set((s) => ({ notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: now } : n)) })) },
   removeNote: (id) => set((s) => ({ notes: s.notes.filter((n) => n.id !== id) })),
   addReminder: (r) => { const x = { ...r, id: uid() }; set((s) => ({ reminders: [...s.reminders, x].sort((a, b) => a.at - b.at) })) },
   removeReminder: (id) => set((s) => ({ reminders: s.reminders.filter((r) => r.id !== id) })),
-  startTimer: (minutes, kind = 'timer', label) => set({ timer: { kind, label, total: minutes * 60e3, endsAt: Date.now() + minutes * 60e3 } }),
-  pauseTimer: () => { const now = Date.now(); set((s) => (s.timer?.endsAt ? { timer: { ...s.timer, left: Math.max(0, s.timer.endsAt - now), endsAt: undefined } } : {})) },
-  resumeTimer: () => { const now = Date.now(); set((s) => (s.timer?.left ? { timer: { ...s.timer, endsAt: now + s.timer.left, left: undefined } } : {})) },
-  stopTimer: () => set({ timer: null }),
+  startTimer: (minutes, kind = 'timer', label) => set({ timer: { id: uid(), kind, label, total: minutes * 60e3, endsAt: Date.now() + minutes * 60e3 } }),
+  pauseTimer: () => { const now = Date.now(); const id = get().timer?.id; set((s) => (s.timer?.endsAt && s.timer.id === id ? { timer: { ...s.timer, left: Math.max(0, s.timer.endsAt - now), endsAt: undefined } } : {})) },
+  resumeTimer: () => { const now = Date.now(); const id = get().timer?.id; set((s) => (s.timer?.left && s.timer.id === id ? { timer: { ...s.timer, endsAt: now + s.timer.left, left: undefined } } : {})) },
+  // Only the timer that was on screen: another window may have started a new one since.
+  stopTimer: () => { const id = get().timer?.id; set((s) => (s.timer?.id === id ? { timer: null } : {})) },
 }))

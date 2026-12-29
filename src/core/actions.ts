@@ -16,7 +16,7 @@ const DESTRUCTIVE = [
   /\brm\s+(-\w+\s+)*[^\s]/i, /\brmdir\b/i, /\bdel(ete)?\b/i, /\berase\b/i, /\bformat\b/i, /\bmkfs/i, /\bdd\s+if=/i,
   /\bshutdown\b/i, /\breboot\b/i, /\bhalt\b/i, /\bpoweroff\b/i, /\blogoff\b/i, /\bkill(all)?\b/i, /\btaskkill\b/i, /\bpkill\b/i,
   /remove-item/i, /clear-recyclebin/i, /stop-computer/i, /restart-computer/i, /\breg\s+(delete|add)\b/i, /\bdiskpart\b/i,
-  /git\s+(push\s+.*(-f|--force|--delete)|reset|restore|clean|checkout\s+(--|\.)|stash\s+(drop|clear)|branch\s+-D)/i, /\bdrop\s+(table|database)\b/i, /\btruncate\b/i, /\bsudo\b/i,
+  /git\s+(?:-\S+\s+(?:"[^"]*"|\S+)\s+)*(push\s+.*(-f|--force|--delete)|reset|restore|clean|checkout\s+(--|\.)|stash\s+(drop|clear)|branch\s+-D)/i, /\bdrop\s+(table|database)\b/i, /\btruncate\b/i, /\bsudo\b/i,
   /(curl|wget|iwr|invoke-webrequest)[^|]*\|\s*(sh|bash|zsh|iex|python)/i, /\bnpm\s+publish\b/i, />\s*\/dev\/(sd|disk)/i,
 ]
 
@@ -30,7 +30,7 @@ export function isDestructive(s: Step): boolean {
 /** Files that run when they are opened, instead of being shown. */
 const RUNS = /\.(exe|com|scr|msi|msix|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|reg|jar|lnk|pif|cpl|sh|bash|zsh|fish|command|tool|workflow|scpt|applescript|app|pkg|run|py|pyw|rb|pl|php)["']?\s*$/i
 /** Programs are opened by name all day long, so of those only scripts and names like these count. */
-const SCRIPT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|hta|reg|sh|bash|zsh|command|scpt|py|rb|pl)["']?\s*$/i
+const SCRIPT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|hta|reg|sh|bash|zsh|fish|command|tool|workflow|applescript|jar|scpt|py|pyw|rb|pl|php)["']?\s*$/i
 const HARSH = /(clean(er|up)?|uninstall|unins\d*|wipe|purge|delete|remove|erase|reset|format|destroy|nuke|kill|shutdown|reboot|restart|factory)/i
 const baseName = (p: string) => p.trim().replace(/["']/g, '').split(/[\\/]/).filter(Boolean).at(-1) ?? p
 

@@ -84,11 +84,12 @@ function Bars({ points, byProvider, height, axis }: { points: SeriesPoint[]; byP
   const top = Math.max(0, ...rows.map((r) => r.claude.cost + r.codex.cost))
   const max = Math.max(0.01, top)
   const used = rows.some((r) => r.claude.tokens + r.codex.tokens > 0)
+  const priced = rows.some((r) => [r.claude, r.codex].some((t) => t.tokens > t.unpricedTokens))
   const nice = [1, 2, 2.5, 5, 10].map((k) => k * 10 ** Math.floor(Math.log10(max))).find((v) => v >= max)!
   const p = on === null ? null : (points[on] ?? null)
   return (
     <div className="bars-wrap">
-      <div className="bars" style={{ height }} role="group" aria-roledescription="chart" aria-label={`Estimated API value over ${points.length} periods. ${top ? `Highest ${money(top)}.` : used ? 'None of the use has a price.' : 'No use in any of them.'} Arrow keys read each one.`} onPointerLeave={() => setOn(null)} {...chartKeys(points.length, on, setOn)}>
+      <div className="bars" style={{ height }} role="group" aria-roledescription="chart" aria-label={`Estimated API value over ${points.length} periods. ${top ? `Highest ${money(top)}.` : used && priced ? 'All of it is free at your prices.' : used ? 'None of the use has a price.' : 'No use in any of them.'} Arrow keys read each one.`} onPointerLeave={() => setOn(null)} {...chartKeys(points.length, on, setOn)}>
         {axis && <><span className="grid" style={{ bottom: '100%' }}><small>{money(nice)}</small></span><span className="grid" style={{ bottom: '50%' }}><small>{money(nice / 2)}</small></span></>}
         {points.map((x, i) => (
           <span key={x.key} className={cx('bar', on === i && 'on', on !== null && on !== i && 'off')} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>

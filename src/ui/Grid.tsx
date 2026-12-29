@@ -55,10 +55,9 @@ export function Dashboard() {
   useLamp(wrap, tilt && !editing && !calm)
   const save = useCallback((_l: Layout, all: Partial<Record<string, Layout>>) => {
     if (!useUi.getState().editing) return
-    const out: Record<string, any> = {}
-    for (const k of Object.keys(COLS)) if (all[k]) out[k] = all[k]!.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))
-    setLayouts(page.id, out)
-  }, [page.id, setLayouts])
+    // Only the size on screen. The others may have been changed in another window, and this one has an old copy of them.
+    if (all[bp]) setLayouts(page.id, { [bp]: all[bp].map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) })
+  }, [page.id, bp, setLayouts])
   return (
     <div ref={wrap} className={cx('board', editing && 'editing')}>
       <div ref={containerRef}>

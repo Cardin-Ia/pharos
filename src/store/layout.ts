@@ -146,15 +146,20 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       const pages = p.pages.filter((x) => x.id !== id)
       return { ...p, pages, page: p.page === id ? pages[0]!.id : p.page }
     }),
-    movePage: (id, by) => editProfile(activeProfile(get()).id, (p) => {
+    movePage: (id, by) => { const all = activeProfile(get()).pages; const next = all[all.findIndex((x) => x.id === id) + by]?.id; editProfile(activeProfile(get()).id, (p) => {
       const i = p.pages.findIndex((x) => x.id === id)
-      const j = i + by
-      if (i < 0 || j < 0 || j >= p.pages.length) return p
+      const j = p.pages.findIndex((x) => x.id === next)
+      if (i < 0 || j < 0) return p
       const pages = [...p.pages]
       pages.splice(j, 0, ...pages.splice(i, 1))
       return { ...p, pages }
-    }),
-    setLayouts: (id, layouts) => editPage((p) => ({ ...p, layouts: { ...p.layouts, ...layouts } }), id),
+    }) },
+    setLayouts: (id, layouts) => editPage((p) => {
+      const here = new Set(p.items.map((x) => x.id))
+      // Widgets that came or went in another window meanwhile keep the place they have there.
+      const merged = Object.entries(layouts).map(([bp, l]) => [bp, [...l!.filter((c) => here.has(c.i)), ...(p.layouts[bp as Bp] ?? []).filter((c) => here.has(c.i) && !l!.some((x) => x.i === c.i))]])
+      return { ...p, layouts: { ...p.layouts, ...Object.fromEntries(merged) } }
+    }, id),
     addWidget: (type, size) => {
       const id = uid()
       const w = { id: uid(), type }
@@ -163,7 +168,8 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     },
     removeWidget: (item, widget) => editPage((p) => {
       const it = p.items.find((x) => x.id === item)
-      if (!it) return p
+      // Another window may have taken this one out already. What is left in the stack stays.
+      if (!it?.widgets.some((w) => w.id === widget)) return p
       if (it.widgets.length < 2) return drop(p, item)
       return { ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: 0, widgets: x.widgets.filter((w) => w.id !== widget) } : x)) }
     }),

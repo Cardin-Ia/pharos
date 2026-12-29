@@ -204,7 +204,7 @@ describe('importing a file', () => {
   it('a theme cannot take the place of a built-in one', () => {
     const [builtIn] = app.themes.THEMES
     const p = app.io.planImport({ app: 'pharos', settings: { clock24: true }, themes: [{ ...builtIn, name: 'Fake' }, { ...builtIn, id: 'my-own', name: 'Mine' }] })
-    expect(p.settings.customThemes!.map((t) => t.name)).toEqual(['Mine'])
+    expect(p.themes.map((t) => t.name)).toEqual(['Mine'])
     expect(p.left).toEqual(['1 theme'])
   })
   it('gives entries that share an id ids of their own', () => {
@@ -356,6 +356,31 @@ describe('a webhook payload', () => {
     expect(saved.id).not.toBe('d-github')
     expect(JSON.stringify(app.deck.useDeck.getState().boards)).toBe(deck)
     expect(opened).not.toHaveBeenCalled()
+  })
+})
+
+describe('a button that was replaced', () => {
+  it('its old version no longer runs, even though it had a yes', async () => {
+    const old = button('x', [{ type: 'notify', title: 'old' }])
+    await app.run.approveAction(old); put(old)
+    const now = button('x', [{ type: 'notify', title: 'new' }])
+    put(now)
+    expect(app.deck.isTrusted(old)).toBe(false)
+    expect(app.deck.isTrusted(now)).toBe(false)
+  })
+  it('saving puts the button and its yes in place together, or neither, and keeps no key behind', async () => {
+    const mine = button('new', [{ type: 'request', method: 'GET', url: 'https://x.dev/', headers: 'Authorization: Bearer abcdefgh123' }])
+    const keys = () => [...Object.keys(sessionStorage), ...Object.keys(localStorage)].filter((k) => k.startsWith('pharos:secret:deck.'))
+    const orig = IDBObjectStore.prototype.put
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+    expect(await app.run.saveAction('home', null, mine)).toBe(false)
+    expect(allActions(app.deck.useDeck.getState())).toEqual([])
+    expect(keys()).toEqual([])
+    full.mockImplementation(orig as any); full.mockRestore()
+    expect(await app.run.saveAction('home', null, mine)).toBe(true)
+    const [a] = allActions(app.deck.useDeck.getState())
+    expect(app.deck.isTrusted(a!)).toBe(true)
+    expect(keys()).toHaveLength(1)
   })
 })
 

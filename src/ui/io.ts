@@ -64,6 +64,8 @@ export function exportFile(withContent: boolean) {
 
 export interface Plan {
   settings: Partial<Settings>
+  themes: Theme[]
+  prices: Price[]
   layouts: { profiles: Profile[]; active: string } | null
   deck: Deck | null
   content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[] }> | null
@@ -96,7 +98,7 @@ export function planImport(j: any): Plan {
   lose(list(j.themes).length - themes.length, 'theme')
   if (themes.length) {
     const kept = mine.customThemes.filter((x) => !themes.some((t) => t.id === x.id))
-    patch.customThemes = [...kept, ...themes]; has.push(count(themes.length, 'theme'))
+    has.push(count(themes.length, 'theme'))
     if (kept.length < mine.customThemes.length) replaces.push(count(mine.customThemes.length - kept.length, 'theme'))
   }
   const given = j.settings && typeof j.settings === 'object' ? j.settings : {}
@@ -114,7 +116,7 @@ export function planImport(j: any): Plan {
   lose(list(j.prices).length - prices.size, 'price')
   if (prices.size) {
     const kept = mine.prices.filter((p) => !prices.has(p.id))
-    patch.prices = [...kept, ...prices.values()]; has.push(count(prices.size, 'price'))
+    has.push(count(prices.size, 'price'))
     if (kept.length < mine.prices.length) replaces.push(count(mine.prices.length - kept.length, 'price'))
   }
 
@@ -162,14 +164,19 @@ export function planImport(j: any): Plan {
     lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, layouts, deck: got?.deck ?? null, content, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, has, replaces, left }
 }
 
 /** Puts a checked file in place, in one transaction: all of it lands, or none of it does. */
 export async function commitImport(p: Plan): Promise<void> {
   try {
-    await transact([useSettings, useLayout, useData, useDeck], () => [[
-      Object.keys(p.settings).length ? p.settings : null,
+    await transact([useSettings, useLayout, useData, useDeck], (...[s]): [[Partial<Settings>, Plan['layouts'], Plan['content'], { pages: string[]; boards: Deck['boards']; trusted: Record<string, string> } | null], null] => [[
+      // Your own themes and prices are added to as they are now, not as they were when the file was opened.
+      {
+        ...p.settings,
+        ...(p.themes.length && { customThemes: [...s.customThemes.filter((x) => !p.themes.some((t) => t.id === x.id)), ...p.themes] }),
+        ...(p.prices.length && { prices: [...s.prices.filter((x) => !p.prices.some((t) => t.id === x.id)), ...p.prices] }),
+      },
       p.layouts,
       p.content,
       // Approvals go with the old buttons. Nothing from a file runs until it has been read here.

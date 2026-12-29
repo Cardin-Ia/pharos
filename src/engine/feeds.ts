@@ -8,6 +8,7 @@ import type { Result } from '../platform/types'
 import { useBulk } from '../store/data'
 import type { CalEvent } from '../core/types'
 import { clearFeed, setFeed, useLive, type FeedName, type LiveState } from '../store/live'
+import { settled } from '../store/persist'
 import { settings } from '../store/settings'
 
 const DAY = 86400e3
@@ -97,10 +98,11 @@ export function refresh(k: FeedName, force = false): Promise<void> {
 const restart = (k: FeedName) => { busy.delete(k); clearFeed(k); return refresh(k, true) }
 /** For when the account, place or link behind a feed changes: what was shown goes at once, in every window, then it loads again. */
 export function reload(k: FeedName): Promise<void> {
-  say({ reload: k })
+  // Others hear of it once the change itself is saved, or they would load the old account again.
+  void settled().then(() => say({ reload: k }))
   return restart(k)
 }
-hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void restart(w.reload as FeedName) })
+hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settled().then(() => restart(w.reload as FeedName)) })
 
 /** Keeps a feed fresh for as long as something on screen uses it. */
 export function useFeed<K extends FeedName>(k: K): LiveState[K] {

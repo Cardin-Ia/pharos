@@ -12,7 +12,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 
 /** Pulls a time phrase out of plain text: "in 20m", "tomorrow 9am", "friday at 17:30", "jan 14". */
 export function parseWhen(text: string, now = new Date()): { at: number; rest: string } | null {
-  let s = ` ${text} `
+  let s = ` ${text.replace(/[!.,;]+\s*$/, '')} `
   const rel = s.match(/\s(?:in\s+)(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)\s/i)
   if (rel) {
     const unit = rel[2]![0]!.toLowerCase()
@@ -50,7 +50,7 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
   }
   const tm = take(/\s(?:at\s+|by\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s)/i) ?? take(/\s(?:at\s+|by\s+)?(\d{1,2}):(\d{2})()(?=\s)/)
   // Something that looks like a time but is not one. Guessing would put the alert at the wrong hour.
-  if (!tm && /\s\d{1,2}:\d|\s(?:at|by)\s+\d{1,2}(?=\s)/i.test(s)) return null
+  if (!tm && /\s\d{1,2}:(?=[\d\s])|\s(?:at|by)\s+\d{1,2}(?=[\s.,:h]|[ap]\b)/i.test(s)) return null
   if (!day && !tm) return null
   const at = day ?? new Date(base)
   if (tm) {
@@ -78,7 +78,7 @@ export function parseCapture(input: string, now = new Date()): Capture | null {
   if (m) {
     const w = parseWhen(m[1]!, now)
     if (!w) return null
-    const urgent = /!!+$/.test(w.rest)
+    const urgent = /!!+$/.test(s)
     return { kind: 'reminder', title: w.rest.replace(/^to\s+/i, '').replace(/!+$/, '').trim() || 'Reminder', at: w.at, priority: urgent ? 'urgent' : 'high' }
   }
   m = s.match(/^(?:deadline|due)[:\s]\s*(.+)$/i)
