@@ -6,6 +6,7 @@ import { caps, platform } from '../platform'
 import { say } from '../platform/channel'
 import { PREFIX } from '../platform/storage'
 import { dropMedia } from '../backgrounds/media'
+import { backupNow } from '../store/backup'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
@@ -199,10 +200,12 @@ export async function importFile() {
     const plan = planImport(JSON.parse(await f.text()))
     const ok = await confirmBox({
       title: 'Bring in this copy?', yes: 'Bring it in', danger: plan.replaces.length > 0,
-      body: `${f.name} has ${listed(plan.has)}.${plan.replaces.length ? ` It takes the place of your ${listed(plan.replaces)}. Export a copy first if you want to keep those.` : ''}${plan.deck ? ' Its buttons stay off until you have read what each one does.' : ''}`,
+      body: `${f.name} has ${listed(plan.has)}.${plan.replaces.length ? ` It takes the place of your ${listed(plan.replaces)}. A backup of how it is now is made first.` : ''}${plan.deck ? ' Its buttons stay off until you have read what each one does.' : ''}`,
       code: plan.left.length ? `Not coming along, because they could not be used here:\n${plan.left.join('\n')}` : undefined,
     })
     if (!ok) return
+    const kept = await backupNow('import').then(() => true, () => false)
+    if (!kept && plan.replaces.length && !(await confirmBox({ title: 'Go on without a backup?', body: `No backup could be made here, so your ${listed(plan.replaces)} would be gone for good. Export a copy first if you want to keep those.`, yes: 'Bring it in anyway', danger: true }))) return
     await commitImport(plan)
     toast(`Brought in ${listed(plan.has)}.`, 'good')
     if (plan.deck && allActions(useDeck.getState()).some((a) => !isTrusted(a) && (caps.commands || !needsDesktop(a)))) ui({ sheet: 'review' })
@@ -215,6 +218,7 @@ export async function eraseAll() {
   await platform.erase()
   for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith(PREFIX)) s.removeItem(k)
   await dropMedia()
+  // The backups go with it.
   await clearSaved()
   // Other windows and tabs still hold copies in memory. This tells them to start over too.
   say({ erased: true })

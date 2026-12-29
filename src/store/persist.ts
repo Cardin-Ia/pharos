@@ -11,7 +11,9 @@ import { PREFIX } from '../platform/storage'
  * Operations have to give the same result when they are played twice, so ids are made outside them.
  */
 type Patch<T> = Partial<T> | ((s: T) => Partial<T>)
-interface Doc { rev: string; version: number; state: object }
+export interface Doc { rev: string; version: number; state: object }
+/** Saved stores by name. Null for one that has never been saved and still has its first state. */
+export type Docs = Record<string, Doc | null>
 interface Entry {
   name: string
   version: number
@@ -32,6 +34,11 @@ let failed: ((e: unknown) => void) | null = null
 export const onSaveFailed = (cb: (e: unknown) => void) => { failed = cb }
 
 const NAME = `${PREFIX}state`
+/** Where ./backup keeps its copies. A database of its own, so that nothing about them can get in the way of this one. */
+export const BACKUPS = `${PREFIX}backups`
+let makeRoom: (() => Promise<boolean>) | null = null
+/** Called when the disk is full. True when something was given up for it, so that saving is worth another try. */
+export const onFull = (cb: () => Promise<boolean>) => { makeRoom = cb }
 let opening: Promise<IDBDatabase> | null = null
 const open = () => (opening ??= new Promise<IDBDatabase>((ok, no) => {
   const r = indexedDB.open(NAME, 1)
@@ -143,6 +150,11 @@ async function save<R>(es: Entry[], asked: number, fn?: (states: any[]) => reado
   })
 }
 
+/** The same, and gives up old backups before it gives up. */
+async function saveFirmly(...what: Parameters<typeof save<any>>): Promise<any> {
+  for (;;) try { return await save(...what) } catch (x) { if ((x as DOMException | null)?.name !== 'QuotaExceededError' || !(await makeRoom?.().catch(() => false))) throw x }
+}
+
 /** Brings in what is saved now. Changes still waiting to be saved stay on top of it. */
 async function load(es: Entry[]) {
   if (!es.length) return
@@ -178,7 +190,7 @@ function saveSoon() {
     // A failed save leaves its operations in place for the next batch to retry.
     const es = [...entries.values()].filter((e) => e.ops.length && e.ops[0]!.at <= batch.through)
     if (!es.length) return
-    try { await save(es, batch.through) } catch (x) { if (!over) failed?.(x) }
+    try { await saveFirmly(es, batch.through) } catch (x) { if (!over) failed?.(x) }
   })
 }
 
@@ -218,7 +230,7 @@ export const transact = <S extends readonly Saved<any>[], const R>(stores: reado
   const asked = clock
   // A new edit belongs to a separate batch after this transaction.
   waiting = undefined
-  return queue(() => save(stores.map((s) => s.entry), asked, (states) => fn(...(states as any)) as any))
+  return queue(() => saveFirmly(stores.map((s) => s.entry), asked, (states) => fn(...(states as any)) as any))
 }
 
 /** Reads everything that is saved. The app waits for this before it draws anything. */
@@ -227,7 +239,64 @@ export const ready = () => queue(() => load([...entries.values()])).catch((e) =>
 export async function settled() {
   for (let t; t !== tail;) { t = tail; await t }
 }
-/** Empties the saved stores. A window that still shows the old copy cannot write it back. */
+/** Works on all that is saved in one transaction. `fn` gets it and says what to put in its place, if anything. */
+async function onDisk(names: string[], fn?: (now: Docs) => Docs): Promise<Docs> {
+  const db = await open()
+  return new Promise<Docs>((ok, no) => {
+    const tx = db.transaction('stores', fn ? 'readwrite' : 'readonly', fn ? { durability: 'strict' } : undefined)
+    const shelf = tx.objectStore('stores')
+    let out: Docs = {}
+    let wrong: unknown
+    const asked = [ERA, ...names].map((n) => shelf.get(n))
+    asked.at(-1)!.onsuccess = () => {
+      try {
+        check(asked[0]!.result)
+        out = Object.fromEntries(names.map((n, i) => [n, (asked[i + 1]!.result as Doc | undefined) ?? null]))
+        if (!fn) return
+        out = Object.fromEntries(Object.entries(fn(out)).map(([n, d]) => [n, d && { ...d, rev: crypto.randomUUID() }]))
+        for (const [n, d] of Object.entries(out)) { if (d) shelf.put(d, n); else shelf.delete(n) }
+      } catch (x) { wrong = x; tx.abort() }
+    }
+    tx.oncomplete = () => ok(out)
+    tx.onabort = () => { if (wrong instanceof Erased) startOver(); no(wrong ?? tx.error ?? new Error('Not saved')) }
+  })
+}
+/** What is on disk once every change made so far is there too. With no names it only finds out whether all of it was erased. */
+export const readSaved = (names = [...entries.keys()]) => queue(() => onDisk(names))
+/**
+ * Puts other documents in place of the saved ones, all at once, in every window. `decide` sees what is there now and may
+ * take its time. When another window saves something meanwhile it is asked again, so nothing goes unseen.
+ * What this window changes from here on lands on top.
+ */
+export function replaceSaved(decide: (now: Docs) => Promise<Docs>): Promise<void> {
+  const asked = clock
+  waiting = undefined
+  return queue(async () => {
+    const late = [...entries.values()].filter((e) => e.ops.length && e.ops[0]!.at <= asked)
+    if (late.length) await save(late, asked)
+    let put: Docs | null = null
+    for (let tries = 0; !put; tries++) {
+      const seen = await onDisk([...entries.keys()])
+      const next = await decide(seen)
+      const moved = new Error('Another window keeps saving. Try again in a moment.')
+      put = await onDisk([...entries.keys()], (now) => {
+        if (Object.keys(now).some((n) => now[n]?.rev !== seen[n]?.rev)) throw moved
+        return next
+      }).catch((x) => { if (x !== moved || tries > 3) throw x; return null })
+    }
+    for (const [n, d] of Object.entries(put)) {
+      const e = entries.get(n)
+      if (!e) continue
+      e.rev = d?.rev ?? ''
+      e.show(play({ ...e.first(), ...e.read(d ?? undefined) }, e.ops))
+    }
+    say({ saved: Object.keys(put) })
+  })
+}
+
+/** Deletes a whole database. "Blocked" means another window still has it open, and it goes as soon as that one lets go. */
+const dropDatabase = (name: string) => new Promise<void>((ok) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => ok() })
+/** Empties the saved stores and takes the backups with them. A window that still shows the old copy cannot write it back. */
 export const clearSaved = () => queue(async () => {
   const db = await open()
   const next = crypto.randomUUID()
@@ -240,6 +309,8 @@ export const clearSaved = () => queue(async () => {
   })
   era = next
   for (const e of entries.values()) { e.ops = []; e.rev = 'erased' }
+  // Afterwards, so that a backup another window is making right now sees that it is too late.
+  await dropDatabase(BACKUPS)
 })
 
 if (typeof window !== 'undefined') {
