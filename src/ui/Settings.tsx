@@ -61,7 +61,7 @@ function General() {
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <PlacePicker />
       </Row>
-      <Row title="Setup" hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none' }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
+      <Row title="Setup" hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none', again: true }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>

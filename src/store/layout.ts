@@ -99,7 +99,7 @@ interface LayoutState {
   tidy: (bp: Bp) => void
   /** Takes these kinds of widgets off every page and closes the gaps. A page keeps at least one. */
   leaveOut: (types: ReadonlySet<string>) => void
-  /** Puts a page back as it was. */
+  /** Puts a page back as it was, in whichever layout it is. */
   putPage: (p: Page) => void
 }
 
@@ -221,7 +221,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
         }),
       })),
     })),
-    putPage: (old) => editPage(() => old, old.id),
+    putPage: (old) => set((s) => ({ profiles: s.profiles.map((p) => ({ ...p, pages: p.pages.map((x) => (x.id === old.id ? old : x)) })) })),
   }
 })
 

@@ -5,7 +5,7 @@ import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompacto
 import { reflow } from '../core/grid'
 import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
-import { ui, useUi } from '../store/ui'
+import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
@@ -63,7 +63,13 @@ export function Dashboard() {
     if (all[bp]) setLayouts(page.id, { [bp]: all[bp].map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) })
   }, [page.id, bp, setLayouts])
   /** The card in the hand, and how the page was when it was picked up. */
-  const held = useRef<{ id: string; start: LayoutItem[]; page: Page } | null>(null)
+  const held = useRef<{ id: string; start: LayoutItem[]; page: Page; off?: boolean } | null>(null)
+  // Escape in the middle of a drag puts the card back and stays in the editor.
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { const h = held.current; if (e.key !== 'Escape' || !h) return; e.stopImmediatePropagation(); e.preventDefault(); h.off = true; last.current = null; toast('It goes back where it was when you let go.') }
+    addEventListener('keydown', esc, true)
+    return () => removeEventListener('keydown', esc, true)
+  }, [])
   const last = useRef<{ key: string; out: Layout } | null>(null)
   /** The grid asks this for every new position, so what shows while dragging is what you get when you let go. */
   const compactor = useMemo<Compactor>(() => ({
@@ -72,6 +78,7 @@ export function Dashboard() {
       const h = held.current
       const me = h && all.find((c) => c.i === h.id)
       if (!h || !me) return verticalCompactor.compact(all, cols)
+      if (h.off) { const was = new Map(h.start.map((c) => [c.i, c])); return all.map((c) => ({ ...c, ...(({ x, y, w, h }) => ({ x, y, w, h }))(was.get(c.i) ?? c) })) }
       const key = [me.x, me.y, me.w, me.h].join()
       if (last.current?.key !== key) {
         const next = new Map(reflow(h.start, h.id, me, cols).map((c) => [c.i, c]))
@@ -84,6 +91,7 @@ export function Dashboard() {
   const letGo = (what: string) => (l: Layout) => {
     const h = held.current
     held.current = null
+    if (h?.off) { setLayouts(page.id, h.page.layouts); return }
     if (h) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), h.page)
   }
   return (
@@ -114,6 +122,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
   const def = WIDGETS[w.type as WidgetType]
   const many = item.widgets.length > 1
   const flat = useSettings((s) => s.depth === '2d')
+  const [told, setTold] = useState('')
   if (!def) return null
   const View = def.view
   const name = (i: Item) => WIDGETS[(i.widgets[i.active] ?? i.widgets[0]!).type as WidgetType]?.name ?? 'Widget'
@@ -170,7 +179,10 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
           if (!d) return
           e.preventDefault()
           change(e.shiftKey ? 'Resize' : 'Move', () => nudge(item.id, bp, e.shiftKey ? { w: d[0], h: d[1] } : { x: d[0], y: d[1] }))
+          const c = activePage(useLayout.getState()).layouts[bp]?.find((q) => q.i === item.id)
+          if (c) setTold(`${def.name}: column ${c.x + 1}, row ${c.y + 1}, ${c.w} wide, ${c.h} tall`)
         }}><GripVertical size={15} /><Icon name={def.icon} size={14} /> {def.name}</button>
+        <span className="sr" aria-live="polite">{told}</span>
         <span className="grow" />
         <button type="button" className="icon-btn stack-handle" aria-label={`Drag onto another widget to stack ${def.name}`} title="Drag onto another widget to stack them" onPointerDown={startStack}><Layers size={15} /></button>
         <Menu label={`Options for ${def.name}`} trigger={<Ellipsis size={16} />} items={menu} />

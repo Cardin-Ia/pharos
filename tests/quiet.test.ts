@@ -127,4 +127,13 @@ describe('a night with quiet hours on', () => {
     expect(quietNow(a.settings.getState(), at(3))).toBeNull()
     expect(quietNow(a.settings.getState(), new Date(2026, 11, 30, 3))?.by).toBe('quiet')
   })
+  it('holds what a phone press sends, and what the same button sends here rings', async () => {
+    const a = await app()
+    a.settings.getState().set({ welcomed: true, brief: false }); a.engine.lead()
+    const deck = (await import('../src/store/deck')).useDeck
+    const act = { id: 'hi', label: 'Hi', icon: 'bell', color: '#fff', phone: true, steps: [{ type: 'notify' as const, title: 'Hi' }] }
+    deck.setState((s) => { const b = s.pages[0]!; return { boards: { ...s.boards, [b]: { ...s.boards[b]!, slots: [{ kind: 'action' as const, id: 'hi', action: act }] } } } }); deck.getState().trust(act)
+    await a.run.runAction('hi', 'phone'); expect(a.alerts.getState().list[0]).toMatchObject({ held: 'quiet' }); expect(a.alerts.getState().list[0]!.own).toBeFalsy()
+    await a.run.runAction('hi'); expect(a.alerts.getState().list[0]).toMatchObject({ own: true }); expect(a.alerts.getState().list[0]!.held).toBeUndefined()
+  })
 })

@@ -190,6 +190,23 @@ async function buddy() {
     check(`the buddy covers nothing at ${w} by ${h}`, !bad.length, bad.length ? bad.join(' | ') : [...how].join(' and '))
     await shot(b, `buddy-${w}`); await b.context().close()
   }
+  // Low screens in minimal mode, where the page runs into the bar the buddy would sit in.
+  for (const [w, h] of [[740, 360], [667, 375]]) {
+    const b = await open({ viewport: { width: w, height: h }, hasTouch: true, reducedMotion: 'reduce' }, true)
+    await b.keyboard.press('Control+k'); await b.locator('.palette input').fill('mode minimal'); await b.keyboard.press('Enter')
+    await b.locator('.minimal').waitFor(); await b.waitForTimeout(1200)
+    const u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b)
+    check(`the buddy covers nothing in minimal at ${w} by ${h}`, !u?.out?.length && !u?.hits?.length, JSON.stringify(u)?.slice(0, 160))
+    await shot(b, `minimal-${w}`); await b.context().close()
+  }
+  // What it brings on a phone hangs under the tabs.
+  const f = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' }, true)
+  await f.locator('.buddy[data-docked]').waitFor({ timeout: 20000 })
+  await f.keyboard.press('Control+k'); await f.locator('.palette input').fill('send a test signal'); await f.keyboard.press('Enter')
+  await f.locator('.brought').waitFor({ timeout: 8000 }); await f.waitForTimeout(500)
+  const [bar, card] = await Promise.all(['.top', '.brought'].map((q) => f.locator(q).boundingBox()))
+  check('a signal on a phone leaves the page tabs free', card.y >= bar.y + bar.height, `${Math.round(card.y)} under ${Math.round(bar.y + bar.height)}`)
+  await shot(f, 'phone-signal'); await f.context().close()
 }
 async function scroll() {
   // The page scrolls with the pointer over any widget, and a widget with more to show scrolls first.

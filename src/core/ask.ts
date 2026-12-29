@@ -7,11 +7,11 @@ import { clockText, daysTo, dueText } from './when'
 /** A question the command bar can answer from what is on this device. */
 export type Ask =
   | { kind: 'weather'; day: number }
-  | { kind: 'due'; from: number; to: number; label: string }
+  | { kind: 'due'; from: number; to: number; label: string; late?: true }
   | { kind: 'agenda'; from: number; to: number; label: string }
   | { kind: 'focus'; from: number; label: string }
 
-const FILLER = new Set('a an and any anything are at be can check coming do does for get give have having how i in is it left like look me my next of on out outside s show tell the there things to today tomorrow tonight up upcoming week weekend what whats when whens will now this that all still else happening going day'.split(' '))
+const FILLER = new Set('a an and any anything are at be can check coming do does for get give have having how i in is it left like list look me my next of on out outside s show tell the there things to today tomorrow tonight up upcoming week weekend what whats when whens will now this that all still else happening going day'.split(' '))
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 const WEATHER = ['weather', 'forecast', 'temperature']
 const WEATHERY = ['rain', 'raining', 'snow', 'snowing', 'umbrella', 'hot', 'cold', 'warm', 'windy', 'sunny', 'jacket', 'coat', 'need']
@@ -19,10 +19,12 @@ const DUE = ['due', 'deadline', 'deadlines', 'task', 'tasks', 'todo', 'todos', '
 const AGENDA = ['calendar', 'agenda', 'schedule', 'event', 'events', 'meeting', 'meetings', 'class', 'classes', 'plans']
 const FOCUS = ['focus', 'focused', 'long', 'much', 'time', 'minutes', 'did', 'spend', 'spent', 'focusing', 'studied', 'study']
 
-const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean)
-const QUESTION = /^(what|whats|when|whens|how|hows|who|where|why|is|are|do|does|did|can|will|should|show|tell)$/
+const words = (s: string) => s.toLowerCase().replace(/\bto[- ]do(s?)\b/g, 'todo$1').replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean)
+const QUESTION = /^(what|whats|when|whens|how|hows|who|where|why|is|are|am|does|did)\b/
+// "do i", "will it" and "show me" ask something. "do laundry", "will call Sam" and "show slides" are things to get done.
+const ASKS = /^(?:do (?:i|we|you|they)|(?:can|could|will|would|should) (?:i|we|you|it|he|she|they|there|the|my)|(?:show|tell) (?:me|us))\b/
 /** Starts like a question or ends like one, so it is not something to write down. */
-export const isQuestion = (s: string) => /\?\s*$/.test(s) || QUESTION.test(words(s)[0] ?? '')
+export const isQuestion = (s: string) => /\?\s*$/.test(s) || QUESTION.test(words(s)[0] ?? '') || ASKS.test(words(s).join(' '))
 
 const day0 = (now: Date, plus = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + plus).getTime()
 /** The stretch of time that was asked about, or null when none was named. */
@@ -44,7 +46,7 @@ function span(w: string[], now: Date): { from: number; to: number; label: string
  */
 export function parseAsk(input: string, now = new Date()): Ask | null {
   const w = words(input)
-  if (!w.length || w.length > 14) return null
+  if (!w.length || w.length > 14 || (w[0] === 'do' && !isQuestion(input))) return null
   const only = (...keys: string[][]) => w.every((x) => FILLER.has(x) || keys.some((k) => k.includes(x)) || DAYS.some((d) => x.length >= 3 && d.startsWith(x)))
   const has = (keys: string[]) => w.some((x) => keys.includes(x))
   const when = span(w, now)
@@ -55,7 +57,7 @@ export function parseAsk(input: string, now = new Date()): Ask | null {
   if (has(['focus', 'focused', 'focusing', 'studied']) && only(FOCUS) && (isQuestion(input) || w.length > 1 && !!when)) {
     return when && w.includes('week') ? { kind: 'focus', from: day0(now, -6), label: 'in the last 7 days' } : { kind: 'focus', from: day0(now), label: 'today' }
   }
-  if (has(DUE) && only(DUE)) return { kind: 'due', ...(when ?? all) }
+  if (has(DUE) && only(DUE)) return { kind: 'due', ...(when ?? all), ...(w.includes('overdue') && { late: true as const }) }
   if (has(AGENDA) && only(AGENDA)) return { kind: 'agenda', ...(when ?? { from: day0(now), to: day0(now, 1), label: 'today' }) }
   // "what do i have today", "what is next", "what's on tomorrow"
   if (isQuestion(input) && only() && (when || has(['next', 'coming', 'upcoming', 'happening'])) && w[0]!.startsWith('what')) return { kind: 'agenda', ...(when ?? { from: day0(now), to: day0(now, 7), label: 'in the next 7 days' }) }
@@ -75,22 +77,22 @@ export function answerDue(a: Extract<Ask, { kind: 'due' }>, f: Facts, now: numbe
     ...f.deadlines.map((d) => ({ title: d.title, at: d.at, allDay: false })),
   ].sort((x, y) => x.at - y.at)
   const late = a.from <= now ? items.filter((x) => (x.allDay ? daysTo(x.at, now) < 0 : x.at < now) && now - x.at < 30 * 86400e3 && f.tasks.some((t) => t.title === x.title && t.due === x.at)) : []
-  const list = items.filter((x) => !late.includes(x) && x.at >= (a.from <= now ? (x.allDay ? a.from : now) : a.from) && x.at < a.to)
+  const list = a.late ? [] : items.filter((x) => !late.includes(x) && x.at >= (a.from <= now ? (x.allDay ? a.from : now) : a.from) && x.at < a.to)
   const loose = f.tasks.filter((t) => !t.done && !t.due).length
   const say = (x: (typeof items)[number]) => `${x.title}: ${dueText(x.at, now, { h24: f.h24, allDay: x.allDay })}`
   const n = list.length
   return {
     widget: 'deadlines',
-    title: n || late.length ? [n && `${n} thing${n === 1 ? '' : 's'} due${a.label && ` ${a.label}`}`, late.length && `${late.length} late`].filter(Boolean).join(', ') : `Nothing due${a.label ? ` ${a.label}` : ''}`,
-    lines: [...some([...late.map((x) => `Late. ${say(x)}`), ...list.map(say)]), ...(loose ? [`${loose} open task${loose === 1 ? ' has' : 's have'} no date.`] : [])],
+    title: n || late.length ? [n && `${n} thing${n === 1 ? '' : 's'} due${a.label && ` ${a.label}`}`, late.length && `${late.length} late`].filter(Boolean).join(', ') : a.late ? 'Nothing is late' : `Nothing due${a.label ? ` ${a.label}` : ''}`,
+    lines: [...some([...late.map((x) => `Late. ${say(x)}`), ...list.map(say)]), ...(loose && !a.late ? [`${loose} open task${loose === 1 ? ' has' : 's have'} no date.`] : [])],
   }
 }
 
-export function answerAgenda(a: Extract<Ask, { kind: 'agenda' }>, f: Facts, now: number): Reply {
+export function answerAgenda(a: Extract<Ask, { kind: 'agenda' }>, f: Facts, now: number, feed: { busy?: boolean; error?: string | null } = {}): Reply {
   const due = answerDue({ ...a, kind: 'due' }, { ...f, tasks: f.tasks.filter((t) => t.due) }, now)
   const events = (f.events ?? []).filter((e) => e.end > Math.max(now, a.from) && e.start < a.to).sort((x, y) => x.start - y.start)
   const lines = events.map((e) => `${e.title}: ${e.start <= now && !e.allDay ? 'on now' : dueText(Math.max(e.start, e.allDay ? a.from : 0), now, { h24: f.h24, allDay: e.allDay })}${e.location ? `, ${e.location}` : ''}`)
-  const title = events.length ? `${events.length} event${events.length === 1 ? '' : 's'} ${a.label}` : f.events ? `No events ${a.label}` : 'No calendar is connected'
+  const title = events.length ? `${events.length} event${events.length === 1 ? '' : 's'} ${a.label}` : f.events ? `No events ${a.label}` : feed.error || (feed.busy ? 'Looking at your calendar' : 'No calendar is connected')
   return { widget: 'calendar', title, lines: [...some(lines), ...(/^Nothing/.test(due.title) ? [] : [`${due.title}.`])] }
 }
 
@@ -115,14 +117,14 @@ export function maybes(input: string, now = new Date()): Capture[] {
   ]
 }
 
-export function answerWeather(a: Extract<Ask, { kind: 'weather' }>, w: Weather, o: { place: string; celsius: boolean }): Reply {
+export function answerWeather(a: Extract<Ask, { kind: 'weather' }>, w: Weather, o: { place: string; celsius: boolean; h24?: boolean }): Reply {
   const t = (c: number) => `${Math.round(o.celsius ? c : c * 1.8 + 32)}°`
   const where = o.place && o.place !== 'Here' ? ` in ${o.place}` : ''
   if (!a.day) {
     const wet = w.hours.slice(0, 18).find((h) => h.rain >= 40)
     return {
       widget: 'weather', title: `${t(w.now.temp)} and ${describeWeather(w.now.code).text.toLowerCase()}${where}`,
-      lines: [`${t(w.today.lo)} to ${t(w.today.hi)} today.`, wet ? `${wet.rain}% chance of rain around ${clockText(wet.at)}.` : 'No rain likely in the next 18 hours.'],
+      lines: [`${t(w.today.lo)} to ${t(w.today.hi)} today.`, wet ? `${wet.rain}% chance of rain around ${clockText(wet.at, o.h24)}.` : 'No rain likely in the next 18 hours.'],
     }
   }
   const d = w.days[a.day]

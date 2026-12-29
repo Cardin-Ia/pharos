@@ -124,8 +124,8 @@ export function EditBar() {
         'line',
         { label: 'Delete page', icon: <Trash2 size={14} />, danger: true, disabled: p.pages.length < 2, run: async () => { if (!page.items.length || await confirmBox({ title: `Delete the page ${page.name}?`, body: 'The widgets on it go. What is in them stays.', yes: 'Delete', danger: true })) s.removePage(page.id) } },
       ]} />
-      <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
-      <IconButton label={next.length ? `Redo: ${next.at(-1)!.what}` : 'Nothing to redo'} disabled={!next.length} onClick={redo}><Redo2 size={17} /></IconButton>
+      <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} aria-disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
+      <IconButton label={next.length ? `Redo: ${next.at(-1)!.what}` : 'Nothing to redo'} aria-disabled={!next.length} onClick={redo}><Redo2 size={17} /></IconButton>
       <Button onClick={() => change('Tidy up', () => s.tidy(shownSize()))} title="Close the gaps between widgets"><Wand size={15} /> <span className="wide-text">Tidy up</span></Button>
       <Button onClick={() => ui({ editing: false })}><Check size={16} /> Done</Button>
     </motion.div>
