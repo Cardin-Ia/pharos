@@ -157,7 +157,7 @@ function start() {
       return deck.begin(id, o && o.until > Date.now() ? o.source : 'local')
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
-    'media.send': (_, cmd) => parts.media.send(cmd),
+    'media.send': (_, cmd, value) => parts.media.send(cmd, value),
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
