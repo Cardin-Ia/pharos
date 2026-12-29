@@ -197,7 +197,7 @@ try {
   await page.getByRole('button', { name: 'Change mode' }).first().click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
   await page.getByRole('button', { name: 'Edit layout' }).click(); await page.getByRole('button', { name: 'Add a widget' }).click(); await page.getByLabel('Find a widget').fill('memory'); await page.locator('.picker button').first().click(); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.locator('.w-stats').first().waitFor()
   await command('pop out: system'); const sys = await until(async () => app.windows().find((x) => x.url().includes('role=pop') && x.url().includes('w%3A')))
-  check('a widget in a pop-out gets its figures from the main window', !!sys && await sys.locator('.w-stats').getByText(/GB/).first().waitFor({ timeout: 12000 }).then(() => true, () => false)); if (sys) { await shot('pop-stats', sys); await sys.getByRole('button', { name: 'Close this window' }).click() }
+  check('a widget in a pop-out gets its figures from the main window', !!sys && await sys.locator('.w-stats .sys-head b', { hasText: /\d%/ }).waitFor({ timeout: 12000 }).then(() => true, () => false)); if (sys) { await sys.getByRole('button', { name: 'What is using it?' }).click(); check('and can say what is using the computer', await sys.locator('.sys-list li').first().waitFor({ timeout: 12000 }).then(() => true, () => false)) }; if (sys) { await shot('pop-stats', sys); await sys.getByRole('button', { name: 'Close this window' }).click() }
   await until(async () => (await roles()).length === 1)
 
   await page.evaluate(() => window.pharos.win('close'))

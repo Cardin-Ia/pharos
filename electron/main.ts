@@ -160,6 +160,8 @@ function start() {
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
     'media.send': (_, cmd, value) => parts.media.send(cmd, value),
+    // The names of programs and what they use, for the system widget in a window of its own.
+    running: () => parts.running(),
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
@@ -193,7 +195,6 @@ function start() {
     tokens: () => parts.tokens(),
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
-    running: () => parts.running(),
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),
