@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T18:40:25Z
+Heartbeat: 2026-12-29T18:45:26Z
 Status: IN PROGRESS
 
 ## Exact next step
-Finish system monitor (phase-3-base, src/widgets/system.tsx), then mini player on top of phase 4 pop-outs; review Astra cal when b2dxx857o ends
+Build+e2e of phase-3-base with calendars, merge to main, then mini player
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -29,6 +29,7 @@ Finish system monitor (phase-3-base, src/widgets/system.tsx), then mini player o
 - main = 6540f6c, CI 52584211861 running
 - Sign-in merged into phase-3-base; Astra on phase-3-calendars; main 6540f6c green and live
 - Now-playing upgrade committed and pushed on phase-3-base
+- Astra's calendars reviewed: 2 faults found and fixed; Astra out until 22:58 UTC
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
