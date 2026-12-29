@@ -109,3 +109,26 @@ describe('what the review found', () => {
     expect(answerDue(parseAsk('overdue', now) as never, f, +now)).toMatchObject({ title: '1 late', lines: ['Late. Old: ' + answerDue(parseAsk('overdue', now) as never, f, +now).lines[0]!.slice(11)] })
   })
 })
+
+describe('focus in the past', () => {
+  // A Wednesday. The log starts on Friday, December 4.
+  const now = new Date(2026, 11, 30, 14, 0)
+  const log = [[4, 25], [15, 40], [21, 30], [27, 20], [28, 50], [28, 25], [29, 60], [30, 25]].map(([d, minutes]) => ({ at: on(d!, 10), minutes: minutes! }))
+  const say = (q: string, focusLog = log) => { const a = parseAsk(q, now); return a?.kind === 'focus' ? answerFocus(a, { tasks: [], deadlines: [], events: null, focusLog, h24: false }) : null }
+  it('answers for the stretch that was asked about', () => {
+    for (const [q, title] of [
+      ['how long did i focus today', '25 min of focus today'], ['how long did i focus yesterday', '1 h of focus yesterday'], ['how long did I focus on monday?', '1 h 15 min of focus on Monday, Dec 28'], ['how much did i focus last monday', '1 h 15 min of focus on Monday, Dec 28'], ['how long did i focus sun', '20 min of focus on Sunday, Dec 27'],
+      // On a Wednesday, "wednesday" is the one that is over.
+      ['how long did i focus on wednesday', 'No focus on Wednesday, Dec 23'], ['how long did i focus last week', '50 min of focus last week'], ['how long did i focus this week', '3 h of focus in the last 7 days'], ['how long did i focus this month', '4 h 35 min of focus this month'], ['focus yesterday', '1 h of focus yesterday'],
+    ] as const) expect([q, say(q)?.title]).toEqual([q, title])
+  })
+  it('says from when on it knows, and not that there was none before that', () => {
+    expect(say('how long did i focus last month')).toEqual({ widget: 'focus', title: 'Focus last month was not counted', lines: ['The first block here is from Friday, December 4.'] })
+    expect(say('how long did i focus this month')!.lines).toEqual(['8 sessions finished.', 'The first block here is from Friday, December 4.'])
+    expect(say('how long did i focus yesterday')!.lines).toEqual(['1 session finished.'])
+    expect(say('how long did i focus yesterday', [])).toMatchObject({ title: 'No focus was counted yet' }); expect(say('how long did i focus today', [])).toMatchObject({ title: 'No focus today yet' })
+  })
+  it('does not answer with another day than was asked for', () => {
+    for (const q of ['how long will i focus tomorrow', 'focus tomorrow', 'focus friday', 'focus next week', 'how long did i focus this weekend', 'how long did i focus monday and tuesday', 'how long did i focus on monday last week', 'how long did i focus yesterday and today', 'how long did i focus last year', 'how long did i focus in march', 'how long did i focus last', 'did i focus next monday']) expect([q, say(q)]).toEqual([q, null])
+  })
+})
