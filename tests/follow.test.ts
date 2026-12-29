@@ -83,7 +83,10 @@ describe('a widget that pops out of a copy of a layout', () => {
     const { id } = activePage(l()).items.at(-1)!.widgets[0]!
     l().setWidget(id, { url: 'https://first.example/' })
     const home = l().active
-    l().addProfile('Copy', true)
+    // A copy as it was made before widgets in one had ids of their own.
+    const old = l().profiles.find((p) => p.id === home)!
+    const pages = structuredClone(old.pages).map((p, i) => ({ ...p, id: `copy-${i}` }))
+    useLayout.setState((s) => ({ profiles: [...s.profiles, { ...old, id: 'copy', pages, page: pages.find((_, i) => old.pages[i]!.id === old.page)!.id }], active: 'copy' }))
     const copy = activePage(l()).id
     l().setWidget(id, { url: 'https://copy.example/' })
     // On a phone it opens on the page itself, which says what it was asked for.
@@ -99,7 +102,13 @@ describe('a widget that pops out of a copy of a layout', () => {
     l().setWidget(id, { url: 'https://new.example/' }); stayBy(undefined)
     expect(widgetOf(`${id}@${copy}`)!.w.set).toEqual({ url: 'https://new.example/' })
     expect(widgetOf(`${id}@${first}`)!.w.set).toEqual({ url: 'https://first.example/' })
-    // Without its page, or by the name from before, there is still something to show.
-    expect(widgetOf(`${id}@gone`)!.w.id).toBe(id); expect(widgetOf(id)!.w.id).toBe(id)
+    // By the name from before there is still something to show.
+    expect(widgetOf(id)!.w.id).toBe(id)
+    // Taken out of the copy, it is gone. The one on the other page has the same id and is not it.
+    l().setProfile('copy'); l().removeWidget(activePage(l()).items.find((x) => x.widgets.some((w) => w.id === id))!.id, id)
+    expect(widgetOf(`${id}@${copy}`)).toBeUndefined(); expect(widgetOf(`${id}@gone`)).toBeUndefined(); expect(widgetOf(`${id}@${first}`)).toBeDefined()
+    // And nothing done in the window it was in goes to that one.
+    stayBy(copy); l().setWidget(id, { url: 'https://late.example/' }); stayBy(undefined)
+    expect(widgetOf(`${id}@${first}`)!.w.set).toEqual({ url: 'https://first.example/' })
   })
 })

@@ -6,7 +6,7 @@ import { cleanKeys } from '../core/keys'
 import { archived } from '../core/numbers'
 import { cleanRepeat } from '../core/repeat'
 import { cleanRule } from '../core/rules'
-import { CARRIED, cleanThings, MANY, type Carried } from '../core/things'
+import { CARRIED, cleanThings, heldToo, MANY, type Carried } from '../core/things'
 import { cleanPrice, priceKey, type Price } from '../core/tokens/pricing'
 import type { Action, Deadline, Deck, DoneEntry, Note, Reminder, Rule, Step, Task } from '../core/types'
 import { caps, platform } from '../platform'
@@ -99,6 +99,8 @@ export interface Plan {
   themes: Theme[]
   prices: Price[]
   layouts: { profiles: Profile[]; active: string } | null
+  /** Widgets that were in the file twice under one id: that id, and the one the second got. */
+  copies: [string, string][]
   /** What the island, the dock and the other modes hold. */
   modes: Contents['by'] | null
   deck: Deck | null
@@ -161,7 +163,8 @@ export function planImport(j: any): Plan {
     if (kept.length < mine.prices.length) replaces.push(count(mine.prices.length - kept.length, 'price'))
   }
 
-  const profiles = cleanProfiles(j.layouts?.profiles)
+  const copies: Plan['copies'] = []
+  const profiles = cleanProfiles(j.layouts?.profiles, copies)
   const layouts = profiles && { profiles, active: profiles.some((p) => p.id === j.layouts.active) ? (j.layouts.active as string) : profiles[0]!.id }
   if (profiles) {
     has.push(count(profiles.length, 'layout')); replaces.push('layouts')
@@ -265,7 +268,7 @@ export function planImport(j: any): Plan {
     if (typeof from === 'string' && linkIds.has(from)) w.set = { ...w.set, from: now(linkIds, from) }
   }
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, modes, deck: got?.deck ?? null, content, things, plans, rules: news, links: more, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, copies, modes, deck: got?.deck ?? null, content, things, plans, rules: news, links: more, has, replaces, left }
 }
 
 // Only the lists in the file change. A live task or deadline takes its old place back from the log.
@@ -290,7 +293,10 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
       ...patchSaved(now, useDeck, p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} }),
       ...patchSaved(now, useLinks, p.links.length ? (l) => ({ links: [...l.links, ...p.links] }) : null),
       // Pictures are not in a file, so the ones on the shelf stay.
-      ...patchSaved(now, useThings, p.things && ((t) => ({ ...p.things, ...(p.things!.clips && { clips: [...t.clips.filter((c) => c.kind === 'picture'), ...p.things!.clips] }) }))),
+      ...patchSaved(now, useThings, p.things || p.copies.length ? (t) => {
+        const next = { ...p.things, ...(p.things?.clips && { clips: [...t.clips.filter((c) => c.kind === 'picture'), ...p.things.clips] }) }
+        return { ...next, ...(p.copies.length > 0 && heldToo({ ...t, ...next }, p.copies)) }
+      } : null),
       ...patchSaved(now, usePlans, p.plans && { plans: p.plans }),
       ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
     }), withBackup)

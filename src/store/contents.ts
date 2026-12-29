@@ -62,7 +62,7 @@ const first = Object.fromEntries(PLACES.map((p) => [p, firstParts(p)])) as Recor
 export const partsOf = (s: Pick<Contents, 'by'>, place: Place) => s.by[place] ?? first[place]
 export const placeOf = (id: string) => PLACES.find((p) => partsOf(useContents.getState(), p).some((x) => x.id === id))
 /** Settings of one widget or part, on whichever page or mode it is. */
-export const setWidget = (id: string, patch: Record<string, Value | undefined>) => (placeOf(id) ? useContents.getState().setPart(id, patch) : useLayout.getState().setWidget(id, patch))
+export const setWidget = (id: string, patch: Record<string, Value | undefined>, page?: string) => (!page && placeOf(id) ? useContents.getState().setPart(id, patch) : useLayout.getState().setWidget(id, patch, page))
 
 /** As many as a mode holds. */
 export const MOST = 40

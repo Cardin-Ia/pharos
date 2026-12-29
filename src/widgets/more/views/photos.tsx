@@ -24,7 +24,7 @@ export default function Photos() {
   const [busy, setBusy] = useState(0)
   const i = Math.max(0, list.findIndex((p) => p.id === at))
   const now = list[i]
-  const url = usePicture(now?.id)
+  const url = usePicture(now && (now.of ?? now.id))
   const go = (by: number) => { const next = list[(i + by + list.length) % list.length]; if (next) setAt(next.id) }
   const playing = o.play && !held && list.length > 1
   const next = list[(i + 1) % Math.max(1, list.length)]?.id

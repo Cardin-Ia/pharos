@@ -1,7 +1,9 @@
 import type { LayoutItem } from 'react-grid-layout'
 import { cleanSettings, type Settings, type Value } from '../core/options'
 import { firstFit, reflow, rise, step, tidy } from '../core/grid'
+import { heldToo } from '../core/things'
 import { saved, uid } from './persist'
+import { useThings } from './things'
 import { MORE } from '../widgets/more'
 
 export type Bp = 'lg' | 'md' | 'sm' | 'xs'
@@ -97,7 +99,7 @@ interface LayoutState {
   addWidget: (type: string, size: { w: number; h: number }) => string
   removeWidget: (item: string, widget: string) => void
   /** Settings of one widget. An empty value for one takes it back to how it was at first. */
-  setWidget: (widget: string, patch: Record<string, Value | undefined>) => void
+  setWidget: (widget: string, patch: Record<string, Value | undefined>, /** The page it is on. Older copies of a layout have widgets with the same ids. */ page?: string) => void
   stack: (from: string, onto: string) => void
   unstack: (item: string, widget: string, id?: string) => void
   flip: (item: string, to: number) => void
@@ -120,6 +122,9 @@ export const activePage = (s: Pick<LayoutState, 'profiles' | 'active'>) => {
   return p.pages.find((x) => x.id === p.page) ?? p.pages[0]!
 }
 
+/** The widgets on one page, as they are right now. */
+export const onPage = (id: string): WidgetRef[] => useLayout.getState().profiles.flatMap((p) => p.pages).find((p) => p.id === id)?.items.flatMap((i) => i.widgets) ?? []
+
 /** Copies made before version 2 have the same page ids as what they were copied from. The new ones are the same each time this is read. */
 export function ownPages(profiles: Profile[]): Profile[] {
   const used = new Set<string>()
@@ -134,15 +139,26 @@ export function ownPages(profiles: Profile[]): Profile[] {
   })
 }
 
-/** The page a pop-out took its widget from. Copies of a layout have widgets with the same ids, so an edit in there goes to this page first. */
+/** The same pages with ids of their own for everything on them, and which widget each new one was copied from. */
+export function freshPages(old: Page[]): { pages: Page[]; from: [string, string][] } {
+  const from: [string, string][] = []
+  const pages = structuredClone(old).map((p) => {
+    const boxes = new Map(p.items.map((x) => [x.id, uid()]))
+    const items = p.items.map((x) => ({ ...x, id: boxes.get(x.id)!, widgets: x.widgets.map((w) => { const id = uid(); from.push([w.id, id]); return { ...w, id } }) }))
+    return { ...p, id: uid(), items, layouts: Object.fromEntries(Object.entries(p.layouts).map(([bp, l]) => [bp, l!.map((c) => ({ ...c, i: boxes.get(c.i) ?? c.i }))])) }
+  })
+  return { pages, from }
+}
+
+/** The page a pop-out took its widget from. Older copies of a layout have widgets with the same ids, so an edit in there only goes to this page. */
 let closest: string | undefined
 export const stayBy = (page: string | undefined) => { closest = page }
 
 export const useLayout = saved<LayoutState>('layout', (set, get) => {
   const editProfile = (id: string, fn: (p: Profile) => Profile) => set((s) => ({ profiles: s.profiles.map((p) => (p.id === id ? fn(p) : p)) }))
   const editPage = (fn: (p: Page) => Page, id = activePage(get()).id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? fn(x) : x)) }))
-  /** The page something is on. A pop-out may show a page that is not the open one. */
-  const homeOf = (has: (x: Item) => boolean) => { const all = get().profiles.flatMap((p) => p.pages); return [...all.filter((p) => p.id === closest), activePage(get()), ...all].find((p) => p.items.some(has))?.id }
+  /** The page something is on. When it is known which one that has to be, no other will do: the same id there is another widget. */
+  const homeOf = (has: (x: Item) => boolean, only = closest) => { const all = get().profiles.flatMap((p) => p.pages); return (only ? all.filter((p) => p.id === only) : [activePage(get()), ...all]).find((p) => p.items.some(has))?.id }
   const place = (p: Page, i: string, size: { w: number; h: number }): Layouts => {
     const out: Layouts = {}
     for (const bp of Object.keys(COLS) as Bp[]) {
@@ -164,8 +180,10 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     setPage: (id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, page: id })),
     addProfile: (name, copy) => {
       const src = activeProfile(get())
-      // Pages of a copy get ids of their own. Undo goes by them, and must not reach the page it was copied from.
-      const pages = copy ? structuredClone(src.pages).map((p) => ({ ...p, id: uid() })) : [page('Home', [['clock', 0, 0, 6, 4]])]
+      // Everything in a copy gets an id of its own, so nothing done to it can reach what it was copied from.
+      const { pages, from } = copy ? freshPages(src.pages) : { pages: [page('Home', [['clock', 0, 0, 6, 4]])], from: [] }
+      // Notes, lists and pictures go by the id of their widget.
+      if (from.length) useThings.setState((t) => heldToo(t, from))
       const p = { id: uid(), name, icon: 'layout-grid', pages, page: pages[0]!.id }
       set((s) => ({ profiles: [...s.profiles, p], active: p.id }))
     },
@@ -205,7 +223,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       editPage((p) => ({ ...p, items: [...p.items, { id, active: 0, widgets: [w] }], layouts: place(p, id, size) }))
       return id
     },
-    setWidget: (widget, patch) => { const home = homeOf((x) => x.widgets.some((w) => w.id === widget)); if (home) set((s) => ({ profiles: s.profiles.map((q) => ({ ...q, pages: q.pages.map((p) => (p.id === home ? { ...p, items: p.items.map((x) => (x.widgets.some((w) => w.id === widget) ? { ...x, widgets: x.widgets.map((w) => {
+    setWidget: (widget, patch, on) => { const home = homeOf((x) => x.widgets.some((w) => w.id === widget), on); if (home) set((s) => ({ profiles: s.profiles.map((q) => ({ ...q, pages: q.pages.map((p) => (p.id === home ? { ...p, items: p.items.map((x) => (x.widgets.some((w) => w.id === widget) ? { ...x, widgets: x.widgets.map((w) => {
       if (w.id !== widget) return w
       const { set, ...rest } = w
       const next = Object.fromEntries(Object.entries({ ...set, ...patch }).filter((e): e is [string, Value] => e[1] !== undefined))
@@ -286,34 +304,41 @@ export const countWidgets = (x: unknown): number => {
   return list(x).flatMap((p) => list(p?.pages)).flatMap((g) => list(g?.items)).reduce((n, i) => n + list(i?.widgets).length, 0)
 }
 
-/** Rebuilds layouts from an imported file. Widget types this version does not know are left out. */
-export function cleanProfiles(x: unknown): Profile[] | null {
+/** Rebuilds layouts from an imported file. Widget types this version does not know are left out. `copies` gets the old and the new id of each widget that had to have another one. */
+export function cleanProfiles(x: unknown, copies: [string, string][] = []): Profile[] | null {
   if (!Array.isArray(x)) return null
   const out: Profile[] = []
   const used = new Set<string>()
   /** Ids are kept so buttons can still name a layout, but the second use of one gets a new id. */
-  const once = (v: unknown) => { const k = str(v, uid()); const id = used.has(k) ? uid() : k; used.add(id); return id }
+  const once = (v: unknown, taken?: (old: string, id: string) => void) => { const k = str(v, uid()); const id = used.has(k) ? uid() : k; used.add(id); if (id !== k) taken?.(k, id); return id }
   for (const p of x.slice(0, 20) as any[]) {
     if (!p || !Array.isArray(p.pages)) continue
     const pages: Page[] = []
+    let open = p.page
     for (const g of p.pages.slice(0, 20)) {
       if (!g || !Array.isArray(g.items)) continue
       const items: Item[] = []
+      /** What an item was called in the file. Its place there goes by that. */
+      const was = new Map<string, unknown>()
       for (const it of g.items.slice(0, 60)) {
-        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id), type: w.type as string, ...(set && { set }) } })
-        if (widgets.length) items.push({ id: once(it.id), widgets, active: int(it.active, 0, widgets.length - 1, 0), ...((it.on === 'phone' || it.on === 'wide') && { on: it.on }) })
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id, (a, b) => copies.push([a, b])), type: w.type as string, ...(set && { set }) } })
+        if (!widgets.length) continue
+        const id = once(it.id)
+        was.set(id, it.id)
+        items.push({ id, widgets, active: int(it.active, 0, widgets.length - 1, 0), ...((it.on === 'phone' || it.on === 'wide') && { on: it.on }) })
       }
       const layouts: Layouts = {}
       for (const bp of Object.keys(COLS) as Bp[]) {
         layouts[bp] = items.map((it, n) => {
-          const c = (Array.isArray(g.layouts?.[bp]) ? g.layouts[bp] : []).find((q: any) => q?.i === it.id)
+          const c = (Array.isArray(g.layouts?.[bp]) ? g.layouts[bp] : []).find((q: any) => q?.i === was.get(it.id))
           const w = int(c?.w, 1, COLS[bp], Math.min(4, COLS[bp]))
           return { i: it.id, w, h: int(c?.h, 1, 40, 4), x: int(c?.x, 0, COLS[bp] - w, 0), y: int(c?.y, 0, 5000, n * 4) }
         })
       }
-      pages.push({ id: once(g.id), name: str(g.name, 'Page'), items, layouts })
+      const id = once(g.id, (a, b) => { if (open === a && !pages.some((q) => q.id === a)) open = b })
+      pages.push({ id, name: str(g.name, 'Page'), items, layouts })
     }
-    if (pages.length) out.push({ id: once(p.id), name: str(p.name, 'Layout'), icon: str(p.icon, 'layout-grid'), pages, page: pages.some((q) => q.id === p.page) ? p.page : pages[0]!.id })
+    if (pages.length) out.push({ id: once(p.id), name: str(p.name, 'Layout'), icon: str(p.icon, 'layout-grid'), pages, page: pages.some((q) => q.id === open) ? open : pages[0]!.id })
   }
   return out.length ? out : null
 }

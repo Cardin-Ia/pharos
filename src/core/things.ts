@@ -23,8 +23,8 @@ export type Paper =
   | { id: string; kind: 'links'; links: Shortcut[]; updatedAt: number }
 export interface Shortcut { id: string; title: string; url: string }
 export type Clip = { id: string; at: number; pinned?: true } & ({ kind: 'text' | 'link'; text: string } | { kind: 'picture'; name: string })
-/** The picture itself is kept apart, under the same id. */
-export interface Photo { id: string; frame: string; name: string }
+/** The picture itself is kept apart, under the same id, or under `of` when this is a copy of another. */
+export interface Photo { id: string; frame: string; name: string; of?: string }
 export interface Cup { water?: number; breaks?: number }
 
 export interface ThingsData {
@@ -46,6 +46,12 @@ export interface ThingsData {
   nudged: Partial<Record<keyof Cup, number>>
 }
 export const EMPTY: ThingsData = { classes: [], jobs: [], habits: [], goals: [], counts: [], papers: [], zones: [], timers: [], watch: { had: 0, laps: [] }, clips: [], photos: [], cups: {}, cupAt: {}, nudged: {} }
+
+/** Gives widgets that were copied a copy of what the first ones hold: pairs of the old id and the new one. */
+export const heldToo = ({ papers, photos }: Pick<ThingsData, 'papers' | 'photos'>, pairs: [string, string][]): Pick<ThingsData, 'papers' | 'photos'> => ({
+  papers: [...papers, ...pairs.flatMap(([a, b]) => papers.filter((p) => p.id === a).map((p) => ({ ...p, id: b })))],
+  photos: [...photos, ...pairs.flatMap(([a, b]) => photos.filter((p) => p.frame === a).map((p) => ({ ...p, id: `${p.id}-${b}`, frame: b, of: p.of ?? p.id })))],
+})
 
 export const jobName = (j: Pick<Job, 'company' | 'role'>) => [j.company, j.role].filter(Boolean).join(', ')
 /** Follow-up dates that still matter, in the shape of a date from a connection. They are for the day, so they stand at nine. */
