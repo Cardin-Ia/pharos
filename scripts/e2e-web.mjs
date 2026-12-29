@@ -458,6 +458,12 @@ async function talk() {
   for (let i = 0; i < 6 && !sat; i++) { await s.mouse.move(500 + i, 300); await s.clock.fastForward(80_000); if (await until(async () => !!(await s.locator('.buddy[data-up]').count()), 4000)) sat = await until(async () => !!(await s.locator('.buddy[data-up]:not([data-mood=leap])').count()), 15000) }
   await s.waitForTimeout(900); const u = await under(s); await shot(s, 'talk-sits')
   check('it sits on a widget now and then, and covers nothing', sat && !u.out.length, u.out.slice(0, 3).join(', '))
+  // The other way is to peek from behind one. The part that is cut off is not in the way of a click either.
+  await s.evaluate(() => { Math.random = () => 0.1 }); let peeks = null
+  for (let i = 0; i < 9 && !peeks; i++) { await s.mouse.move(500 + i, 320); await s.clock.fastForward(80_000); peeks = await until(() => s.evaluate(() => [...document.querySelectorAll('.buddy *')].some((n) => /^inset/.test(n.style?.clipPath ?? ''))), 5000) }
+  await s.waitForTimeout(1200); const v = await under(s); await shot(s, 'talk-peeks')
+  const blocked = await s.evaluate(() => { const r = document.querySelector('.buddy').getBoundingClientRect(); return [...document.querySelectorAll('.board input, .board button')].flatMap((n) => { const q = n.getBoundingClientRect(), x = Math.min(q.right, r.right) - 4, y = Math.min(q.bottom, r.bottom) - 3; if (x < Math.max(q.left, r.left) || y < Math.max(q.top, r.top)) return []; const top = document.elementFromPoint(x, y); return top?.closest('.buddy') ? [n.getAttribute('aria-label') ?? n.textContent] : [] }) })
+  check('it peeks over one too, and leaves what is below free', !!peeks && !v.out.length && !blocked.length, `${v.out.slice(0, 3).join(', ')} ${blocked.join(', ')}`)
   await s.context().close()
   // Nothing moves for somebody who asked for that, and the light still shows which widget is meant.
   const r = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)

@@ -5,6 +5,9 @@ export const under = (page) => page.evaluate((B) => {
   const el = document.querySelector('.buddy')
   if (!el) return null
   const r = el.getBoundingClientRect()
+  // While it peeks, what is behind the edge is cut off and not drawn.
+  const cut = [...el.querySelectorAll('*')].map((n) => /^inset\(\S+ \S+ ([\d.]+)%/.exec(n.style?.clipPath ?? '')?.[1]).find(Boolean)
+  B = { ...B, bottom: Math.min(B.bottom, cut ? 1 - cut / 100 : 1) }
   const b = { left: r.left + r.width * B.left, right: r.left + r.width * B.right, top: r.top + r.height * B.top, bottom: r.top + r.height * B.bottom }
   const hit = (q) => q.width > 1 && q.height > 1 && q.left < b.right - 1 && q.right > b.left + 1 && q.top < b.bottom - 1 && q.bottom > b.top + 1
   // What has scrolled behind the bar at the top is covered by the bar and not by the buddy standing in it.

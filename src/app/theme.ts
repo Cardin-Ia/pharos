@@ -13,7 +13,7 @@ export const useLook = () => useContext(LookNow)
 
 /** Hands a click that landed on nothing to what is there now. */
 function pass(e: MouseEvent) {
-  const el = e.target === document.documentElement ? document.elementFromPoint(e.clientX, e.clientY) : null
+  const el = document.elementFromPoint(e.clientX, e.clientY)
   if (!el || el === document.documentElement) return
   el.closest<HTMLElement>('button, a, input, textarea, select, [tabindex]')?.focus()
   el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }))
@@ -63,7 +63,10 @@ export function useThemeOnPage(): Look {
     const skip = (e: Event) => {
       t.skipTransition()
       // The picture of the page took this press. What lies under it still gets the click.
-      if (e.type === 'pointerdown' && e.target === root) addEventListener('click', pass, { capture: true, once: true })
+      if (e.type === 'pointerdown' && e.target === root) addEventListener('click', (c) => {
+        // After a quick tap the picture may still be there, so this waits until it is gone.
+        if (c.target === root) void t.finished.catch(() => {}).then(() => requestAnimationFrame(() => pass(c)))
+      }, { capture: true, once: true })
     }
     addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true)
     void t.finished.catch(() => {}).then(() => { removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true) })
