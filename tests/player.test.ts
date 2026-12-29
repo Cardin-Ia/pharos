@@ -28,6 +28,20 @@ describe('which player is shown', () => {
     far.now!.title = 'Two'; expect(choose([here, far], '', '', NOW)!.via).toEqual({ toggle: 'system', next: 'system', previous: 'system' })
     far.now!.title = 'One'; far.okAt = NOW - 60e3; expect(choose([here, far], '', '', NOW)!.via.volume).toBeUndefined()
   })
+  it('never takes another song with the same title for the same one', () => {
+    const here = from('system', song({ app: 'Spotify', title: 'Home', artist: 'Band', length: 200e3, can: ['toggle'] }))
+    const far = (o: Partial<NowPlaying>) => from('s1', song({ app: 'Spotify', title: 'Home', artist: 'Band', length: 200e3, volume: 0.4, cover: 'https://i/x', can: ['toggle', 'volume'], ...o }))
+    for (const other of [{ artist: 'Somebody else' }, { length: 240e3 }, { artist: '' }]) {
+      const s = choose([here, far(other)], '', 'system', NOW)!
+      expect(s.via).toEqual({ toggle: 'system' }); expect(s.track.volume).toBeNull(); expect(s.track.cover).toBeUndefined()
+    }
+    for (const same of [{}, { length: 201e3 }, { length: undefined }, { artist: 'Band, Guest' }]) expect(choose([here, far(same)], '', 'system', NOW)!.via.volume).toBe('s1')
+  })
+  it('shows the volume of the one it would change', () => {
+    const here = from('system', song({ app: 'Spotify', volume: 0.9, can: ['toggle'] })), far = from('s1', song({ app: 'Spotify', volume: 0.4, can: ['toggle', 'volume'] }))
+    const s = choose([here, far], '', 'system', NOW)!
+    expect(s.via.volume).toBe('s1'); expect(s.track.volume).toBe(0.4)
+  })
   it('knows how far the song is, without going past its end or making up a place', () => {
     const t = song({ position: 1000, positionAt: NOW, length: 5000 })
     expect([placeOf(t, NOW + 1500), placeOf(t, NOW + 9000), placeOf({ ...t, playing: false }, NOW + 1500), placeOf(song(), NOW)]).toEqual([2500, 5000, 1000, null]); expect([clockOf(186_000), clockOf(3_729_000), clockOf(900)]).toEqual(['3:06', '1:02:09', '0:00'])

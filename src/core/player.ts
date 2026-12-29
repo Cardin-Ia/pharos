@@ -17,7 +17,14 @@ export interface Shown {
 const BASIC: PlayerCommand[] = ['toggle', 'next', 'previous']
 const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '')
 /** The same player seen from two sides, like Spotify on this computer and in the account. */
-const twins = (a: NowPlaying, b: NowPlaying) => plain(a.app).includes('spotify') && plain(b.app).includes('spotify') && plain(a.title) === plain(b.title)
+const twins = (a: NowPlaying, b: NowPlaying) => {
+  if (![a, b].every((x) => plain(x.app).includes('spotify')) || plain(a.title) !== plain(b.title)) return false
+  const known = !!a.length && !!b.length
+  if (known && Math.abs(a.length! - b.length!) > 3000) return false
+  // The program on a Mac names only the first of several artists. That is enough when the length says the same.
+  const first = (x: NowPlaying) => plain(x.artist.split(', ')[0]!)
+  return plain(a.artist) === plain(b.artist) || (known && !!first(a) && first(a) === first(b) && [a, b].some((x) => plain(x.artist) === first(x)))
+}
 export const isStale = (h: Heard, now: number) => now - h.okAt > h.good
 
 /**
@@ -38,7 +45,7 @@ export function choose(all: Heard[], want = '', last = '', now = Date.now()): Sh
   const place = a.position !== undefined ? a : b?.position !== undefined ? b : a
   return {
     from: main.from, via, okAt: main.okAt, stale: isStale(main, now),
-    track: { ...b, ...clean(a), cover: a.cover || b?.cover, volume: a.volume ?? b?.volume ?? null, position: place.position, positionAt: place.positionAt, length: place.length ?? a.length, cannot: a.cannot ?? b?.cannot },
+    track: { ...b, ...clean(a), cover: a.cover || b?.cover, volume: (twin && via.volume === twin.from ? b : a)?.volume ?? null, position: place.position, positionAt: place.positionAt, length: place.length ?? a.length, cannot: a.cannot ?? b?.cannot },
   }
 }
 const clean = (n: NowPlaying): NowPlaying => Object.fromEntries(Object.entries(n).filter(([, v]) => v !== undefined && v !== null)) as unknown as NowPlaying
