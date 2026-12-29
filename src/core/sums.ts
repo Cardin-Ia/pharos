@@ -9,6 +9,8 @@ const CONST: Record<string, number> = { pi: Math.PI, e: Math.E }
 /** The result of a sum, or null when the text is not one. */
 export function calc(text: string): number | null {
   const s = text.toLowerCase().replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/\bof\b/g, '*').replace(/\btimes\b/g, '*').replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-').replace(/\bdivided by\b/g, '/').replace(/(\d)\s*x\s*(?=\d)/g, '$1*').replace(/\*\*/g, '^')
+    // "20% off 50" is what is left to pay.
+    .replace(/(\d*\.?\d+)\s*%\s*off\s+(?:\*\s*)?[$€£]?(?=[\d.(])/g, '(100-$1)/100*')
   const parts = s.match(/\d*\.?\d+(?:e[+-]?\d+)?|[a-z]+|[-+*/^%()]|\S/g)
   if (!parts || parts.length > 200) return null
   let i = 0

@@ -235,4 +235,8 @@ describe('sums that came out wrong', () => {
     for (const [s, v] of [['100 Mb in MB', '12.5 MB'], ['1 Gb to MB', '125 MB'], ['8 gb in mb', '8,000 MB'], ['100 mbit in mb', '12.5 MB'], ['10 MB in Mb', '80 Mbit'], ['5 KB in B', '5,000 B'], ['-40 f in c', '-40 °C']] as const) expect([s, text(s)]).toEqual([s, v])
     for (const s of ['-300c to f', '-500 f to c', '-1 k to c']) expect([s, reckon(s), copyText(s)]).toEqual([s, null, null])
   })
+  it('takes a percentage off a price', () => {
+    for (const [s, v] of [['20% off 50', '40'], ['what is 20% off 50?', '40'], ['20 % off of 50', '40'], ['20% off $50', '40'], ['10% off 20% off 50', '36'], ['15% of 80', '12'], ['80 - 15%', '68'], ['12.5% off 200 + 10', '185']] as const) expect([s, reckon(s)?.text]).toEqual([s, v])
+    for (const s of ['20% off 50 shoes', '20% off', 'off 50', 'day off 5']) expect([s, reckon(s)]).toEqual([s, null])
+  })
 })
