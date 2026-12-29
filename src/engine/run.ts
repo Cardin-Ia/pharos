@@ -1,8 +1,9 @@
 import { asksPhone, describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop } from '../core/actions'
 import { appLink } from '../core/applinks'
+import { pressedBy } from '../core/rules'
 import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
-import type { Action, Step } from '../core/types'
+import type { Action, Rule, Step } from '../core/types'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
 import { isTrusted, useDeck, withSlot } from '../store/deck'
@@ -61,8 +62,20 @@ function openApp(url: string) {
   else window.open(url, '_blank', 'noopener')
 }
 
+type From = 'deck' | 'hotkey' | 'palette' | 'phone' | 'signal' | 'rule'
+/**
+ * Why a rule may not be switched on from there, if so. A rule presses buttons later on, when nobody knows any more who
+ * switched it on, so a device only gets to switch on what it could press by itself, and another rule nothing that runs.
+ */
+function kept(r: Rule, from: From): string | null {
+  const all = pressedBy(r).map((id) => findAction(useDeck.getState(), id))
+  if (from === 'phone' && all.some((a) => !a?.phone || !isTrusted(a) || asksPhone(a))) return `"${r.name || 'This rule'}" presses a button that a paired device may not run by itself. Switch it on here.`
+  if (from === 'rule' && all.some((a) => a && needsApproval(a))) return `"${r.name || 'This rule'}" presses a button that runs something on your computer. Only you can switch it on.`
+  return null
+}
+
 /** Steps the app can do by itself. */
-async function local(s: Step, how: { own?: true; rule?: true }): Promise<void> {
+async function local(s: Step, how: { own?: true; rule?: true }, from: From): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
     case 'app': {
@@ -94,9 +107,11 @@ async function local(s: Step, how: { own?: true; rule?: true }): Promise<void> {
     case 'mute': await setVolume({ muted: s.value === 'toggle' ? !(await setVolume()).muted : s.value === 'on' }); return
     case 'rule': {
       const { rules, turn } = useRules.getState()
-      const r = rules.find((x) => x.id === s.rule) ?? rules.find((x) => x.name.toLowerCase() === s.rule.toLowerCase())
+      const r = rules.find((x) => x.id === s.rule)
       if (!r) throw new Error('That rule is gone.')
       const on = s.value === 'toggle' ? !r.on : s.value === 'on'
+      const no = on && !r.on && kept(r, from)
+      if (no) throw new Error(no)
       turn(r.id, on)
       toast(`${r.name || 'The rule'} is ${on ? 'on' : 'off'}`)
       return
@@ -111,7 +126,7 @@ async function local(s: Step, how: { own?: true; rule?: true }): Promise<void> {
  * Runs an action the person saved. Callers pass an id, never an action, so there is no path
  * from a notification, a webhook or a phone to a new command.
  */
-export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' | 'signal' | 'rule' = 'deck', /** For a rule: it goes by the clock, so it is like a reminder the person set. */ byClock = false): Promise<boolean> {
+export async function runAction(id: string, from: From = 'deck', /** For a rule: it goes by the clock, so it is like a reminder the person set. */ byClock = false): Promise<boolean> {
   const a = findAction(useDeck.getState(), id)
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
@@ -154,7 +169,7 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
           if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
         } else {
           if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
-          await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true })
+          await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true }, from)
         }
       } catch (e) {
         toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')
