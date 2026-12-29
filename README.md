@@ -1,0 +1,85 @@
+# Pharos
+
+A lookout for your day: a notification center, a widget dashboard, a shortcut deck and a token tracker, watched over by a lighthouse and a small 3D buddy.
+
+**[Open it in your browser](https://cardin-ia.github.io/pharos/)** and choose "Look around with demo data" to see it filled in.
+
+![The dashboard at night, with demo data](docs/screens/dashboard.png)
+
+There is no account and no server. What you put in stays on your device.
+
+## Get the desktop app
+
+Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The installers are not signed with a paid certificate, so the first start shows a warning.
+
+- **Windows:** in the blue box, choose *More info*, then *Run anyway*.
+- **Mac:** open it once, then go to System Settings, Privacy & Security, and choose *Open Anyway*. Use the arm64 file for Apple chips and x64 for Intel.
+
+## What it does
+
+| | Web | Desktop |
+| --- | --- | --- |
+| Widgets on a grid: clock, weather, tasks, notes, deadlines, calendar, focus timer, GitHub and more | yes | yes |
+| Pages, stacks, layouts and profiles, with import and export | yes | yes |
+| Signals with snooze, quiet hours, grouping and history | yes | yes |
+| Eight themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
+| Four buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
+| Dashboard, minimal, island, dock and deck modes | yes | yes, island and dock float on top |
+| Deck buttons: websites, web requests, timers, sounds, themes | yes | yes |
+| Deck buttons: apps, files, commands, scripts and macros with them | | yes |
+| Token use and cost for Claude, Codex, Gemini and Grok | from log files you pick | reads the logs by itself |
+| Official usage figures with your own admin key | | yes |
+| Tray or menu bar, global hotkeys, start at login, system notifications | | yes |
+| Processor, memory and disk, now playing, Gmail | | yes |
+| Phone as a deck, and a webhook for your scripts | | yes |
+
+Desktop features show a "Desktop app" badge in the browser.
+
+## Tokens and cost
+
+Cost is tokens times the list price of each model. A subscription is not billed per token, so the figure is what the same use would cost through the API. A model without a price is flagged and never counted as $0. Prices can be edited, and changes over time are respected.
+
+Google has no way to look up past use with a Gemini key, so for Gemini there are only your local logs. `docs/token-check.md` shows a worked example that you can repeat.
+
+## Safety
+
+- Only buttons you made can run. A notification, the webhook, an imported file or a phone cannot add or change one.
+- The desktop app keeps its own copy of each approved command, asks in a system dialog that shows the exact text, and runs only that copy. Changing a button ends its approval.
+- Commands that look destructive ask every time.
+- Imported layouts arrive with their buttons switched off, for you to read first.
+- Keys are encrypted by your operating system in the desktop app. In the browser they last until you close the tab, unless you choose to keep them.
+- The webhook and the phone deck are off until you turn them on. The webhook listens only on your own computer. Phone traffic is not encrypted, so use it on a network you trust.
+
+## Send a signal from a script
+
+Turn on the local webhook in Settings, Desktop, and copy the token:
+
+```sh
+curl -X POST http://127.0.0.1:4271/notify \
+  -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Build finished","priority":"high"}'
+```
+
+Priority is `low`, `normal`, `high` or `urgent`.
+
+## Not possible
+
+Pharos does not mirror notifications from other apps. Neither Windows nor macOS offers a dependable way for an ordinary app to read them.
+
+## Build it yourself
+
+You need Node 22 or newer.
+
+```sh
+npm install
+npm run dev            # the web app, at http://localhost:5173
+npm test               # unit tests
+npm run build          # the website, in dist
+npm run test:e2e       # uses the built site in a real browser
+npm start              # the desktop app
+npm run test:desktop   # drives the built desktop app
+npm run dist:win       # Windows installer, in release
+npm run dist:mac       # Mac disk images, on a Mac
+```
+
+MIT licensed. Fonts, libraries and artwork are listed in [LICENSES.md](LICENSES.md).

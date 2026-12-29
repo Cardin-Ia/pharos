@@ -1,0 +1,93 @@
+name: Build
+on:
+  push: { branches: [main], tags: ['v*'] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run build:desktop && xvfb-run -a npm run test:desktop
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with: { path: dist }
+
+  pages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.live.outputs.page_url }}" }
+    steps:
+      - id: live
+        uses: actions/deploy-pages@v4
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, script: 'dist:win', name: windows }
+          - { os: macos-latest, script: 'dist:mac', name: mac }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:desktop
+      # Starts the real app on the real system before packing it.
+      - run: npm run test:desktop
+      - run: npm run ${{ matrix.script }}
+      # Installs what was just built, the way a person would get it, and sees whether it starts and stays up.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item release/*.exe) -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Pharos\Pharos.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:LOCALAPPDATA\Programs\pharos\Pharos.exe" }
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 15
+          if ($p.HasExited -or -not (Get-Process Pharos -ErrorAction SilentlyContinue)) { throw "Pharos did not stay open" }
+          Get-Process Pharos | Format-Table Id, MainWindowTitle
+          Stop-Process -Name Pharos -Force
+      - if: runner.os == 'macOS'
+        run: |
+          hdiutil attach "$(ls release/*-$(uname -m | sed s/x86_64/x64/).dmg)" -mountpoint /tmp/pharos -nobrowse
+          cp -R /tmp/pharos/Pharos.app /Applications/
+          codesign --verify --deep /Applications/Pharos.app
+          open /Applications/Pharos.app
+          sleep 15
+          pgrep -x Pharos
+          pkill -x Pharos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-${{ matrix.name }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, desktop]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: files, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Pharos ${GITHUB_REF_NAME#v}" --notes "Installers for Windows and Mac. They are not signed, so the first start shows a warning. The README says how to get past it."
+        env: { GH_TOKEN: "${{ github.token }}" }

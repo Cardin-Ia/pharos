@@ -17,6 +17,7 @@ import { seedDemo } from './demo'
 import { refresh } from './feeds'
 import { runAction } from './run'
 import { allActions } from '../core/actions'
+import { findTheme } from '../theme/themes'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !settings().clock24 })
 
@@ -182,6 +183,22 @@ async function slow() {
     (more) => ({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
 }
 
+/** What a paired phone sees: labels and a little status. What a button does never leaves this computer. */
+function tellPhones() {
+  const s = settings()
+  const { timer, deadlines } = useData.getState()
+  const now = Date.now()
+  const c = findTheme(s.theme, s.customThemes).colors
+  const next = [...(useLive.getState().calendar.data?.events ?? []).filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...deadlines.filter((d) => d.at > now)].sort((a, b) => a.at - b.at)[0]
+  platform.phone.publish({
+    buttons: allActions(useDeck.getState()).filter((a) => a.phone && isTrusted(a)).map(({ id, label, icon, color }) => ({ id, label, icon, color, phone: true })),
+    time24: s.clock24, theme: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent },
+    next: next && next.at < now + 86400e3 ? `${next.title}, ${clock(next.at)}` : null,
+    timer: timer ? { label: timer.label ?? '', running: !!timer.endsAt, endsAt: timer.endsAt ?? timer.left ?? 0 } : null,
+    unread: useNotifs.getState().list.filter((n) => !n.read && !n.dismissedAt && !n.snoozedUntil).length,
+  })
+}
+
 /** Runs in exactly one place: the main desktop window, or one browser tab. */
 export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
@@ -204,6 +221,12 @@ export function lead() {
   const approvals = () => platform.deck.sync(allActions(useDeck.getState()))
   approvals()
   useDeck.subscribe(approvals)
+  if (caps.phone) {
+    let soon: ReturnType<typeof setTimeout> | null = null
+    const later = () => { soon ??= setTimeout(() => { soon = null; tellPhones() }, 150) }
+    for (const store of [useDeck, useSettings, useData, useNotifs, useLive]) (store.subscribe as (f: () => void) => void)(later)
+    later()
+  }
   keys()
   const sign = () => JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => [a.id, a.hotkey, isTrusted(a)])])
   let sig = sign()

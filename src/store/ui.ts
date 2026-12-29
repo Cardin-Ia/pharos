@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Action } from '../core/types'
+import { hear, say } from '../platform/channel'
 
 export type Sheet = 'none' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief'
 export interface Ask { title: string; body: string; code?: string; yes: string; danger?: boolean; done: (ok: boolean) => void }
@@ -26,7 +27,10 @@ export const useUi = create<Ui>(() => ({
 }))
 export const ui = useUi.setState
 export const openSettings = (tab: string) => ui({ sheet: 'settings', settingsTab: tab })
-export const cheer = () => ui((s) => ({ cheer: s.cheer + 1 }))
+const bump = () => ui((s) => ({ cheer: s.cheer + 1 }))
+/** Every window hears it, so a buddy that floats in its own window celebrates too. */
+export const cheer = () => { bump(); say({ cheer: true }) }
+hear((w) => { if ('cheer' in w) bump() })
 
 let n = 0
 export function toast(text: string, tone: Toast['tone'] = 'info') {

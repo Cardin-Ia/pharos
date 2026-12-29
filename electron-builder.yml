@@ -1,0 +1,43 @@
+appId: io.github.cardin-ia.pharos
+productName: Pharos
+copyright: MIT licensed
+directories: { output: release, buildResources: build }
+artifactName: Pharos-${version}-${os}-${arch}.${ext}
+# Everything the app needs is already bundled, so no package folder goes in.
+files:
+  - dist-electron/**
+  - dist-desktop/**
+  - build/*.png
+  - package.json
+  - LICENSE
+  - LICENSES.md
+  - "!node_modules/**"
+asar: true
+npmRebuild: false
+electronLanguages: [en, en-US]
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Pharos
+  deleteAppDataOnUninstall: false
+mac:
+  icon: build/icon-mac.png
+  category: public.app-category.productivity
+  # Signed on the spot without a certificate, which Apple chips insist on. macOS still warns at the first start.
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target: [{ target: dmg, arch: [x64, arm64] }, { target: zip, arch: [x64, arm64] }]
+  extendInfo:
+    NSAppleEventsUsageDescription: Pharos asks your music app what is playing, and sends it play and pause.
