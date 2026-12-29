@@ -3,6 +3,11 @@
 .deck-there .deck { height: auto; }
 .deck-there .pp-boards:empty { display: none; }
 
+/* Off and part way have to look it in every theme, so these come after all of them. */
+html[data-look] .key.key.key.key:is(.slide, .dark) { color: var(--ink); background: color-mix(in oklab, var(--key) 24%, var(--surface)); }
+html[data-look] .key.key.key.key:is(.slide, .dark) > .key-cap { color: var(--ink); background: color-mix(in oklab, var(--key) 18%, var(--surface)); }
+html[data-look] .key.key.key.key.slide > .key-cap { background: linear-gradient(90deg, color-mix(in oklab, var(--key) 62%, var(--surface)) calc(var(--v) * 100%), color-mix(in oklab, var(--key) 18%, var(--surface)) 0); }
+
 @media (max-width: 760px) {
   .page { overflow-x: clip; }
   /* Up and down stays with the browser. Sideways goes to the pages, see phone/swipe.ts. */
@@ -17,7 +22,7 @@
   .phone-bar > button[aria-current] > svg { background: color-mix(in oklab, var(--accent) 30%, transparent); }
   .phone-bar > .lit { color: var(--ink); }
   .phone-bar small { font-size: 0.72rem; font-weight: 600; }
-  .phone-bar .count { top: -4px; right: 3px; }
+  .phone-bar .count { position: absolute; top: -4px; right: 3px; }
   .phone-bar .phone-add { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
   .phone-bar > button:active { scale: 0.95; }
 
@@ -42,3 +47,6 @@
 .pocket-more svg { flex: none; color: var(--dim); }
 .pocket-more b { display: block; font-weight: 600; font-size: 0.95rem; }
 .pocket-more small { color: var(--dim); }
+@media (max-width: 520px) { .editor .segmented button { padding-inline: 9px; } }
+body:has(.rec-bar) .toasts { bottom: calc(100px + env(safe-area-inset-bottom)); }
+@media (max-width: 760px) { body:has(.rec-bar) .toasts { bottom: calc(158px + env(safe-area-inset-bottom)); } }

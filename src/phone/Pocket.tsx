@@ -68,7 +68,7 @@ export function ArrangeSheet({ bp, close }: { bp: Bp; close: () => void }) {
       <ul className="pocket-list">
         {rows.map((i, n) => { const c = cell(i); const { icon, text } = name(i); return (
           <li key={i.id}><Icon name={icon} size={18} /><b>{text}</b>
-            <select aria-label={`Size of ${text}`} value={c ? size(c.w, c.h, COLS[bp]) : 'normal'} onChange={(e) => resize(i, e.target.value)}><option value="half">Half</option><option value="short">Short</option><option value="normal">Normal</option><option value="tall">Tall</option></select>
+            <select aria-label={`Size of ${text}`} value={c ? size(c.w, c.h, COLS[bp]) : 'normal'} onChange={(e) => resize(i, e.target.value)}><option value="half">Half</option><option value="short">Short</option><option value="normal">Mid</option><option value="tall">Tall</option></select>
             <IconButton label={`Move ${text} up`} disabled={!n} onClick={() => move(n, -1)}><ArrowUp size={18} /></IconButton>
             <IconButton label={`Move ${text} down`} disabled={n === rows.length - 1} onClick={() => move(n, 1)}><ArrowDown size={18} /></IconButton>
             <IconButton label={`Take ${text} off the phone`} onClick={() => show(i, 'wide')}><Eye size={18} /></IconButton></li>

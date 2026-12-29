@@ -37,7 +37,7 @@ export function KeyFace({ k, now, className = '', also = '', title, tag, childre
   if (k.kind === 'slider' && onSlide) return <Slide k={k} now={now} style={style} className={className} also={also} title={title} tag={tag} disabled={disabled || !!now?.off} onSlide={onSlide}>{children}</Slide>
   const said = k.kind === 'folder' ? ', folder' : now?.soft ? ', shows what was pressed last' : now?.on === undefined && word ? `, ${word}` : ''
   return (
-    <button type="button" className={`key ${k.kind} ${k.kind === 'switch' && now?.on !== undefined ? (now.on ? 'lit' : 'dark') : ''} ${now?.soft ? 'soft' : ''} ${className}`} style={style} disabled={disabled}
+    <button type="button" className={`key ${k.kind === 'slider' ? 'slide' : k.kind} ${k.kind === 'switch' && now?.on !== undefined ? (now.on ? 'lit' : 'dark') : ''} ${now?.soft ? 'soft' : ''} ${className}`} style={style} disabled={disabled}
       onClick={onPress} aria-label={`${k.label}${said}${also}`} aria-pressed={k.kind === 'switch' && now?.on !== undefined ? now.on : undefined} title={title}>
       <span className="key-cap"><Icon name={k.icon} size={26} stroke={1.9} /></span>
       <span className="key-label">{k.label}{(k.kind === 'switch' || k.kind === 'slider') && word && <small className="key-now">{word}</small>}</span>
@@ -68,7 +68,7 @@ function Slide({ k, now, style, className, also, title, tag, children, disabled,
   const at = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(); return (e.clientX - r.left - 14) / (r.width - 28) }
   const word = now?.off ? 'Not known' : own !== null ? `${Math.round(own * 100)} %` : (now?.text ?? '')
   return (
-    <div ref={box} role="slider" tabIndex={disabled ? -1 : 0} className={`key slider ${disabled ? 'dark' : ''} ${className}`} style={{ ...style, '--v': v } as React.CSSProperties} title={title}
+    <div ref={box} role="slider" tabIndex={disabled ? -1 : 0} className={`key slide ${disabled ? 'dark' : ''} ${className}`} style={{ ...style, '--v': v } as React.CSSProperties} title={title}
       aria-label={`${k.label}${also}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} aria-valuetext={word} aria-disabled={disabled || undefined}
       onPointerDown={(e) => { if (disabled || e.button) return; held.current = true; e.currentTarget.setPointerCapture(e.pointerId); go(at(e), false) }}
       onPointerMove={(e) => { if (held.current) go(at(e), false) }}

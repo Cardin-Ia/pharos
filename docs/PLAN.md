@@ -32,7 +32,10 @@
 - Buttons with several steps run on the web too. Only a step a browser cannot do, such as opening an app or running a command, needs the desktop app.
 - Commands whose effect cannot be read from their text ask before running unless that is turned off for the button. Ones that look destructive always ask.
 - Prices belong to a company and a model together, so two companies can use the same model name.
-- The phone deck uses plain HTTP on the home network. A certificate for a private address would mean a browser warning on every phone.
+- The phone page comes over plain HTTP on the home network. A certificate for a private address would mean a browser warning on every phone. Everything after that is encrypted by the app itself: the QR code or the six digits start a password-based key exchange (CPace), which gives each device its own key, and each connection gets fresh keys from that. A message that was changed or sent before is refused. Listening does not help anybody, and neither does trying codes. Somebody who can change the page on its way to the phone is not stopped by this, and Settings says so.
+- The website reaches the desktop app at 127.0.0.1 with the same exchange. It is off by default, answers only the address Pharos is published at, and asks on the computer before a browser is paired.
+- A paired device sends the id of a button, never what is in it. It can also tick and add tasks, add notes and reminders, start the timer and answer signals.
+- Two browsers cannot find each other without a server. So a phone stays in step only with the desktop app. Without it there is a copy by QR code, which holds the data itself.
 - Windows and Mac installers are made, installed and started by GitHub on real machines.
 
 ## Version 2

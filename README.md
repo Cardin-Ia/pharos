@@ -35,7 +35,9 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 | Official usage figures with your own admin key | | yes |
 | Tray or menu bar, global hotkeys, start at login, system notifications | | yes |
 | Processor, memory and disk, now playing, Gmail | | yes |
-| Phone as a deck, and a webhook for your scripts | | yes |
+| Phone as a deck and second screen, and a webhook for your scripts | | yes |
+| Buttons, switches and sliders, folders, and a recorder that turns what you do in Pharos into a button | yes | yes, with apps, files, commands and volume |
+| Deck of the desktop app in a browser on the same computer | with the desktop app running | |
 
 Desktop features show a "Desktop app" badge in the browser.
 
@@ -52,7 +54,9 @@ Everything is optional and lives in Settings, under Connections and Desktop. Not
 | Claude, Codex, Gemini and Grok logs | The desktop app finds them by itself. It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` and `GROK_HOME`, and never changes a log | choose the files or their folder |
 | Official usage | An Anthropic or OpenAI **admin** key, or an xAI management key with your team ID. Personal accounts usually cannot make one | desktop app |
 | Your own scripts | The local webhook, below | desktop app |
-| Phone or tablet as a deck | Turn it on in Settings, Phone, then scan the code with a device on the same Wi-Fi. Mark each button you want there with "Show on paired phones" | desktop app |
+| Phone or tablet as a deck and second screen | Turn it on in Settings, Phone, then point the camera of a device on the same Wi-Fi at the code. Mark each button you want there with "Show on paired phones" | desktop app |
+| The website pressing buttons of the desktop app | In the desktop app, Settings, Phone, switch on "The website on this computer". In the browser, Settings, Phone, press Pair. Chrome, Edge and Firefox can do this, Safari cannot | both |
+| A copy of your tasks and dates on a phone, without the desktop app | Settings, Phone, Show the code, then scan it. It is a copy and does not stay in step | web app |
 
 ## Tokens and cost
 
@@ -67,7 +71,7 @@ Google has no way to look up past use with a Gemini key, so for Gemini there are
 - Commands that look destructive ask every time.
 - Imported layouts arrive with their buttons switched off, for you to read first.
 - Keys are encrypted by your operating system in the desktop app. In the browser they last until you close the tab, unless you choose to keep them.
-- The webhook and the phone deck are off until you turn them on. The webhook listens only on your own computer. Phone traffic is not encrypted, so use it on a network you trust.
+- The webhook and the phone deck are off until you turn them on. The webhook listens only on your own computer. What a paired phone and the computer say to each other is encrypted, and each device has a key of its own that you can take away. The page a phone opens comes over plain HTTP, so somebody who controls the network could change it on its way. Use it on a network you trust. Phones paired with an earlier version have to be paired once more.
 
 ## Send a signal from a script
 

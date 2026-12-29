@@ -28,6 +28,7 @@ export function demoPlatform(real: Platform): Platform {
       send: async (c) => { if (c === 'toggle') playing = !playing; else track = (track + (c === 'next' ? 1 : TRACKS.length - 1)) % TRACKS.length },
     },
     settings: { get: async () => null, set: async () => off },
+    volume: async () => off, watchFront: () => {},
     hotkeys: async () => [], webhookToken: async () => null,
     phone: { info: async () => null, revoke: async () => {}, publish: () => {} },
     notify: () => {},
