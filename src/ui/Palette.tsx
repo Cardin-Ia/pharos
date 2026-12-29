@@ -99,7 +99,7 @@ export function Palette() {
   const buttons = allActions(deck).sort((a, b) => +front.has(b.id) - +front.has(a.id))
   return (
     <Dialog open onClose={close} title="Commands" className="palette">
-      <Command loop label="Commands" value={at} onValueChange={(v) => setAt(v.startsWith('maybe') && !chose.current ? `none ${++none.current}` : v)} onKeyDownCapture={(e) => { if (/^(Arrow|Home|End|Tab)/.test(e.key)) chose.current = true }} onPointerMoveCapture={() => { chose.current = true }} filter={(v, s) => { if (v.startsWith('answer') || v.startsWith('capture')) return 2; if (v.startsWith('maybe')) return 0.001; const a = v.toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
+      <Command loop label="Commands" value={at} onValueChange={(v) => setAt(v.startsWith('maybe') && !chose.current ? `none ${++none.current}` : v)} onKeyDownCapture={(e) => { if (/^(Arrow|Home|End|Tab)/.test(e.key)) chose.current = true }} onPointerMoveCapture={() => { chose.current = true }} filter={(v, s) => { if (/^(answer|capture|sum|place|before)\b/.test(v)) return 2; if (v.startsWith('found ')) return 0.2; if (v.startsWith('maybe')) return 0.001; const a = v.toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
         <Command.Input data-first value={q} onValueChange={(v) => { chose.current = false; setQ(v) }} placeholder='Ask, add or find: "what is due", "12% of 80", "remind me to stretch every 2 hours"' />
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>

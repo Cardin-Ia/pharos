@@ -207,6 +207,7 @@ details[open] > summary { margin-bottom: 10px; }
 .figures dt { color: var(--dim); font-size: 0.8rem; font-weight: 560; }
 .figures dd { margin: 5px 0 6px; font: var(--display-weight) 1.7rem/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
 .figures div:first-child dd { font-size: 2.5rem; }
+.figures dd, .week-list b { white-space: nowrap; }
 .figures div { display: grid; align-content: end; }
 .figures small { color: var(--dim); }
 .year { margin: 14px 0 0; }
@@ -227,7 +228,7 @@ details[open] > summary { margin-bottom: 10px; }
 .no-days { padding: 26px 0; max-width: 60ch; }
 .numbers .chart-head small { color: var(--dim); font-weight: 500; margin-left: 8px; }
 .week-list { display: grid; margin: 8px 0 12px; }
-.week-list li { display: grid; grid-template-columns: 150px 92px minmax(0, 1fr) minmax(170px, auto); align-items: center; gap: 14px; min-height: 48px; }
+.week-list li { display: grid; grid-template-columns: 170px 104px minmax(0, 1fr) minmax(170px, auto); align-items: center; gap: 14px; min-height: 48px; }
 .week-list li + li { border-top: 1px solid var(--hair); }
 .week-list b { font: var(--display-weight) 1.15rem/1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); letter-spacing: -0.02em; }
 .week-list small { color: var(--dim); text-align: right; }
@@ -236,6 +237,7 @@ details[open] > summary { margin-bottom: 10px; }
 .pair-bars i + i { height: 4px; background: color-mix(in oklab, var(--ink) 34%, transparent); }
 @media (max-width: 720px) {
   .figures { grid-template-columns: 1fr 1fr; }
+  .figures div:first-child { grid-column: 1 / -1; }
   .week-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 0; }
   .pair-bars { grid-column: 1 / -1; }
   .week-list small { grid-column: 1 / -1; text-align: left; }
@@ -263,3 +265,4 @@ details[open] > summary { margin-bottom: 10px; }
 .rem-words b { font-weight: 560; overflow: hidden; text-overflow: ellipsis; }
 .rem-words small { color: var(--dim); }
 .rem-move { font-size: 0.78rem; padding: 0 6px; }
+.drawer .dialog-body > .empty, .numbers .empty { height: auto; min-height: 0; padding: 4px 0 10px; }

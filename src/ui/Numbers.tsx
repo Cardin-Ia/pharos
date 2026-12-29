@@ -34,7 +34,8 @@ function Year({ days, now, unit }: { days: Days; now: number; unit: (n: number) 
   const flat = grid.flat()
   const [tip, setTip] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (box.current) box.current.scrollLeft = box.current.scrollWidth }, [])
+  // The newest days are on the right, and the dialog has no size until it has opened.
+  useEffect(() => { const el = box.current; if (!el) return; const o = new ResizeObserver(() => { if (el.scrollWidth) { el.scrollLeft = el.scrollWidth; if (el.clientWidth) o.disconnect() } }); o.observe(el); return () => o.disconnect() }, [])
   const c = flat[tip ?? flat.length - 1]!
   const months = grid.map((w, i) => { const d = new Date(w[0]!.t); return i === 0 || new Date(grid[i - 1]![0]!.t).getMonth() !== d.getMonth() ? date(d.getTime(), { month: 'short' }) : '' })
   // A month that begins right at the edge would run into the next name.
@@ -53,13 +54,13 @@ function Year({ days, now, unit }: { days: Days; now: number; unit: (n: number) 
 }
 
 /** Two weeks next to each other. The thin bar is the week before. */
-function Pair({ name, now, was, show, most }: { name: string; now: number; was: number; show: (n: number) => string; most?: number }) {
-  const top = most ?? Math.max(now, was, 1)
+function Pair({ name, now, was, show, than }: { name: string; now: number; was: number; show: (n: number) => string; than: string }) {
+  const top = Math.max(now, was, 0.01)
   const d = now - was
   return (
     <li><span>{name}</span><b>{show(now)}</b>
       <span className="pair-bars" aria-hidden><i style={{ width: `${(now / top) * 100}%` }} /><i style={{ width: `${(was / top) * 100}%` }} /></span>
-      <small>{!was && !now ? 'none in both weeks' : !d ? 'the same as the week before' : `${show(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the week before`}</small></li>
+      <small>{!was && !now ? 'none in both weeks' : !d ? `the same as ${than}` : `${show(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${than}`}</small></li>
   )
 }
 
@@ -81,7 +82,10 @@ function Numbers() {
   const day = Math.floor(plusDays(now, 0))
   const from = plusDays(weekStartOf(now), -7 * back)
   const w = useMemo(() => weekOf(data, from), [data, from])
-  const p = useMemo(() => weekOf(data, plusDays(from, -7)), [data, from])
+  // A week that is still running is held against the same days of the one before, not all seven.
+  const soFar = back ? 7 : Math.min(7, Math.round((day - from) / 86400e3) + 1)
+  const p = useMemo(() => weekOf(data, plusDays(from, -7), soFar), [data, from, soFar])
+  const than = soFar < 7 ? 'last week by this day' : 'the week before'
   const run = streaks(focus, now)
   const rate = onTimeRate(data)
   const days = { focus, tasks, github: git, tokens }[metric]
@@ -106,17 +110,17 @@ function Numbers() {
             {days ? <Year key={metric} days={days} now={day} unit={unit} /> : <p className="quiet no-days">{metric === 'github' ? 'No GitHub data. Add your username in Settings, under Connections.' : caps.logs ? 'No token logs were found on this computer yet.' : 'No token logs yet. Add log files in the token tracker, or use the desktop app, which reads them by itself.'}</p>}
             {metric === 'github' && git && <p className="fine">GitHub's public feed goes back 90 days at most, so older days are empty here.</p>}
           </section>
-          <section aria-label="Weekly review" className="week">
+          <section aria-label="Weekly review" className="review">
             <div className="chart-head"><h3>{back === 0 ? 'This week' : back === 1 ? 'Last week' : 'The week of'} <small>{date(w.from)} to {date(plusDays(w.to, -1))}</small></h3>
               <span className="btn-line"><IconButton label="The week before" onClick={() => setBack(back + 1)}><ChevronLeft size={16} /></IconButton><IconButton label="The week after" disabled={!back} onClick={() => setBack(back - 1)}><ChevronRight size={16} /></IconButton></span></div>
             <ul className="week-list">
-              <Pair name="Focus" now={w.focus} was={p.focus} show={(n) => (n ? hoursText(n) : '0 min')} />
-              <Pair name="Tasks finished" now={w.tasks} was={p.tasks} show={String} />
-              <Pair name="Deadlines handed in" now={w.deadlines} was={p.deadlines} show={String} />
-              {git && <Pair name="GitHub activity" now={git7!} was={sumDays(git, p.from, p.to)} show={compact} />}
-              {tokens && <Pair name="Token cost, estimated" now={tok7!} was={sumDays(tokens, p.from, p.to)} show={money} />}
+              <Pair than={than} name="Focus" now={w.focus} was={p.focus} show={(n) => (n ? hoursText(n) : '0 min')} />
+              <Pair than={than} name="Tasks finished" now={w.tasks} was={p.tasks} show={String} />
+              <Pair than={than} name="Deadlines handed in" now={w.deadlines} was={p.deadlines} show={String} />
+              {git && <Pair than={than} name="GitHub activity" now={git7!} was={sumDays(git, p.from, p.to)} show={compact} />}
+              {tokens && <Pair than={than} name="Token cost, estimated" now={tok7!} was={sumDays(tokens, p.from, p.to)} show={money} />}
             </ul>
-            <p className="quiet">{w.best ? `Best day: ${date(w.best.t, { weekday: 'long' })}, with ${hoursText(w.best.minutes)} of focus over ${w.sessions} block${w.sessions === 1 ? '' : 's'} this week.` : back ? 'No focus blocks that week.' : 'No focus blocks yet this week.'}{w.deadlines ? ` ${w.inTime} of ${w.deadlines} deadline${w.deadlines === 1 ? '' : 's'} in time.` : ''}</p>
+            <p className="quiet">{w.best ? `Best day: ${date(w.best.t, { weekday: 'long' })}, with ${hoursText(w.best.minutes)} of focus. ${w.sessions} block${w.sessions === 1 ? '' : 's'} in the whole week.` : back ? 'No focus blocks that week.' : 'No focus blocks yet this week.'}{w.deadlines ? ` ${w.inTime} of ${w.deadlines} deadline${w.deadlines === 1 ? '' : 's'} in time.` : ''}</p>
           </section>
           {Number.isFinite(first) && <p className="fine">Counted on this device since {date(first, { month: 'long', day: 'numeric', year: 'numeric' })}. Things that were cleared away before version 2 were not kept, so they are not in here.</p>}
         </div>

@@ -135,6 +135,7 @@ input[type='color']::-webkit-color-swatch { border: 0; }
 .welcome { width: min(640px, calc(100vw - 24px)); }
 .welcome h2 { font-size: 2.1rem; }
 .welcome footer { flex-wrap: wrap; }
+@media (max-width: 480px) { .welcome footer .grow { display: none; } .welcome footer .btn { flex: 1 1 auto; } .welcome footer .btn:first-child:nth-last-child(4) { order: 1; flex-basis: 100%; } }
 .welcome .dialog-body { min-height: min(400px, 48dvh); align-content: start; }
 .setup-steps { display: flex; align-items: center; gap: 5px; margin-bottom: 14px; color: var(--dim); font-size: 0.8rem; outline: none; }
 .setup-steps i { width: 26px; height: 4px; border-radius: 2px; background: var(--well-2); transition: background var(--t); }

@@ -69,8 +69,9 @@ export function yearGrid(d: Days, now: number, weekStart = 1): Cell[][] {
 export const weekStartOf = (t: number, weekStart = 1) => plusDays(t, -((new Date(t).getDay() - weekStart + 7) % 7))
 
 export interface Week { from: number; to: number; tasks: number; focus: number; sessions: number; deadlines: number; inTime: number; best: { t: number; minutes: number } | null }
-export function weekOf(k: Kept, from: number): Week {
-  const to = plusDays(from, 7)
+/** One week, or only its first days, to compare a week that is still running with the same days before. */
+export function weekOf(k: Kept, from: number, days = 7): Week {
+  const to = plusDays(from, days)
   const focus = focusDays(k)
   let best: Week['best'] = null
   for (let t = from; t < to; t = plusDays(t, 1)) { const m = focus.get(dayKey(t)) ?? 0; if (m > (best?.minutes ?? 0)) best = { t, minutes: m } }

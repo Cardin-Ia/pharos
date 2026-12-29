@@ -248,7 +248,8 @@
 .sig-group > header span { color: var(--dim); font-variant-numeric: var(--nums); }
 .sig-group > header svg { transition: rotate var(--t); color: var(--dim); }
 .sig-group > header .flip { rotate: 180deg; }
-.sig-group > header .link { color: var(--dim); font-weight: 480; }
+.sig-group > header > button:first-child { margin-right: auto; }
+.sig-group > header .link { margin-left: 8px; color: var(--dim); font-weight: 480; }
 .sig-group ul { display: grid; perspective: 700px; }
 .sig { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: start; padding: 11px 0; background: var(--surface-now, transparent); border-top: 1px solid var(--hair); touch-action: pan-y; }
 .sig .glyph { width: 22px; background: none; }

@@ -59,6 +59,7 @@ describe('statistics', () => {
     expect(streaks(focusDays(k), now)).toEqual({ now: 2, best: 2 })
     expect(streaks(taskDays(k), now)).toEqual({ now: 2, best: 2 })
     expect(streaks(new Map(), now)).toEqual({ now: 0, best: 0 })
+    expect(weekOf(k, plusDays(weekStartOf(now), -7), 1).to).toBe(plusDays(weekStartOf(now), -6))
     const w = weekOf(k, weekStartOf(now))
     expect(new Date(w.from).getDay()).toBe(1); expect(w).toMatchObject({ tasks: 2, focus: 75, sessions: 2 }); expect(w.best!.minutes).toBe(75)
   })
