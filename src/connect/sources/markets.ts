@@ -1,10 +1,10 @@
 import { amount, text } from '../../core/options'
-import { source, Trouble, type Io } from '../types'
+import { odd, source, Trouble, type Io } from '../types'
 
-export interface Quote { symbol: string; name: string; price: number; /** The last close, or the price a day ago for coins, which never close. */ before: number; at: number; line: number[]; coin?: true; currency: string }
+export interface Quote { symbol: string; name: string; price: number; /** The last close, or the price a day ago for coins, which never close. Null when it was not said. */ before: number | null; /** When this price was made, if that is known. */ at: number | null; line: number[]; coin?: true; currency: string }
 export interface MarketData { quotes: Quote[]; missing: string[] }
 const COINS = /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|BCH|AVAX|DOT|LINK|MATIC|UNI|ATOM|XLM|SHIB|PEPE|NEAR|APT|ARB|OP|SUI|HBAR)$/
-export const change = (q: Quote) => (q.before ? ((q.price - q.before) / q.before) * 100 : 0)
+export const change = (q: Quote) => (q.before ? ((q.price - q.before) / q.before) * 100 : null)
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0 }
 
 async function coin(io: Io, pair: string): Promise<Quote | null> {
@@ -13,20 +13,23 @@ async function coin(io: Io, pair: string): Promise<Quote | null> {
   if (s.status === 404) return null
   if (s.status > 299) throw new Trouble(`Coinbase answered ${s.status}.`, s.status === 429 ? 60e3 : 0)
   const j = JSON.parse(s.text)
-  const line = c.status < 300 ? (JSON.parse(c.text) as number[][]).slice(0, 96).map((x) => num(x[4])).filter(Boolean).reverse() : []
-  return num(j.last) ? { symbol: pair.split('-')[0]!, name: pair, price: num(j.last), before: num(j.open), at: io.now, line, coin: true, currency: pair.split('-')[1]! } : null
+  if (j?.last === undefined) throw odd('Coinbase')
+  const candles = c.status < 300 ? JSON.parse(c.text) : null
+  const line = Array.isArray(candles) ? (candles as number[][]).slice(0, 96).map((x) => num(x[4])).filter(Boolean).reverse() : []
+  return num(j.last) ? { symbol: pair.split('-')[0]!, name: pair, price: num(j.last), before: num(j.open) || null, at: io.now, line, coin: true, currency: pair.split('-')[1]! } : null
 }
 /** With the person's own key. This service has no line for the day without paying for it, so there is none. */
 async function finnhub(io: Io, symbol: string): Promise<Quote | null> {
   const j = await io.json(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token={{finnhub}}`)
-  return num(j?.c) ? { symbol, name: symbol, price: num(j.c), before: num(j.pc), at: num(j.t) * 1000 || io.now, line: [], currency: 'USD' } : null
+  if (typeof j?.c !== 'number') throw odd('Finnhub')
+  return num(j.c) ? { symbol, name: symbol, price: num(j.c), before: num(j.pc) || null, at: num(j.t) * 1000 || null, line: [], currency: 'USD' } : null
 }
 async function yahoo(io: Io, symbol: string): Promise<Quote | null> {
   const a = await io.ask(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=15m`)
   if (a.status === 404) return null
   if (a.status > 299) throw new Trouble(a.status === 429 ? 'Yahoo asks for a pause. Pharos tries again later.' : `Yahoo answered ${a.status}.`, a.status === 429 ? 10 * 60e3 : 0)
   const r = JSON.parse(a.text)?.chart?.result?.[0]
-  return num(r?.meta?.regularMarketPrice) ? { symbol, name: String(r.meta.shortName ?? symbol), price: num(r.meta.regularMarketPrice), before: num(r.meta.chartPreviousClose ?? r.meta.previousClose), at: num(r.meta.regularMarketTime) * 1000 || io.now, line: (r.indicators?.quote?.[0]?.close ?? []).map(num).filter(Boolean), currency: String(r.meta.currency ?? 'USD') } : null
+  return num(r?.meta?.regularMarketPrice) ? { symbol, name: String(r.meta.shortName ?? symbol), price: num(r.meta.regularMarketPrice), before: num(r.meta.chartPreviousClose ?? r.meta.previousClose) || null, at: num(r.meta.regularMarketTime) * 1000 || null, line: (r.indicators?.quote?.[0]?.close ?? []).map(num).filter(Boolean), currency: String(r.meta.currency ?? 'USD') } : null
 }
 
 export default source<MarketData>({
@@ -56,7 +59,8 @@ export default source<MarketData>({
   },
   found: (d) => `Found ${d.quotes.map((q) => q.symbol).join(', ')}${d.missing.length ? `, but not ${d.missing.join(', ')}` : ''}`,
   news: (d, set) => (+set.move! ? d.quotes.flatMap((q) => {
-    const c = change(q); const step = Math.floor(Math.abs(c) / +set.move!) * +set.move!
+    const c = change(q); if (c === null || !q.at) return []
+    const step = Math.floor(Math.abs(c) / +set.move!) * +set.move!
     return step ? [{ id: `${q.symbol}:${new Date(q.at).toDateString()}:${Math.sign(c) * step}`, title: `${q.symbol} is ${c > 0 ? 'up' : 'down'} ${Math.abs(c).toFixed(1)}%`, body: `Now ${q.price.toLocaleString(undefined, { style: 'currency', currency: q.currency })}`, kind: 'money' as const }] : []
   }) : []),
   demo: (now) => {

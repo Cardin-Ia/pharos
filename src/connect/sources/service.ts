@@ -9,9 +9,9 @@ export default source<ServiceData>({
   steps: [{ text: 'Find the address in the documentation of the service. Add what it asks for as a header, usually Authorization.' }, { text: 'Connect it, then add the widget "My data" and pick the fields.' }],
   note: 'Pharos only ever reads. Many services do not let a browser read them, and those work in the desktop app.',
   fields: { url: text('Address', 1000, 'https://api.example.com/v1/status'), header: text('Name of the header', 60, 'Authorization'), before: text('What goes before the key', 40, 'Bearer'), minutes: amount('Ask again every', 5, 1, 120, 1, (v) => `${v} min`) },
-  needs: ['url'],
+  needs: ['url'], own: ['url'],
   keys: { key: { name: 'Key', optional: true, hint: 'It is sent in the header above, and only to the address above.' } },
-  hosts: (set) => [new URL(String(set.url).trim()).hostname],
+  hosts: (set) => [new URL(String(set.url).trim()).host],
   every: 5 * 60e3,
   pace: (set) => +set.minutes! * 60e3,
   async load(io) {

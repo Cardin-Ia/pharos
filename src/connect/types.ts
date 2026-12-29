@@ -11,6 +11,9 @@ export class Trouble extends Error {
   constructor(message: string, readonly wait?: number) { super(message) }
 }
 
+/** For an answer that came, but does not look the way it should. The last good copy stays up. */
+export const odd = (name: string) => new Trouble(`${name} answered in a way Pharos does not understand.`)
+
 export interface Io {
   now: number
   /** In the desktop app, where a request may go to places a browser is not let into. */
@@ -23,9 +26,13 @@ export interface Io {
   json<T = any>(ask: string | Ask): Promise<T>
   /** The answer as it came, also when it is a refusal. */
   ask(ask: string | Ask): Promise<Answer>
+  /** What the last good load brought, if any. */
+  had: any
+  /** A part the rest can do without. When it fails, that is said, and what is given last takes its place. */
+  part<T>(what: string, job: () => Promise<T>, instead: T): Promise<T>
 }
 
-export interface News { id: string; title: string; body?: string; url?: string; priority?: Priority; kind?: NotifKind }
+export interface News { id: string; /** For a value that goes up and down, like a grade: the start of all its ids. Only the last one counts as known. */ of?: string; title: string; body?: string; url?: string; priority?: Priority; kind?: NotifKind }
 export interface Dated { id: string; title: string; at: number; url?: string; done?: boolean; /** The course, team or place it belongs to. */ of?: string }
 /** One true sentence, for the buddies, the briefing and the command bar. Higher `weight` goes first, from 0 to 10. */
 export interface Fact { id: string; text: string; weight: number; url?: string }
@@ -56,12 +63,14 @@ export interface Source<D = any> {
   /** Fields that cannot stay empty. */
   needs?: string[]
   keys?: Record<string, { name: string; placeholder?: string; hint?: string; optional?: true }>
-  /** The hosts a key may be sent to. Fixed when the key is saved, so nothing that changes later can send it elsewhere. */
+  /** Fields with an address that can be a key by itself, like a private feed. One that looks like it stays out of files. */
+  own?: string[]
+  /** The hosts a key may be sent to, each with its port if it has one. Fixed when the key is saved, so nothing that changes later can send it elsewhere. */
   hosts?(set: Settings, keys: Record<string, string>): string[]
   /** How long a copy stays fresh, in milliseconds. */
   every: number
   /** The same, when the person can choose it. */
-  pace?(set: Settings): number
+  pace?(set: Settings, keys: string[]): number
   load(io: Io): Promise<D>
   /** What the test says when it worked, like "Found 4 courses and 12 assignments". Real numbers from the answer. */
   found(data: D): string
@@ -76,4 +85,4 @@ export interface Source<D = any> {
 }
 export const source = <D>(s: Source<D>) => s
 
-export interface Link { id: string; source: string; name?: string; set: Settings; /** Which keys were saved. */ keys: string[]; on: boolean; added: number }
+export interface Link { id: string; source: string; name?: string; set: Settings; /** Which keys were saved. */ keys: string[]; on: boolean; added: number; /** When it was last set up. An answer to an older setup does not count. */ rev?: number }

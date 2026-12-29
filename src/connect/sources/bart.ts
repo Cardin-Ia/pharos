@@ -10,20 +10,23 @@ const STATIONS = 'DBRK|Downtown Berkeley,NBRK|North Berkeley,ASHB|Ashby,12TH|12t
 const OPEN = 'MW9S-E7SL-26DU-VV8V'
 const list = (x: any): any[] => (Array.isArray(x) ? x : x ? [x] : [])
 
+/** "Leaving" is now. Anything else that is not a number is not known, and then there is no time to show. */
+const minutes = (e: any) => (/^leaving$/i.test(String(e.minutes).trim()) ? 0 : /^\d+$/.test(String(e.minutes).trim()) ? +e.minutes : null)
+
 export default source<BartData>({
   id: 'bart', name: 'BART', about: 'When the next trains leave your station, and what is going wrong on the way.', group: 'Going out', icon: 'train', web: true, many: true, steps: [],
   fields: { station: pick('Station', 'DBRK', STATIONS), to: text('Only toward', 80, 'Berryessa, Millbrae', 'Where the train ends, with commas between them. Leave it empty for all of them.'), news: onOff('Signal for delays and warnings', false) },
   every: 30e3,
   async load(io) {
     const ask = (cmd: string) => io.json(`https://api.bart.gov/api/${cmd}&key=${OPEN}&json=y`)
-    const [etd, bsa] = await Promise.all([ask(`etd.aspx?cmd=etd&orig=${encodeURIComponent(String(io.set.station))}`), ask('bsa.aspx?cmd=bsa').catch(() => null)])
+    const [etd, bsa] = await Promise.all([ask(`etd.aspx?cmd=etd&orig=${encodeURIComponent(String(io.set.station))}`), io.part('Warnings', () => ask('bsa.aspx?cmd=bsa'), null)])
     const s = list(etd?.root?.station)[0]
     if (!s) throw new Trouble('BART has nothing to say about this station right now.')
     const only = String(io.set.to).toLowerCase().split(',').map((x) => x.trim()).filter(Boolean)
     return {
       station: STATIONS.find((x) => x.id === io.set.station)?.name ?? String(s.name),
-      trains: list(s.etd).filter((d) => !only.length || only.some((o) => String(d.destination).toLowerCase().includes(o))).flatMap((d) => list(d.estimate).filter((e) => e.cancelflag !== '1').map((e, i): Train => ({ id: `${d.abbreviation}${i}`, to: String(d.destination), at: io.now + (Number.parseInt(e.minutes) || 0) * 60e3, color: /^#[0-9a-f]{6}$/i.test(e.hexcolor) ? e.hexcolor : '#888888', platform: String(e.platform ?? ''), cars: +e.length || 0, late: Math.round((+e.delay || 0) / 60) }))).sort((a, b) => a.at - b.at),
-      alerts: list(bsa?.root?.bsa).filter((b) => b['@id']).map((b) => ({ id: String(b['@id']), text: plain(String(b.description?.['#cdata-section'] ?? ''), 400) })).filter((b) => b.text),
+      trains: list(s.etd).filter((d) => !only.length || only.some((o) => String(d.destination).toLowerCase().includes(o))).flatMap((d) => list(d.estimate).filter((e) => e.cancelflag !== '1' && minutes(e) !== null).map((e, i): Train => ({ id: `${d.abbreviation}${i}`, to: String(d.destination), at: io.now + minutes(e)! * 60e3, color: /^#[0-9a-f]{6}$/i.test(e.hexcolor) ? e.hexcolor : '#888888', platform: String(e.platform ?? ''), cars: +e.length || 0, late: Math.round((+e.delay || 0) / 60) }))).sort((a, b) => a.at - b.at),
+      alerts: !bsa ? ((io.had as BartData | null)?.alerts ?? []) : list(bsa?.root?.bsa).filter((b) => b['@id']).map((b) => ({ id: String(b['@id']), text: plain(String(b.description?.['#cdata-section'] ?? ''), 400) })).filter((b) => b.text),
     }
   },
   found: (d) => `Found ${d.trains.length} train${d.trains.length === 1 ? '' : 's'} from ${d.station}`,

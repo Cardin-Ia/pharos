@@ -1,6 +1,7 @@
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
+import { SOURCES } from '../connect'
 import type { Link } from '../connect/types'
-import { blankText, deckForExport } from '../core/secrets'
+import { blankText, deckForExport, looksPrivate } from '../core/secrets'
 import { cleanKeys } from '../core/keys'
 import { archived } from '../core/numbers'
 import { cleanRepeat } from '../core/repeat'
@@ -57,7 +58,7 @@ export function buildExport(withContent: boolean) {
   const l = useLayout.getState()
   let { deck, removed } = deckForExport(useDeck.getState())
   // What is connected goes along, so it is quick to set up again. The keys stay here.
-  const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
+  const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { if (SOURCES[source]?.own?.includes(k) && looksPrivate(String(v))) { removed++; return [k, ''] } const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
   // Pictures stay on this device. What was copied may well hold a password.
   const t = useThings.getState()
   const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })

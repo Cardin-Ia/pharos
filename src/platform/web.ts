@@ -1,7 +1,7 @@
 import { fetchGitHub } from '../core/github'
 import { safeUrl } from '../core/notify'
 import { fillHeaders } from '../core/secrets'
-import { packKey, ready, send } from '../connect/gate'
+import { mayAsk, packKey, ready, send } from '../connect/gate'
 import { Trouble } from '../connect/types'
 import { parseICal } from '../core/ical'
 import { alertAway } from './alerts'
@@ -38,6 +38,7 @@ export function webPlatform(role: Role = 'main'): Platform {
     ask: async (link, ask) => {
       let host = 'It'
       try {
+        mayAsk(ask)
         const r = ready(ask, link, read)
         host = new URL(r.url).hostname
         return { ok: true, data: await send(r, fetch) }

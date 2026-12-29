@@ -116,7 +116,7 @@ export function checkDue(now: number) {
     // Only the closest step fires, and nothing that ended long ago.
     const hit = [...steps].reverse().find(([ms]) => left <= ms)
     if (hit && left > -3600e3 && !asked(x.id, x.at - hit[0])) {
-      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `${other?.of ? `${other.of}. ` : ''}Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: other?.from ?? 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}`, ...(other ? { url: other.url } : { about: { kind: 'deadline' as const, id: x.id } }) })
+      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `${other?.of ? `${other.of}. ` : ''}Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}${other && 'asOf' in other && other.asOf ? `. ${other.from} did not answer since ${clock(other.asOf)}, so this may have changed.` : ''}`, source: other?.from ?? 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}`, ...(other ? { url: other.url } : { about: { kind: 'deadline' as const, id: x.id } }) })
     }
   }
   for (const t of d.tasks) {
@@ -227,7 +227,7 @@ async function slow() {
   if (live.mail.data) await deliver('mail', live.mail.data.filter((x) => x.unread).map((m) => ({ ...m, title: m.subject })), (m) => ({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` }),
     (more) => ({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
   for (const { link, name, items } of gather('news') as Told<News>[]) {
-    await deliver(`link:${link.id}`, items, (n) => ({ title: n.title, body: n.body, source: name, kind: n.kind ?? 'info', priority: n.priority ?? 'normal', url: n.url, dedupeKey: `ln:${link.id}:${n.id}` }),
+    await deliver(`link:${link.id}`, items, (n) => ({ title: n.title, body: n.body, source: name, kind: n.kind ?? 'info', priority: n.priority ?? 'normal', url: n.url, ...(!n.of && { dedupeKey: `ln:${link.id}:${n.id}` }) }),
       (more) => ({ title: `${more.length} more from ${name}`, body: listed(more), source: name, kind: 'info', priority: 'normal' }))
   }
 }
