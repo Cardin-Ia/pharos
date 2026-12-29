@@ -120,3 +120,43 @@ describe('a rule in a button from a file', () => {
     expect(s).not.toMatchObject({ rule: 'r2' }); expect(app.run.sayStep(s!)).toContain('not here')
   })
 })
+
+describe('recording a button', () => {
+  const steps = () => app.recorder.useRecorder.getState().steps
+  const touch = () => { const e = new Event('click', { bubbles: true }); Object.defineProperty(e, 'isTrusted', { value: true }); document.body.dispatchEvent(e) }
+  const rest = () => new Promise((r) => setTimeout(r, 130))
+  it('takes what the person does here, and nothing a phone, a rule, another window or the clock does meanwhile', async () => {
+    put(button('mine', [{ type: 'theme', theme: 'fog' }, { type: 'stop' }]))
+    put(button('theirs', [{ type: 'theme', theme: 'radar' }, { type: 'dnd', value: 'on' }], { phone: true }))
+    app.recorder.startRecording('home')
+    // Right after a click of the person, which is when it could be mistaken for theirs.
+    touch()
+    expect(await app.run.runAction('theirs', 'phone')).toBe(true)
+    await app.run.runAction('theirs', 'rule')
+    await app.acts.tryOut({ id: 'r', name: 'r', on: true, when: { type: 'open' }, then: [{ type: 'theme', theme: 'aurora' }, { type: 'dnd', value: 'off' }, { type: 'button', id: 'theirs' }] }, {})
+    expect(steps()).toEqual([])
+    await rest()
+    expect(await app.run.runAction('mine')).toBe(true)
+    expect(steps()).toEqual([{ type: 'theme', theme: 'fog' }, { type: 'stop' }])
+    await rest(); touch()
+    app.settings.settings().set({ dnd: false })
+    expect(steps().at(-1)).toEqual({ type: 'dnd', value: 'off' })
+    const n = steps().length
+    // Nobody touched this window for a while.
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000)
+    app.settings.settings().set({ theme: 'night-watch' }); app.data.getState().startTimer(5, 'work')
+    expect(steps()).toHaveLength(n)
+    app.recorder.finish(false)
+  })
+  it('keeps going when a phone changes the mode, and ends when a button of the person does', async () => {
+    put(button('mode', [{ type: 'mode', mode: 'minimal' }], { phone: true }))
+    app.recorder.startRecording('home')
+    await app.run.runAction('mode', 'phone')
+    await new Promise((r) => setTimeout(r, 500))
+    expect(app.recorder.useRecorder.getState().board).toBe('home')
+    app.settings.settings().set({ mode: 'dashboard' })
+    await app.run.runAction('mode'); await new Promise((r) => setTimeout(r, 500))
+    expect(app.recorder.useRecorder.getState().board).toBeNull()
+    expect(app.ui.getState().editSlot?.steps).toEqual([{ type: 'mode', mode: 'minimal' }])
+  })
+})

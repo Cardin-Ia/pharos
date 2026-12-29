@@ -17,7 +17,7 @@ import { settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 import { keyNow, setVolume } from './keys'
 import { command } from './player'
-import { recordRun } from './recorder'
+import { quietly, recordRun } from './recorder'
 
 export function setMode(mode: ReturnType<typeof settings>['mode']): boolean {
   if (mode === 'tray' && !caps.tray) { toast('Hiding in the tray needs the desktop app.'); return false }
@@ -170,11 +170,14 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
     if (!r.ok) { if (r.error) toast(r.error, 'bad'); return false }
     run = r.data
   }
-  const done = recordRun(steps)
+  // A paired device or a rule may press something while the person records. That is not theirs, so it is kept out step by step.
+  const mine = from !== 'phone' && from !== 'rule'
+  const done = mine ? recordRun(steps) : () => {}
   try {
     for (const [i, s] of steps.entries()) {
       // Deleted, changed or erased while a question was open or a step was running: it no longer has a yes.
       if (!isTrusted(a)) return false
+      const loud = mine || s.type === 'wait' ? () => {} : quietly()
       try {
         if (caps.commands && isPrivileged(s)) {
           const r = await platform.deck.runStep(run, i)
@@ -187,7 +190,7 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
       } catch (e) {
         toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')
         return false
-      }
+      } finally { loud() }
     }
   } finally { done() }
   if (a.shows?.of === 'last') useKeys.getState().press(a.id, !was?.on)
