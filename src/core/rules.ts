@@ -1,4 +1,4 @@
-import { isPrivileged } from './actions'
+import { isPrivileged, stepsOf } from './actions'
 import { clockText } from './when'
 import type { Action, Deadline, Effect, Mode, Notif, Priority, Rule, Task, Trigger } from './types'
 
@@ -17,7 +17,7 @@ export type Happening =
  * instead, and the person presses it. This goes by what is safe, so a new kind of trigger starts out as not.
  */
 export const fromOutside = (t: Trigger) => t.type !== 'time' && t.type !== 'open'
-export const mayRun = (t: Trigger, a: Pick<Action, 'steps'>) => !fromOutside(t) || !a.steps.some((s) => isPrivileged(s) || s.type === 'request' || s.type === 'url')
+export const mayRun = (t: Trigger, a: Pick<Action, 'steps' | 'off'>) => !fromOutside(t) || !stepsOf(a).some((s) => isPrivileged(s) || s.type === 'request' || s.type === 'url' || s.type === 'rule')
 
 const has = (text: string, words?: string) => {
   const want = (words ?? '').toLowerCase().split(/\s+/).filter(Boolean)

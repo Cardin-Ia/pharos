@@ -21,7 +21,7 @@ describe('links to apps', () => {
     expect(needsDesktop(app('discord:'))).toBe(false)
     expect(needsDesktop(app('notepad'))).toBe(true)
     expect(needsDesktop(app('spotify:', '--flag'))).toBe(true)
-    expect(needsApproval({ ...app('discord:'), id: 'a', label: 'a', icon: 'zap', color: '#ffffff' })).toBe(true)
+    expect(needsApproval(app('discord:'))).toBe(true)
   })
 })
 

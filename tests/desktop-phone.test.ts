@@ -4,13 +4,19 @@ import { once } from 'node:events'
 import { Server } from 'node:http'
 import { connect, type Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createPhone } from '../electron/phone'
+import { createPhone, type SavedDevice } from '../electron/phone'
 import { phonePage } from '../electron/phone-page'
+import { openStart, pairStart, seal, streamKey, toBytes, unseal, type By } from '../src/link/crypto'
+import type { Hub } from '../src/link/words'
 
 const host = '127.0.0.1'
-const button = { id: 'desk', label: 'Work', icon: 'zap', color: '#123abc' }
-const shared = { ...button, phone: true }
-const secret = { steps: [{ type: 'command', command: 'private' }] }
+const button = { id: 'desk', kind: 'button', label: 'Work', icon: 'zap', color: '#123abc' }
+const secret = { steps: [{ type: 'command', command: 'private' }], path: '/home/private' }
+const deck = (...keys: unknown[]) => ({ deck: { pages: ['home'], boards: [{ id: 'home', name: 'Home', keys }] } })
+/** Stands in for the computer's key store: whatever goes through it can no longer be read as it was. */
+const vault = { available: () => true, encrypt: (t: string) => Buffer.from(Buffer.from(t).map((b) => b ^ 0x5a)), decrypt: (b: Buffer) => Buffer.from(b.map((x) => x ^ 0x5a)).toString() }
+interface Device { id: string; key: Uint8Array }
+interface Session { s: string; up: Uint8Array; down: Uint8Array; n: number }
 const stop: (() => Promise<void>)[] = []
 
 afterEach(async () => {
@@ -43,9 +49,9 @@ function socketPair(server: Server) {
 
 async function setup(options: Partial<Options> = {}, initial?: unknown) {
   let time = 100_000
-  const press = vi.fn((_id: string) => {})
+  const act = vi.fn((_verb: unknown, _device: unknown) => {})
   const store = memory()
-  const phone = createPhone({ page: phonePage, host, press, now: () => time, store, ...options })
+  const phone = createPhone({ page: phonePage, host, act, vault, now: () => time, store, ...options })
   expect(await phone.info()).toBeNull()
   if (initial) phone.publish(initial)
   const listen = vi.spyOn(Server.prototype, 'listen')
@@ -90,11 +96,10 @@ async function setup(options: Partial<Options> = {}, initial?: unknown) {
     }
   }
 
-  function request(path: string, token?: string, data?: unknown, headers: string[] = []) {
+  function request(path: string, data?: unknown, headers: string[] = []) {
     const body = data === undefined ? '' : JSON.stringify(data)
     return [
-      (body ? 'POST' : 'GET') + ' ' + path + ' HTTP/1.1', 'Host: ' + authority,
-      ...(token ? ['Authorization: Bearer ' + token] : []), ...headers,
+      (body ? 'POST' : 'GET') + ' ' + path + ' HTTP/1.1', 'Host: ' + authority, ...headers,
       ...(body ? ['Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(body)] : []), '', body,
     ].join('\r\n')
   }
@@ -102,22 +107,51 @@ async function setup(options: Partial<Options> = {}, initial?: unknown) {
   const status = async (wire: string) => Number(/^HTTP\/1\.1 (\d+)/.exec(await send(wire))?.[1])
   const json = async (wire: string) => {
     const response = await send(wire)
-    expect(response.startsWith('HTTP/1.1 200')).toBe(true)
+    expect(response.startsWith('HTTP/1.1 200'), response).toBe(true)
     return JSON.parse(response.split('\r\n\r\n')[1])
   }
-  async function pair(name = 'Tablet'): Promise<string> {
-    const body = await json(request('/api/pair', undefined, { code: (await phone.info())!.code, name }, ['Origin: ' + origin]))
-    expect(Object.keys(body)).toEqual(['token'])
-    return body.token
+  /** Both halves of pairing, the way the phone page does it. Gives the status when it is refused. */
+  async function tryPair(code?: string, by: By = 'code', name: unknown = 'Tablet', headers: string[] = ['Origin: ' + origin]): Promise<number | Device> {
+    const me = pairStart(code ?? (await phone.info())!.code, by)
+    const first = await send(request('/link/pair', me.ask, headers))
+    if (!first.startsWith('HTTP/1.1 200')) return Number(first.slice(9, 12))
+    const keys = me.finish(JSON.parse(first.split('\r\n\r\n')[1]).y)
+    const second = await send(request('/link/paired', { sid: me.ask.sid, d: seal(keys.up, 0, 'pair', { name }) }, headers))
+    if (!second.startsWith('HTTP/1.1 200')) return Number(second.slice(9, 12))
+    const { d } = JSON.parse(second.split('\r\n\r\n')[1])
+    return { id: (unseal(keys.down, 0, 'pair', d) as { id: string }).id, key: keys.device }
   }
-  return { phone, server, store, press, origin, authority, request, open, send, status, json, pair, advance: (ms: number) => { time += ms } }
+  async function pair(name = 'Tablet'): Promise<Device> {
+    const d = await tryPair(undefined, 'code', name)
+    if (typeof d === 'number') throw new Error('Not paired: ' + d)
+    return d
+  }
+  async function session(d: Device): Promise<Session> {
+    const me = openStart(d.id, d.key)
+    return { ...me.finish(await json(request('/link/open', me.ask))), n: 0 }
+  }
+  const closed = (s: Session, about: string, data: unknown) => { const n = s.n++; return { s: s.s, n, d: seal(s.up, n, about, data) } }
+  /** One thing said over a session. Gives what the computer answered, or the status when it is refused. */
+  async function say(s: Session, data: unknown) {
+    const body = closed(s, 'say', data)
+    const r = await send(request('/link/say', body))
+    return r.startsWith('HTTP/1.1 200') ? unseal(s.down, body.n, 'say', JSON.parse(r.split('\r\n\r\n')[1]).d) as { ok: boolean; error?: string } : Number(r.slice(9, 12))
+  }
+  function hear(s: Session) {
+    const body = closed(s, 'hear', {})
+    const stream = open(request('/link/hear', body))
+    const key = streamKey(s.down, body.n)
+    const lines = () => stream.response().split('\r\n\r\n').slice(1).join('').split(/\r?\n/).filter((l) => l.length > 24)
+    return { ...stream, lines, parts: () => lines().map((l, i) => unseal(key, i, 'hear', l) as Partial<Hub> & { now: number }) }
+  }
+  return { phone, server, store, act, origin, authority, request, open, send, status, json, tryPair, pair, session, closed, say, hear, advance: (ms: number) => { time += ms } }
 }
 
 describe('phone deck', () => {
   it('stays off until started and refuses public, wildcard and invalid listen targets', async () => {
     const listen = vi.spyOn(Server.prototype, 'listen')
     for (const address of ['0.0.0.0', 'example.org', '172.32.1.1', '203.0.113.1', host]) {
-      const phone = createPhone({ host: address, page: phonePage, press: vi.fn(), store: memory() })
+      const phone = createPhone({ host: address, page: phonePage, act: vi.fn(), vault, store: memory() })
       expect(await phone.info(true)).toBeNull()
       await expect(phone.start(address === host ? -1 : 0)).rejects.toThrow()
     }
@@ -143,102 +177,182 @@ describe('phone deck', () => {
   })
 
   it('locks the code after five misses across connections and rotates on expiry or request', async () => {
-    const { request, status, phone, advance, pair } = await setup()
+    const { request, status, phone, advance, pair, tryPair } = await setup()
     const first = (await phone.info())!
     expect(/^\d{6}$/.test(first.code)).toBe(true)
     expect(first.codeExpires).toBe(400_000)
-    const attempt = (code: unknown) => status(request('/api/pair', undefined, { code }))
-    for (const bad of [Number(first.code), [first.code], null, '12345', first.code + '0']) expect(await attempt(bad)).toBe(401)
+    const wrong = (code: string) => (code === '000000' ? '111111' : '000000')
+    for (let i = 0; i < 4; i++) expect(await tryPair(wrong(first.code))).toBe(401)
+    // A guess that is looked at and never finished counts just the same.
+    expect(await status(request('/link/pair', pairStart(wrong(first.code), 'code').ask))).toBe(200)
     advance(299_999)
-    expect(await attempt(first.code)).toBe(429)
+    expect(await tryPair(first.code)).toBe(429)
     expect((await phone.info())!.code === first.code).toBe(true)
     advance(1)
-    expect(await attempt(first.code)).toBe(401)
+    expect(await tryPair(first.code)).toBe(401)
     const second = (await phone.info())!
-    expect(second.code !== first.code).toBe(true)
+    expect(second.code !== first.code && second.scan !== first.scan).toBe(true)
     expect(second.codeExpires).toBe(700_000)
-    for (let i = 0; i < 4; i++) expect(await attempt('')).toBe(401)
-    expect(await attempt(second.code)).toBe(429)
+    for (let i = 0; i < 4; i++) expect(await tryPair(wrong(second.code))).toBe(401)
+    expect(await tryPair(second.code)).toBe(429)
+    advance(60_000)
     await phone.info(true)
-    expect(await attempt(second.code)).toBe(401)
+    expect(await tryPair(second.code)).toBe(401)
     await pair()
   })
 
-  it('keeps independent hashed credentials across restarts and revokes by device id, even for like names', async () => {
+  it('pairs from the QR code, once, and never through the short code\'s lock', async () => {
+    const { phone, tryPair, session, origin, advance } = await setup()
+    const { scan, code } = (await phone.info())!
+    const secret = scan.split('#pair=')[1]!
+    expect(scan.startsWith(origin + '/#pair=')).toBe(true)
+    expect(secret.length).toBe(32)
+    for (let i = 0; i < 5; i++) expect(await tryPair('no code')).toBe(401)
+    expect(await tryPair(code)).toBe(429)
+    advance(60_000)
+    expect(await tryPair(code, 'scan')).toBe(401)
+    const device = await tryPair(secret, 'scan', 'Photo') as Device
+    await session(device)
+    expect((await phone.info())!.devices.map((d) => d.name)).toEqual(['Photo'])
+    expect(await tryPair(secret, 'scan')).toBe(401)
+    for (const bad of [{}, { by: 'scan' }, { by: 'other', sid: 'x', y: 'y' }, { ...pairStart(secret, 'scan').ask, y: 'A'.repeat(43) }, { ...pairStart(secret, 'scan').ask, sid: 5 }]) {
+      const { request, status } = await setup()
+      expect(await status(request('/link/pair', bad))).toBe(400)
+    }
+  })
+
+  it('keeps independent encrypted credentials across restarts and revokes by device id, even for like names', async () => {
     const a = await setup()
     const one = await a.pair('  Desk\n\u202e ')
     const two = await a.pair('Desk')
-    expect(one !== two && one.length >= 40).toBe(true)
+    expect(one.key.length === 32 && Buffer.compare(one.key, two.key) !== 0).toBe(true)
     const saved = JSON.stringify(a.store.load())
-    expect(saved.includes(one) || saved.includes(two)).toBe(false)
-    expect(saved.includes(createHash('sha256').update(one).digest('hex'))).toBe(true)
+    for (const d of [one, two]) for (const how of ['base64', 'base64url', 'hex'] as const) expect(saved.includes(Buffer.from(d.key).toString(how))).toBe(false)
     const b = await setup({ store: a.store })
     const devices = (await b.phone.info())!.devices
-    expect(devices).toEqual([1, 2].map(() => ({ id: expect.any(String), name: 'Desk', lastSeen: 100_000 })))
+    expect(devices).toEqual([1, 2].map(() => ({ id: expect.any(String), name: 'Desk', kind: 'phone', here: false, lastSeen: 100_000 })))
     expect(devices[0].id).not.toBe(devices[1].id)
     b.advance(300_000)
+    const s = await b.session(one)
     await b.phone.revoke(devices[0].id)
-    expect(await b.status(b.request('/api/deck', one))).toBe(401)
-    expect(await b.status(b.request('/api/deck', two))).toBe(200)
+    expect(await b.say(s, { do: 'read' })).toBe(410)
+    expect(await b.status(b.request('/link/open', openStart(one.id, one.key).ask))).toBe(401)
+    expect(await b.say(await b.session(two), { do: 'read' })).toEqual({ ok: true })
     expect((await b.phone.info())!.devices[0].lastSeen).toBe(400_000)
     const c = await setup({ store: a.store })
-    expect(await c.status(c.request('/api/deck', one))).toBe(401)
+    expect(await c.status(c.request('/link/open', openStart(one.id, one.key).ask))).toBe(401)
     c.phone.erase()
-    expect(await c.status(c.request('/api/deck', two))).toBe(401)
+    expect(await c.status(c.request('/link/open', openStart(two.id, two.key).ask))).toBe(401)
     expect(a.store.load()).toEqual([])
   })
 
-  it('exposes only shared button artwork and forwards just an allowed id', async () => {
-    const { request, phone, pair, status, press, json } = await setup()
-    const token = await pair()
-    const visible = { ...shared, ...secret, hotkey: 'private' }
-    phone.publish({ buttons: [visible, { ...shared, id: 'hidden', phone: 'true' }, { ...button, id: 'local' },
-      { ...shared, id: 'twice' }, { ...button, id: 'twice' }, { ...shared, id: ['bad'] }, null], next: 'private' })
-    visible.id = 'changed'
-    expect(await json(request('/api/deck', token))).toEqual({ buttons: [button] })
-    for (const id of ['local', 'hidden', 'changed', 'twice', 'bad', 'constructor', ['desk'], {}, undefined]) {
-      expect(await status(request('/api/press', token, { id }))).toBe(404)
-    }
-    expect(await status(request('/api/press', token, { id: 'desk', ...secret }))).toBe(204)
-    phone.publish(null)
-    expect(await status(request('/api/press', token, { id: 'desk' }))).toBe(404)
-    expect(press).toHaveBeenCalledExactlyOnceWith('desk')
+  it('writes no key down when the computer has no safe place for it', async () => {
+    const { store, pair, session, say, phone } = await setup({ vault: { ...vault, available: () => false } })
+    expect(await say(await session(await pair()), { do: 'read' })).toEqual({ ok: true })
+    expect(store.load()).toEqual([])
+    expect((await phone.info())!.safe).toBe(false)
   })
 
-  it('streams full clean snapshots immediately and on change, then ends only the revoked streams', async () => {
-    const { request, phone, pair, open, status } = await setup({ timeoutMs: 500 })
+  it('counts phones from before the encryption, and tells the page they still have open to pair again', async () => {
+    const store = memory()
+    store.save([{ id: 'old', name: 'Old phone', lastSeen: 5, hash: 'a'.repeat(64) }, { id: 'half' }, null])
+    const { phone, status, request } = await setup({ store })
+    expect(await phone.info()).toMatchObject({ old: 1, devices: [] })
+    expect(await status(request('/api/events', undefined, ['Authorization: Bearer ' + 'x'.repeat(43)]))).toBe(401)
+    expect(await status(request('/api/press', { id: 'desk' }))).toBe(401)
+  })
+
+  it('exposes only shared button artwork and forwards just an allowed id', async () => {
+    const { phone, pair, session, say, hear, act } = await setup()
+    const s = await session(await pair())
+    const visible = { ...button, ...secret, hotkey: 'private' }
+    phone.publish({ ...deck(visible, { ...button, id: 'twice' }, { ...button, id: 'twice' }, { ...button, id: ['bad'] }, { ...button, id: 'odd', kind: 'command' }, { ...button, id: 'vol', kind: 'slider' }, { ...button, id: 'f', kind: 'folder', to: 'home' }, null), ...secret, next: 'private' })
+    visible.id = 'changed'
+    const stream = hear(s)
+    await vi.waitFor(() => expect(stream.parts()[0]?.deck!.boards[0].keys).toEqual([button, { ...button, id: 'vol', kind: 'slider' }, { ...button, id: 'f', kind: 'folder', to: 'home' }]))
+    expect(JSON.stringify(stream.parts())).not.toContain('private')
+    for (const id of ['changed', 'twice', 'bad', 'odd', 'constructor', 'f', 'vol', ['desk'], {}, undefined]) {
+      expect(await say(s, { do: 'press', id })).toMatchObject({ ok: false })
+    }
+    expect(await say(s, { do: 'slide', id: 'desk', value: 0.5 })).toMatchObject({ ok: false })
+    expect(await say(s, { do: 'slide', id: 'vol', value: 7 })).toMatchObject({ ok: false })
+    for (const x of [{ do: 'run', command: 'x' }, { command: 'x' }, [], 'press']) expect(await say(s, x)).toMatchObject({ ok: false })
+    expect(act).not.toHaveBeenCalled()
+    expect(await say(s, { do: 'press', id: 'desk', ...secret })).toEqual({ ok: true })
+    expect(await say(s, { do: 'slide', id: 'vol', value: 0.5, ...secret })).toEqual({ ok: true })
+    expect(await say(s, { do: 'task', text: ' Buy milk\u202e ', ...secret })).toEqual({ ok: true })
+    phone.publish(null)
+    expect(await say(s, { do: 'press', id: 'desk' })).toMatchObject({ ok: false })
+    expect(act.mock.calls.map(([v]) => v)).toEqual([{ do: 'press', id: 'desk' }, { do: 'slide', id: 'vol', value: 0.5 }, { do: 'task', text: 'Buy milk' }])
+  })
+
+  it('streams everything at first and then only what changed, and ends only the revoked streams', async () => {
+    const { phone, pair, session, hear, status, request } = await setup({ timeoutMs: 500 })
     const one = await pair(), two = await pair()
-    const theme = { bg: '#123456', surface: '#abcdef', ink: '#113355', accent: '#332211' }
-    const timer = { label: 'Study', endsAt: 200_000, running: true }
-    const state = { buttons: [button], theme, next: 'Meet\n\ndata: hi', timer, time24: true, unread: 2 }
-    const input = { ...state, ...secret, buttons: [{ ...shared, ...secret }, button.id, { ...button, id: 'hide' }],
-      theme: { ...theme, ...secret }, timer: { ...timer, ...secret } }
+    const timer = { label: 'Study', total: 60_000, endsAt: 200_000 }
+    const input = { ...deck({ ...button, ...secret }), timer: { ...timer, ...secret }, tasks: [{ id: 't', title: 'Meet\n\nhi', done: false, ...secret }], keys: { desk: { on: true, ...secret }, other: { on: true } }, ...secret }
     phone.publish(input)
-    const streams = [one, one, two].map(t => open(request('/api/events', t)))
-    await vi.waitFor(() => expect(streams.map(s => s.events())).toEqual([[state], [state], [state]]))
-    expect(streams[0].response()).toMatch(/Content-Type: text\/event-stream/i)
+    const streams = [hear(await session(one)), hear(await session(one)), hear(await session(two))]
+    await vi.waitFor(() => { for (const s of streams) expect(s.parts()).toMatchObject([{ ...deck(button), timer, tasks: [{ id: 't', title: 'Meet\n\nhi', done: false }], keys: { desk: { on: true } }, signals: [] }]) })
+    expect(streams[0].response()).toMatch(/Content-Type: text\/plain/i)
+    expect(JSON.stringify(streams[0].parts())).not.toMatch(/private|other/)
     await new Promise(resolve => setTimeout(resolve, 510))
     phone.publish(input)
-    phone.publish({ ...input, timer: null, unread: 3 })
-    await vi.waitFor(() => expect(streams[2].events()).toEqual([state, { ...state, timer: null, unread: 3 }]))
+    phone.publish({ ...input, timer: null })
+    await vi.waitFor(() => expect(streams[2].parts().slice(1)).toEqual([{ now: 100_000, timer: null }]))
     await phone.revoke((await phone.info())!.devices[0].id)
     await Promise.all([streams[0].done, streams[1].done])
-    expect(await status(request('/api/events', one))).toBe(401)
-    phone.publish({ ...input, theme: { bg: 'url(private)' }, timer: { ...timer, endsAt: secret },
-      next: secret, unread: -1, buttons: [{ ...shared, icon: 'data:image/svg+xml;base64,abc', color: secret }] })
-    await vi.waitFor(() => expect(streams[2].events()[2]).toMatchObject({
-      buttons: [{ ...button, icon: 'zap', color: '#ffb454' }], timer: null, next: null, unread: 0, theme: { bg: '#04171c' },
-    }))
+    expect(await status(request('/link/open', openStart(one.id, one.key).ask))).toBe(401)
+    phone.publish({ ...deck({ ...button, icon: 'data:image/svg+xml;base64,abc', color: secret }), look: { bg: 'url(private)' }, timer: { ...timer, endsAt: secret }, front: 'nowhere' })
+    await vi.waitFor(() => expect(streams[2].parts()[2]).toMatchObject({ deck: { boards: [{ keys: [{ ...button, icon: 'zap', color: '#ffb454' }] }] }, tasks: [] }))
     phone.erase()
     await streams[2].done
-    expect(streams.map(s => s.events().length)).toEqual([2, 2, 3])
+    expect(streams.map(s => s.parts().length)).toEqual([2, 2, 3])
+  })
+
+  it('leaves nothing readable on the wire, and refuses what is altered or sent again', async () => {
+    const { phone, pair, session, closed, hear, request, send, status, act, tryPair } = await setup()
+    phone.publish({ ...deck({ ...button, label: 'Payroll' }), tasks: [{ id: 't', title: 'Call the bank', done: false }] })
+    const code = (await phone.info())!.code
+    const wire: string[] = []
+    const device = await tryPair(code, 'code', 'Kitchen tablet') as Device
+    const me = openStart(device.id, device.key)
+    const opening = request('/link/open', me.ask)
+    const opened = await send(opening)
+    const s: Session = { ...me.finish(JSON.parse(opened.split('\r\n\r\n')[1])), n: 0 }
+    const stream = hear(s)
+    await vi.waitFor(() => expect(stream.parts()).toHaveLength(1))
+    const press = closed(s, 'say', { do: 'press', id: 'desk' })
+    const pressed = request('/link/say', press)
+    wire.push(opening, opened, stream.response(), pressed, await send(pressed))
+    expect(act).toHaveBeenCalledOnce()
+    for (const word of ['Payroll', 'desk', 'press', 'bank', 'Kitchen', code, Buffer.from(device.key).toString('base64url')]) expect(wire.join('')).not.toContain(word)
+    // Sent again by somebody who listened, and changed on the way.
+    expect(await status(pressed)).toBe(409)
+    expect(await status(opening)).toBe(409)
+    const next = closed(s, 'say', { do: 'press', id: 'desk' })
+    const flip = Buffer.from(toBytes(next.d)); flip[3]! ^= 1
+    expect(await status(request('/link/say', { ...next, d: flip.toString('base64url') }))).toBe(400)
+    expect(await status(request('/link/say', { ...next, n: next.n + 1 }))).toBe(400)
+    expect(await status(request('/link/hear', next))).toBe(400)
+    expect(await status(request('/link/say', { ...next, s: (await session(await pair())).s }))).toBe(400)
+    expect(act).toHaveBeenCalledOnce()
+    expect(await status(request('/link/say', next))).toBe(200)
+    expect(act).toHaveBeenCalledTimes(2)
+  })
+
+  it('does once what a phone asks for twice after a hiccup', async () => {
+    const { phone, pair, session, say, act } = await setup()
+    phone.publish(deck(button))
+    const d = await pair()
+    for (let i = 0; i < 2; i++) expect(await say(await session(d), { do: 'press', id: 'desk', once: 'abc' })).toEqual({ ok: true })
+    expect(act).toHaveBeenCalledOnce()
   })
 
   it('rejects foreign origins, ambiguous headers and other hosts before pairing or pressing', async () => {
-    const { origin, authority, request, send, status, pair, press, phone } = await setup()
-    phone.publish({ buttons: [shared] })
-    const token = await pair()
-    const wire = request('/api/press', token, { id: 'desk' })
+    const { origin, authority, request, send, status, pair, tryPair, session, closed, act, phone } = await setup()
+    phone.publish(deck(button))
+    const wire = request('/link/say', closed(await session(await pair()), 'say', { do: 'press', id: 'desk' }))
     for (const header of ['Origin: null', 'Origin: ', 'Origin: https://example.org', 'Host: ' + authority,
       'Origin: ' + origin + '\r\nOrigin: ' + origin, 'X:a\r\n'.repeat(1050) + 'Origin: null']) {
       const response = await send(wire.replace('Content-Type:', header + '\r\nContent-Type:'))
@@ -250,117 +364,161 @@ describe('phone deck', () => {
     const preflight = await send(wire.replace('POST ', 'OPTIONS '))
     expect(preflight).toMatch(/^HTTP\/1.1 405/)
     expect(preflight).not.toMatch(/access-control/i)
-    expect(await status(request('/api/pair', undefined, { code: (await phone.info())!.code }, ['Origin: null']))).toBe(403)
+    expect(await tryPair(undefined, 'code', 'x', ['Origin: null'])).toBe(403)
     expect((await phone.info())!.devices).toHaveLength(1)
-    expect(press).not.toHaveBeenCalled()
+    expect(act).not.toHaveBeenCalled()
   })
 
-  it('requires a single bearer credential on each protected route and accepts only the specified methods', async () => {
-    const { pair, request, status, press } = await setup()
-    const token = await pair()
-    for (const path of ['/api/deck', '/api/press', '/api/events']) {
-      const data = path === '/api/press' ? { id: 'desk' } : undefined
-      for (const bad of [undefined, token.slice(1), token + 'a', 'X'.repeat(43)]) {
-        expect(await status(request(path, bad, data))).toBe(401)
-      }
-      expect(await status(request(path, token, data, ['Authorization: Bearer ' + token]))).toBe(401)
-      expect(await status(request(path, token, data ? undefined : {}))).toBe(405)
+  it('lets the Pharos website in by name and no other one', async () => {
+    const site = 'https://pharos.example'
+    const { request, send, tryPair, phone } = await setup({ sites: [site] })
+    const ask = (from: string, more: string[] = []) => send(request('/link/open', {}, ['Origin: ' + from, 'Access-Control-Request-Method: POST', ...more]).replace('POST ', 'OPTIONS '))
+    const yes = await ask(site, ['Access-Control-Request-Private-Network: true'])
+    expect(yes).toMatch(/^HTTP\/1.1 204/)
+    expect(yes).toMatch(/Access-Control-Allow-Origin: https:\/\/pharos\.example\r/)
+    expect(yes).toMatch(/Access-Control-Allow-Private-Network: true/)
+    expect(yes).toMatch(/Vary: Origin/)
+    expect(await ask(site)).not.toMatch(/Private-Network/)
+    for (const from of ['https://pharos.example.evil.org', 'http://pharos.example', 'https://pharos.example:8443', 'https://evil.org', 'null']) {
+      const no = await ask(from)
+      expect(no).toMatch(/^HTTP\/1.1 403/)
+      expect(no).not.toMatch(/access-control/i)
     }
-    expect(await status(request('/api/pair'))).toBe(405)
-    expect(await status(request('/api/deck?x=1', token))).toBe(404)
-    expect(await status(request('/api/press/', token, { id: 'desk' }))).toBe(404)
-    expect(press).not.toHaveBeenCalled()
+    expect(typeof await tryPair(undefined, 'code', 'Web app', ['Origin: ' + site])).toBe('object')
+    expect((await phone.info())!.devices).toHaveLength(1)
+  })
+
+  it('asks the person before a website on this computer is let in', async () => {
+    const site = 'https://pharos.example'
+    const allow = vi.fn(async (_name: string, _site: string) => false)
+    const phone = createPhone({ page: phonePage, act: vi.fn(), vault, store: memory(), sites: [site], allow })
+    const listener = await phone.start(0, true)
+    stop.push(listener.close)
+    const info = (await phone.info())!
+    expect(info).toMatchObject({ url: '', scan: '', here: `http://127.0.0.1:${listener.port}` })
+    const go = async () => {
+      const me = pairStart((await phone.info())!.code, 'code')
+      const post = (path: string, body: unknown) => fetch(info.here + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const keys = me.finish(((await (await post('/link/pair', me.ask)).json()) as { y: string }).y)
+      return (await post('/link/paired', { sid: me.ask.sid, d: seal(keys.up, 0, 'pair', { name: 'Chrome' }) })).status
+    }
+    // Also for a program that does not say it is a website.
+    expect(await go()).toBe(403)
+    expect(allow).toHaveBeenCalledExactlyOnceWith('Chrome', info.here)
+    expect((await phone.info())!.devices).toEqual([])
+    allow.mockResolvedValue(true)
+    expect(await go()).toBe(200)
+    expect((await phone.info())!.devices).toMatchObject([{ name: 'Chrome', kind: 'web' }])
+  })
+
+  it('requires a key of its own on each protected route and accepts only the specified methods', async () => {
+    const { pair, session, closed, request, status, act } = await setup()
+    const d = await pair()
+    const good = openStart(d.id, d.key).ask
+    for (const bad of [{}, { ...good, id: undefined }, { ...good, id: 'x' }, { ...good, m: 'X'.repeat(43) }, openStart(d.id, new Uint8Array(32)).ask]) expect(await status(request('/link/open', bad))).toBe(401)
+    const s = await session(d)
+    for (const path of ['say', 'hear']) {
+      expect(await status(request('/link/' + path, { ...closed(s, path, { do: 'press', id: 'desk' }), s: 'nobody' }))).toBe(410)
+      expect(await status(request('/link/' + path, { s: s.s, n: 50, d: 'X'.repeat(80) }))).toBe(400)
+      expect(await status(request('/link/' + path))).toBe(405)
+    }
+    expect(await status(request('/link/pair'))).toBe(405)
+    expect(await status(request('/', {}))).toBe(405)
+    expect(await status(request('/link/say?x=1', {}))).toBe(404)
+    expect(await status(request('/link/say/', {}))).toBe(404)
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('rechecks sharing and revocation after receiving headers', async () => {
-    const { phone, pair, server, status, request, press } = await setup()
-    phone.publish({ buttons: [shared] })
-    const wire = request('/api/press', await pair(), { id: 'desk' })
-    server.once('request', () => phone.publish({ buttons: [] }))
-    expect(await status(wire)).toBe(404)
-    phone.publish({ buttons: [shared] })
+    const { phone, pair, session, closed, say, server, status, request, act } = await setup()
+    phone.publish(deck(button))
+    const s = await session(await pair())
+    server.once('request', () => phone.publish(deck()))
+    expect(await say(s, { do: 'press', id: 'desk' })).toMatchObject({ ok: false })
+    phone.publish(deck(button))
     const id = (await phone.info())!.devices[0].id
     server.once('request', () => void phone.revoke(id))
-    expect(await status(wire)).toBe(401)
-    expect(press).not.toHaveBeenCalled()
+    expect(await status(request('/link/say', closed(s, 'say', { do: 'press', id: 'desk' })))).toBe(410)
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('enforces byte limits on headers, declared and chunked bodies and refuses trailers and malformed JSON', async () => {
-    const { phone, request, status, pair, press } = await setup()
-    phone.publish({ buttons: [shared] })
-    const token = await pair()
-    const data = { id: 'desk' }
-    const wire = request('/api/press', token, data)
+    const { phone, request, status, pair, session, closed, act } = await setup()
+    phone.publish(deck(button))
+    const data = closed(await session(await pair()), 'say', { do: 'press', id: 'desk' })
+    const wire = request('/link/say', data)
     const prefix = wire.split('Content-Length:')[0] + 'Transfer-Encoding: chunked\r\n\r\n'
     const chunk = (part: string) => Buffer.byteLength(part).toString(16) + '\r\n' + part + '\r\n'
     const body = JSON.stringify(data).padEnd(16384)
-    expect(await status(request('/', undefined, undefined, ['X: ' + 'a'.repeat(8192)]))).toBe(431)
+    expect(await status(request('/', undefined, ['X: ' + 'a'.repeat(8192)]))).toBe(431)
     expect(await status(wire.replace(/Content-Length: \d+/, 'Content-Length: 16385'))).toBe(413)
     expect(await status(prefix + chunk(body) + chunk(' ') + '0\r\n\r\n')).toBe(413)
     expect(await status(prefix + chunk(body) + '0\r\nOrigin: null\r\n\r\n')).toBe(400)
     expect(await status(prefix + chunk('{') + '0\r\n\r\n')).toBe(400)
-    expect(await status(prefix + chunk(body) + '0\r\n\r\n')).toBe(204)
-    expect(press).toHaveBeenCalledExactlyOnceWith('desk')
+    expect(act).not.toHaveBeenCalled()
+    expect(await status(prefix + chunk(body) + '0\r\n\r\n')).toBe(200)
+    expect(act).toHaveBeenCalledOnce()
   })
 
-  it('limits connections and counts even unauthorized requests in the rolling minute', async () => {
-    const { server, request, status, advance } = await setup()
+  it('limits connections and counts even unauthorized requests in the rolling minute, apart from a paired device', async () => {
+    const { server, request, status, advance, pair, session, say } = await setup()
     expect(server.maxConnections).toBe(32)
     expect(server.maxRequestsPerSocket).toBe(1)
-    const wire = request('/api/deck')
+    const s = await session(await pair())
+    advance(60_000)
+    const wire = request('/link/open', {})
     for (let i = 0; i < 30; i++) expect(await status(wire)).toBe(401)
     advance(59_999)
     expect(await status(wire)).toBe(429)
+    expect(await status(request('/'))).toBe(429)
+    expect(await say(s, { do: 'read' })).toEqual({ ok: true })
     advance(1)
     expect(await status(wire)).toBe(401)
   })
 
   it('cuts off partial headers and bodies, including attempts to keep an event socket open', async () => {
-    const { request, pair, send, press, status } = await setup({ timeoutMs: 300 })
-    const token = await pair()
-    expect(await status(request('/api/events', token, undefined, ['Content-Length: 1']))).toBe(400)
-    await Promise.all(['GET /api/events HTTP/1.1\r\n', request('/api/press', token, { id: 'desk' }).slice(0, -1)].map(async wire => {
+    const { request, pair, session, closed, send, act, status } = await setup({ timeoutMs: 300 })
+    const s = await session(await pair())
+    expect(await status(request('/', undefined, ['Content-Length: 1']))).toBe(400)
+    await Promise.all(['GET / HTTP/1.1\r\n', request('/link/hear', closed(s, 'hear', {})).slice(0, -1), request('/link/say', closed(s, 'say', { do: 'read' })).slice(0, -1)].map(async wire => {
       const start = performance.now()
       expect(await send(wire)).toBe('')
       expect(performance.now() - start).toBeGreaterThanOrEqual(250)
     }))
-    expect(press).not.toHaveBeenCalled()
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('keeps failed pairing out of memory and returns no internal error details', async () => {
     const fail = () => { throw new Error('private detail') }
     const store = memory()
-    const { request, phone, pair, send } = await setup({ store, press: fail })
+    const { phone, tryPair, pair, session, say } = await setup({ store, act: fail })
     const save = vi.spyOn(store, 'save').mockImplementationOnce(fail)
-    const response = await send(request('/api/pair', undefined, { code: (await phone.info())!.code }))
-    expect(response).toMatch(/^HTTP\/1.1 500/)
-    expect(response).not.toContain('private detail')
+    expect(await tryPair()).toBe(500)
     expect((await phone.info())!.devices).toEqual([])
     save.mockRestore()
-    phone.publish({ buttons: [shared] })
-    const result = await send(request('/api/press', await pair(), { id: 'desk' }))
-    expect(result).toMatch(/^HTTP\/1.1 500/)
-    expect(result).not.toContain('private detail')
+    phone.publish(deck(button))
+    expect(await say(await session(await pair()), { do: 'press', id: 'desk' })).toEqual({ ok: false, error: 'That did not work.' })
   })
 
   it('cuts off access and reports the error if revocation cannot be saved', async () => {
-    const { phone, pair, request, open, status, store } = await setup()
-    const token = await pair()
-    const stream = open(request('/api/events', token))
-    await vi.waitFor(() => expect(stream.events()).toHaveLength(1))
+    const { phone, pair, session, hear, request, status, store } = await setup()
+    const device = await pair()
+    const stream = hear(await session(device))
+    await vi.waitFor(() => expect(stream.parts()).toHaveLength(1))
+    expect((await phone.info())!.devices[0].here).toBe(true)
     const id = (await phone.info())!.devices[0].id
     vi.spyOn(store, 'save').mockImplementationOnce(() => { throw new Error('disk full') })
     await expect(phone.revoke(id)).rejects.toThrow('disk full')
     await stream.done
-    expect(await status(request('/api/deck', token))).toBe(401)
+    expect(await status(request('/link/open', openStart(device.id, device.key).ask))).toBe(401)
     await phone.revoke(id)
-    expect(store.load()).toEqual([])
+    expect(store.load() as SavedDevice[]).toEqual([])
   })
 
   it('keeps a deck published before start and closes active event streams on shutdown', async () => {
-    const { phone, pair, request, open } = await setup({}, { buttons: [shared] })
-    const stream = open(request('/api/events', await pair()))
-    await vi.waitFor(() => expect(stream.events()[0]?.buttons).toEqual([button]))
+    const { phone, pair, session, hear } = await setup({}, deck(button))
+    const stream = hear(await session(await pair()))
+    await vi.waitFor(() => expect(stream.parts()[0]?.deck!.boards[0].keys).toEqual([button]))
     await stop.pop()!()
     await stream.done
     expect(await phone.info()).toBeNull()

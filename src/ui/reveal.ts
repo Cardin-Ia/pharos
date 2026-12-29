@@ -1,4 +1,5 @@
 import { setMode } from '../engine/run'
+import { isSmall, shownOn } from '../phone/small'
 import { activeProfile, useLayout } from '../store/layout'
 import { settings } from '../store/settings'
 import { toast } from '../store/ui'
@@ -10,7 +11,7 @@ export function reveal(type: string): boolean {
   for (const pages of [p.pages.filter((x) => x.id === p.page), p.pages]) {
     for (const page of pages) for (const item of page.items) {
       const at = item.widgets.findIndex((w) => w.type === type)
-      if (at < 0) continue
+      if (at < 0 || !shownOn(item, isSmall())) continue
       if (settings().mode !== 'dashboard') setMode('dashboard')
       if (page.id !== p.page) s.setPage(page.id)
       if (at !== item.active) s.flip(item.id, at)

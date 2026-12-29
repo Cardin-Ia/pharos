@@ -4,8 +4,10 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
 import { valuesOf } from '../core/options'
+import { shownOn, useSmall } from '../phone/small'
+import { useSwipe } from '../phone/swipe'
 import { popOut } from '../popout/pops'
-import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
+import { activePage, activeProfile, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
@@ -60,6 +62,10 @@ export function Dashboard() {
   const [stackOn, setStackOn] = useState<string | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
   useLamp(wrap, tilt && !editing && !calm)
+  const small = useSmall()
+  const items = useMemo(() => page.items.filter((i) => shownOn(i, small)), [page.items, small])
+  const pages = useLayout((s) => activeProfile(s).pages)
+  const x = useSwipe(wrap, { on: small && !editing, calm, at: pages.findIndex((p) => p.id === page.id), count: pages.length, go: (i) => useLayout.getState().setPage(pages[i]!.id) })
   const save = useCallback((_l: Layout, all: Partial<Record<string, Layout>>) => {
     // In the middle of a drag this is only a preview. It is kept once the card is let go.
     if (!useUi.getState().editing || held.current) return
@@ -100,22 +106,22 @@ export function Dashboard() {
   }
   return (
     <div ref={wrap} className={cx('board', editing && 'editing')}>
-      <div ref={containerRef}>
+      <motion.div ref={containerRef} style={{ x }}>
         <AnimatePresence mode="wait" initial={false}>
           {mounted && (
-            <motion.div key={page.id} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}>
-              {page.items.length ? (
+            <motion.div key={page.id} initial={{ opacity: 0, y: small ? 0 : 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: small ? 0 : -16 }} transition={{ duration: small ? 0.08 : 0.24, ease: [0.2, 0.8, 0.2, 1] }}>
+              {items.length ? (
                 <Responsive
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
                   onDragStart={pick} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
-                  {page.items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target')}><Card item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={page.items} /></div>)}
+                  {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target')}><Card item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}
                 </Responsive>
-              ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>This page has no widgets yet.</Empty></div>}
+              ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>{page.items.length ? 'The widgets of this page are set to show only on the other size of screen. Arrange this page, under More, brings them back.' : 'This page has no widgets yet.'}</Empty></div>}
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </motion.div>
     </div>
   )
 }

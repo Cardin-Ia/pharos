@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from 'electron'
+import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from 'electron'
 import { fetchGitHub } from '../src/core/github'
 import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
@@ -35,7 +35,7 @@ function start() {
   if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
   const windows = createWindows(iconFile('icon.png'), jsonFile(data('pops.json'), {}))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
-  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, nativeNotifications: true }
+  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, nativeNotifications: true }
   let settings: DesktopSettings = { ...defaults, ...settingsFile.load() }
 
   serve()
@@ -60,7 +60,15 @@ function start() {
       encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
     },
     incoming: (body) => windows.send('main', 'incoming', body),
-    press: (id) => from('press', id, { kind: 'phone', id }),
+    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => windows.send('main', 'front', name),
+    link: {
+      // Only the website itself. A test may bring its own address.
+      sites: ['https://cardin-ia.github.io', ...(testing && process.env.PHAROS_SITE ? [process.env.PHAROS_SITE] : [])],
+      act: (v) => (v.do === 'press' ? from('press', v.id, { kind: 'phone', id: v.id }) : windows.send('main', 'verb', v)),
+      joined: (name) => windows.send('main', 'joined', name),
+      watching: (n) => windows.send('main', 'phones', n),
+      allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use your deck?`, detail: `It is a page or program on this computer: ${site}\n\nIt can press the buttons you share with paired devices, and see your tasks, dates and signals. You can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
+    },
   })
 
   const request: Platform['request'] = async (s) => {
@@ -72,7 +80,7 @@ function start() {
 
   const deck = createDeckRegistry({
     store: jsonFile<Action[]>(data('approvals.json'), []),
-    execute: createExecutor({ os: process.platform, openPath: (p) => shell.openPath(p), request }),
+    execute: createExecutor({ os: process.platform, openPath: (p) => shell.openPath(p), request, copy: (t) => clipboard.writeText(t) }),
     async dialog(kind, detail) {
       const box: Electron.MessageBoxOptions = {
         type: 'warning', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1,
@@ -121,7 +129,7 @@ function start() {
       const next: DesktopSettings = {
         launchAtLogin: patch.launchAtLogin ?? settings.launchAtLogin, startHidden: patch.startHidden ?? settings.startHidden,
         nativeNotifications: patch.nativeNotifications ?? settings.nativeNotifications,
-        webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone),
+        webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
       }
       await parts.serve(next)
       apply(next)
@@ -153,13 +161,14 @@ function start() {
     'pop.open': (_, show, size) => windows.pop(show, size),
     'pop.close': (_, show) => windows.closePop(show),
     solid: (role, on) => windows.solid(role, on === true),
-    'deck.begin': (_, id: string) => {
+    'deck.begin': (_, id: string, half?: 'off') => {
       const o = origins.get(id)
       origins.delete(id)
-      return deck.begin(id, o && o.until > Date.now() ? o.source : 'local')
+      return deck.begin(id, o && o.until > Date.now() ? o.source : 'local', half === 'off' ? 'off' : undefined)
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
     'media.send': (_, cmd, value) => parts.media.send(cmd, value),
+    volume: (_, cmd) => parts.system.volume(cmd && typeof cmd === 'object' ? cmd : undefined),
     // The names of programs and what they use, for the system widget in a window of its own.
     running: () => parts.running(),
   }
@@ -195,6 +204,7 @@ function start() {
     tokens: () => parts.tokens(),
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
+    watchFront: (_, on) => parts.system.watch(on === true),
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),

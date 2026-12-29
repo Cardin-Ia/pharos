@@ -53,6 +53,8 @@ interface DeckState extends Deck {
   removeSlot: (board: string, id: string) => void
   addBoard: (name: string, parent?: string) => string
   renameBoard: (id: string, name: string) => void
+  /** The apps a page comes up with. */
+  setApps: (id: string, apps: string[]) => void
   removePage: (id: string) => void
   trust: (a: Action) => void
   untrust: (id: string) => void
@@ -107,6 +109,7 @@ export const useDeck = saved<DeckState>('deck', (set, get) => {
       return id
     },
     renameBoard: (id, name) => editBoard(id, (b) => ({ ...b, name })),
+    setApps: (id, apps) => editBoard(id, ({ apps: _, ...b }) => ({ ...b, ...(apps.length && { apps }) })),
     removePage: (id) => set((s) => (s.pages.length < 2 || !s.pages.includes(id) ? s : { ...without(s, boardsUnder(s, id)), pages: s.pages.filter((p) => p !== id) })),
     trust: (a) => set((s) => ({ trusted: { ...s.trusted, [a.id]: fingerprint(a) } })),
     untrust: (id) => set((s) => ({ trusted: Object.fromEntries(Object.entries(s.trusted).filter(([k]) => k !== id)) })),

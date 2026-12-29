@@ -69,7 +69,11 @@ export function putBack({ page, after }: Step, here: Page): Page {
     if (!widgets.length) return []
     const is = here.items.find((o) => o.id === x.id)
     const front = widgets.findIndex((w) => w.id === (is ?? x).widgets[(is ?? x).active]?.id)
-    return [{ ...x, widgets, active: Math.max(0, front) }]
+    // Shown on a phone or not: the same rule again.
+    const [was, then] = [page, after].map((p) => p.items.find((o) => o.id === x.id)?.on)
+    const { on: _, ...rest } = x
+    const on = is && was === then ? is.on : was ?? (is && !page.items.some((o) => o.id === x.id) ? is.on : undefined)
+    return [{ ...rest, ...(on && { on }), widgets, active: Math.max(0, front) }]
   })
   const layouts: Layouts = {}
   for (const bp of Object.keys({ ...page.layouts, ...here.layouts }) as Bp[]) {

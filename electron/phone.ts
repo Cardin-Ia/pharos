@@ -1,17 +1,31 @@
-import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID, createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIPv4, type AddressInfo, type Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
-import { cleanAction } from '../src/core/actions'
-import type { PhoneInfo, Platform } from '../src/platform/types'
+import { Once, openAnswer, openAsked, pairAnswer, seal, streamKey, toBytes, toText, unseal, type By } from '../src/link/crypto'
+import { cleanHub, cleanVerb, PARTS, type Hub, type Part, type Verb } from '../src/link/words'
+import type { Platform } from '../src/platform/types'
 
-type Device = PhoneInfo['devices'][number] & { hash: string }
-type Button = { id: string; label: string; icon: string; color: string }
+type Kind = 'phone' | 'web'
+interface Device { id: string; name: string; kind: Kind; lastSeen: number; key: Uint8Array }
+/** What is written down. The key only ever encrypted, by the computer's own key store. */
+export interface SavedDevice { id: string; name: string; kind: Kind; lastSeen: number; key: string }
 interface Options {
   page: string
-  press(id: string): void | Promise<void>
-  store: { load(): unknown; save(devices: Device[]): void }
+  /** What a device asked for, already checked. Resolves once it was passed on, not when it is done. */
+  act(verb: Verb, device: { id: string; name: string }): void | Promise<void>
+  store: { load(): unknown; save(devices: SavedDevice[]): void }
+  vault: { available(): boolean; encrypt(text: string): Buffer; decrypt(data: Buffer): string }
+  /** Asks the person here before a website on this computer is let in. */
+  allow?(name: string, origin: string): Promise<boolean>
+  /** Tells the person here that something was paired. */
+  joined?(name: string): void
+  /** How many are connected, each time that changes. */
+  watching?(n: number): void
+  /** The websites that are Pharos. No other page may ask anything. */
+  sites?: readonly string[]
+  icon?: Buffer
   host?: string
   now?: () => number
   timeoutMs?: number
@@ -19,46 +33,17 @@ interface Options {
 
 const lifetime = 5 * 60_000
 const maxBytes = 16 * 1024
-const digest = (value: string) => createHash('sha256').update(value).digest()
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
-const color = (v: unknown, fallback: string) => typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v) ? v : fallback
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
-
-function cleanState(input: unknown) {
-  const s = record(input), theme = record(s.theme), timer = record(s.timer)
-  const unique = new Map<string, Button | null>()
-  if (Array.isArray(s.buttons)) {
-    for (const raw of s.buttons) {
-      const { id, label, icon, color, phone } = record(raw)
-      const a = cleanAction({ id, label, icon, color, steps: [] })
-      if (!a) continue
-      // An ambiguous id cannot safely identify the button that was shared.
-      unique.set(a.id, phone === true && !unique.has(a.id)
-        ? { id: a.id, label: a.label, icon: a.icon, color: a.color } : null)
-    }
-  }
-  return {
-    buttons: [...unique.values()].filter(b => b !== null),
-    time24: s.time24 === true,
-    theme: {
-      bg: color(theme.bg, '#04171c'), surface: color(theme.surface, '#0d2b31'),
-      ink: color(theme.ink, '#eaf4f1'), accent: color(theme.accent, '#ffc861'),
-    },
-    next: typeof s.next === 'string' ? s.next.slice(0, 256) : null,
-    timer: typeof timer.label === 'string' && count(timer.endsAt) && typeof timer.running === 'boolean'
-      ? { label: timer.label.slice(0, 80), endsAt: timer.endsAt, running: timer.running } : null,
-    unread: count(s.unread) ? s.unread : 0,
-  }
-}
 
 function pagePolicy(page: string) {
   // Hash the inline blocks as parsed by HTML, including whitespace.
   const hashes = (blocks: RegExp) => Array.from(page.replace(/\r\n?/g, '\n').matchAll(blocks),
-    m => `'sha256-${digest(m[1]).toString('base64')}'`).join(' ') || "'none'"
+    m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ') || "'none'"
   return [
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
-    "connect-src 'self'", 'img-src data:',
+    "connect-src 'self'", "img-src data: 'self'",
     'script-src ' + hashes(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
     'style-src ' + hashes(/<style\b[^>]*>([\s\S]*?)<\/style>/gi),
   ].join('; ')
@@ -81,30 +66,59 @@ function deviceName(name: unknown) {
   return name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim().slice(0, 40) || 'Phone'
 }
 
-function restore(input: unknown): Device[] {
-  if (!Array.isArray(input)) return []
-  const devices: Device[] = []
-  for (const item of input) {
-    const { id, name, lastSeen, hash } = record(item)
-    if (typeof id === 'string' && id && typeof hash === 'string' && /^[a-f\d]{64}$/.test(hash) && count(lastSeen)) {
-      devices.push({ id, name: deviceName(name), lastSeen, hash })
-    }
-  }
-  return devices
-}
+/** How often each thing may happen in a minute. Strangers share one small allowance and cannot use up a paired device's. */
+const LIMITS = { strangers: 30, open: 40, say: 600 }
 
 /** One registry survives disabling or changing ports. Nothing listens until main calls start. */
-export function createPhone({ page, press, store, host, now = Date.now, timeoutMs = 5000 }: Options) {
+export function createPhone({ page, act, store, vault, allow, joined, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000 }: Options) {
   const policy = pagePolicy(page)
+  let old = 0
   let devices = restore(store.load())
-  let state = cleanState(null)
-  let frame = event()
-  const streams = new Map<ServerResponse, Device>()
-  const requests: number[] = []
-  const taps = new Map<string, number[]>()
-  let url = '', code = '', codeExpires = 0, wrong = 0
+  let state: Hub = cleanHub(null)
+  let sent = frames(state)
+  interface Stream { device: Device; key: Uint8Array; n: number }
+  const streams = new Map<ServerResponse, Stream>()
+  interface Session { device: Device; up: Uint8Array; down: Uint8Array; once: Once; since: number; proved: boolean }
+  const sessions = new Map<string, Session>()
+  const pairing = new Map<string, { keys: ReturnType<typeof pairAnswer>['keys']; by: By; until: number }>()
+  const hits = new Map<string, number[]>()
+  let url = '', near = '', code = '', secret = '', codeExpires = 0, wrong = 0
 
-  function event() { return 'data: ' + JSON.stringify(state) + '\n\n' }
+  /** Devices from before the traffic was encrypted cannot connect any more. They are counted, so the person hears about it. */
+  function restore(input: unknown): Device[] {
+    if (!Array.isArray(input)) return []
+    const out: Device[] = []
+    for (const item of input) {
+      const { id, name, kind, lastSeen, key, hash } = record(item)
+      if (typeof id !== 'string' || !id || !count(lastSeen)) continue
+      if (typeof hash === 'string') { old++; continue }
+      try { out.push({ id, name: deviceName(name), kind: kind === 'web' ? 'web' : 'phone', lastSeen, key: toBytes(vault.decrypt(Buffer.from(String(key), 'base64')), 32) }) } catch { /* Its key cannot be read here, so it has to pair again. */ }
+    }
+    return out
+  }
+  function save(next: Device[]) {
+    // Without a safe place for keys nothing is written down, and pairing lasts until Pharos is closed.
+    store.save(vault.available() ? next.map(({ key, ...d }) => ({ ...d, key: vault.encrypt(toText(key)).toString('base64') })) : [])
+  }
+
+  function frames(s: Hub) { return Object.fromEntries(PARTS.map(p => [p, JSON.stringify(s[p])])) as Record<Part, string> }
+  function push(res: ServerResponse, s: Stream, parts: Partial<Hub>) {
+    // A stalled phone can reconnect for a fresh start instead of queuing updates.
+    if (res.writableNeedDrain) return void res.destroy()
+    if (!res.writableEnded) res.write(seal(s.key, s.n++, 'hear', { now: now(), ...parts }) + '\n')
+  }
+  const beat = setInterval(() => { for (const [res, s] of streams) push(res, s, {}) }, 20_000)
+  beat.unref?.()
+
+  function often(who: string, limit: number) {
+    const list = hits.get(who) ?? []
+    hits.set(who, list)
+    const time = now()
+    while (list.length && time - list[0] >= 60_000) list.shift()
+    if (list.length >= limit) return true
+    list.push(time)
+    return false
+  }
 
   function refresh(fresh = false) {
     const time = now()
@@ -112,71 +126,135 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
     let next: string
     do { next = String(randomInt(1_000_000)).padStart(6, '0') } while (next === code)
     code = next
+    secret = randomBytes(24).toString('base64url')
     codeExpires = time + lifetime
     wrong = 0
+    pairing.clear()
   }
 
-  function save(next: Device[]) {
-    store.save(next.map(d => ({ ...d })))
-  }
+  const asked = new WeakMap<Device, Set<string>>()
+  const opened = new WeakMap<Device, Set<string>>()
+  const seenOf = (all: WeakMap<Device, Set<string>>, d: Device) => { let s = all.get(d); if (!s) all.set(d, (s = new Set())); return s }
+  const remember = (all: Set<string>, x: string, max: number) => { all.add(x); if (all.size > max) all.delete(all.values().next().value!) }
 
-  function pair(body: Record<string, unknown>, reply: (status: number, data?: unknown) => void) {
+  type Reply = (status: number, data?: unknown) => void
+
+  function pair(body: Record<string, unknown>, reply: Reply) {
     refresh()
-    if (wrong >= 5) return reply(429)
-    const supplied = body.code
-    if (typeof supplied !== 'string' || !/^\d{6}$/.test(supplied) || !timingSafeEqual(Buffer.from(code), Buffer.from(supplied))) {
-      wrong++
-      return reply(401)
-    }
-    const token = randomBytes(32).toString('base64url')
-    const device = { id: randomUUID(), name: deviceName(body.name), lastSeen: now(), hash: digest(token).toString('hex') }
+    const by = body.by
+    if (by !== 'code' && by !== 'scan') return reply(400)
+    // Every start counts as a wrong try until the device proves the code. A guess that is never finished was still a guess.
+    if (by === 'code' && wrong >= 5) return reply(429)
+    for (const [k, p] of pairing) if (p.until <= now()) pairing.delete(k)
+    if (pairing.size >= 20 || (typeof body.sid === 'string' && pairing.has(body.sid))) return reply(429)
+    let got: ReturnType<typeof pairAnswer>
+    try { got = pairAnswer(by === 'code' ? code : secret, by, body.sid, body.y) } catch { return reply(400) }
+    if (by === 'code') wrong++
+    pairing.set(body.sid as string, { keys: got.keys, by, until: now() + 60_000 })
+    reply(200, { y: got.y })
+  }
+
+  async function paired(body: Record<string, unknown>, reply: Reply, site: string | null) {
+    refresh()
+    const p = typeof body.sid === 'string' ? pairing.get(body.sid) : undefined
+    // One try for each start.
+    if (p) pairing.delete(body.sid as string)
+    if (!p || p.until <= now()) return reply(401)
+    let hello: Record<string, unknown>
+    try { hello = record(unseal(p.keys.up, 0, 'pair', body.d)) } catch { return reply(401) }
+    // It worked, so this code is used up.
+    refresh(true)
+    const device: Device = { id: randomUUID(), name: deviceName(hello.name), kind: site ? 'web' : 'phone', lastSeen: now(), key: p.keys.device }
+    if (site && !(await allow?.(device.name, site).catch(() => false))) return reply(403)
     // New credentials only work after a durable save.
     try { save([...devices, device]) } catch { return reply(500) }
     devices.push(device)
-    reply(200, { token })
+    joined?.(device.name)
+    reply(200, { d: seal(p.keys.down, 0, 'pair', { id: device.id }) })
   }
 
+  function open(body: Record<string, unknown>, reply: Reply) {
+    const device = devices.find(d => d.id === body.id)
+    if (!device || !openAsked(device.key, body as { id: string })) return often('strangers', LIMITS.strangers) ? reply(429) : reply(401)
+    // An opening that was sent before is somebody repeating what they heard.
+    const used = seenOf(opened, device)
+    if (used.has(body.e as string)) return often('strangers', LIMITS.strangers) ? reply(429) : reply(409)
+    if (often(`open ${device.id}`, LIMITS.open)) return reply(429)
+    remember(used, body.e as string, 2000)
+    let got: ReturnType<typeof openAnswer>
+    try { got = openAnswer(device.key, device.id, body.e) } catch { return reply(400) }
+    // Those that were never used go first when there are many.
+    const mine = [...sessions].filter(([, s]) => s.device === device).sort(([, a], [, b]) => +a.proved - +b.proved || a.since - b.since)
+    for (const [k] of mine.slice(0, Math.max(0, mine.length - 7))) sessions.delete(k)
+    sessions.set(got.answer.s, { device, up: got.up, down: got.down, once: new Once(), since: now(), proved: false })
+    reply(200, got.answer)
+  }
+
+  /** Opens a message of a paired device. Each number counts once, so nothing can be sent again by somebody who listened. */
+  function read(body: Record<string, unknown>, about: string, reply: Reply) {
+    const s = typeof body.s === 'string' ? sessions.get(body.s) : undefined
+    const refuse = (status: number) => { reply(often('strangers', LIMITS.strangers) ? 429 : status); return null }
+    if (!s) return refuse(410)
+    if (!s.once.fresh(body.n)) return refuse(409)
+    let data: Record<string, unknown>
+    try { data = record(unseal(s.up, body.n, about, body.d)) } catch { return refuse(400) }
+    s.once.take(body.n)
+    if (often(`say ${s.device.id}`, LIMITS.say)) { reply(429); return null }
+    s.proved = true
+    s.device.lastSeen = now()
+    return { s, n: body.n, data }
+  }
+
+  async function say(body: Record<string, unknown>, reply: Reply) {
+    const got = read(body, 'say', reply)
+    if (!got) return
+    const { s, n, data } = got
+    const answer = (a: unknown) => reply(200, { d: seal(s.down, n, 'say', a) })
+    const verb = cleanVerb(data)
+    if (!verb) return answer({ ok: false, error: 'Pharos on your computer does not know that. Is it up to date?' })
+    // A phone that got no answer may ask again. What was done is not done twice.
+    const did = seenOf(asked, s.device)
+    if (typeof data.once === 'string') { if (did.has(data.once)) return answer({ ok: true }); remember(did, data.once.slice(0, 40), 200) }
+    if (verb.do === 'press' || verb.do === 'slide') {
+      const key = state.deck.boards.flatMap(b => b.keys).find(k => k.id === verb.id)
+      if (!key || (verb.do === 'slide') !== (key.kind === 'slider') || key.kind === 'folder') return answer({ ok: false, error: 'That button is not shared with this device any more.' })
+    }
+    try { await act(verb, { id: s.device.id, name: s.device.name }) } catch { did.delete(String(data.once)); return answer({ ok: false, error: 'That did not work.' }) }
+    answer({ ok: true })
+  }
   function remove(id: string | null) {
     // Stop access immediately even if the disk write fails. Let main report that failure.
-    devices = id === null ? [] : devices.filter(d => d.id !== id)
-    if (id === null) taps.clear()
-    else taps.delete(id)
-    for (const [res, device] of streams) {
-      if (id === null || device.id === id) res.end()
-    }
+    const gone = (d: Device) => id === null || d.id === id
+    devices = devices.filter(d => !gone(d))
+    for (const [k, s] of sessions) if (gone(s.device)) sessions.delete(k)
+    for (const k of hits.keys()) if (id === null || k.endsWith(` ${id}`)) hits.delete(k)
+    for (const [res, s] of streams) if (gone(s.device)) res.end()
     save(devices)
   }
 
   const phone: Platform['phone'] = {
     async info(fresh = false) {
-      if (!url) return null
+      if (!url && !near) return null
       refresh(fresh)
-      return { url, code, codeExpires, devices: devices.map(({ id, name, lastSeen }) => ({ id, name, lastSeen })) }
+      const connected = new Set([...streams.values()].map(s => s.device.id))
+      return { url, here: near, code, codeExpires, scan: url && `${url}/#pair=${secret}`, old, safe: vault.available(), devices: devices.map(({ id, name, kind, lastSeen }) => ({ id, name, kind, lastSeen, here: connected.has(id) })) }
     },
     async revoke(id) { if (typeof id === 'string') remove(id) },
     publish(input) {
-      state = cleanState(input)
-      const next = event()
-      if (frame === next) return
-      frame = next
-      for (const res of streams.keys()) {
-        // A stalled phone can reconnect for a fresh snapshot instead of queuing updates.
-        if (res.writableNeedDrain) res.destroy()
-        else if (!res.writableEnded) res.write(frame)
-      }
+      const next = cleanHub(input)
+      const now = frames(next)
+      const changed = PARTS.filter(p => now[p] !== sent[p])
+      state = next
+      sent = now
+      if (!changed.length) return
+      const parts = Object.fromEntries(changed.map(p => [p, next[p]]))
+      for (const [res, s] of streams) push(res, s, parts)
     },
   }
 
-  function authorize(req: IncomingMessage) {
-    const auth = req.headersDistinct.authorization
-    const token = auth?.length === 1 && /^Bearer +([\w-]{43})$/i.exec(auth[0])?.[1]
-    if (!token) return
-    const hash = digest(token)
-    return devices.find(d => timingSafeEqual(hash, Buffer.from(d.hash, 'hex')))
-  }
-
-  async function start(port = 4272) {
-    const address = host ?? lanAddress()
+  /** `here` is for the website on this very computer: it listens where no other machine can reach, and always asks the person. */
+  async function start(port = 4272, here = false) {
+    const address = here ? '127.0.0.1' : host ?? lanAddress()
     if (!address || !local(address)) throw new Error('No private IPv4 address available.')
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid phone port')
     const deadlines = new Map<Socket, NodeJS.Timeout>()
@@ -187,30 +265,40 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Content-Type-Options', 'nosniff')
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-      const reply = (status: number, data?: unknown) => {
+      const reply: Reply = (status, data) => {
         if (res.destroyed || res.writableEnded) return
         const body = data === undefined ? '' : JSON.stringify(data)
         res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) })
         res.end(body)
       }
       const headers = req.headersDistinct
+      const from = headers.origin
+      const site = from?.length === 1 && sites.includes(from[0]) ? from[0] : null
       if (headers.host?.length !== 1 || headers.host[0] !== origin.host ||
-        (headers.origin && (headers.origin.length !== 1 || headers.origin[0] !== origin.origin))) return reply(403)
-      // A paired phone has its own, larger allowance. Fast tapping is fine, and a stranger cannot use it up.
-      const paired = authorize(req)
-      const list = paired ? taps.get(paired.id) ?? [] : requests
-      if (paired) taps.set(paired.id, list)
-      const time = now()
-      while (list.length && time - list[0] >= 60_000) list.shift()
-      if (list.length >= (paired ? 300 : 30)) return reply(429)
-      list.push(time)
-      const path = req.url
-      const post = path === '/api/pair' || path === '/api/press'
-      if (!post && path !== '/' && path !== '/api/deck' && path !== '/api/events') return reply(404)
-      if (req.method !== (post ? 'POST' : 'GET')) return reply(405)
+        (from && !site && (from.length !== 1 || from[0] !== origin.origin))) return reply(403)
+      if (site) {
+        res.setHeader('Access-Control-Allow-Origin', site)
+        res.setHeader('Vary', 'Origin')
+      }
+      const path = req.url ?? ''
+      const link = /^\/link\/(pair|paired|open|say|hear)$/.exec(path)?.[1]
+      const plain = path === '/' || (path === '/icon.png' && !!icon)
+      // The page from before this link existed. Its sign-in is gone, and this makes it say so.
+      const before = /^\/api\/(?:pair|press|deck|events)$/.test(path)
+      if (site && link && req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'POST')
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+        if (headers['access-control-request-private-network']?.[0] === 'true') res.setHeader('Access-Control-Allow-Private-Network', 'true')
+        return reply(204)
+      }
+      // What a paired device sends is counted once it is known who it is.
+      if ((plain || before || link === 'pair' || link === 'paired' || !link) && often('strangers', LIMITS.strangers)) return reply(429)
+      if (!link && !plain && !before) return reply(404)
+      if (before) return reply(401)
+      if (req.method !== (link ? 'POST' : 'GET')) return reply(405)
       if (Number(req.headers['content-length']) > maxBytes) return reply(413)
-      if (!post && (headers['transfer-encoding'] || Number(req.headers['content-length']))) return reply(400)
-      if (post && (headers['content-type']?.length !== 1 || !/^application\/json(?:\s*;|$)/i.test(headers['content-type'][0]))) return reply(415)
+      if (plain && (headers['transfer-encoding'] || Number(req.headers['content-length']))) return reply(400)
+      if (link && (headers['content-type']?.length !== 1 || !/^application\/json(?:\s*;|$)/i.test(headers['content-type'][0]))) return reply(415)
       if (req.headers.expect) res.writeContinue()
       const chunks: Buffer[] = []
       let size = 0
@@ -220,41 +308,39 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
         if (size > maxBytes) return reply(413)
         chunks.push(chunk)
       })
-      req.on('end', async () => {
-        if (res.writableEnded || res.destroyed || req.socket.destroyed || url !== origin.origin) return
+      req.on('end', () => {
+        if (res.writableEnded || res.destroyed || req.socket.destroyed || (here ? near : url) !== origin.origin) return
         if (req.rawTrailers.length) return reply(400)
-        if (path === '/') {
+        if (plain) {
+          const body = path === '/' ? Buffer.from(page) : icon!
           res.writeHead(200, {
-            'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page),
+            'Content-Type': path === '/' ? 'text/html; charset=utf-8' : 'image/png', 'Content-Length': body.length,
             'Content-Security-Policy': policy, 'Referrer-Policy': 'no-referrer',
           })
-          return res.end(page)
+          return res.end(body)
         }
-        let body: Record<string, unknown> = {}
-        if (post) {
-          try {
-            body = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))))
-          } catch { return reply(400) }
-        }
-        if (path === '/api/pair') return pair(body, reply)
-        // Check authority and the current button list only after the entire body has arrived.
-        const device = authorize(req)
-        if (!device) return reply(401)
-        device.lastSeen = now()
-        if (path === '/api/deck') return reply(200, { buttons: state.buttons })
-        if (path === '/api/press') {
-          const button = state.buttons.find(b => b.id === body.id)
-          if (!button) return reply(404)
-          try { await press(button.id) } catch { return reply(500) }
-          return reply(204)
-        }
-        // Only a complete, authenticated event request can outlive the request deadline.
+        let body: Record<string, unknown>
+        try {
+          body = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))))
+        } catch { return reply(400) }
+        if (link === 'pair') return pair(body, reply)
+        // The person may take a while to answer, and nothing of theirs is kept waiting for it.
+        if (link === 'paired') { clearTimeout(deadlines.get(req.socket)); return void paired(body, reply, here ? site ?? origin.origin : null) }
+        if (link === 'open') return open(body, reply)
+        if (link === 'say') return void say(body, reply)
+        const got = read(body, 'hear', reply)
+        if (!got) return
+        // Only a complete, authenticated request can outlive the request deadline.
         clearTimeout(deadlines.get(req.socket))
         req.socket.setKeepAlive(true, 30_000)
-        streams.set(res, device)
-        res.once('close', () => streams.delete(res))
-        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
-        res.write(frame)
+        const mine = [...streams].filter(([, s]) => s.device === got.s.device)
+        for (const [other] of mine.slice(0, Math.max(0, mine.length - 5))) other.end()
+        const stream: Stream = { device: got.s.device, key: streamKey(got.s.down, got.n), n: 0 }
+        streams.set(res, stream)
+        watching?.(streams.size)
+        res.once('close', () => { streams.delete(res); watching?.(streams.size) })
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+        push(res, stream, state)
       })
     }
 
@@ -273,12 +359,14 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
     await once(server, 'listening')
     port = (server.address() as AddressInfo).port
     origin = new URL(`http://${address}:${port}`)
-    url = origin.origin
+    if (here) near = origin.origin
+    else url = origin.origin
     refresh(true)
     return {
       port,
       close: () => new Promise<void>(resolve => {
-        if (url === origin.origin) url = ''
+        if (here && near === origin.origin) near = ''
+        if (!here && url === origin.origin) url = ''
         server.close(() => resolve())
         server.closeAllConnections()
       }),
@@ -287,6 +375,7 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
 
   function erase() {
     refresh(true)
+    old = 0
     try { remove(null) } finally { phone.publish(null) }
   }
   return { ...phone, start, erase }

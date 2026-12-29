@@ -27,6 +27,7 @@ Archivo, Barlow, Barlow Condensed, Figtree, Fredoka, Hanken Grotesk, Marcellus, 
 | cmdk and the Radix UI pieces it uses | MIT |
 | fzstd | MIT |
 | qrcode | MIT |
+| @noble/ciphers, @noble/curves, @noble/hashes | MIT |
 | lucide-react (icons) | ISC |
 | @paper-design/shaders, @paper-design/shaders-react (God rays and Mesh backgrounds) | Apache-2.0 |
 | ical.js | MPL-2.0, used unchanged |

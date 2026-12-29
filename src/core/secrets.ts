@@ -47,9 +47,11 @@ const writeHeaders = (h: HeaderLine[]) => h.map((x) => `${x.name}: ${x.value}`).
 
 /** Better one harmless header too many in the key store than one key in a file. */
 export const isSecretHeader = (h: HeaderLine) => !SAVED.test(h.value) && h.value !== '' && (!OPEN.test(h.name) || blankUrl(h.value).found > 0)
+/** Everything a button can do, both halves of a switch. */
+export const stepsOf = (a: Pick<Action, 'steps' | 'off'>): Step[] => (a.off ? [...a.steps, ...a.off] : a.steps)
 /** Names in the key store that this action's headers point at. */
-export const savedKeys = (a: Pick<Action, 'steps'>): string[] =>
-  a.steps.flatMap((s) => (s.type === 'request' ? readHeaders(s.headers).flatMap((h) => { const m = SAVED.exec(h.value); return m?.[1] ? [`deck.${m[1]}`] : [] }) : []))
+export const savedKeys = (a: Pick<Action, 'steps' | 'off'>): string[] =>
+  stepsOf(a).flatMap((s) => (s.type === 'request' ? readHeaders(s.headers).flatMap((h) => { const m = SAVED.exec(h.value); return m?.[1] ? [`deck.${m[1]}`] : [] }) : []))
 /** Headers without anything private in them, for files that leave this device or arrive from another one. */
 export function stripHeaders(headers: string): { text: string; removed: number } {
   let removed = 0
@@ -128,7 +130,7 @@ function blankUrl(text: string, strict = true): { text: string; found: number } 
 /** Takes key-like header values out of an action so they can be stored safely. */
 export function splitSecrets(a: Action, id: () => string): { action: Action; secrets: Record<string, string> } {
   const secrets: Record<string, string> = {}
-  const steps = a.steps.map((s): Step => {
+  const clean = (s: Step): Step => {
     if (s.type !== 'request' || !s.headers) return s
     return { ...s, headers: writeHeaders(readHeaders(s.headers).map((h) => {
       if (!isSecretHeader(h)) return h
@@ -136,8 +138,8 @@ export function splitSecrets(a: Action, id: () => string): { action: Action; sec
       secrets[`deck.${k}`] = h.value
       return { ...h, value: `{{saved:${k}}}` }
     })) }
-  })
-  return { action: { ...a, steps }, secrets }
+  }
+  return { action: { ...a, steps: a.steps.map(clean), ...(a.off && { off: a.off.map(clean) }) }, secrets }
 }
 
 /** Puts stored values back, just before a request goes out. Says which one is missing rather than sending a broken request. */
@@ -168,11 +170,12 @@ export function deckForExport(d: Deck): { deck: Deck; removed: number } {
       case 'url': return { ...s, url: wipe(s.url, (x) => blankUrl(x, false))! }
       case 'command': return { ...s, command: wipe(s.command)! }
       case 'script': case 'app': return { ...s, args: wipe(s.args) }
+      case 'copy': return { ...s, text: wipe(s.text)! }
       case 'notify': return { ...s, title: wipe(s.title)!, body: wipe(s.body) }
       default: return s
     }
   }
-  const boards = Object.fromEntries(Object.entries(d.boards).map(([k, b]) => [k, { ...b, slots: b.slots.map((s) => (s.kind === 'action' ? { ...s, action: { ...s.action, steps: s.action.steps.map(step) } } : s)) }]))
+  const boards = Object.fromEntries(Object.entries(d.boards).map(([k, b]) => [k, { ...b, slots: b.slots.map((s) => (s.kind === 'action' ? { ...s, action: { ...s.action, steps: s.action.steps.map(step), ...(s.action.off && { off: s.action.off.map(step) }) } } : s)) }]))
   return { deck: { pages: d.pages, boards }, removed }
 }
 

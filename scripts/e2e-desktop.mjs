@@ -133,6 +133,20 @@ try {
   check('a macro asks, then runs a command and a timer', await until(async () => (await asked()) > before) && await until(() => page.evaluate(() => document.body.innerText.match(/2[45]:\d\d/))))
   await shot('macro')
 
+  /** Makes a switch in the editor, the way a person does. */
+  const shareQuiet = async () => {
+    await deck.getByRole('button', { name: 'Edit' }).click()
+    await deck.getByText('Add button').click()
+    await edit.getByRole('radio', { name: 'Switch' }).or(edit.getByRole('button', { name: 'Switch', exact: true })).first().click()
+    await edit.getByLabel('Label', { exact: true }).fill('Quiet')
+    await edit.getByLabel('It is on when this is').selectOption('dnd')
+    await edit.getByRole('switch', { name: 'Show on paired phones' }).click()
+    await page.waitForTimeout(300); await shot('editor-switch')
+    await edit.getByRole('button', { name: /^Save/ }).click()
+    await edit.waitFor({ state: 'detached' })
+    await deck.getByRole('button', { name: 'Done' }).click()
+  }
+
   // The phone deck, in a second browser with a phone's screen.
   const on = await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: true, port: 42727 } }))
   const info = await page.evaluate(() => window.pharos.phone.info())
@@ -146,20 +160,136 @@ try {
     await phone.getByRole('button', { name: 'Pair' }).click()
     check('a wrong code does not pair', await phone.getByText('That code is not right').waitFor({ timeout: 5000 }).then(() => true, () => false))
     if (shots) await phone.screenshot({ path: join(shots, 'phone-pair.png') })
+    const [old] = await page.evaluate(() => window.pharos.phone.info()).then((i) => [i.devices.length])
+    check('and the computer knows of no device yet', old === 0)
     await phone.getByLabel('Code').fill(info.code)
     await phone.getByRole('button', { name: 'Pair' }).click()
     const key = phone.getByRole('button', { name: 'Start work' })
     check('the right one shows only the shared button', await key.waitFor({ timeout: 8000 }).then(() => true, () => false) && await phone.locator('.key').count() === 1)
     check('and the running timer', await ticking(phone))
     if (shots) await phone.screenshot({ path: join(shots, 'phone.png') })
+    await phone.getByRole('navigation').getByRole('button', { name: 'Deck' }).click()
+    if (shots) { await phone.waitForTimeout(600); await phone.screenshot({ path: join(shots, 'phone-deck.png') }) }
     const n = await asked()
     await key.click()
     check('a press on the phone runs it on the computer, which still asks', await until(async () => (await asked()) > n))
     const { devices } = await page.evaluate(() => window.pharos.phone.info())
     await page.evaluate((id) => window.pharos.phone.revoke(id), devices[0].id)
     check('a removed phone is locked out', await phone.getByText('This device was removed').waitFor({ timeout: 8000 }).then(() => true, () => false))
+
+    // A second phone, this time by what the QR code holds. It presses a harmless switch and sees it change.
+    const wire = []
+    const two = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage()
+    two.on('pageerror', (e) => problems.push(e.message))
+    two.on('request', (r) => { if (r.url().includes('/link/')) wire.push([r.url(), r.postData() ?? '']) })
+    two.on('response', (r) => { if (/link\/(say|open|pair)/.test(r.url())) void r.text().then((t) => wire.push([r.url(), t])).catch(() => {}) })
+    await shareQuiet()
+    await two.goto((await page.evaluate(() => window.pharos.phone.info(true))).scan)
+    const deckTab = two.getByRole('navigation').getByRole('button', { name: 'Deck' })
+    check('a scanned code pairs without typing', await deckTab.waitFor({ timeout: 8000 }).then(() => true, () => false))
+    check('and is gone from the address', !two.url().includes('#'))
+    await deckTab.click()
+    const sw = two.getByRole('button', { name: 'Quiet' })
+    await sw.waitFor({ timeout: 8000 })
+    check('a switch says how things are', await sw.getAttribute('aria-pressed') === 'false')
+    await sw.click()
+    check('pressing it changes the computer, and the phone shows it', await until(async () => await sw.getAttribute('aria-pressed') === 'true'))
+    if (shots) { await two.waitForTimeout(600); await two.screenshot({ path: join(shots, 'phone-switch.png') }) }
+    await sw.click()
+    check('and pressing it again does the other half', await until(async () => await sw.getAttribute('aria-pressed') === 'false'))
+    await two.getByRole('navigation').getByRole('button', { name: 'Today' }).click()
+    await two.getByRole('textbox', { name: 'Add a task' }).fill('Bring the umbrella')
+    await two.keyboard.press('Enter')
+    const back = await two.getByRole('checkbox', { name: 'Bring the umbrella' }).waitFor({ timeout: 6000 }).then(() => true, () => false)
+    if (!back && shots) await two.screenshot({ path: join(shots, 'phone-failed.png') })
+    check('a task added on the phone comes back from the computer', back)
+    check('nothing of it can be read on the wire', wire.length > 5 && !wire.some(([, t]) => /umbrella|Quiet|press|dnd/.test(t)), wire.length)
+    // Somebody who recorded a press and sends it again.
+    const said = wire.filter(([u, t]) => u.endsWith('/link/say') && t.includes('"n"')).at(-1)
+    const again = await fetch(said[0], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: said[1] })
+    check('a recorded message sent again is refused', again.status === 409, again.status)
+    check('and so is a page of somebody else', (await fetch(said[0], { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: said[1] })).status === 403)
+    const left = (await page.evaluate(() => window.pharos.phone.info())).devices
+    await page.evaluate((id) => window.pharos.phone.revoke(id), left[0].id)
+    check('taking its access away works at once', await two.getByText('This device was removed').waitFor({ timeout: 8000 }).then(() => true, () => false))
     await browser.close()
     await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
+  }
+
+  // The website, at its real https address, in a browser on this same computer. Its files come from dist when that was built.
+  if (existsSync('dist/index.html')) {
+    const on = await page.evaluate(() => window.pharos.settings.set({ site: { enabled: true, port: 4273 } }))
+    check('the link for the website starts', on.ok, on.error)
+    const browser = await chromium.launch()
+    const at = 'https://cardin-ia.github.io'
+    const web = await browser.newContext({ viewport: { width: 1360, height: 860 }, serviceWorkers: 'block' })
+    const files = async (r) => { const p = new URL(r.request().url()).pathname.replace(/^\/pharos\//, '') || 'index.html'; await (existsSync(join('dist', p)) ? r.fulfill({ path: join('dist', p) }) : r.fulfill({ status: 404 })) }
+    await web.route(`${at}/**`, files)
+    const site = await web.newPage()
+    site.on('pageerror', (e) => problems.push(e.message))
+    const loud = []
+    site.on('console', (m) => { if (m.type() === 'error') loud.push(m.text()) })
+    if (shots) {
+      await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: true, port: 42727 } }))
+      await page.getByRole('button', { name: 'Change mode' }).click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+      await page.getByRole('button', { name: 'Settings' }).first().click()
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click(); await page.waitForTimeout(1500); await shot('settings-phone')
+      await page.keyboard.press('Escape')
+      await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
+    }
+    const pairSite = async () => {
+      await site.goto(`${at}/pharos/`)
+      const skip = site.getByRole('button', { name: /skip|start with|empty/i }).first()
+      if (await skip.waitFor({ timeout: 6000 }).then(() => true, () => false)) await skip.click()
+      await site.getByRole('button', { name: 'Settings' }).first().click()
+      await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
+      await site.getByRole('button', { name: 'Pair', exact: true }).first().click()
+      await site.getByLabel('Code').fill((await page.evaluate(() => window.pharos.phone.info())).code)
+      await site.locator('.pp-go').click()
+    }
+    await web.grantPermissions([], { origin: at })
+    await pairSite()
+    const refused = await site.getByText(/did not answer/).waitFor({ timeout: 8000 }).then(() => true, () => false)
+    check('without the permission of the browser it says what to do', refused, loud.at(-1))
+    if (shots) await site.screenshot({ path: join(shots, 'site-refused.png') })
+    await web.grantPermissions(['local-network-access'], { origin: at }).catch((e) => check('the browser knows the permission', false, e.message))
+    await site.getByLabel('Code').fill((await page.evaluate(() => window.pharos.phone.info())).code)
+    const n = await asked()
+    await site.locator('.pp-go').click()
+    check('the website pairs from https, after a yes on the desktop', await site.getByText('Paired with your computer').first().waitFor({ timeout: 10000 }).then(() => true, () => false) && (await asked()) === n + 1, loud.at(-1))
+    check('and that question names the site', await app.evaluate(() => globalThis.shown.at(-1).detail.includes('https://cardin-ia.github.io')))
+    if (shots) await site.screenshot({ path: join(shots, 'site-paired.png') })
+    await site.keyboard.press('Escape')
+    await site.getByRole('button', { name: 'Change mode' }).click()
+    await site.getByRole('menuitemradio', { name: /^Deck/ }).click()
+    await site.getByRole('button', { name: 'Your computer' }).click()
+    const sw = site.getByRole('button', { name: 'Quiet' })
+    await sw.waitFor({ timeout: 8000 })
+    await sw.click()
+    check('it presses a button of the desktop app and sees it change', await until(async () => await sw.getAttribute('aria-pressed') === 'true'))
+    if (shots) await site.screenshot({ path: join(shots, 'site-deck.png') })
+    await sw.click()
+    await until(async () => await sw.getAttribute('aria-pressed') === 'false')
+    // The whole phone view on top of the page, and back.
+    await site.getByRole('button', { name: 'Change mode' }).click(); await site.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+    await site.getByRole('button', { name: 'Settings' }).first().click()
+    await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
+    await site.getByText(/^Connected to 127/).waitFor({ timeout: 8000 })
+    await site.getByRole('button', { name: 'Open', exact: true }).click()
+    const seen = site.locator('.pp').getByText('Bring the umbrella')
+    check('the browser shows what the computer has', await seen.waitFor({ timeout: 8000 }).then(() => true, () => false))
+    if (shots) await site.screenshot({ path: join(shots, 'site-view.png') })
+    await site.getByRole('button', { name: 'Back to Pharos on this device' }).click()
+    check('and goes back to its own page', await site.locator('.pp').count() === 0)
+    // Another website gets nowhere, with the same permission.
+    const evil = await browser.newContext()
+    await evil.route('https://evil.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>hello' }))
+    await evil.grantPermissions(['local-network-access'], { origin: 'https://evil.example' })
+    const other = await evil.newPage()
+    await other.goto('https://evil.example/')
+    check('no other website gets an answer', await other.evaluate(() => fetch('http://127.0.0.1:4273/link/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', targetAddressSpace: 'loopback' }).then(() => false, () => true)))
+    await browser.close()
+    await page.evaluate(() => window.pharos.settings.set({ site: { enabled: false, port: 4273 } }))
   }
 
   for (const mode of ['island', 'dock']) {
@@ -223,7 +353,10 @@ try {
   // Started again in island mode, the island stands in for the main window from the first moment.
   await page.evaluate(() => window.pharos.win('show')); await until(async () => (await has('main')).shown); await page.keyboard.press('Control+k'); await page.locator('.palette input').fill('mode island'); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await until(async () => (await has('island'))?.shown); await page.waitForTimeout(600)
   check('nothing broke on the way', !problems.length, problems.slice(0, 3).join(' | ').slice(0, 400))
-} catch (e) { await shot('stuck').catch(() => {}); check('the run finished', false, e.message.slice(0, 500)) }
+} catch (e) {
+  await shot('failed').catch(() => {})
+  check('the run finished', false, e.message.slice(0, 500))
+}
 await app.evaluate(({ app }) => app.quit()).catch(() => {})
 await app.close().catch(() => {})
 

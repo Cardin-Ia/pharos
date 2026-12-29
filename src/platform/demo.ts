@@ -56,6 +56,7 @@ export function demoPlatform(real: Platform): Platform {
       },
     },
     settings: { get: async () => null, set: async () => off },
+    volume: async () => off, watchFront: () => {},
     hotkeys: async () => [], webhookToken: async () => null,
     phone: { info: async () => null, revoke: async () => {}, publish: () => {} },
     notify: () => {},

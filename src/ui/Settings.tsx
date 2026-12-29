@@ -1,5 +1,5 @@
 import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
 import { SOUNDS, playSound } from '../core/sound'
 import { quietNow } from '../core/notify'
@@ -33,6 +33,7 @@ import { testSignal } from './Palette'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 
+const LinkSettings = lazy(() => import('../phone/Linked').then((m) => ({ default: m.LinkSettings })))
 const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['buddy', 'Buddy'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
 
 export function SettingsSheet() {
@@ -299,15 +300,23 @@ function Phone() {
   const [p, setP] = useState<PhoneInfo | null>(null)
   const [img, setImg] = useState('')
   const load = (fresh = false) => void platform.phone.info(fresh).then(setP)
-  useEffect(() => { void platform.settings.get().then(setD); load(); const t = setInterval(load, 4000); return () => clearInterval(t) }, [])
-  useEffect(() => { if (p?.url) void qr.toDataURL(p.url, { margin: 1, width: 360 }).then(setImg) }, [p?.url])
-  const off = !caps.phone
+  useEffect(() => { if (!caps.phone) return; void platform.settings.get().then(setD); load(); const t = setInterval(load, 3000); return () => clearInterval(t) }, [])
+  useEffect(() => { if (p?.scan) void qr.toDataURL(p.scan, { margin: 2, width: 400 }).then(setImg) }, [p?.scan])
+  if (!caps.phone) return <Suspense fallback={null}><LinkSettings /></Suspense>
+  const turn = async (what: 'phone' | 'site', enabled: boolean) => { const r = await platform.settings.set({ [what]: { port: d![what].port, enabled } }); if (r.ok) { setD(r.data); load(true) } else toast(r.error, 'bad') }
+  const code = p && <b className="pair-code">{p.code.slice(0, 3)} {p.code.slice(3)}</b>
+  const fresh = <p className="fine">The code changes every 5 minutes and locks after 5 wrong tries. <button type="button" className="link" onClick={() => load(true)}>New code</button></p>
   return (
     <>
-      <Row title="Phone and second screen" badge={off} hint="Serves your deck to a phone or tablet on the same Wi-Fi. Off unless you turn it on."><Switch label="Phone and second screen" disabled={off} on={!!d?.phone.enabled} set={async (enabled) => { const r = await platform.settings.set({ phone: { port: d!.phone.port, enabled } }); if (r.ok) { setD(r.data); load(true) } else toast(r.error, 'bad') }} /></Row>
-      {d?.phone.enabled && p && <div className="pair"><img src={img} alt={`QR code for ${p.url}`} /><div><p>Scan this, or open <code>{p.url}</code>, then type:</p><b className="pair-code">{p.code.slice(0, 3)} {p.code.slice(3)}</b><p className="fine">The code changes every 5 minutes and locks after 5 wrong tries. <button type="button" className="link" onClick={() => load(true)}>New code</button></p></div></div>}
-      {!!p?.devices.length && <ul className="plain">{p.devices.map((x) => <li key={x.id}><span><b>{x.name}</b><small>Last seen {new Date(x.lastSeen).toLocaleString()}</small></span><Button small onClick={() => void platform.phone.revoke(x.id).then(() => load())}>Remove</Button></li>)}</ul>}
-      <p className="fine">A paired device can only press buttons you saved and marked "Show on paired phones". It cannot see what a button does, change it, or add one. Anything destructive still asks on this computer. Traffic on your Wi-Fi is not encrypted, so use it at home and not on public networks.</p>
+      <Row title="Phone and second screen" hint="Your deck, tasks, dates and signals on a phone or tablet on the same Wi-Fi. Off unless you turn it on."><Switch label="Phone and second screen" on={!!d?.phone.enabled} set={(on) => void turn('phone', on)} /></Row>
+      {d?.phone.enabled && p?.url && <div className="pair"><img src={img} alt={`QR code to pair a phone at ${p.url}`} /><div><p>Point the camera of your phone at this. Nothing has to be typed.</p><p>Or open <code>{p.url}</code> there and type:</p>{code}{fresh}</div></div>}
+      <Row title="The website on this computer" hint="Lets Pharos in a browser on this same computer press the buttons you share. Every browser needs a yes here first."><Switch label="The website on this computer" on={!!d?.site.enabled} set={(on) => void turn('site', on)} /></Row>
+      {d?.site.enabled && p?.here && <div className="pair one"><div><p>In the browser, open Settings, Phone, press Pair next to "The desktop app on this computer", and type:</p>{code}{!d.phone.enabled && fresh}</div></div>}
+      {!!p?.old && <p className="warn">{p.old === 1 ? 'One device was' : `${p.old} devices were`} paired before the connection was encrypted. {p.old === 1 ? 'It has' : 'They have'} to be paired again, once.</p>}
+      {p && !p.safe && <p className="warn">This computer has no safe place for keys, so a pairing lasts until Pharos is closed.</p>}
+      {!!p?.devices.length && <ul className="plain">{p.devices.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.here ? 'Connected now' : `Last seen ${new Date(x.lastSeen).toLocaleString()}`}{x.kind === 'web' && ', a browser on this computer'}</small></span><Button small onClick={() => void platform.phone.revoke(x.id).then(() => load())}>Remove</Button></li>)}</ul>}
+      <p className="fine">A paired device can only press buttons you saved and marked "Show on paired phones". It cannot see what a button does, change it, or add one. It can also tick and add tasks, add notes and reminders, start the timer and answer signals. Anything destructive still asks on this computer.</p>
+      <p className="fine">What goes back and forth is encrypted with a key only that device has, so nobody else on the Wi-Fi can read it or send it again. The page itself comes from this computer without a certificate. Somebody who controls the network could change it on its way, so use this at home and not on a stranger's Wi-Fi.</p>
     </>
   )
 }

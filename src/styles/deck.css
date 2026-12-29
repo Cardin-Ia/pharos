@@ -3,7 +3,7 @@
 .deck-bar { display: flex; align-items: center; gap: 4px; min-height: 28px; font-size: 0.82rem; }
 .deck-bar .icon-btn { width: 28px; height: 28px; }
 .deck-bar .link { color: var(--dim); padding: 4px; }
-.tab { height: 28px; padding: 0 11px; border-radius: 20px; color: var(--dim); font-weight: 600; white-space: nowrap; }
+.tab { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 20px; color: var(--dim); font-weight: 600; white-space: nowrap; }
 .tab:hover { color: var(--ink); }
 .tab[aria-pressed='true'] { background: var(--well-2); color: var(--ink); }
 .keys { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(84px, 1fr); gap: 9px; }
@@ -20,6 +20,8 @@
 .key:hover > .key-cap { filter: brightness(1.05); }
 .key:active { box-shadow: 0 3px 6px -4px rgb(0 0 0 / 0.8); }
 .key:active > .key-cap, .key:active > .key-label, .key.busy > .key-cap, .key.busy > .key-label { translate: 0 calc(var(--lift) - 1px); }
+.key.ok { font-weight: inherit; }
+.key.ok::before { content: none; }
 .key.ok > .key-cap::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px #fff, 0 0 26px var(--key); animation: key-ok 700ms ease-out both; }
 @keyframes key-ok { from { opacity: 1; } to { opacity: 0; } }
 .key.busy > .key-cap svg { animation: key-busy 600ms ease-in-out infinite alternate; }
@@ -50,3 +52,24 @@
 .deck.wide-keys .key-cap { padding-bottom: 26px; }
 .deck.wide-keys .key-cap svg { width: clamp(30px, 6vmin, 54px); height: auto; aspect-ratio: 1; }
 .deck.wide-keys .key-label { font-size: clamp(0.86rem, 2.2vmin, 1.1rem); padding-bottom: 13px; }
+
+/* Switches: dim while off, full colour with a bright edge while on. A dashed edge is only what was pressed last. */
+.key-now { display: block; margin-top: 1px; font-size: 0.68rem; font-weight: 600; opacity: 0.86; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.key.two-way > .key-cap, .key.slide > .key-cap { position: relative; padding-bottom: 32px; }
+.key.dark { color: var(--ink); background: color-mix(in oklab, var(--key) 22%, var(--surface)); }
+.key.dark > .key-cap { background: color-mix(in oklab, var(--key) 20%, var(--surface)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px var(--hair); }
+.key.lit > .key-cap::before { content: ''; position: absolute; inset: 3px; border: 2px solid color-mix(in oklab, var(--key-ink) 72%, transparent); border-radius: min(calc(var(--r) - 3px), 15px); }
+.key.soft.lit > .key-cap::before { border-style: dashed; }
+.key.asks { outline: 2px solid var(--accent); outline-offset: 2px; }
+.key.no > .key-cap { box-shadow: inset 0 0 0 3px var(--bad); }
+/* Sliders fill from the left. */
+.key.slide { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--ink); background: color-mix(in oklab, var(--key) 22%, var(--surface)); }
+.key.slide > .key-cap::after { content: ''; position: absolute; inset: 12px auto 12px clamp(6px, calc(var(--v) * 100% - 7px), calc(100% - 10px)); width: 4px; border-radius: 4px; background: var(--ink); }
+.key-wrap:has(> .slide) { grid-column: span 2; }
+.deck-bar .rec { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; }
+.rec-bar { position: fixed; z-index: 45; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 12px; width: min(560px, calc(100vw - 24px)); padding: 10px 10px 10px 18px; border-radius: 22px; background: var(--ink); color: var(--bg); box-shadow: var(--drop); }
+.rec-bar > i { width: 11px; height: 11px; flex: none; border-radius: 50%; background: #ff4b3e; animation: key-busy 900ms ease-in-out infinite alternate; }
+.rec-bar p { flex: 1; min-width: 0; }
+.rec-bar p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-bar .btn:not(.main), .rec-bar .icon-btn { color: inherit; background: color-mix(in oklab, var(--bg) 18%, transparent); }
+@media (max-width: 760px) { .rec-bar { bottom: calc(84px + env(safe-area-inset-bottom)); } }

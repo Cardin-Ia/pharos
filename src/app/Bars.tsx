@@ -1,7 +1,8 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, Grid3x3, House, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { setMode } from '../engine/run'
+import { buzz } from '../phone/buzz'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
 import { getBreakpointFromWidth } from 'react-grid-layout'
@@ -12,6 +13,7 @@ import type { Place } from '../store/contents'
 import { useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
+import { Guard, part } from '../ui/Guard'
 import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
 import { Mark } from '../ui/Mark'
@@ -68,9 +70,10 @@ export function ModeMenu({ className }: { className?: string }) {
   { key: 'rules', label: <span className="two-line"><b>Rules</b><small>When this happens, do that</small></span>, icon: <Icon name="zap" size={16} />, run: () => ui({ sheet: 'rules' }) }]} />
 }
 
-function SignalButton() {
+function SignalButton({ words }: { words?: boolean }) {
   const n = useUnread()
   const dnd = useSettings((s) => s.dnd)
+  if (words) return <button type="button" aria-label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx(n > 0 && 'lit')} onClick={() => { buzz(); ui({ sheet: 'signals' }) }}><span>{dnd ? <BellOff size={20} /> : <Bell size={20} />}{n > 0 && <b className="count" aria-hidden>{n > 99 ? '99+' : n}</b>}</span><small>Signals</small></button>
   return (
     <IconButton label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx('bell', n > 0 && 'lit')} onClick={() => ui({ sheet: 'signals' })}>
       {dnd ? <BellOff size={18} /> : <Bell size={18} />}{n > 0 && <span className="count" aria-hidden>{n > 99 ? '99+' : n}</span>}
@@ -98,16 +101,27 @@ export function TopBar() {
   )
 }
 
+const AddSheet = part<{ close: () => void }>(() => import('../phone/Pocket').then((m) => m.AddSheet))
+const MoreSheet = part<{ close: () => void; arrange: () => void }>(() => import('../phone/Pocket').then((m) => m.MoreSheet))
+const ArrangeSheet = part<{ bp: Bp; close: () => void }>(() => import('../phone/Pocket').then((m) => m.ArrangeSheet))
 /** On a phone the main buttons sit under the thumb. */
 export function PhoneBar() {
+  const deck = useSettings((s) => s.mode === 'deck')
+  const [open, setOpen] = useState<'add' | 'more' | 'arrange' | null>(null)
+  const close = () => setOpen(null)
   return (
-    <nav className="phone-bar" aria-label="Main">
-      <button type="button" onClick={() => ui({ palette: true })}><Command size={19} aria-hidden /><small>Commands</small></button>
-      <button type="button" onClick={() => setMode('deck')}><Icon name="smartphone" size={19} /><small>Deck</small></button>
-      <SignalButton />
-      <button type="button" onClick={() => ui({ sheet: 'themes' })}><Palette size={19} aria-hidden /><small>Looks</small></button>
-      <button type="button" onClick={() => ui({ editing: true })}><Pencil size={18} aria-hidden /><small>Edit</small></button>
-    </nav>
+    <>
+      <nav className="phone-bar" aria-label="Main">
+        <button type="button" aria-current={deck ? undefined : 'page'} onClick={() => { buzz(); if (deck) setMode('dashboard'); else scrollTo({ top: 0, behavior: document.documentElement.dataset.calm === 'true' ? 'auto' : 'smooth' }) }}><House size={20} aria-hidden /><small>Home</small></button>
+        <button type="button" aria-current={deck ? 'page' : undefined} onClick={() => { buzz(); setMode('deck') }}><Grid3x3 size={20} aria-hidden /><small>Deck</small></button>
+        <IconButton label="Add something" className="phone-add" onClick={() => { buzz(); setOpen('add') }}><Plus size={24} /></IconButton>
+        <SignalButton words />
+        <button type="button" onClick={() => { buzz(); setOpen('more') }}><Ellipsis size={20} aria-hidden /><small>More</small></button>
+      </nav>
+      <Guard instead={(again) => <p className="sr" role="alert">That part did not open. <button type="button" onClick={() => { close(); again() }}>Close</button></p>}><Suspense>
+        {open === 'add' && <AddSheet close={close} />}{open === 'more' && <MoreSheet close={close} arrange={() => { if (deck) setMode('dashboard'); setOpen('arrange') }} />}{open === 'arrange' && <ArrangeSheet bp={shownSize()} close={close} />}
+      </Suspense></Guard>
+    </>
   )
 }
 

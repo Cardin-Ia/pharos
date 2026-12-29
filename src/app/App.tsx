@@ -14,6 +14,7 @@ import { Offer, HerePop, usePopWithMode } from '../popout/Offer'
 import { askMain, hearAsked, usePopped } from '../popout/pops'
 import { OPEN_NEXT } from '../platform/storage'
 import { activeProfile, useLayout } from '../store/layout'
+import { useLinked } from '../store/linked'
 import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { openSettings, toast, ui, useUi, type Sheet } from '../store/ui'
@@ -25,6 +26,7 @@ import { Guard, part } from '../ui/Guard'
 import { Button, Dialog } from '../ui/kit'
 import { SignalCenter } from '../ui/Signals'
 import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
+import { RecordBar } from '../ui/RecordBar'
 import { Strips } from '../ui/Strips'
 import { ConnectSheet } from '../ui/Connect'
 import { WidgetOptions } from '../ui/WidgetOptions'
@@ -33,6 +35,7 @@ import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 
+const LinkedView = part(() => import('../phone/Linked').then((m) => m.LinkedView))
 const Buddy = lazy(() => import('../buddies/Buddy'))
 const Mini = lazy(() => import('../widgets/mini'))
 const PopWindow = lazy(() => import('../popout/PopPage'))
@@ -56,6 +59,7 @@ const Missing = ({ close, again }: { close: () => void; again: () => void }) => 
 /** Drawers and dialogs. The big ones are kept out of the first load. */
 function Sheets() {
   const { sheet, palette, editSlot } = useUi()
+  const linked = useLinked((s) => s.open)
   const welcomed = useSettings((x) => x.welcomed)
   // Fetched once the page has settled, so the first press on Settings or Looks opens at once.
   useEffect(() => {
@@ -68,7 +72,7 @@ function Sheets() {
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
         {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}
-        {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
+        {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
     </>
@@ -142,7 +146,7 @@ function Main() {
       <Backdrop />
       <DemoLabel />
       <div className="stage" data-mode={view}>
-        {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}
+        {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
         {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /></>}
         {(view === 'island' || view === 'dock') && <>
           {view === 'island' ? <div className="island-place"><Island /></div> : <Dock />}
@@ -158,6 +162,7 @@ function Main() {
       <Confetti n={cheers} />
       <Strips />
       <HerePop />
+      <RecordBar />
       <Sheets />
     </>
   )

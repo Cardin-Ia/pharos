@@ -25,10 +25,11 @@ import { refresh } from './feeds'
 import { alsoDated, alsoDue, alsoOn, checkEveryday, checkTimers, watchHere } from './everyday'
 import { gather, loadAll, type Told } from './links'
 import type { News } from '../connect/types'
+import { watchSystem } from './keys'
+import { servePhones } from './phones'
 import { runAction } from './run'
 import { checkRules, watchRules } from './rules'
 import { allActions } from '../core/actions'
-import { findTheme } from '../theme/themes'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !settings().clock24 })
 
@@ -233,21 +234,6 @@ async function slow() {
 }
 
 /** What a paired phone sees: labels and a little status. What a button does never leaves this computer. */
-function tellPhones() {
-  const s = settings()
-  const { timer, deadlines } = useData.getState()
-  const now = Date.now()
-  const c = findTheme(s.theme, s.customThemes).colors
-  const next = [...allEvents().filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...alsoDated().filter((d) => d.at > now), ...deadlines.filter((d) => !d.doneAt && d.at > now)].sort((a, b) => a.at - b.at)[0]
-  platform.phone.publish({
-    buttons: allActions(useDeck.getState()).filter((a) => a.phone && isTrusted(a)).map(({ id, label, icon, color }) => ({ id, label, icon, color, phone: true })),
-    time24: s.clock24, theme: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent },
-    next: next && next.at < now + 86400e3 ? `${next.title}, ${clock(next.at)}` : null,
-    timer: timer ? { label: timer.label ?? '', running: !!timer.endsAt, endsAt: timer.endsAt ?? timer.left ?? 0 } : null,
-    unread: useNotifs.getState().list.filter((n) => !n.read && !n.dismissedAt && !n.snoozedUntil).length,
-  })
-}
-
 /** Runs in exactly one place: the main desktop window, or one browser tab. */
 export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
@@ -265,7 +251,8 @@ export function lead() {
   setInterval(() => void slow().catch(trouble), 60e3)
   platform.on('tick', () => { tick(); void slow().catch(trouble) })
   platform.on('incoming', (body) => { const n = parseWebhook(body); if (!('error' in n)) notify(n) })
-  platform.on('press', (id) => void runAction(id, 'phone'))
+  servePhones()
+  watchSystem()
   // Ids that start with @ belong to the window itself, like opening the palette.
   platform.on('hotkey', (id) => { if (!id.startsWith('@')) void runAction(id, 'hotkey') })
   const keys = () => {
@@ -273,12 +260,6 @@ export function lead() {
     const s = settings()
     void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey && isTrusted(a)).map((a) => ({ id: a.id, keys: a.hotkey! }))])
       .then((bad) => { if (bad.length) toast(`Another app already uses ${bad.join(', ')}.`, 'bad') })
-  }
-  if (caps.phone) {
-    let soon: ReturnType<typeof setTimeout> | null = null
-    const later = () => { soon ??= setTimeout(() => { soon = null; tellPhones() }, 150) }
-    for (const store of [useDeck, useSettings, useData, useNotifs, useLive]) (store.subscribe as (f: () => void) => void)(later)
-    later()
   }
   keys()
   const sign = () => JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => [a.id, a.hotkey, isTrusted(a)])])
