@@ -8,6 +8,7 @@ import { daylight, hourNow } from './daylight'
 import { NOISE } from './glsl'
 import { pulse, since } from './pace'
 import { Scene } from './Scene'
+import { spot } from './spot'
 import { rock, Tower, useStone } from './tower'
 
 /** The lamp's height above the sea. Everything else is placed around it. */
@@ -158,14 +159,6 @@ function Gulls({ color, count }: { color: THREE.Color; count: number }) {
   return <group ref={ref}>{Array.from({ length: count }, (_, i) => <mesh key={i} geometry={g} material={m} scale={0.62} />)}</group>
 }
 
-/** Where the lamp and the moon should sit on the screen, so that cards and clocks do not cover them. */
-function spot(mode: string, w: number): { lamp: [number, number]; orb: [number, number] } {
-  const phone = w < 700
-  if (mode === 'dashboard') return phone ? { lamp: [0.84, 0.2], orb: [0.6, 0.11] } : { lamp: [0.44, 0.165], orb: [0.36, 0.23] }
-  if (mode === 'minimal') return phone ? { lamp: [0.78, 0.2], orb: [0.3, 0.12] } : { lamp: [0.8, 0.27], orb: [0.62, 0.14] }
-  return phone ? { lamp: [0.76, 0.2], orb: [0.3, 0.12] } : { lamp: [0.76, 0.34], orb: [0.55, 0.17] }
-}
-
 /** Light added over a blue-green night turns greenish, so a warm lamp starts out a little redder than the theme's own color. */
 const lampOf = (a: THREE.Color) => (a.r > a.b ? a.lerp(new THREE.Color(1, 0.58, 0.3), 0.34) : a)
 
@@ -211,6 +204,7 @@ function World({ still }: { still: boolean }) {
   const light = useRef<THREE.PointLight>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
   const sky = useRef<THREE.HemisphereLight>(null)
+  const fill = useRef<THREE.DirectionalLight>(null)
   const head = useRef({ angle: 2.5, speed: 0.34, minute: -1, power: 1 })
   const s = useStone()
   const lens = useRef<THREE.Group>(null)
@@ -234,6 +228,9 @@ function World({ still }: { still: boolean }) {
     sky.current!.intensity = theme.dark ? 1.25 + 1.1 * day : 1.55
     sun.current!.color.copy(u.orbColor.value).lerp(u.glow.value, u.warm.value * 0.7)
     sun.current!.intensity = theme.dark ? 1.7 + 0.9 * day : 3
+    // Light thrown back by the sea. Without it the faces turned away from the moon are as dark as the sky, and look cut off.
+    fill.current!.color.copy(u.orbColor.value).lerp(u.low.value, 0.35)
+    fill.current!.intensity = theme.dark ? 1.15 + 0.35 * day : 0.7
     light.current!.color.copy(u.lamp.value)
   }
   useLayoutEffect(paint)
@@ -285,6 +282,7 @@ function World({ still }: { still: boolean }) {
     <>
       <hemisphereLight ref={sky} />
       <directionalLight ref={sun} position={[-20, 15, 15]} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={15} shadow-camera-bottom={-6} shadow-camera-far={60} shadow-bias={-0.0006} shadow-normalBias={0.03} />
+      <directionalLight ref={fill} position={[22, 7, 13]} />
       <pointLight ref={light} position={[0, LAMP.y, 0.9]} distance={26} decay={1.5} />
       <Sky u={u} />
       <Sea u={u} />

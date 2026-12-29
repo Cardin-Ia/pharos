@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from '
 import { useLook } from '../app/theme'
 import { useSettings } from '../store/settings'
 import type { BackgroundId } from '../theme/themes'
+import { canDraw } from './can'
 import { getMedia } from './media'
 import { AURORA, CONTOURS, FLAGS, RADAR } from './shaders'
 
@@ -9,6 +10,7 @@ const Lighthouse = lazy(() => import('./Lighthouse'))
 const Lens = lazy(() => import('./Lens'))
 const Quad = lazy(() => import('./Quad'))
 const Paper = lazy(() => import('./Paper'))
+const Lighthouse2d = lazy(() => import('./pixel/Lighthouse2d'))
 const QUADS: Partial<Record<BackgroundId, string>> = { aurora: AURORA, contours: CONTOURS, radar: RADAR, flags: FLAGS }
 
 /** If a scene breaks or cannot be loaded, the page goes on without it, or with something plainer in its place. */
@@ -18,7 +20,9 @@ export class Safe extends Component<{ children: ReactNode; instead?: ReactNode }
   render() { return this.state.broken ? this.props.instead ?? null : this.props.children }
 }
 
-function Moving({ id, still }: { id: BackgroundId; still: boolean }) {
+function Moving({ id, still, flat }: { id: BackgroundId; still: boolean; flat: boolean }) {
+  // The pixel lighthouse needs no WebGL, so it also stands in where there is none.
+  if (id === 'lighthouse' && (flat || !canDraw())) return <Lighthouse2d still={still} />
   if (QUADS[id]) return <Quad key={id} code={QUADS[id]} still={still} />
   if (id === 'lighthouse') return <Lighthouse still={still} />
   if (id === 'lens') return <Lens still={still} />
@@ -40,13 +44,13 @@ function Mine({ kind, still }: { kind: 'image' | 'video'; still: boolean }) {
 }
 
 export function Backdrop() {
-  const { background, calm, low } = useLook()
+  const { background, calm, low, depth } = useLook()
   // A theme that asks for a gradient gets one from its own colors. Picked colors only count once a gradient was picked.
   const { backgroundDim, gradient, background: picked } = useSettings()
   return (
     <div className="backdrop" data-bg={background} aria-hidden style={picked === 'gradient' ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
       {(background === 'image' || background === 'video') && <Mine key={background} kind={background} still={calm || low} />}
-      <Safe key={background}><Suspense><Moving id={background} still={calm || low} /></Suspense></Safe>
+      <Safe key={background + depth}><Suspense><Moving id={background} still={calm || low} flat={depth === '2d'} /></Suspense></Safe>
       <i className="dimmer" style={{ opacity: backgroundDim }} />
     </div>
   )

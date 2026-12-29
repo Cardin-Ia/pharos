@@ -19,3 +19,4 @@
 [data-depth='2d'] .zzz { font-family: ui-monospace, monospace; text-shadow: 2px 0 var(--bg), -2px 0 var(--bg), 0 2px var(--bg), 0 -2px var(--bg); }
 [data-depth='2d'] .zzz b { animation-timing-function: steps(9); }
 [data-depth='2d'] .buddy-grid button:hover img { transform: translateY(-4px); }
+.backdrop > canvas.pixels { inset: 0 auto auto 0; object-fit: fill; }
