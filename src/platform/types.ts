@@ -1,6 +1,7 @@
 import type { Answer, Ask } from '../connect/types'
 import type { ScanResult, UsageBucket } from '../core/tokens/types'
 import type { Action, CalEvent, Mode, Step } from '../core/types'
+import type { Verb } from '../link/words'
 
 export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'remote'
 /** `note` is something the person should know about data that did arrive. */
@@ -20,11 +21,14 @@ export interface Caps {
   logs: boolean
   webhook: boolean
   phone: boolean
+  /** The computer's own volume, and which app is in front. */
+  system: boolean
   gmail: boolean
   usageApi: boolean
 }
 
 export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number } }
+export interface Volume { value: number; muted: boolean }
 export interface NowPlaying { title: string; artist: string; app: string; playing: boolean }
 export interface GitHubItem { id: string; title: string; repo: string; type: string; at: number; url: string }
 export interface GitHubData { login: string; items: GitHubItem[]; /** Set when GitHub's own limit cut the list short, so counts are a minimum. */
@@ -38,9 +42,22 @@ export interface DesktopSettings {
   startHidden: boolean
   webhook: { enabled: boolean; port: number }
   phone: { enabled: boolean; port: number }
+  /** The Pharos website in a browser on this same computer. */
+  site: { enabled: boolean; port: number }
   nativeNotifications: boolean
 }
-export interface PhoneInfo { url: string; code: string; codeExpires: number; devices: { id: string; name: string; lastSeen: number }[] }
+export interface PhoneInfo {
+  /** Where a phone finds this computer, and where a browser on it does. Empty when that is off. */
+  url: string; here: string
+  code: string; codeExpires: number
+  /** What the QR code holds: the address and a longer secret, behind a # so that it is never sent anywhere. */
+  scan: string
+  /** Phones from before the traffic was encrypted, which have to pair again. */
+  old: number
+  /** False when keys cannot be kept here, so that pairing ends with Pharos. */
+  safe: boolean
+  devices: { id: string; name: string; kind: 'phone' | 'web'; lastSeen: number; here: boolean }[]
+}
 
 export interface Platform {
   os: 'win32' | 'darwin' | 'linux' | 'web'
@@ -64,7 +81,8 @@ export interface Platform {
     approvals(): Promise<Record<string, string>>
     /** The deck as it is now. An approval for a button that changed or went away ends here. */
     sync(actions: Action[]): void
-    begin(actionId: string): Promise<Result<string>>
+    /** `half` is for a switch with steps for on and for off. */
+    begin(actionId: string, half?: 'off'): Promise<Result<string>>
     runStep(run: string, index: number): Promise<Result<string>>
   }
   /** A request of a connection. The keys it names are put in on the way out. */
@@ -84,6 +102,10 @@ export interface Platform {
   officialUsage(provider: OfficialProvider, days: number, team?: string): Promise<Result<OfficialUsage>>
   stats(): Promise<Result<Stats>>
   media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: 'toggle' | 'next' | 'previous'): Promise<void> }
+  /** Reads the computer's volume, or changes it first. */
+  volume(cmd?: { value: number } | { muted: boolean }): Promise<Result<Volume>>
+  /** Whether anything here needs to know which app is in front. It is only looked at while this is on. */
+  watchFront(on: boolean): void
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }
   hotkeys(list: { id: string; keys: string }[]): Promise<string[]>
   webhookToken(rotate?: boolean): Promise<string | null>
@@ -96,6 +118,14 @@ export interface Platform {
   /** What a script sent to the webhook, exactly as it came. It goes through parseWebhook here too. */
   on(event: 'incoming', cb: (body: unknown) => void): () => void
   on(event: 'press', cb: (actionId: string) => void): () => void
+  /** Something a paired device asked for, other than a press. */
+  on(event: 'verb', cb: (verb: Verb) => void): () => void
+  /** The name of a device that was just paired. */
+  on(event: 'joined', cb: (name: string) => void): () => void
+  /** How many devices are looking right now. */
+  on(event: 'phones', cb: (n: number) => void): () => void
+  /** The name of the app that came to the front. */
+  on(event: 'front', cb: (app: string) => void): () => void
   on(event: 'hotkey', cb: (id: string) => void): () => void
   on(event: 'mode', cb: (mode: Mode) => void): () => void
 }

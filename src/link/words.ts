@@ -1,0 +1,148 @@
+import { cleanIcon } from '../core/actions'
+
+/**
+ * What a hub tells a paired device, and what a device may ask for. Both sides rebuild what they get from these lists, so
+ * nothing else can travel: no command, no path, no address of a button, no key.
+ */
+export interface Key { id: string; kind: 'button' | 'switch' | 'slider' | 'folder'; label: string; icon: string; color: string; /** The board a folder opens. */ to?: string }
+export interface Board { id: string; name: string; parent?: string; keys: Key[] }
+export type Doing = 'busy' | 'asks' | 'ok' | 'no'
+/** How a key is right now. `soft` means nobody can know and it only says what was pressed last. */
+export interface KeyNow { on?: boolean; soft?: true; value?: number; text?: string; off?: true; doing?: Doing }
+export type CardType = 'next' | 'timer' | 'tasks' | 'dates' | 'reminders' | 'notes' | 'playing' | 'signals' | 'weather' | 'deck'
+export const CARDS: Record<CardType, { name: string; icon: string }> = {
+  next: { name: 'Up next', icon: 'clock' }, timer: { name: 'Timer', icon: 'timer' }, tasks: { name: 'Tasks', icon: 'list-checks' }, dates: { name: 'Dates', icon: 'calendar' },
+  reminders: { name: 'Reminders', icon: 'alarm-clock' }, notes: { name: 'Notes', icon: 'sticky-note' }, playing: { name: 'Now playing', icon: 'music' },
+  signals: { name: 'Signals', icon: 'bell' }, weather: { name: 'Weather', icon: 'cloud-sun' }, deck: { name: 'Deck', icon: 'layout-grid' },
+}
+export interface PhonePage { id: string; name: string; cards: CardType[] }
+export interface Hub {
+  look: { bg: string; surface: string; ink: string; accent: string; dark: boolean; time24: boolean }
+  deck: { pages: string[]; boards: Board[] }
+  /** The page that goes with the app in front, when the person set one. */
+  front: string | null
+  keys: Record<string, KeyNow>
+  tasks: { id: string; title: string; done: boolean; due?: number; dueDay?: boolean }[]
+  dates: { id: string; title: string; at: number; end?: number; allDay?: boolean; kind: 'deadline' | 'event'; done?: boolean; where?: string }[]
+  reminders: { id: string; title: string; at: number }[]
+  notes: { id: string; text: string }[]
+  timer: { label: string; total: number; endsAt?: number; left?: number } | null
+  signals: { id: string; title: string; body?: string; source: string; ts: number; read: boolean; urgent?: boolean }[]
+  playing: { title: string; artist: string; app: string; playing: boolean } | null
+  weather: { place: string; temp: string; text: string; icon: string } | null
+  /** The pages of the phone. Kept on the computer, so every phone and a phone that is paired anew has them. */
+  pages: PhonePage[]
+}
+export type Part = keyof Hub
+
+export const PAGES: PhonePage[] = [
+  { id: 'today', name: 'Today', cards: ['next', 'timer', 'tasks', 'dates'] },
+  { id: 'deck', name: 'Deck', cards: ['deck'] },
+  { id: 'more', name: 'More', cards: ['signals', 'playing', 'notes', 'reminders', 'weather'] },
+]
+
+type Rec = Record<string, unknown>
+const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? v as Rec : {})
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+const id = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 120 ? v : null)
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const when = (v: unknown): v is number => num(v) && v >= 0 && v < 1e14
+const share = (v: unknown): v is number => num(v) && v >= 0 && v <= 1
+const color = (v: unknown, d: string) => (typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v) ? v : d)
+const rows = <T,>(v: unknown, max: number, f: (r: Rec) => T | null): T[] => (Array.isArray(v) ? v.slice(0, max).flatMap((x) => f(rec(x)) ?? []) : [])
+const named = <T extends { id: string; title: string }>(r: Rec, more: Omit<T, 'id' | 'title'>) => { const i = id(r.id); return i && typeof r.title === 'string' ? { id: i, title: r.title.slice(0, 200), ...more } as T : null }
+const KINDS = ['button', 'switch', 'slider', 'folder']
+const DOING = ['busy', 'asks', 'ok', 'no']
+
+/** An id that is there twice cannot safely say which button is meant, so neither is taken. */
+export function cleanBoards(v: unknown): Hub['deck'] {
+  const d = rec(v)
+  const count = new Map<unknown, number>()
+  for (const b of Array.isArray(d.boards) ? d.boards : []) for (const k of Array.isArray(rec(b).keys) ? rec(b).keys as unknown[] : []) { const i = rec(k).id; count.set(i, (count.get(i) ?? 0) + 1) }
+  const boards = new Map<string, Board>()
+  for (const b of rows(d.boards, 100, (r): Board | null => {
+    const i = id(r.id)
+    return i ? { id: i, name: str(r.name, 40), ...(id(r.parent) && { parent: id(r.parent)! }), keys: rows(r.keys, 60, (k): Key | null => {
+      const kid = id(k.id)
+      if (!kid || count.get(kid) !== 1 || !KINDS.includes(k.kind as string) || (k.kind === 'folder' && !id(k.to))) return null
+      return { id: kid, kind: k.kind as Key['kind'], label: str(k.label, 40) || 'Untitled', icon: cleanIcon(k.icon, 'zap'), color: color(k.color, '#ffb454'), ...(k.kind === 'folder' && { to: id(k.to)! }) }
+    }) } : null
+  })) if (!boards.has(b.id)) boards.set(b.id, b)
+  return { pages: (Array.isArray(d.pages) ? d.pages : []).slice(0, 30).filter((p): p is string => typeof p === 'string' && boards.has(p)), boards: [...boards.values()] }
+}
+
+export function cleanPages(v: unknown): PhonePage[] {
+  const seen = new Set<string>()
+  const pages = rows(v, 8, (r): PhonePage | null => {
+    const i = id(r.id)
+    if (!i || seen.has(i)) return null
+    seen.add(i)
+    return { id: i, name: str(r.name, 24) || 'Page', cards: [...new Set((Array.isArray(r.cards) ? r.cards : []).filter((c): c is CardType => typeof c === 'string' && Object.hasOwn(CARDS, c)))] }
+  })
+  return pages.length ? pages : PAGES
+}
+
+const CLEAN: { [K in Part]: (v: unknown) => Hub[K] } = {
+  look: (v) => { const t = rec(v); return { bg: color(t.bg, '#04171c'), surface: color(t.surface, '#0d2b31'), ink: color(t.ink, '#eaf4f1'), accent: color(t.accent, '#ffc861'), dark: t.dark !== false, time24: t.time24 === true } },
+  deck: cleanBoards,
+  front: id,
+  keys: (v) => Object.fromEntries(Object.entries(rec(v)).slice(0, 2000).flatMap(([k, x]): [string, KeyNow][] => {
+    const r = rec(x)
+    return id(k) && k !== '__proto__' ? [[k, { ...(typeof r.on === 'boolean' && { on: r.on }), ...(r.soft === true && { soft: true as const }), ...(share(r.value) && { value: r.value }), ...(typeof r.text === 'string' && { text: r.text.slice(0, 40) }), ...(r.off === true && { off: true as const }), ...(DOING.includes(r.doing as string) && { doing: r.doing as Doing }) }]] : []
+  })),
+  tasks: (v) => rows(v, 200, (r) => named<Hub['tasks'][number]>(r, { done: r.done === true, ...(when(r.due) && { due: r.due }), ...(r.dueDay === true && { dueDay: true }) })),
+  dates: (v) => rows(v, 100, (r) => (when(r.at) ? named<Hub['dates'][number]>(r, { at: r.at, kind: r.kind === 'event' ? 'event' : 'deadline', ...(when(r.end) && { end: r.end }), ...(r.allDay === true && { allDay: true }), ...(r.done === true && { done: true }), ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 120) }) }) : null)),
+  reminders: (v) => rows(v, 60, (r) => (when(r.at) ? named<Hub['reminders'][number]>(r, { at: r.at }) : null)),
+  notes: (v) => rows(v, 40, (r) => (id(r.id) && typeof r.text === 'string' ? { id: r.id as string, text: r.text.slice(0, 4000) } : null)),
+  timer: (v) => { const t = rec(v); return num(t.total) && t.total > 0 && (when(t.endsAt) || when(t.left)) ? { label: str(t.label, 80), total: t.total, ...(when(t.endsAt) ? { endsAt: t.endsAt } : { left: t.left as number }) } : null },
+  signals: (v) => rows(v, 40, (r) => (when(r.ts) ? named<Hub['signals'][number]>(r, { source: str(r.source, 40), ts: r.ts, read: r.read === true, ...(typeof r.body === 'string' && r.body && { body: r.body.slice(0, 400) }), ...(r.urgent === true && { urgent: true }) }) : null)),
+  playing: (v) => { const p = rec(v); return typeof p.title === 'string' && p.title ? { title: p.title.slice(0, 200), artist: str(p.artist, 200), app: str(p.app, 60), playing: p.playing === true } : null },
+  weather: (v) => { const w = rec(v); return typeof w.temp === 'string' && w.temp ? { place: str(w.place, 60), temp: w.temp.slice(0, 12), text: str(w.text, 80), icon: cleanIcon(w.icon, 'cloud') } : null },
+  pages: cleanPages,
+}
+export const PARTS = Object.keys(CLEAN) as Part[]
+export function cleanHub(v: unknown): Hub {
+  const s = rec(v)
+  const hub = Object.fromEntries(PARTS.map((p) => [p, CLEAN[p](s[p])])) as unknown as Hub
+  // Only what is really there: a state for a key nobody was given would say that the key exists.
+  const known = new Set(hub.deck.boards.flatMap((b) => b.keys.map((k) => k.id)))
+  hub.keys = Object.fromEntries(Object.entries(hub.keys).filter(([k]) => known.has(k)))
+  if (hub.front && !hub.deck.boards.some((b) => b.id === hub.front)) hub.front = null
+  return hub
+}
+/** The parts that arrived, made safe. A part that did not arrive stays as it was. */
+export const cleanParts = (v: unknown): Partial<Hub> => { const s = rec(v); return Object.fromEntries(PARTS.filter((p) => Object.hasOwn(s, p)).map((p) => [p, CLEAN[p](s[p])])) }
+
+export type Verb =
+  | { do: 'press'; id: string }
+  | { do: 'slide'; id: string; value: number }
+  | { do: 'task'; text: string }
+  | { do: 'tick'; id: string; done: boolean }
+  | { do: 'note'; text: string }
+  | { do: 'remind'; text: string; at: number }
+  | { do: 'timer'; minutes: number }
+  | { do: 'stop' } | { do: 'pause' } | { do: 'resume' }
+  | { do: 'done'; id: string } | { do: 'later'; id: string; minutes: number } | { do: 'read' }
+  | { do: 'media'; cmd: 'toggle' | 'next' | 'previous' }
+  | { do: 'pages'; pages: PhonePage[] }
+
+/** One thing a device may ask for, rebuilt. Anything else is nothing. */
+export function cleanVerb(v: unknown): Verb | null {
+  const r = rec(v)
+  const i = id(r.id)
+  const text = typeof r.text === 'string' ? r.text.replace(/\p{Bidi_Control}/gu, '').trim() : ''
+  switch (r.do) {
+    case 'press': case 'done': return i ? { do: r.do, id: i } : null
+    case 'slide': return i && share(r.value) ? { do: 'slide', id: i, value: r.value } : null
+    case 'task': return text && text.length <= 200 ? { do: 'task', text } : null
+    case 'tick': return i && typeof r.done === 'boolean' ? { do: 'tick', id: i, done: r.done } : null
+    case 'note': return text && text.length <= 4000 ? { do: 'note', text } : null
+    case 'remind': return text && text.length <= 200 && when(r.at) ? { do: 'remind', text, at: r.at } : null
+    case 'timer': return num(r.minutes) && r.minutes > 0 && r.minutes <= 1440 ? { do: 'timer', minutes: r.minutes } : null
+    case 'later': return i && num(r.minutes) && r.minutes >= 1 && r.minutes <= 10080 ? { do: 'later', id: i, minutes: r.minutes } : null
+    case 'stop': case 'pause': case 'resume': case 'read': return { do: r.do }
+    case 'media': return r.cmd === 'toggle' || r.cmd === 'next' || r.cmd === 'previous' ? { do: 'media', cmd: r.cmd } : null
+    case 'pages': return Array.isArray(r.pages) && r.pages.length ? { do: 'pages', pages: cleanPages(r.pages) } : null
+    default: return null
+  }
+}

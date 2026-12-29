@@ -12,7 +12,7 @@ const NEEDS_DESKTOP = 'This needs the Pharos desktop app.'
 const no = <T>(error = NEEDS_DESKTOP): Promise<Result<T>> => Promise.resolve({ ok: false, error })
 const caps: Caps = {
   desktop: false, secureSecrets: false, tray: false, hotkeys: false, commands: false, stats: false, nowPlaying: false,
-  logs: false, webhook: false, phone: false, gmail: false, usageApi: false,
+  logs: false, webhook: false, phone: false, system: false, gmail: false, usageApi: false,
 }
 
 // Browser secrets live for this tab only, unless the person ticks "remember".
@@ -75,6 +75,8 @@ export function webPlatform(role: Role = 'main'): Platform {
     officialUsage: () => no(),
     stats: () => no(),
     media: { read: () => no(), send: async () => {} },
+    volume: () => no(),
+    watchFront: () => {},
     settings: { get: async () => null, set: () => no() },
     hotkeys: async () => [],
     webhookToken: async () => null,

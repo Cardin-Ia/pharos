@@ -5,7 +5,7 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'press', 'hotkey', 'mode']
+const EVENTS = ['tick', 'incoming', 'press', 'hotkey', 'mode', 'verb', 'joined', 'phones', 'front']
 const mac = process.platform === 'darwin'
 
 const bridge: Platform = {
@@ -13,7 +13,7 @@ const bridge: Platform = {
   role,
   caps: {
     desktop: true, secureSecrets: true, tray: true, hotkeys: true, commands: true, stats: true,
-    nowPlaying: mac || process.platform === 'win32', logs: true, webhook: true, phone: true, gmail: true, usageApi: true,
+    nowPlaying: mac || process.platform === 'win32', logs: true, webhook: true, phone: true, system: mac || process.platform === 'win32', gmail: true, usageApi: true,
   },
   openUrl: (url) => tell('openUrl', url),
   erase: () => call('erase'),
@@ -22,7 +22,7 @@ const bridge: Platform = {
   secrets: { set: (n, v) => call('secrets.set', n, v), clear: (n) => call('secrets.clear', n), present: () => call('secrets.present') },
   deck: {
     approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
-    begin: (id) => call('deck.begin', id), runStep: (run, i) => call('deck.runStep', run, i),
+    begin: (id, half) => call('deck.begin', id, half), runStep: (run, i) => call('deck.runStep', run, i),
   },
   ask: (link, ask) => call('ask', link, ask),
   keep: (name, value, hosts) => call('keep', name, value, hosts),
@@ -35,6 +35,8 @@ const bridge: Platform = {
   officialUsage: (p, days, team) => call('officialUsage', p, days, team),
   stats: () => call('stats'),
   media: { read: () => call('media.read'), send: (c) => call('media.send', c) },
+  volume: (cmd) => call('volume', cmd),
+  watchFront: (on) => tell('watchFront', on),
   settings: { get: () => call('settings.get'), set: (p) => call('settings.set', p) },
   hotkeys: (list) => call('hotkeys', list),
   webhookToken: (rotate) => call('webhookToken', rotate),

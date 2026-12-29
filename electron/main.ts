@@ -35,7 +35,7 @@ function start() {
   if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
   const windows = createWindows(iconFile('icon.png'))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
-  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, nativeNotifications: true }
+  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, nativeNotifications: true }
   let settings: DesktopSettings = { ...defaults, ...settingsFile.load() }
 
   serve()
@@ -60,7 +60,15 @@ function start() {
       encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
     },
     incoming: (body) => windows.send('main', 'incoming', body),
-    press: (id) => from('press', id, { kind: 'phone', id }),
+    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => windows.send('main', 'front', name),
+    link: {
+      // Only the website itself. A test may bring its own address.
+      sites: ['https://cardin-ia.github.io', ...(testing && process.env.PHAROS_SITE ? [process.env.PHAROS_SITE] : [])],
+      act: (v) => (v.do === 'press' ? from('press', v.id, { kind: 'phone', id: v.id }) : windows.send('main', 'verb', v)),
+      joined: (name) => windows.send('main', 'joined', name),
+      watching: (n) => windows.send('main', 'phones', n),
+      allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use your deck?`, detail: `It is a page or program on this computer: ${site}\n\nIt can press the buttons you share with paired devices, and see your tasks, dates and signals. You can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
+    },
   })
 
   const request: Platform['request'] = async (s) => {
@@ -121,7 +129,7 @@ function start() {
       const next: DesktopSettings = {
         launchAtLogin: patch.launchAtLogin ?? settings.launchAtLogin, startHidden: patch.startHidden ?? settings.startHidden,
         nativeNotifications: patch.nativeNotifications ?? settings.nativeNotifications,
-        webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone),
+        webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
       }
       await parts.serve(next)
       apply(next)
@@ -151,13 +159,14 @@ function start() {
       else if (cmd === 'quit') app.quit()
     },
     solid: (role, on) => windows.solid(role, on === true),
-    'deck.begin': (_, id: string) => {
+    'deck.begin': (_, id: string, half?: 'off') => {
       const o = origins.get(id)
       origins.delete(id)
-      return deck.begin(id, o && o.until > Date.now() ? o.source : 'local')
+      return deck.begin(id, o && o.until > Date.now() ? o.source : 'local', half === 'off' ? 'off' : undefined)
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
     'media.send': (_, cmd) => parts.media.send(cmd),
+    volume: (_, cmd) => parts.system.volume(cmd && typeof cmd === 'object' ? cmd : undefined),
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
@@ -187,6 +196,7 @@ function start() {
     tokens: () => parts.tokens(),
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
+    watchFront: (_, on) => parts.system.watch(on === true),
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),

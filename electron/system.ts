@@ -1,0 +1,137 @@
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { Result, Volume } from '../src/platform/types'
+
+/**
+ * The computer's own volume, and which app is in front. Neither needs a permission. Of the app in front only its name is
+ * looked at, never the title of a window, and it is not written down anywhere.
+ */
+const PS = `$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+Add-Type -TypeDefinition @'
+using System; using System.Diagnostics; using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IVol { int a(); int b(); int c(); int d(); int SetScalar(float v, IntPtr x); int e(); int GetScalar(out float v); int f(); int g(); int h(); int i(); int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, IntPtr x); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDev { int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IEnum { int a(); int GetDefault(int flow, int role, out IDev d); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
+public static class Sys {
+  static IVol Vol() { IDev d; object o; var id = typeof(IVol).GUID; Marshal.ThrowExceptionForHR(((IEnum)new Enumerator()).GetDefault(0, 1, out d)); Marshal.ThrowExceptionForHR(d.Activate(ref id, 23, IntPtr.Zero, out o)); return (IVol)o; }
+  public static string Read() { float v; bool m; var s = Vol(); Marshal.ThrowExceptionForHR(s.GetScalar(out v)); Marshal.ThrowExceptionForHR(s.GetMute(out m)); return Math.Round(v * 100) + " " + (m ? 1 : 0); }
+  public static void Set(int v) { Marshal.ThrowExceptionForHR(Vol().SetScalar(v / 100f, IntPtr.Zero)); }
+  public static void Mute(bool m) { Marshal.ThrowExceptionForHR(Vol().SetMute(m, IntPtr.Zero)); }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static string Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == 0 ? "" : Process.GetProcessById((int)pid).ProcessName; }
+}
+'@
+while($null -ne ($c=[Console]::In.ReadLine())){try{$p=$c.Split(' ')
+switch($p[0]){'read'{}'set'{[Sys]::Set([int]$p[1])}'mute'{[Sys]::Mute($p[1] -eq '1')}'front'{[Console]::Out.WriteLine([Sys]::Front());continue}}
+if($p[0] -ne 'front'){[Console]::Out.WriteLine([Sys]::Read())}
+}catch{[Console]::Out.WriteLine('error')}}`
+
+const NONE = 'This sound output does not let its volume be read.'
+/** "40 0" from Windows. */
+export function readWindows(line: string): Result<Volume> {
+  const m = /^(\d{1,3}) ([01])$/.exec(line)
+  return m ? { ok: true, data: { value: Math.min(100, +m[1]!) / 100, muted: m[2] === '1' } } : { ok: false, error: NONE }
+}
+/** "output volume:40, input volume:75, alert volume:100, output muted:false" from a Mac. Some outputs, like a TV, say "missing value". */
+export function readMac(text: string): Result<Volume> {
+  const v = /output volume:(\d+)/.exec(text)
+  return v ? { ok: true, data: { value: Math.min(100, +v[1]!) / 100, muted: /output muted:true/.test(text) } } : { ok: false, error: NONE }
+}
+export const macName = (text: string) => /="([^"\n]{1,80})"\s*$/.exec(text)?.[1] ?? null
+
+interface Options {
+  platform: NodeJS.Platform
+  start?: () => ChildProcessWithoutNullStreams
+  run?: (file: string, args: string[]) => Promise<string>
+  /** Hears the name of the app in front each time it changes. */
+  front?(app: string): void
+  patience?: number; rest?: number; every?: number
+}
+/** Windows keeps one quiet helper alive while it is needed, since starting one each time is slow. */
+export function createSystem({ platform, front, patience = 10_000, rest = 30_000, every = 2000, ...o }: Options) {
+  const start = o.start ?? (() => spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')], { windowsHide: true }))
+  const run = o.run ?? ((file: string, args: string[]) => new Promise<string>((yes, no) => { execFile(file, args, { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
+  let helper: ChildProcessWithoutNullStreams | null = null
+  let waiting: ((line: string) => void)[] = []
+  let text = ''
+  let bed: ReturnType<typeof setTimeout> | undefined
+  let watch: ReturnType<typeof setInterval> | undefined
+  let last = ''
+
+  function sleep() {
+    clearTimeout(bed)
+    const h = helper
+    helper = null; text = ''
+    for (const w of waiting.splice(0)) w('error')
+    h?.kill()
+  }
+  function ask(line: string) {
+    if (!helper) {
+      const h = start()
+      helper = h
+      const gone = () => { if (helper === h) sleep() }
+      h.on('error', gone); h.on('exit', gone); h.stdin.on('error', gone)
+      h.stderr.resume()
+      h.stdout.setEncoding('utf8')
+      h.stdout.on('data', (d: string) => {
+        if (helper !== h) return
+        text += d
+        for (let i; (i = text.indexOf('\n')) >= 0;) { waiting.shift()?.(text.slice(0, i).trim()); text = text.slice(i + 1) }
+      })
+    }
+    clearTimeout(bed)
+    bed = setTimeout(sleep, rest)
+    return new Promise<string>((yes) => {
+      const slow = setTimeout(sleep, patience)
+      waiting.push((l) => { clearTimeout(slow); yes(l) })
+      helper!.stdin.write(`${line}\n`)
+    })
+  }
+  const mac = (script: string) => run('/usr/bin/osascript', ['-e', script])
+  async function volume(cmd?: { value: number } | { muted: boolean }): Promise<Result<Volume>> {
+    // Only a whole number or a yes or no ever reaches a script.
+    const set = cmd && 'value' in cmd ? Math.round(Math.min(1, Math.max(0, Number(cmd.value) || 0)) * 100) : null
+    const mute = cmd && 'muted' in cmd ? cmd.muted === true : null
+    try {
+      if (platform === 'win32') return readWindows(await ask(set !== null ? `set ${set}` : mute !== null ? `mute ${+mute}` : 'read'))
+      if (platform !== 'darwin') return { ok: false, error: 'The volume can be changed on Windows and Mac.' }
+      if (set !== null) await mac(`set volume output volume ${set}`)
+      if (mute !== null) await mac(`set volume output muted ${mute}`)
+      return readMac(await mac('get volume settings'))
+    } catch { return { ok: false, error: NONE } }
+  }
+  async function app(): Promise<string | null> {
+    try {
+      if (platform === 'win32') { const n = await ask('front'); return n && n !== 'error' ? n.slice(0, 80) : null }
+      if (platform === 'darwin') return macName(await run('/usr/bin/lsappinfo', ['info', '-only', 'name', await run('/usr/bin/lsappinfo', ['front'])]))
+    } catch { /* Not known right now. */ }
+    return null
+  }
+  let looking = false
+  async function look() {
+    if (looking) return
+    looking = true
+    const now = await app()
+    looking = false
+    // Pharos itself does not count, or opening it to look at the deck would change the page.
+    if (!watch || !now || now === last || /^(pharos|electron)$/i.test(now)) return
+    last = now
+    front?.(now)
+  }
+  return {
+    volume,
+    /** Looks at the app in front every two seconds, for as long as somebody needs it. */
+    watch(on: boolean) {
+      if (platform !== 'win32' && platform !== 'darwin') return
+      if (!on) { clearInterval(watch); watch = undefined; last = ''; return }
+      watch ??= setInterval(() => void look(), every)
+      void look()
+    },
+    stop() { clearInterval(watch); watch = undefined; sleep() },
+  }
+}

@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import type { DesktopSettings } from '../src/platform/types'
 import { jsonFile } from './files'
 import { createLogs } from './logs'
-import { createPhone, lanAddress } from './phone'
+import { createPhone, lanAddress, type SavedDevice } from './phone'
 import { phonePage } from './phone-page'
 import { createSecrets } from './secrets'
+import { createSystem } from './system'
 import { createMedia, createStats, type Self } from './stats'
 import { createUsage } from './usage'
 import { startWebhook } from './webhook'
@@ -15,25 +17,33 @@ interface Dependencies {
   self(): Self
   fetch: typeof fetch
   incoming(body: unknown): void
-  press(id: string): void
+  /** What paired devices ask for, and what the person should hear about them. */
+  link: Pick<Parameters<typeof createPhone>[0], 'act' | 'allow' | 'joined' | 'watching' | 'sites'>
+  front(app: string): void
+  /** The picture a phone puts on its home screen. */
+  icon: string
   /** Only for tests, on machines without a home network. */
   phoneHost?: string
 }
 interface Server { port: number; close(): Promise<void> }
 
+const picture = (path: string) => { try { return readFileSync(path) } catch { return undefined } }
+
 /** The modules behind the desktop features, put together in one place. */
-export function createParts({ data, vault, self, fetch, incoming, press, phoneHost }: Dependencies) {
+export function createParts({ data, vault, self, fetch, incoming, link, front, icon, phoneHost }: Dependencies) {
   const secrets = createSecrets({ path: data('keys.json'), vault })
   const logs = createLogs()
   const media = createMedia({ platform: process.platform })
+  const system = createSystem({ platform: process.platform, front })
   const stats = createStats({ self, folder: data('.') })
-  const devices = jsonFile<Parameters<Parameters<typeof createPhone>[0]['store']['save']>[0]>(data('phones.json'), [])
-  const phone = createPhone({ page: phonePage, press, host: phoneHost, store: { load: devices.load, save: devices.save } })
+  const devices = jsonFile<SavedDevice[]>(data('phones.json'), [])
+  const phone = createPhone({ page: phonePage, icon: picture(icon), vault, host: phoneHost, store: { load: devices.load, save: devices.save }, ...link })
   let phoneServer: Server | null = null
   let phoneAt: string | undefined
   /** Set while the phone deck should be up, also when the network is away and it cannot be. */
   let phonePort: number | null = null
   let webhook: Server | null = null
+  let site: Server | null = null
   let busy: Promise<unknown> = Promise.resolve()
 
   function token(rotate = false): string | null {
@@ -71,7 +81,7 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
 
   return {
     secrets,
-    media, stats,
+    media, stats, system,
     phone: {
       ...phone,
       async info(fresh: boolean) {
@@ -88,11 +98,12 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
         if (s.webhook.enabled && !token()) throw new Error('This computer has no safe place for the webhook token.')
         webhook = await match(webhook, s.webhook, (port) => startWebhook({ port, token: () => secrets.own.get('webhook'), incoming }))
         phoneServer = await match(phoneServer, s.phone, openPhone)
+        site = await match(site, s.site, (port) => phone.start(port, true))
       })
       busy = run.catch(() => {})
       return run
     },
     erase: async () => { secrets.erase(); phone.erase() },
-    stop: () => { clearInterval(mending); media.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close() },
+    stop: () => { clearInterval(mending); media.stop(); system.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close(); void site?.close() },
   }
 }
