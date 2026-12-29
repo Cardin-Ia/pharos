@@ -21,6 +21,7 @@ import { Dashboard } from '../ui/Grid'
 import { SignalCenter } from '../ui/Signals'
 import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
 import { Strips } from '../ui/Strips'
+import { WidgetOptions } from '../ui/WidgetOptions'
 import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
@@ -48,7 +49,7 @@ function Sheets() {
   }, [])
   return (
     <>
-      <WidgetSheet /><SignalCenter /><TokenSheet />
+      <WidgetSheet /><WidgetOptions /><SignalCenter /><TokenSheet />
       <Suspense>
         {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}
         {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
@@ -72,6 +73,8 @@ function useKeys() {
       if (e.key === 'Escape') { if (useUi.getState().editing) ui({ editing: false }); else if (!board) setMode('dashboard'); return }
       if (id) {
         e.preventDefault()
+        // A key held down is one press.
+        if (e.repeat) return
         if (id === 'signals' || id === 'numbers' || id === 'rules') ui({ sheet: id })
         if (id === 'looks') ui({ sheet: 'themes' })
         if (id === 'settings') openSettings('general')

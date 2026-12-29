@@ -9,12 +9,12 @@ const sig = (o: Partial<Notif> = {}): Notif => ({ id: 'a', title: 'Build failed 
 describe('rules', () => {
   it('never lets something from outside run a command, open a page or send a request', () => {
     const run = { steps: [{ type: 'command', command: 'deploy' }] as never }
-    for (const t of [{ type: 'signal' }, { type: 'song' }, { type: 'deadline', hours: 3 }] as const) {
+    for (const t of [{ type: 'signal' }, { type: 'song' }, { type: 'deadline', hours: 3 }, { type: 'focus', what: 'start' }, { type: 'focus', what: 'end' }, { type: 'task' }] as const) {
       expect(mayRun(t, run)).toBe(false)
       for (const s of [{ type: 'app', target: 'x' }, { type: 'file', path: 'x' }, { type: 'script', path: 'x' }, { type: 'url', url: 'https://x' }, { type: 'request', method: 'POST', url: 'https://x' }]) expect(mayRun(t, { steps: [{ type: 'theme', theme: 'a' }, s] as never })).toBe(false)
       expect(mayRun(t, { steps: [{ type: 'timer', minutes: 5 }, { type: 'theme', theme: 'fog' }] })).toBe(true)
     }
-    for (const t of [{ type: 'time', at: 540, days: [] }, { type: 'focus', what: 'end' }, { type: 'task' }, { type: 'open' }] as const) expect(mayRun(t as never, run)).toBe(true)
+    for (const t of [{ type: 'time', at: 540, days: [] }, { type: 'open' }] as const) expect(mayRun(t as never, run)).toBe(true)
   })
   it('matches signals by source, kind and words, and never one that a rule sent', () => {
     expect(fits({ type: 'signal', source: 'webhook', words: 'failed main' }, { type: 'signal', n: sig() })).toBe(true)

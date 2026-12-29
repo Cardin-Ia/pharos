@@ -1,5 +1,6 @@
 import { findAction } from '../core/actions'
 import { closeTo, fill, fits, mayRun, onTime, type Happening } from '../core/rules'
+import { quietNow } from '../core/notify'
 import type { Rule } from '../core/types'
 import { caps } from '../platform'
 import { useData } from '../store/data'
@@ -25,23 +26,31 @@ export function mayAct(id: string, now: number): boolean {
   return true
 }
 
+/** Something a rule should do that is no longer there. Said once, so it does not fail without a word. */
+const lost = (r: Rule, what: string, id: string) => notify({ title: `The rule "${r.name}" has lost its ${what}`, body: `It was deleted. Pick another one in Rules.`, source: 'Rules', kind: 'warning', rule: true, dedupeKey: `rule-lost:${r.id}:${what}:${id}` })
+
 /** Does what a rule says. `said` is what set it off, only ever used as text. */
 export async function carryOut(r: Rule, said: Record<string, string>, now = Date.now(), key?: string): Promise<void> {
   if (!mayAct(r.id, now)) return
   useRules.setState((s) => ({ ran: { ...Object.fromEntries(Object.entries(s.ran).filter(([, t]) => now - t < 120 * 86400e3)), [r.id]: now, ...(key && { [key]: now }) } }))
   // Only a rule by the clock is like a reminder the person set. The others wait during quiet hours like any signal.
-  const own = r.when.type === 'time'
+  await act(r, said, r.when.type === 'time', now)
+}
+/** The person wants to see what it does. That is no reason to hold back, and it does not count as having run. */
+export const tryOut = (r: Rule, said: Record<string, string>) => act(r, said, true, Date.now())
+
+async function act(r: Rule, said: Record<string, string>, own: boolean, now: number) {
   for (const e of r.then) {
     switch (e.type) {
       case 'notify': notify({ title: fill(e.title, said) || r.name, body: e.body && fill(e.body, said), source: 'Rules', kind: 'info', priority: e.priority, own, rule: true, button: e.button }); break
-      case 'say': speak(fill(e.text, said)); break
-      case 'theme': if (findTheme(e.theme, settings().customThemes).id === e.theme) settings().set({ theme: e.theme, background: null }); break
-      case 'profile': { const l = useLayout.getState(); const p = l.profiles.find((x) => x.id === e.profile); if (p && l.active !== p.id) { l.setProfile(p.id); toast(`${r.name}: ${p.name} layout`) } break }
+      case 'say': if (own || !quietNow(settings(), new Date(now))) speak(fill(e.text, said)); break
+      case 'theme': if (findTheme(e.theme, settings().customThemes).id === e.theme) settings().set({ theme: e.theme, background: null }); else lost(r, 'look', e.theme); break
+      case 'profile': { const l = useLayout.getState(); const p = l.profiles.find((x) => x.id === e.profile); if (!p) lost(r, 'layout', e.profile); else if (l.active !== p.id) { l.setProfile(p.id); toast(`${r.name}: ${p.name} layout`) } break }
       case 'mode': if (e.mode !== 'tray' || caps.tray) setMode(e.mode); break
       case 'dnd': if (settings().dnd !== (e.value === 'on')) toggleDnd(e.value); break
       case 'button': {
         const a = findAction(useDeck.getState(), e.id)
-        if (!a) { notify({ title: `The rule "${r.name}" has lost its button`, body: 'It was deleted from the deck. Pick another one in Rules.', source: 'Rules', kind: 'warning', rule: true, dedupeKey: `rule-lost:${r.id}:${e.id}` }); break }
+        if (!a) { lost(r, 'button', e.id); break }
         // What came from outside never starts anything by itself. It is offered, and a press does it.
         if (mayRun(r.when, a) && isTrusted(a)) await runAction(a.id, 'rule')
         else notify({ title: `${r.name}: ready to press "${a.label}"`, body: said.title, source: 'Rules', kind: 'info', priority: 'high', rule: true, button: a.id })
@@ -54,6 +63,8 @@ function happened(h: Happening, said: Record<string, string>) {
   for (const r of useRules.getState().rules) if (r.on && fits(r.when, h)) void carryOut(r, said).catch((e) => console.error(e))
 }
 
+/** How long after the page was opened taking the lead still counts as opening it. */
+const OPENING = 30e3
 let looked = 0
 /** Rules that go by the clock or by a due date. Called once a second. */
 export function checkRules(now: number) {
@@ -70,19 +81,31 @@ export function checkRules(now: number) {
 
 /** Listens for the things rules can wait for. Runs in the one window that leads. */
 export function watchRules() {
-  onArrival((n) => { if (!n.rule) happened({ type: 'signal', n }, { title: n.title, source: n.source }) })
-  let song = ''
+  // One that was put off has set its rules off already, when it first came in.
+  onArrival((n) => { if (!n.rule && !n.woken) happened({ type: 'signal', n }, { title: n.title, source: n.source }) })
+  // What is already playing when Pharos opens did not just start.
+  let song: string | null = null
   useLive.subscribe((s) => {
     const m = s.media.data
+    if (!s.media.okAt) return
     const id = m?.playing ? `${m.title}\n${m.artist}` : ''
-    if (!id || id === song) return
+    const first = song === null
+    if (first) song = id
+    if (first || !id || id === song) return
     song = id
     happened({ type: 'song', title: m!.title, artist: m!.artist ?? '' }, { title: m!.title, artist: m!.artist ?? '' })
   })
+  let begun = useData.getState().timer?.id
+  // A time ahead of the clock can only come from a file, and is not something that just happened.
+  const justNow = (at: number, ago: number) => { const t = Date.now() - at; return t > -1000 && t < ago }
   useData.subscribe((s, was) => {
-    if (s.timer?.kind === 'work' && s.timer.id !== was.timer?.id && s.timer.endsAt) happened({ type: 'focus', what: 'start' }, { title: s.timer.label ?? 'Focus' })
-    if (s.focusLog.length > was.focusLog.length && Date.now() - (s.focusLog.at(-1)?.at ?? 0) < 5 * 60e3) happened({ type: 'focus', what: 'end' }, { title: s.focusLog.at(-1)!.label ?? 'Focus' })
-    if (s.tasks !== was.tasks) for (const t of s.tasks) if (t.done && t.doneAt && Date.now() - t.doneAt < 5000 && was.tasks.some((o) => o.id === t.id && !o.done)) happened({ type: 'task', title: t.title }, { title: t.title })
+    if (s.timer?.kind === 'work' && s.timer.id !== was.timer?.id && s.timer.id !== begun && s.timer.endsAt) { begun = s.timer.id; happened({ type: 'focus', what: 'start' }, { title: s.timer.label ?? 'Focus' }) }
+    // Not by how many there are, because a full list stays as long as it was.
+    const last = s.focusLog.at(-1)
+    if (last && last.at > (was.focusLog.at(-1)?.at ?? 0) && justNow(last.at, 5 * 60e3)) happened({ type: 'focus', what: 'end' }, { title: last.label ?? 'Focus' })
+    if (s.tasks !== was.tasks) for (const t of s.tasks) if (t.done && t.doneAt && justNow(t.doneAt, 5000) && was.tasks.some((o) => o.id === t.id && !o.done)) happened({ type: 'task', title: t.title }, { title: t.title })
   })
-  happened({ type: 'open' }, {})
+  // A tab can take the lead long after it was opened, when another one closes. Loading the page again is not opening it either.
+  const how = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type
+  if (performance.now() < OPENING && how !== 'reload') happened({ type: 'open' }, {})
 }

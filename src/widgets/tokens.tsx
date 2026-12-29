@@ -19,6 +19,8 @@ export const PROVIDERS: { id: Provider; name: string; company: string; swatch: s
   { id: 'claude', name: 'Claude', company: 'Claude', swatch: 's1' }, { id: 'codex', name: 'Codex', company: 'OpenAI', swatch: 's2' },
   { id: 'gemini', name: 'Gemini', company: 'Gemini', swatch: 's3' }, { id: 'grok', name: 'Grok', company: 'Grok', swatch: 's4' },
 ]
+import { useOptions } from './options'
+
 const modelLabel = (m: ModelId) => `${PROVIDERS.find((p) => p.id === m.provider)!.name} · ${m.id}`
 const swatchOf = (p: Provider) => PROVIDERS.find((x) => x.id === p)!.swatch
 type Split = Record<Provider, Totals>
@@ -133,9 +135,12 @@ const Legend = ({ buckets }: { buckets: UsageBucket[] }) => <div className="lege
 export function Tokens() {
   const { buckets, prices, today } = useUsage()
   const { budget } = useSettings()
-  const [range, setRange] = useState<Range>('day')
+  const first = useOptions('tokens').range as Range
+  // Another choice here only lasts until the page is opened again. The first one comes from the settings of the widget.
+  const [picked, setRange] = useState<{ range: Range; first: Range } | null>(null)
+  const range = picked?.first === first ? picked.range : first
   if (!buckets) return <NoData />
-  return <TokensSmall {...{ buckets, prices, budget, range, setRange, today }} />
+  return <TokensSmall {...{ buckets, prices, budget, range, setRange: (r: Range) => setRange({ range: r, first }), today }} />
 }
 type BudgetSet = { on: boolean; amount: number; period: 'week' | 'month' }
 function BudgetBar({ buckets, prices, budget, today }: { buckets: UsageBucket[]; prices: Map<string, Price>; budget: BudgetSet; today: string }) {

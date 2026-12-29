@@ -22,6 +22,8 @@ const Figure = lazy(() => import('./Figure'))
 
 /** What a buddy never stands in front of. */
 const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside'
+/** The last thing it was asked to say. What was asked while it was still loading gets said once it is here. */
+let heard = 0
 const slotBox = () => {
   for (const el of document.querySelectorAll('[data-buddy-slot]')) {
     const r = el.getBoundingClientRect()
@@ -173,8 +175,7 @@ export default function Buddy() {
   const say = useCallback((text: string) => setSays((s) => ({ text, n: (s?.n ?? 0) + 1 })), [])
   useEffect(() => { if (!says) return; const t = setTimeout(() => setSays(null), Math.max(3600, 1800 + says.text.length * 60)); return () => clearTimeout(t) }, [says])
   const spoken = useUi((s) => s.spoken)
-  const heard = useRef(spoken?.n)
-  useEffect(() => { if (!spoken || spoken.n === heard.current) return; heard.current = spoken.n; look(); say(spoken.text) }, [spoken, say, look])
+  useEffect(() => { if (!spoken || spoken.n <= heard) return; heard = spoken.n; if (Date.now() - spoken.at > 10_000) return; look(); say(spoken.text) }, [spoken, say, look])
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; celebrate(brain.current); say(who.done) }, [cheers, say, who])
   const known = useRef(id)

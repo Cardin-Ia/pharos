@@ -14,8 +14,8 @@ import { chartKeys, compact, cx, Dialog, Empty, IconButton, money, Segmented, us
 type Metric = 'focus' | 'tasks' | 'github' | 'tokens'
 const date = (t: number, o: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString(undefined, o)
 
-/** What was spent on tokens on each day, from the logs this device has read. */
-function useTokenDays(): Days | null {
+/** What was used and spent on each day, from the logs this device has read. */
+function useTokenDays(): { cost: Days; count: Days } | null {
   const feed = useFeed('tokens').data?.buckets
   const imported = useBulk((s) => s.imported?.buckets)
   const { prices, codexFast } = useSettings()
@@ -25,11 +25,12 @@ function useTokenDays(): Days | null {
     const index = indexPrices(mergePrices(prices), codexFast)
     const by = new Map<string, typeof buckets>()
     for (const b of buckets) { const l = by.get(b.day); if (l) l.push(b); else by.set(b.day, [b]) }
-    return new Map([...by].map(([day, l]) => [day, totals(l, index).cost]))
+    const all = [...by].map(([day, l]) => [day, totals(l, index)] as const)
+    return { cost: new Map(all.map(([day, t]) => [day, t.cost])), count: new Map(all.map(([day, t]) => [day, t.input + t.output + t.cacheRead + t.cacheWrite])) }
   }, [buckets, prices, codexFast])
 }
 
-function Year({ days, now, unit }: { days: Days; now: number; unit: (n: number) => string }) {
+function Year({ days, now, unit, also }: { days: Days; now: number; unit: (n: number) => string; /** Tokens of a day, which can be there without a price. */ also?: Days }) {
   const grid = useMemo(() => yearGrid(days, now), [days, now])
   const flat = grid.flat()
   const [tip, setTip] = useState<number | null>(null)
@@ -48,19 +49,22 @@ function Year({ days, now, unit }: { days: Days; now: number; unit: (n: number) 
           {flat.map((x, i) => <i key={x.day} data-i={i} data-l={x.level || undefined} className={cx(tip === i && 'at')} />)}
         </div>
       </div>
-      <figcaption><b aria-live="polite">{tip === null ? 'Today' : date(c.t, { weekday: 'short', month: 'short', day: 'numeric' })}: {c.n ? unit(c.n) : 'nothing'}</b><span className="year-key" aria-hidden>Less <i /><i data-l="1" /><i data-l="2" /><i data-l="3" /><i data-l="4" /> More</span></figcaption>
+      <figcaption><b aria-live="polite">{tip === null ? 'Today' : date(c.t, { weekday: 'short', month: 'short', day: 'numeric' })}: {c.n ? unit(c.n) : also?.get(c.day) ? 'no price known' : 'nothing'}{!!also?.get(c.day) && `, ${compact(also.get(c.day)!)} tokens`}</b><span className="year-key" aria-hidden>Less <i /><i data-l="1" /><i data-l="2" /><i data-l="3" /><i data-l="4" /> More</span></figcaption>
     </figure>
   )
 }
 
 /** Two weeks next to each other. The thin bar is the week before. */
-function Pair({ name, now, was, show, than }: { name: string; now: number; was: number; show: (n: number) => string; than: string }) {
+function Pair({ name, now, was: before, show, than }: { name: string; now: number | null; was: number | null; show: (n: number) => string; than: string }) {
+  // Nobody counted back then, which is not the same as nothing.
+  if (now === null) return <li><span>{name}</span><b>No data</b><small>nothing was recorded for this week</small></li>
+  const was = before ?? 0
   const top = Math.max(now, was, 0.01)
   const d = now - was
   return (
     <li><span>{name}</span><b>{show(now)}</b>
       <span className="pair-bars" aria-hidden><i style={{ width: `${(now / top) * 100}%` }} /><i style={{ width: `${(was / top) * 100}%` }} /></span>
-      <small>{!was && !now ? 'none in both weeks' : !d ? `the same as ${than}` : `${show(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${than}`}</small></li>
+      <small>{before === null ? `no data for ${than}` : !was && !now ? 'none in both weeks' : !d ? `the same as ${than}` : `${show(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${than}`}</small></li>
   )
 }
 
@@ -88,13 +92,14 @@ function Numbers() {
   const than = soFar < 7 ? 'last week by this day' : 'the week before'
   const run = streaks(focus, now)
   const rate = onTimeRate(data)
-  const days = { focus, tasks, github: git, tokens }[metric]
-  const unit = { focus: hoursText, tasks: (n: number) => `${n} task${n === 1 ? '' : 's'}`, github: (n: number) => `${n} event${n === 1 ? '' : 's'}`, tokens: money }[metric]
+  const days = { focus, tasks, github: git, tokens: tokens?.cost ?? null }[metric]
+  const unit = { focus: hoursText, tasks: (n: number) => `${n} task${n === 1 ? '' : 's'}`, github: (n: number) => `${n} event${n === 1 ? '' : 's'}`, tokens: (n: number) => money(n) }[metric]
   const all = [...focus.values()].reduce((a, b) => a + b, 0)
   const first = Math.min(...data.focusLog.map((f) => f.at), ...doneTasks(data).map((t) => t.at), ...doneDeadlines(data).map((t) => t.at))
   const nothing = !Number.isFinite(first) && !git && !tokens
-  const git7 = git && sumDays(git, w.from, w.to)
-  const tok7 = tokens && sumDays(tokens, w.from, w.to)
+  // Days before the first one that was recorded have no number, rather than a zero.
+  const start = (d: Days) => new Date(`${[...d.keys()].sort()[0]}T00:00`).getTime()
+  const part = (d: Days, a: { from: number; to: number }, whole: boolean) => (d.size && (whole ? a.from >= start(d) : a.to > start(d)) ? sumDays(d, a.from, a.to) : null)
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Statistics" className="wide">
       {nothing ? <Empty title="Nothing counted yet">Finish a task or a focus block and it shows up here. Pharos only counts what really happened on this device.</Empty> : (
@@ -107,7 +112,7 @@ function Numbers() {
           </dl>
           <section aria-label="Your year">
             <div className="chart-head"><h3>Your year</h3><Segmented label="What to show" value={metric} set={setMetric} options={[{ id: 'focus', name: 'Focus' }, { id: 'tasks', name: 'Tasks' }, { id: 'github', name: 'GitHub' }, { id: 'tokens', name: 'Tokens' }]} /></div>
-            {days ? <Year key={metric} days={days} now={day} unit={unit} /> : <p className="quiet no-days">{metric === 'github' ? 'No GitHub data. Add your username in Settings, under Connections.' : caps.logs ? 'No token logs were found on this computer yet.' : 'No token logs yet. Add log files in the token tracker, or use the desktop app, which reads them by itself.'}</p>}
+            {days ? <Year key={metric} days={days} now={day} unit={unit} also={metric === 'tokens' ? tokens!.count : undefined} /> : <p className="quiet no-days">{metric === 'github' ? 'No GitHub data. Add your username in Settings, under Connections.' : caps.logs ? 'No token logs were found on this computer yet.' : 'No token logs yet. Add log files in the token tracker, or use the desktop app, which reads them by itself.'}</p>}
             {metric === 'github' && git && <p className="fine">GitHub's public feed goes back 90 days at most, so older days are empty here.</p>}
           </section>
           <section aria-label="Weekly review" className="review">
@@ -117,8 +122,9 @@ function Numbers() {
               <Pair than={than} name="Focus" now={w.focus} was={p.focus} show={(n) => (n ? hoursText(n) : '0 min')} />
               <Pair than={than} name="Tasks finished" now={w.tasks} was={p.tasks} show={String} />
               <Pair than={than} name="Deadlines handed in" now={w.deadlines} was={p.deadlines} show={String} />
-              {git && <Pair than={than} name="GitHub activity" now={git7!} was={sumDays(git, p.from, p.to)} show={compact} />}
-              {tokens && <Pair than={than} name="Token cost, estimated" now={tok7!} was={sumDays(tokens, p.from, p.to)} show={money} />}
+              {git && <Pair than={than} name="GitHub activity" now={part(git, w, true)} was={part(git, p, true)} show={compact} />}
+              {tokens && <Pair than={than} name="Tokens used" now={part(tokens.count, w, false)} was={part(tokens.count, p, false)} show={compact} />}
+              {tokens && <Pair than={than} name="Token cost, estimated" now={part(tokens.cost, w, false)} was={part(tokens.cost, p, false)} show={money} />}
             </ul>
             <p className="quiet">{w.best ? `Best day: ${date(w.best.t, { weekday: 'long' })}, with ${hoursText(w.best.minutes)} of focus. ${w.sessions} block${w.sessions === 1 ? '' : 's'} in the whole week.` : back ? 'No focus blocks that week.' : 'No focus blocks yet this week.'}{w.deadlines ? ` ${w.inTime} of ${w.deadlines} deadline${w.deadlines === 1 ? '' : 's'} in time.` : ''}</p>
           </section>

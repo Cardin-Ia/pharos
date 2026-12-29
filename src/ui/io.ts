@@ -176,9 +176,14 @@ export function planImport(j: any): Plan {
   }
   const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => { const r = cleanRule(o); return r ? [{ ...r, id: uid() }] : [] })
   lose(list(j.rules).length - rules.length, 'rule')
-  if (rules.length) has.push(`${count(rules.length, 'rule')}, switched off`)
+  // The same file twice, or a copy of what is here, adds nothing.
+  const same = (r: Rule) => JSON.stringify([r.name, r.when, r.then])
+  const had = new Set(useRules.getState().rules.map(same))
+  const news = rules.filter((r) => !had.has(same(r)))
+  if (rules.length && !news.length) has.push('rules you already have')
+  if (news.length) has.push(`${count(news.length, 'rule')}, switched off`)
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules: news, has, replaces, left }
 }
 
 /** Puts a checked file in place, in one transaction: all of it lands, or none of it does. */

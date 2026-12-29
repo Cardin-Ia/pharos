@@ -29,7 +29,12 @@ export function toggleDnd(value: 'on' | 'off' | 'toggle', until?: number) {
 /** Starts a focus block, or stops the one that is running. */
 export function toggleFocus() {
   const d = useData.getState()
-  if (d.timer) { d.stopTimer(); toast('Timer stopped'); return }
+  const old = d.timer
+  if (old) {
+    d.stopTimer()
+    toast('Timer stopped', 'info', { label: 'Undo', run: () => { if (!useData.getState().timer && (!old.endsAt || old.endsAt > Date.now())) useData.setState({ timer: old }) } })
+    return
+  }
   const m = settings().focus.work
   d.startTimer(m, 'work'); toast(`${m} minutes of focus`, 'good')
 }

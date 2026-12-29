@@ -25,7 +25,7 @@ export function useArrivals(max = 3, keep = 7000) {
     if (n.held) return
     setList((l) => [n, ...waiting(l, useNotifs.getState().list).filter((x) => x.id !== n.id)].slice(0, max))
     if (n.priority !== 'urgent') setTimeout(() => setList((l) => l.filter((x) => x.id !== n.id)), keep)
-  }), [max, keep])
+  }, true), [max, keep])
   const live = useNotifs((s) => s.list)
   return [waiting(list, live), (id: string) => setList((l) => l.filter((x) => x.id !== id))] as const
 }

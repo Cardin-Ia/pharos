@@ -7,12 +7,14 @@ import { isDemo } from '../platform/storage'
 import { useLive } from '../store/live'
 import { useSettings } from '../store/settings'
 import { ago, bytes, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
+import { useOptions } from './options'
 import { FeedView } from './parts'
 
 const sameDay = (a: number, b: Date) => new Date(a).toDateString() === b.toDateString()
 const midnight = (off = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + off); return d }
 
 export function Calendar() {
+  const o = useOptions('calendar')
   const feed = useFeed('calendar')
   const { clock24 } = useSettings()
   const now = useNow(30e3)
@@ -24,12 +26,12 @@ export function Calendar() {
       {({ events: all, from, to }) => {
         // Days are 23 or 25 hours long twice a year, so a day ends at the next midnight and not 24 hours later.
         const during = (o: number) => { const a = midnight(o).getTime(); const b = midnight(o + 1).getTime(); return all.filter((e) => e.start < b && (e.end > a || sameDay(e.start, new Date(a)))) }
-        const events = during(off)
+        const events = during(off).filter((e) => (o.allDay || !e.allDay) && (o.past || off !== 0 || e.allDay || e.end > now))
         const loaded = day.getTime() >= from && midnight(off + 1).getTime() <= to
         const timed = events.filter((e) => !e.allDay)
         return (
           <div className="cal">
-            <div className="week">
+            {o.week && <div className="week">
               <IconButton label="Earlier" onClick={() => go(off - 7)}><ChevronLeft size={15} /></IconButton>
               {Array.from({ length: 7 }, (_, i) => {
                 const o = off - ((midnight(off).getDay() + 6) % 7) + i
@@ -38,7 +40,7 @@ export function Calendar() {
                 return <button key={i} type="button" aria-pressed={o === off} className={cx(o === 0 && 'today')} onClick={() => go(o)} aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${n} events`}><small>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</small><b>{d.getDate()}</b><i>{'•'.repeat(Math.min(3, n))}</i></button>
               })}
               <IconButton label="Later" onClick={() => go(off + 7)}><ChevronRight size={15} /></IconButton>
-            </div>
+            </div>}
             <ul className="agenda">
               {events.filter((e) => e.allDay).map((e) => <li key={e.uid} className="allday">{e.title}</li>)}
               {timed.map((e, i) => {
@@ -67,6 +69,7 @@ const TYPE: Record<string, ReactNode> = {
   release: <Tag size={15} />, star: <Star size={15} />, fork: <GitFork size={15} />, create: <Plus size={15} />,
 }
 export function GitHub() {
+  const o = useOptions('github')
   const feed = useFeed('github')
   const now = useNow(60e3)
   const [tip, setTip] = useState<number | null>(null)
@@ -78,10 +81,10 @@ export function GitHub() {
         const sum = g.days.reduce((a, x) => a + x.count, 0)
         return (
           <div className="gh">
-            <div className="gh-top">
+            {o.chart && <div className="gh-top">
               <div className="spark" role="group" aria-roledescription="chart" aria-label={`${g.partial ? 'At least ' : ''}${sum} events in 28 days. Arrow keys read each day.`} onPointerLeave={() => setTip(null)} {...chartKeys(g.days.length, tip, setTip)}>{g.days.map((x, i) => <span key={x.day} onPointerEnter={() => setTip(i)}><i style={{ height: `${Math.max(4, (x.count / max) * 100)}%`, opacity: x.count ? 1 : 0.3 }} /></span>)}</div>
               <small className="quiet" aria-live="polite">{d ? `${new Date(`${d.day}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${d.count} event${d.count === 1 ? '' : 's'}` : <>{g.login}, {g.partial ? `the last ${sum} events GitHub shares` : 'last 28 days'}{g.unread !== null && <> · <button type="button" className="link" onClick={() => platform.openUrl('https://github.com/notifications')}>{g.unread}{g.unreadMore && '+'} unread</button></>}</>}</small>
-            </div>
+            </div>}
             <ul className="rows">
               {g.items.map((i) => <li key={i.id}><button type="button" onClick={() => platform.openUrl(i.url)}><span className="glyph">{TYPE[i.type]}</span><span><b>{i.title}</b><small>{i.repo}</small></span><time>{ago(i.at, now)}</time></button></li>)}
               {!g.items.length && <li className="quiet">No recent activity.</li>}

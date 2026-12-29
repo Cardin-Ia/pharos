@@ -33,10 +33,10 @@ export function DeckKey({ slot, onPress, editing, state }: { slot: Slot; onPress
   )
 }
 
-export function DeckGrid({ big, columns }: { big?: boolean; columns?: number }) {
+export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: number; page?: string }) {
   const deck = useDeck()
   const { deckColumns } = useSettings()
-  const [at, setAt] = useState(deck.pages[0]!)
+  const [at, setAt] = useState(page ?? deck.pages[0]!)
   const [edit, setEdit] = useState(false)
   const [state, setState] = useState<{ id: string; s: 'busy' | 'ok' } | null>(null)
   const [drag, setDrag] = useState<number | null>(null)

@@ -17,5 +17,6 @@ export const useRules = saved<RulesState>('rules', (set) => ({
     return x.id
   },
   remove: (id) => set((s) => ({ rules: s.rules.filter((r) => r.id !== id) })),
-  turn: (id, on) => set((s) => ({ rules: s.rules.map((r) => (r.id === id ? { ...r, on } : r)) })),
+  // Switched on just after its time, a rule waits for the next one.
+  turn: (id, on) => { const now = Date.now(); set((s) => ({ rules: s.rules.map((r) => (r.id === id ? { ...r, on } : r)), ...(on && { ran: { ...s.ran, [`${id}:set`]: now } }) })) },
 }))

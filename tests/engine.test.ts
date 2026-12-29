@@ -9,7 +9,7 @@ async function app() {
   const a = {
     data: (await import('../src/store/data')).useData, alerts: (await import('../src/store/notifs')).useNotifs, notify: (await import('../src/store/notifs')).notify, settings: (await import('../src/store/settings')).useSettings,
     rules: (await import('../src/store/rules')).useRules, deck: (await import('../src/store/deck')).useDeck, layout: (await import('../src/store/layout')).useLayout, ui: (await import('../src/store/ui')).useUi,
-    persist: await import('../src/store/persist'), engine: await import('../src/engine'), acts: await import('../src/engine/rules'), platform: (await import('../src/platform')).platform, sound: await import('../src/core/sound'), io: await import('../src/ui/io'), deal: await import('../src/ui/deal'),
+    persist: await import('../src/store/persist'), engine: await import('../src/engine'), run: await import('../src/engine/run'), acts: await import('../src/engine/rules'), platform: (await import('../src/platform')).platform, sound: await import('../src/core/sound'), io: await import('../src/ui/io'), deal: await import('../src/ui/deal'),
   }
   await a.persist.ready()
   a.settings.getState().set({ welcomed: true, brief: false, quiet: { enabled: false, from: 0, to: 0 } })
@@ -79,6 +79,42 @@ describe('sources', () => {
   })
 })
 
+describe('reminders that come late', () => {
+  it('says closed only when it was, and "was due" once the time has passed', async () => {
+    const a = await app()
+    const d = a.data.getState()
+    const essay = d.addDeadline({ title: 'Essay', at: at(9, 0, 27).getTime() })
+    d.addReminder({ title: 'Essay', at: at(8, 0, 27).getTime(), priority: 'high', before: { kind: 'deadline', id: essay, ms: 3600e3 } })
+    a.engine.lead(); await tick(a)
+    const n = a.alerts.getState().list.find((x) => x.source === 'Reminders')!
+    expect(n.title).toMatch(/^Essay was due /); expect(n.body).toMatch(/while Pharos was closed or asleep/)
+    // Moved closer by hand while Pharos is open: nobody was away.
+    const lab = d.addDeadline({ title: 'Lab', at: at(20).getTime() })
+    d.addReminder({ title: 'Lab', at: at(18).getTime(), priority: 'high', before: { kind: 'deadline', id: lab, ms: 2 * 3600e3 } })
+    await tick(a, 2000); d.editDeadline(lab, { at: at(12, 30).getTime() }); await tick(a, 2000)
+    const m = a.alerts.getState().list.find((x) => x.source === 'Reminders' && x.title.startsWith('Lab'))!
+    expect(m.title).toBe('Lab is in 2 hours'); expect(m.body).toBeUndefined()
+  })
+  it('still rings when the task was done at the time and is opened again', async () => {
+    const a = await app()
+    a.engine.lead()
+    const d = a.data.getState()
+    const id = d.addTask('Essay', at(20).getTime())
+    d.addReminder({ title: 'Essay', at: at(18).getTime(), priority: 'high', before: { kind: 'task', id, ms: 2 * 3600e3 } })
+    d.toggleTask(id); vi.setSystemTime(at(18)); await tick(a, 3000); expect(titles(a)).toEqual([])
+    d.toggleTask(id); await tick(a, 2000); expect(titles(a)).toEqual(['Essay is in 2 hours'])
+  })
+  it('shows what came in before the page was there, for a moment', async () => {
+    const a = await app()
+    const { onArrival } = await import('../src/store/notifs')
+    a.notify({ title: 'Missed', source: 'Reminders', own: true })
+    const got: string[] = []
+    onArrival((n) => got.push(n.title)); expect(got).toEqual([])
+    onArrival((n) => got.push(n.title), true); expect(got).toEqual(['Missed'])
+    vi.setSystemTime(at(11, 1)); onArrival((n) => got.push(`${n.title} late`), true); expect(got).toEqual(['Missed'])
+  })
+})
+
 describe('rules at work', () => {
   const deckOf = (a: App) => { const board = a.deck.getState().pages[0]!; for (const [id, steps] of [['look', [{ type: 'theme', theme: 'fog' }]], ['site', [{ type: 'url', url: 'https://example.com' }]]] as const) { const act = { id, label: id, icon: 'zap', color: '#fff', steps: steps as never }; a.deck.setState((s) => ({ boards: { ...s.boards, [board]: { ...s.boards[board]!, slots: [...s.boards[board]!.slots, { kind: 'action' as const, id, action: act }] } } })); a.deck.getState().trust(act) } }
   it('offers a button that opens things when a webhook sets it off, and presses it when the clock does', async () => {
@@ -95,6 +131,56 @@ describe('rules at work', () => {
     a.deal.dealsFor(offer).find((x) => x.id === 'button')!.run(); await tick(a); expect(opened).toHaveBeenCalledTimes(1)
     vi.setSystemTime(at(12, 0)); await tick(a); await tick(a)
     expect(opened).toHaveBeenCalledTimes(2); expect(a.ui.getState().spoken?.text).toBe('Lunch')
+  })
+  it('never lets a webhook, a phone or a file reach a button through a second rule', async () => {
+    const a = await app()
+    deckOf(a)
+    const board = a.deck.getState().pages[0]!
+    const act = { id: 'go', label: 'go', icon: 'zap', color: '#fff', phone: true, steps: [{ type: 'timer' as const, minutes: 25 }] }
+    a.deck.setState((s) => { const b = s.boards[board]!; return { boards: { ...s.boards, [board]: { ...b, slots: [...b.slots, { kind: 'action' as const, id: 'go', action: act }] } } } }); a.deck.getState().trust(act)
+    const opened = vi.spyOn(a.platform, 'openUrl').mockImplementation(() => {})
+    const put = a.rules.getState().put
+    put({ name: 'Ping', on: true, when: { type: 'signal', words: 'ping' }, then: [{ type: 'button', id: 'go' }] })
+    put({ name: 'Start', on: true, when: { type: 'focus', what: 'start' }, then: [{ type: 'button', id: 'site' }] })
+    put({ name: 'End', on: true, when: { type: 'focus', what: 'end' }, then: [{ type: 'button', id: 'site' }] })
+    put({ name: 'Done', on: true, when: { type: 'task' }, then: [{ type: 'button', id: 'site' }] })
+    const id = a.data.getState().addTask('Mine')
+    a.engine.lead()
+    a.notify({ title: 'ping', source: 'Webhook' }); await tick(a); expect(a.data.getState().timer).toBeTruthy()
+    a.data.getState().stopTimer(); await a.run.runAction('go', 'phone'); await tick(a)
+    const offers = () => a.alerts.getState().list.filter((n) => n.button === 'site').length
+    const so = offers()
+    // A file with things that end in the future.
+    const { file } = JSON.parse(JSON.stringify(a.io.buildExport(true)))
+    const later = Date.now() + 86400e3
+    await a.io.applyImport({ ...file, content: { ...file.content, tasks: [{ id, title: 'Mine', done: true, createdAt: 1, doneAt: later }], focusLog: [{ at: later, minutes: 25 }] } }); await tick(a)
+    expect(offers()).toBe(so); expect(opened).not.toHaveBeenCalled()
+  })
+  it('says so when a layout or look is gone, and always lets you try', async () => {
+    const a = await app()
+    const id = a.rules.getState().put({ name: 'R', on: true, when: { type: 'open' }, then: [{ type: 'profile', profile: 'nope' }, { type: 'theme', theme: 'nope' }] })
+    const r = a.rules.getState().rules.find((x) => x.id === id)!
+    await a.acts.tryOut(r, {}); expect(titles(a)).toEqual(['The rule "R" has lost its look', 'The rule "R" has lost its layout'])
+    const hi = { ...r, id: 'h', then: [{ type: 'notify' as const, title: 'Hi', priority: 'normal' as const }] }
+    for (let i = 0; i < 9; i++) await a.acts.tryOut(hi, {}); expect(titles(a).filter((t) => t === 'Hi')).toHaveLength(9)
+  })
+  it('does not fire again for a signal that comes back, or for a time that was over when it was switched on', async () => {
+    const a = await app()
+    const put = a.rules.getState().put
+    put({ name: 'Any', on: true, when: { type: 'signal', words: 'mail' }, then: [{ type: 'say', text: 'Mail' }] })
+    const old = put({ name: 'Late', on: false, when: { type: 'time', at: 11 * 60 - 5, days: [] }, then: [{ type: 'say', text: 'Late' }] })
+    a.engine.lead()
+    a.notify({ title: 'mail', source: 'Webhook' }); await tick(a); expect(a.ui.getState().spoken?.n).toBe(1)
+    a.alerts.getState().snooze(a.alerts.getState().list[0]!.id, Date.now() + 5000); await tick(a, 8000)
+    expect(a.alerts.getState().list[0]).toMatchObject({ woken: true }); a.rules.getState().turn(old, true); await tick(a, 3000)
+    expect(a.ui.getState().spoken?.n).toBe(1)
+  })
+  it('notices the end of a block when the log is full', async () => {
+    const a = await app()
+    a.data.setState({ focusLog: Array.from({ length: 10_000 }, (_, i) => ({ at: i + 1, minutes: 25 })) })
+    a.rules.getState().put({ name: 'End', on: true, when: { type: 'focus', what: 'end' }, then: [{ type: 'say', text: 'Rest' }] })
+    a.engine.lead(); a.data.getState().startTimer(1, 'work'); await tick(a, 1000); vi.setSystemTime(at(11, 2)); await tick(a, 2000)
+    expect(a.data.getState().focusLog).toHaveLength(10_000); expect(a.ui.getState().spoken?.text).toBe('Rest')
   })
   it('stops two things that set each other off, and tells of a due date once', async () => {
     const a = await app()
@@ -116,9 +202,11 @@ describe('taking it all along', () => {
     a.rules.getState().put({ name: 'R', on: true, when: { type: 'open' }, then: [{ type: 'say', text: 'Hi' }] })
     a.settings.getState().set({ keys: { signals: 'q' }, sources: { CI: { mute: true } } })
     const { file } = JSON.parse(JSON.stringify(a.io.buildExport(true)))
-    a.data.setState({ reminders: [], doneLog: [], deadlines: [] }); a.settings.getState().set({ keys: {}, sources: {} })
+    a.data.setState({ reminders: [], doneLog: [], deadlines: [] }); a.settings.getState().set({ keys: {}, sources: {} }); a.rules.setState({ rules: [] })
     await a.io.applyImport(file)
     expect(a.data.getState()).toMatchObject({ reminders: [{ repeat: { every: 'month', n: 1, day: 31 } }], doneLog: [{ title: 'Old' }], deadlines: [{ doneAt: 8 }] })
-    expect(a.settings.getState()).toMatchObject({ keys: { signals: 'q' }, sources: { CI: { mute: true } } }); expect(a.rules.getState().rules.map((r) => r.on)).toEqual([true, false])
+    expect(a.settings.getState()).toMatchObject({ keys: { signals: 'q' }, sources: { CI: { mute: true } } }); expect(a.rules.getState().rules.map((r) => r.on)).toEqual([false])
+    // Bringing in the same file again adds nothing.
+    await a.io.applyImport(file); expect(a.rules.getState().rules).toHaveLength(1)
   })
 })

@@ -11,11 +11,13 @@ import { useSettings } from '../store/settings'
 import { cheer, toast } from '../store/ui'
 import { Button, chartKeys, cx, Digits, IconButton, localInput, timeOf, useNow } from '../ui/kit'
 import { Icon } from '../ui/Icon'
+import { useOptions } from './options'
 import { FeedView } from './parts'
 
 const DAY = 86400e3
 
 export function Clock() {
+  const o = useOptions('clock')
   const { clock24, name, set } = useSettings()
   const now = useNow(1000)
   const d = new Date(now)
@@ -25,8 +27,8 @@ export function Clock() {
   const hello = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   return (
     <button type="button" className="clock" onClick={() => set({ clock24: !clock24 })} aria-label={`${h}:${m}${clock24 ? '' : hour < 12 ? ' AM' : ' PM'}. Switch between 12 and 24 hour time`}>
-      <span className="clock-time"><Roll v={h} /><i>:</i><Roll v={m} /><small>{clock24 ? String(d.getSeconds()).padStart(2, '0') : hour < 12 ? 'AM' : 'PM'}</small></span>
-      <span className="clock-date">{hello}{name && `, ${name}`}. <em>{d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</em></span>
+      <span className="clock-time"><Roll v={h} /><i>:</i><Roll v={m} />{o.seconds && !clock24 && <><i>:</i><Roll v={String(d.getSeconds()).padStart(2, '0')} /></>}<small>{clock24 ? String(d.getSeconds()).padStart(2, '0') : hour < 12 ? 'AM' : 'PM'}</small></span>
+      {(o.hello || o.date) && <span className="clock-date">{o.hello && <>{hello}{name && `, ${name}`}{o.date && '. '}</>}{o.date && <em>{d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</em>}</span>}
     </button>
   )
 }
@@ -39,6 +41,7 @@ const Roll = ({ v }: { v: string }) => (
 )
 
 export function Weather() {
+  const o = useOptions('weather')
   const feed = useFeed('weather')
   const { celsius, place, set, clock24 } = useSettings()
   const [pick, setPick] = useState<number | null>(null)
@@ -46,9 +49,10 @@ export function Weather() {
   return (
     <FeedView feed={feed} name="weather" tab="general" connect={{ title: 'What is it like out?', text: 'Pick your town to see the weather.', button: 'Choose a place' }}>
       {(w) => {
-        const h = pick === null ? null : w.hours[pick]
+        const hours = w.hours.slice(0, o.hours)
+        const h = pick === null ? null : hours[pick]
         const code = describeWeather(h?.code ?? w.now.code)
-        const temps = w.hours.map((x) => x.temp)
+        const temps = hours.map((x) => x.temp)
         const lo = Math.min(...temps)
         const hi = Math.max(...temps, lo + 1)
         return (
@@ -58,20 +62,20 @@ export function Weather() {
               <span className="big">{t(h?.temp ?? w.now.temp)}°</span>
               <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place ? `${place.name}, ` : ''}${t(w.today.lo)}\u00a0to\u00a0${t(w.today.hi)}`}</small></span>
             </button>
-            <div className="hours" onPointerLeave={() => setPick(null)} {...chartKeys(w.hours.length, pick, setPick)} role="group" aria-roledescription="chart" aria-label={`Next 24 hours, from ${t(lo)} to ${t(hi)} degrees. Arrow keys read each hour.`}>
+            <div className="hours" onPointerLeave={() => setPick(null)} {...chartKeys(hours.length, pick, setPick)} role="group" aria-roledescription="chart" aria-label={`Next ${hours.length} hours, from ${t(lo)} to ${t(hi)} degrees. Arrow keys read each hour.`}>
               <span className="sr" aria-live="polite">{h && `${timeOf(h.at, clock24)}: ${t(h.temp)} degrees, ${code.text}, ${h.rain}% chance of rain`}</span>
-              {w.hours.map((x, i) => (
+              {hours.map((x, i) => (
                 <span key={x.at} className={cx(pick === i && 'on')} onPointerEnter={() => setPick(i)} onPointerDown={() => setPick(i)}>
                   <i style={{ height: `${18 + ((x.temp - lo) / (hi - lo)) * 82}%` }} className={cx(x.rain >= 40 && 'wet')} />
                 </span>
               ))}
             </div>
-            <div className="weather-days">
-              {w.days.slice(1).map((x) => {
+            {o.days > 0 && <div className="weather-days">
+              {w.days.slice(1, 1 + o.days).map((x) => {
                 const k = describeWeather(x.code)
                 return <span key={x.day} title={`${k.text}, ${x.rain}% chance of rain`}><small>{new Date(`${x.day}T12:00`).toLocaleDateString(undefined, { weekday: 'short' })}</small><Icon name={k.icon} size={16} /><b>{t(x.hi)}°</b><small>{t(x.lo)}°</small></span>
               })}
-            </div>
+            </div>}
             <a className="credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
           </div>
         )
@@ -97,6 +101,7 @@ function takeAway<K extends 'tasks' | 'deadlines' | 'notes'>(where: K, x: DataSt
 const split = (ms: number) => ({ d: Math.floor(ms / DAY), h: Math.floor((ms % DAY) / 3600e3), m: Math.floor((ms % 3600e3) / 60e3), s: Math.floor((ms % 60e3) / 1000) })
 
 export function Deadlines() {
+  const o = useOptions('deadlines')
   const { deadlines, addDeadline, editDeadline, removeDeadline, toggleDeadline } = useData()
   const now = useNow(1000)
   const [form, setForm] = useState<{ id?: string; title: string; at: string } | null>(null)
@@ -136,10 +141,10 @@ export function Deadlines() {
           {over ? <b>Due</b> : left.d > 0 ? <><b>{left.d}</b><small>d</small><b>{left.h}</b><small>h</small></> : <><b>{left.h}</b><small>h</small><b>{String(left.m).padStart(2, '0')}</b><small>m</small><b>{String(left.s).padStart(2, '0')}</b><small>s</small></>}
         </span>
         <span className="dl-title">{first.title}</span>
-        <Voyage from={first.createdAt} to={first.at} now={now} />
+        {o.boat && <Voyage from={first.createdAt} to={first.at} now={now} />}
       </button>
       <ul className="dl-rest">
-        {rest.map((d) => {
+        {rest.slice(0, o.rest).map((d) => {
           const l = split(Math.max(0, d.at - now))
           return <li key={d.id}><button type="button" onClick={() => edit(d)}><span>{d.title}</span><b>{l.d > 0 ? `${l.d}d` : `${l.h}h ${l.m}m`}</b></button></li>
         })}
@@ -160,12 +165,15 @@ function Voyage({ from, to, now }: { from: number; to: number; now: number }) {
 }
 
 export function Tasks() {
+  const o = useOptions('tasks')
   const { tasks, addTask, toggleTask, removeTask, clearDone, editTask } = useData()
   const { clock24 } = useSettings()
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const now = useNow(60e3)
   const open = tasks.filter((t) => !t.done)
+  // Without a date a task has no place in the order, so those come last and stay as they were added.
+  if (o.order === 'due') open.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || 0)
   const done = tasks.filter((t) => t.done)
   const add = () => {
     const s = text.trim()
@@ -187,21 +195,22 @@ export function Tasks() {
   )
   return (
     <div className="tasks">
-      <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton></form>
-      <ul><AnimatePresence initial={false}>{open.map(row)}{done.slice(0, 8).map(row)}</AnimatePresence></ul>
-      {!tasks.length && <p className="quiet">A clear deck. Add the first thing above.</p>}
-      {done.length > 0 && <button type="button" className="link" onClick={clearDone}>Clear {done.length} done</button>}
+      {o.add && <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton></form>}
+      <ul><AnimatePresence initial={false}>{open.map(row)}{o.done && done.slice(0, 8).map(row)}</AnimatePresence></ul>
+      {!tasks.length && <p className="quiet">A clear deck.{o.add && ' Add the first thing above.'}</p>}
+      {o.done && done.length > 0 && <button type="button" className="link" onClick={clearDone}>Clear {done.length} done</button>}
     </div>
   )
 }
 
 export function Notes() {
+  const o = useOptions('notes')
   const { notes, addNote, editNote, removeNote } = useData()
   const [open, setOpen] = useState<string | null>(null)
   const n = notes.find((x) => x.id === open)
   if (n) {
     return (
-      <div className="note-edit" data-tint={n.tint}>
+      <div className="note-edit" data-tint={n.tint} data-size={o.size}>
         <div className="btn-line"><Button small onClick={() => { const x = useData.getState().notes.find((y) => y.id === n.id); if (x && !x.text.trim()) removeNote(n.id); setOpen(null) }}>Done</Button>
           <button type="button" className="tint" aria-label="Change color" onClick={() => editNote(n.id, { tint: (n.tint + 1) % 6 })} />
           <IconButton label="Delete note" onClick={() => { takeAway('notes', n, removeNote); setOpen(null) }}><Trash2 size={15} /></IconButton></div>
@@ -210,7 +219,7 @@ export function Notes() {
     )
   }
   return (
-    <div className="notes">
+    <div className="notes" data-size={o.size}>
       {notes.map((x) => {
         const [head, ...body] = x.text.split('\n')
         return <button type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></button>
@@ -239,6 +248,7 @@ function NoteText({ text, save }: { text: string; save: (t: string) => void }) {
 }
 
 export function Focus() {
+  const o = useOptions('focus')
   const { timer, startTimer, pauseTimer, resumeTimer, stopTimer, focusLog } = useData()
   const { focus } = useSettings()
   const now = useNow(1000)
@@ -268,7 +278,7 @@ export function Focus() {
         </div>
       ) : (
         <div className="focus-start">
-          <input placeholder="On what?" aria-label="What are you focusing on" value={label} onChange={(e) => setLabel(e.target.value)} />
+          {o.ask && <input placeholder="On what?" aria-label="What are you focusing on" value={label} onChange={(e) => setLabel(e.target.value)} />}
           <div className="btn-line">
             <Button tone="main" small onClick={() => startTimer(focus.work, 'work', label.trim() || undefined)}><Play size={14} /> {focus.work} min</Button>
             <Button small onClick={() => startTimer(focus.short, 'break')}>Break {focus.short}</Button>
