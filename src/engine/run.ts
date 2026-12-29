@@ -101,12 +101,12 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
   if ((from === 'phone' && !a.phone) || (from === 'hotkey' && !a.hotkey)) return false
-  if (a.slide) { toast('This is a slider. Move it on the deck.'); return false }
+  if (a.slide && isTrusted(a)) { toast(needsDesktop(a) && !caps.commands ? `"${a.label}" needs the desktop app.` : 'This is a slider. Move it on the deck.'); return false }
   // A switch that is on does its other half, when it has one.
   const was = a.shows && keyNow(a)
   const half = a.off && was?.on ? 'off' : undefined
   const steps = halfOf(a, half)
-  if (!steps.length) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
+  if (!steps.length && !a.slide) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
   if (needsDesktop(a) && !caps.commands) { toast(`"${a.label}" needs the desktop app.`); return false }
   if (!isTrusted(a)) {
     if (from === 'phone' || from === 'rule') return false

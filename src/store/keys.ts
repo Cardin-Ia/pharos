@@ -18,10 +18,12 @@ interface SystemState {
   front: string | null
   /** The ones that were in front lately, to choose from. */
   apps: string[]
+  /** While somebody chooses apps for a page. */
+  choosing: boolean
   /** How many paired devices are looking. */
   phones: number
   /** Where a timer slider is while it is being moved. */
   sliding: number | null
 }
 /** How the computer is right now. Never saved. */
-export const useSystem = create<SystemState>(() => ({ volume: null, front: null, apps: [], phones: 0, sliding: null }))
+export const useSystem = create<SystemState>(() => ({ volume: null, front: null, apps: [], choosing: false, phones: 0, sliding: null }))

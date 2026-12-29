@@ -61,7 +61,7 @@ export type Step =
   | { type: 'media'; cmd: 'toggle' | 'next' | 'previous' }
   | { type: 'volume'; to: number }
   | { type: 'mute'; value: 'on' | 'off' | 'toggle' }
-  | { type: 'rule'; rule: string; value: 'on' | 'off' | 'toggle' }
+  | { type: 'rule'; rule: string; /** What it was called, to read. */ name?: string; value: 'on' | 'off' | 'toggle' }
   | { type: 'copy'; text: string }
 
 export type StepType = Step['type']

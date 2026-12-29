@@ -61,7 +61,7 @@ export function startRecording(board: string) {
     useLayout.subscribe((l) => { if (l.active !== layout) { layout = l.active; record({ type: 'profile', profile: l.active }) } }),
     useRules.subscribe(({ rules: now }) => {
       if (now === rules) return
-      for (const r of now) { const o = rules.find((x) => x.id === r.id); if (o && o.on !== r.on) record({ type: 'rule', rule: r.id, value: r.on ? 'on' : 'off' }) }
+      for (const r of now) { const o = rules.find((x) => x.id === r.id); if (o && o.on !== r.on) record({ type: 'rule', rule: r.id, name: r.name || undefined, value: r.on ? 'on' : 'off' }) }
       rules = now
     }),
   ]

@@ -94,7 +94,7 @@ export function watchSystem() {
   platform.on('front', (app) => useSystem.setState((s) => ({ front: app, apps: [app, ...s.apps.filter((x) => x !== app)].slice(0, 8) })))
   let watching = false
   const need = () => {
-    const on = caps.system && Object.values(useDeck.getState().boards).some((b) => b.apps)
+    const on = caps.system && (useSystem.getState().choosing || Object.values(useDeck.getState().boards).some((b) => b.apps))
     if (on === watching) return
     watching = on
     platform.watchFront(on)
@@ -102,5 +102,6 @@ export function watchSystem() {
   }
   need()
   useDeck.subscribe(need)
+  useSystem.subscribe(need)
   setInterval(() => { if (useSystem.getState().phones) look(allActions(useDeck.getState()).filter((a) => a.phone)) }, 4000)
 }

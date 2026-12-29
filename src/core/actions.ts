@@ -83,7 +83,7 @@ export function describeStep(s: Step): string {
     case 'media': return s.cmd === 'toggle' ? 'Play or pause the music' : s.cmd === 'next' ? 'Next song' : 'Previous song'
     case 'volume': return `Set the volume to ${s.to} %`
     case 'mute': return s.value === 'toggle' ? 'Mute or unmute the sound' : s.value === 'on' ? 'Mute the sound' : 'Unmute the sound'
-    case 'rule': return s.value === 'toggle' ? `Switch a rule on or off: ${s.rule}` : `Switch ${s.value} a rule: ${s.rule}`
+    case 'rule': return s.value === 'toggle' ? `Switch a rule on or off: ${s.name || s.rule}` : `Switch ${s.value} a rule: ${s.name || s.rule}`
     case 'copy': return `Copy this text: ${s.text}`
   }
 }
@@ -151,7 +151,7 @@ export function cleanStep(x: unknown): Step | null {
     case 'media': return s.cmd === 'toggle' || s.cmd === 'next' || s.cmd === 'previous' ? { type: 'media', cmd: s.cmd } : null
     case 'volume': return typeof s.to === 'number' && s.to >= 0 && s.to <= 100 ? { type: 'volume', to: Math.round(s.to) } : null
     case 'mute': return s.value === 'on' || s.value === 'off' || s.value === 'toggle' ? { type: 'mute', value: s.value } : null
-    case 'rule': { const rule = str(s.rule, 80); return rule && (s.value === 'on' || s.value === 'off' || s.value === 'toggle') ? { type: 'rule', rule, value: s.value } : null }
+    case 'rule': { const rule = str(s.rule, 80); return rule && (s.value === 'on' || s.value === 'off' || s.value === 'toggle') ? { type: 'rule', rule, name: opt(s.name, 80), value: s.value } : null }
     case 'copy': { const text = str(s.text, 4000); return text ? { type: 'copy', text } : null }
     default: return null
   }

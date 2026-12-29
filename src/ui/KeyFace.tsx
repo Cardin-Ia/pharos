@@ -32,22 +32,22 @@ interface Props {
 }
 export function KeyFace({ k, now, className = '', also = '', title, tag, children, disabled, ahead, onPress, onSlide }: Props) {
   const time = useSecond(!!now?.until, ahead)
-  const style = { '--key': k.color, '--key-ink': inkOn(k.color) } as React.CSSProperties
+  const style = { '--key': k.color, '--key-ink': inkOn(k.color), ...(k.kind === 'slider' && { '--v': now?.value ?? 0 }) } as React.CSSProperties
   const word = now?.off ? 'Not known' : now?.until ? leftText(now.until - time) : (now?.text ?? (k.kind === 'switch' ? (now?.on ? 'On' : 'Off') : ''))
-  if (k.kind === 'slider' && onSlide) return <Slide k={k} now={now} style={style} className={className} also={also} title={title} tag={tag} disabled={disabled || !!now?.off} onPress={onPress} onSlide={onSlide}>{children}</Slide>
+  if (k.kind === 'slider' && onSlide) return <Slide k={k} now={now} style={style} className={className} also={also} title={title} tag={tag} disabled={disabled || !!now?.off} onSlide={onSlide}>{children}</Slide>
   const said = k.kind === 'folder' ? ', folder' : now?.soft ? ', shows what was pressed last' : now?.on === undefined && word ? `, ${word}` : ''
   return (
     <button type="button" className={`key ${k.kind} ${k.kind === 'switch' && now?.on !== undefined ? (now.on ? 'lit' : 'dark') : ''} ${now?.soft ? 'soft' : ''} ${className}`} style={style} disabled={disabled}
       onClick={onPress} aria-label={`${k.label}${said}${also}`} aria-pressed={k.kind === 'switch' && now?.on !== undefined ? now.on : undefined} title={title}>
       <span className="key-cap"><Icon name={k.icon} size={26} stroke={1.9} /></span>
-      <span className="key-label">{k.label}{k.kind === 'switch' && word && <small className="key-now">{word}</small>}</span>
+      <span className="key-label">{k.label}{(k.kind === 'switch' || k.kind === 'slider') && word && <small className="key-now">{word}</small>}</span>
       {tag}{children}
     </button>
   )
 }
 
 /** Moves sideways with a finger, a mouse or the arrow keys. It holds on to the finger, so a page underneath does not swipe along. */
-function Slide({ k, now, style, className, also, title, tag, children, disabled, onPress, onSlide }: Props & { style: React.CSSProperties; onSlide: NonNullable<Props['onSlide']> }) {
+function Slide({ k, now, style, className, also, title, tag, children, disabled, onSlide }: Omit<Props, 'onPress'> & { style: React.CSSProperties; onSlide: NonNullable<Props['onSlide']> }) {
   const box = useRef<HTMLDivElement>(null)
   /** Where the finger has it, until the computer says the same. */
   const [own, setOwn] = useState<number | null>(null)
@@ -70,7 +70,6 @@ function Slide({ k, now, style, className, also, title, tag, children, disabled,
   return (
     <div ref={box} role="slider" tabIndex={disabled ? -1 : 0} className={`key slider ${disabled ? 'dark' : ''} ${className}`} style={{ ...style, '--v': v } as React.CSSProperties} title={title}
       aria-label={`${k.label}${also}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} aria-valuetext={word} aria-disabled={disabled || undefined}
-      onClick={() => { if (className?.includes('locked') || className?.includes('fixed')) onPress() }}
       onPointerDown={(e) => { if (disabled || e.button) return; held.current = true; e.currentTarget.setPointerCapture(e.pointerId); go(at(e), false) }}
       onPointerMove={(e) => { if (held.current) go(at(e), false) }}
       onPointerUp={(e) => { if (held.current) { held.current = false; go(at(e), true) } }} onPointerCancel={() => { held.current = false; setOwn(null) }}

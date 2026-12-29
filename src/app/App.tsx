@@ -23,6 +23,7 @@ import { Guard, part } from '../ui/Guard'
 import { Button, Dialog } from '../ui/kit'
 import { SignalCenter } from '../ui/Signals'
 import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
+import { RecordBar } from '../ui/RecordBar'
 import { Strips } from '../ui/Strips'
 import { ConnectSheet } from '../ui/Connect'
 import { WidgetOptions } from '../ui/WidgetOptions'
@@ -145,6 +146,7 @@ function Main() {
       {view === 'island' ? null : buddy && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
       <Confetti n={cheers} />
       <Strips />
+      <RecordBar />
       <Sheets />
     </>
   )

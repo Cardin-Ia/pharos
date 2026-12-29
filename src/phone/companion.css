@@ -32,7 +32,8 @@
 .pp-card > .pp-line > .pp-pill { flex: 1; padding: 0 6px; }
 .pp-pill[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
 .pp-quiet { min-height: 44px; font-weight: 620; font-size: 0.9rem; color: var(--dim); }
-.pp-quiet.right { justify-self: end; margin: -42px 0 -12px; }
+.pp-card { position: relative; }
+.pp-quiet.right { position: absolute; right: 16px; top: 3px; }
 .pp-next { display: flex; align-items: center; gap: 16px; }
 .pp-next strong { font-size: 1.7rem; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pp-next span, .pp-playing span, .pp-list span { min-width: 0; overflow-wrap: anywhere; }
