@@ -202,6 +202,63 @@ try {
     await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
   }
 
+  // The website, at its real https address, in a browser on this same computer. Its files come from dist when that was built.
+  if (existsSync('dist/index.html')) {
+    const on = await page.evaluate(() => window.pharos.settings.set({ site: { enabled: true, port: 4273 } }))
+    check('the link for the website starts', on.ok, on.error)
+    const browser = await chromium.launch()
+    const at = 'https://cardin-ia.github.io'
+    const web = await browser.newContext({ viewport: { width: 1360, height: 860 }, serviceWorkers: 'block' })
+    const files = async (r) => { const p = new URL(r.request().url()).pathname.replace(/^\/pharos\//, '') || 'index.html'; await (existsSync(join('dist', p)) ? r.fulfill({ path: join('dist', p) }) : r.fulfill({ status: 404 })) }
+    await web.route(`${at}/**`, files)
+    const site = await web.newPage()
+    site.on('pageerror', (e) => problems.push(e.message))
+    const loud = []
+    site.on('console', (m) => { if (m.type() === 'error') loud.push(m.text()) })
+    const pairSite = async () => {
+      await site.goto(`${at}/pharos/`)
+      const skip = site.getByRole('button', { name: /skip|start with|empty/i }).first()
+      if (await skip.waitFor({ timeout: 6000 }).then(() => true, () => false)) await skip.click()
+      await site.getByRole('button', { name: 'Settings' }).first().click()
+      await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
+      await site.getByRole('button', { name: 'Pair', exact: true }).first().click()
+      await site.getByLabel('Code').fill((await page.evaluate(() => window.pharos.phone.info())).code)
+      await site.locator('.pp-go').click()
+    }
+    await web.grantPermissions([], { origin: at })
+    await pairSite()
+    const refused = await site.getByText(/did not answer/).waitFor({ timeout: 8000 }).then(() => true, () => false)
+    check('without the permission of the browser it says what to do', refused, loud.at(-1))
+    if (shots) await site.screenshot({ path: join(shots, 'site-refused.png') })
+    await web.grantPermissions(['local-network-access'], { origin: at }).catch((e) => check('the browser knows the permission', false, e.message))
+    await site.getByLabel('Code').fill((await page.evaluate(() => window.pharos.phone.info())).code)
+    const n = await asked()
+    await site.locator('.pp-go').click()
+    check('the website pairs from https, after a yes on the desktop', await site.getByText('Paired with your computer').first().waitFor({ timeout: 10000 }).then(() => true, () => false) && (await asked()) === n + 1, loud.at(-1))
+    check('and that question names the site', await app.evaluate(() => globalThis.shown.at(-1).detail.includes('https://cardin-ia.github.io')))
+    if (shots) await site.screenshot({ path: join(shots, 'site-paired.png') })
+    await site.keyboard.press('Escape')
+    await site.getByRole('button', { name: 'Change mode' }).click()
+    await site.getByRole('menuitemradio', { name: /^Deck/ }).click()
+    await site.getByRole('button', { name: 'Your computer' }).click()
+    const sw = site.getByRole('button', { name: 'Quiet' })
+    await sw.waitFor({ timeout: 8000 })
+    await sw.click()
+    check('it presses a button of the desktop app and sees it change', await until(async () => await sw.getAttribute('aria-pressed') === 'true'))
+    if (shots) await site.screenshot({ path: join(shots, 'site-deck.png') })
+    await sw.click()
+    await until(async () => await sw.getAttribute('aria-pressed') === 'false')
+    // Another website gets nowhere, with the same permission.
+    const evil = await browser.newContext()
+    await evil.route('https://evil.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>hello' }))
+    await evil.grantPermissions(['local-network-access'], { origin: 'https://evil.example' })
+    const other = await evil.newPage()
+    await other.goto('https://evil.example/')
+    check('no other website gets an answer', await other.evaluate(() => fetch('http://127.0.0.1:4273/link/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', targetAddressSpace: 'loopback' }).then(() => false, () => true)))
+    await browser.close()
+    await page.evaluate(() => window.pharos.settings.set({ site: { enabled: false, port: 4273 } }))
+  }
+
   for (const mode of ['island', 'dock']) {
     await page.evaluate((m) => window.pharos.setMode(m), mode)
     check(`${mode} floats on top and the main window hides`, await until(async () => (await has(mode))?.shown && (await has(mode)).top && !(await has('main')).shown))
