@@ -5,6 +5,7 @@ import type { Weather } from '../core/weather'
 import { clockText, dueText } from '../core/when'
 import type { FocusEntry, Timer } from '../store/data'
 import type { WidgetType } from '../store/layout'
+import type { Act } from './brain'
 import type { Situation, Values } from './lines'
 
 /** Works out what is worth saying. Only from what it is given: nothing in here reads a clock, a store or a page, and nothing is made up. */
@@ -63,6 +64,14 @@ export interface Thought {
   signal?: string
   /** For the briefing and the wrap-up: what to say after the first words. */
   more?: Line[]
+}
+
+/** What the body does along with the words. `cheer` is one of CHEERS in the brain, null means it just talks. */
+export const PLAY: Record<Situation, Act | 'cheer' | null> = {
+  helloMorning: 'stretch', helloAfternoon: 'wave', helloEvening: 'wave', helloNight: 'sleepy', back: 'wave', poked: null, pokedLots: null, ignored: 'sulk', dragged: null, dropped: null,
+  taskDone: 'cheer', allDone: 'cheer', deadlineNear: 'worry', deadlineDone: 'cheer', overdue: 'worry', eventSoon: 'point', reminderRang: 'point', focusStarted: 'read', focusEnded: 'cheer', longFocus: 'stretch', breakOver: 'point',
+  rainSoon: 'umbrella', snowSoon: 'shiver', snow: 'shiver', veryHot: 'worry', veryCold: 'shiver', buildFailed: 'worry', buildFixed: 'cheer', newMail: 'point', newSong: 'listen',
+  lateNight: 'sleepy', weekend: 'dance', streakKept: 'cheer', streakAtRisk: 'worry', nothingDue: 'stretch', briefing: 'read', wrapUp: 'read',
 }
 
 const MIN = 60e3
