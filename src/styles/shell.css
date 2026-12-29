@@ -1,0 +1,120 @@
+/* The page behind everything */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(168deg, var(--bg) 20%, var(--bg2)); }
+.backdrop[data-bg='none'] { background: var(--bg); }
+.backdrop > img, .backdrop > video, .backdrop > canvas, .backdrop > .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.backdrop > .scene { animation: scene-in 900ms ease-out; }
+@keyframes scene-in { from { opacity: 0; } }
+.dimmer { position: absolute; inset: 0; background: var(--bg); }
+
+.stage { position: relative; min-height: 100dvh; }
+.stage[data-mode='dashboard'] { display: grid; grid-template-rows: auto 1fr; }
+.page { width: 100%; max-width: 1560px; margin-inline: auto; padding: 8px clamp(12px, 2.4vw, 32px) 40px; }
+
+/* Top bar */
+.top { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 64px; padding: 0 clamp(12px, 2.4vw, 32px); }
+.top::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; pointer-events: none; background: linear-gradient(var(--bg), color-mix(in oklab, var(--bg) 66%, transparent) 45%, transparent); opacity: 0.94; }
+.top-left, .top-do { display: flex; align-items: center; min-width: 0; }
+.top-left { gap: 14px; }
+.top-do { gap: 2px; justify-content: flex-end; }
+.brand { display: inline-flex; align-items: center; gap: 9px; }
+.brand b { font: var(--display-weight) 1.22rem/1 var(--font-display); font-stretch: var(--display-stretch); text-transform: var(--display-case); letter-spacing: -0.02em; }
+.mark { color: var(--ink); overflow: visible; }
+.mark-beam { fill: var(--accent); }
+.mark-beam.two { opacity: 0.45; }
+.profile { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 11px; border-radius: 20px; background: var(--well); font-weight: 600; font-size: 0.82rem; min-width: 0; }
+.profile:hover, .profile[aria-expanded='true'] { background: var(--well-2); }
+.profile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Page names are words. The open one stands under its own lamp. */
+.pages { display: flex; align-items: center; gap: 2px; max-width: 46vw; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); padding: 0 14px; height: 64px; }
+.pages > button:not(.icon-btn) { position: relative; height: 64px; padding: 0 16px; font-weight: 600; font-size: 0.94rem; white-space: nowrap; color: var(--dim); transition: color var(--t); }
+.pages > button:hover, .pages > button[aria-current] { color: var(--ink); }
+.pages > button span { position: relative; }
+.page-lamp { position: absolute; inset: 0 0 auto; height: 3px; margin-inline: 12px; border-radius: 0 0 4px 4px; background: var(--accent); }
+.page-lamp::after { content: ''; position: absolute; inset: 0 -10px auto; height: 50px; background: linear-gradient(color-mix(in oklab, var(--accent) calc(18% + 26% * var(--glow)), transparent), transparent); clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%); }
+.page-add { opacity: 0.6; }
+.page-add:hover, .page-add:focus-visible { opacity: 1; }
+
+.ask-bar { display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 0 7px 0 13px; margin-right: 8px; border-radius: 20px; background: var(--well); color: var(--dim); font-size: 0.82rem; white-space: nowrap; transition: background var(--t), color var(--t); }
+.ask-bar:hover { background: var(--well-2); color: var(--ink); }
+.ask-bar kbd { border-radius: 14px; }
+.top .icon-btn { width: 38px; height: 38px; border-radius: 50%; }
+.wide-only { display: inline-grid; }
+.bell .count { position: absolute; top: 1px; right: -1px; }
+.bell.lit { color: var(--accent); }
+.bell.lit > svg { animation: ring calc(700ms * var(--motion)) var(--out) 1; transform-origin: 50% 10%; }
+@keyframes ring { 0%, 100% { rotate: 0deg; } 20% { rotate: 16deg; } 45% { rotate: -12deg; } 70% { rotate: 6deg; } }
+
+.phone-bar { display: none; }
+@media (max-width: 1080px) { .ask-bar span, .ask-bar kbd { display: none; } .ask-bar { padding: 0 11px; margin: 0; background: none; color: var(--ink); } }
+@media (max-width: 760px) {
+  .wide-only, .ask-bar { display: none; }
+  .top { grid-template-columns: minmax(0, 1fr) auto; height: auto; gap: 0 8px; padding: 8px 12px 0; }
+  .top-left, .top-do { height: 44px; }
+  .brand b { display: none; }
+  .pages { grid-column: 1 / -1; grid-row: 2; max-width: none; height: 42px; margin-inline: -12px; padding-inline: 12px; }
+  .pages > button:not(.icon-btn) { height: 42px; padding: 0 13px; }
+  .page-lamp { inset: auto 0 0; border-radius: 4px 4px 0 0; }
+  .page-lamp::after { inset: auto -10px 100%; height: 34px; background: linear-gradient(transparent, color-mix(in oklab, var(--accent) calc(14% + 20% * var(--glow)), transparent)); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%); }
+  .page { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  .phone-bar { position: fixed; z-index: 40; inset: auto 14px max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr 64px 1fr 1fr; align-items: center; height: 62px; padding: 0 6px; border-radius: 34px; background: color-mix(in oklab, var(--surface) 90%, transparent); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.55); backdrop-filter: blur(16px) saturate(1.4); }
+  .phone-bar > button:not(.icon-btn) { display: grid; justify-items: center; gap: 3px; padding: 8px 0; color: var(--dim); border-radius: 24px; }
+  .phone-bar > button:active { color: var(--ink); }
+  .phone-bar small { font-size: 0.68rem; font-weight: 600; }
+  .phone-bar .bell { width: 56px; height: 56px; margin: -10px auto 0; border-radius: 50%; background: var(--ink); color: var(--surface); }
+  .phone-bar .bell.lit { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 calc(26px * var(--glow)) var(--accent); }
+  .phone-bar .bell .count { top: 6px; right: 6px; background: var(--accent-ink); color: var(--accent); }
+}
+
+.edit-bar { position: fixed; z-index: 45; inset: auto 0 max(18px, env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100vw - 20px); display: flex; gap: 8px; padding: 8px; border-radius: min(calc(var(--r) + 6px), 26px); background: var(--surface); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 24px 50px -18px rgb(0 0 0 / 0.6); }
+.edit-bar > .btn:nth-child(2) { max-width: 180px; overflow: hidden; }
+.way-back { position: fixed; z-index: 30; left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); opacity: 0.72; transition: opacity var(--t); }
+.way-back:hover, .way-back:focus-within { opacity: 1; }
+.way-back .btn { background: color-mix(in oklab, var(--surface) 82%, transparent); }
+
+.demo-label { position: fixed; z-index: 44; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 12px; padding: 5px 6px 5px 15px; border-radius: 30px; background: var(--ink); color: var(--surface); font-size: 0.78rem; white-space: nowrap; box-shadow: var(--drop); }
+.demo-label button { min-height: 28px; padding: 0 12px; border-radius: 20px; background: var(--surface); color: var(--ink); font-weight: 640; }
+@media (max-width: 760px) { .demo-label { bottom: calc(86px + env(safe-area-inset-bottom)); } }
+.stage:has(.edit-bar) ~ .demo-label { bottom: calc(84px + env(safe-area-inset-bottom)); }
+@media (max-width: 760px) { .stage:is([data-mode='deck'], [data-mode='minimal'], [data-mode='island'], [data-mode='dock']) ~ .demo-label { bottom: max(12px, env(safe-area-inset-bottom)); left: auto; right: 12px; translate: 0 0; } }
+
+/* When a signal lands the lamp goes round once. Urgent goes round three times, a quiet one only glows. */
+.beam { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; --beam: var(--accent); animation: beam-life calc(1500ms * max(var(--motion), 0.01)) linear both; }
+.beam.urgent { --beam: var(--bad); animation-duration: calc(2700ms * max(var(--motion), 0.01)); }
+.beam i { position: absolute; left: var(--lamp-x); top: var(--lamp-y); width: 300vmax; height: 300vmax; margin: -150vmax; background: conic-gradient(transparent 0deg 4deg, color-mix(in oklab, var(--beam) 34%, transparent) 15deg, color-mix(in oklab, var(--beam) 62%, transparent) 19deg, color-mix(in oklab, var(--beam) 34%, transparent) 23deg, transparent 34deg); mask: radial-gradient(#000, rgb(0 0 0 / 0.55) 24%, transparent 50%); mix-blend-mode: light-dark(multiply, screen); animation: beam-turn calc(1500ms * max(var(--motion), 0.01)) cubic-bezier(0.45, 0.05, 0.4, 1) both; }
+.beam.urgent i { animation: beam-turn calc(900ms * max(var(--motion), 0.01)) linear 3 both; }
+.beam.low i { background: radial-gradient(color-mix(in oklab, var(--beam) 34%, transparent), transparent 12%); animation: none; }
+@keyframes beam-turn { from { rotate: 70deg; } to { rotate: 430deg; } }
+@keyframes beam-life { 0%, 100% { opacity: 0; } 10%, 88% { opacity: 1; } }
+[data-tone='light'] .beam i { opacity: 0.8; }
+
+/* New signals land as a pile of cards. Pointing at the pile fans it out. */
+.arrivals { position: fixed; z-index: 62; top: 74px; right: clamp(12px, 2.4vw, 32px); width: min(390px, calc(100vw - 24px)); perspective: 900px; }
+.arrivals > li { position: relative; transform-origin: 50% 0; touch-action: pan-y; }
+.arrivals:not(.fan) > li + li { margin-top: -56px; }
+.arrivals.fan > li + li { margin-top: 9px; }
+.arrivals:empty { display: none; }
+.arrival { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 66px; padding: 11px 9px 11px 13px; border-radius: min(var(--r), 22px); background: color-mix(in oklab, var(--surface) 98%, transparent); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 22px 44px -18px rgb(0 0 0 / 0.55); }
+.arrival .glyph { width: 38px; height: 38px; border-radius: min(var(--r-ctl), 12px); }
+.arrival.high .glyph { background: var(--accent); color: var(--accent-ink); }
+.arrival.urgent .glyph, .sig.urgent .glyph { background: var(--bad); color: light-dark(#fff, #240703); }
+.arrival-words b { display: block; line-height: 1.25; }
+.arrival-words p { color: var(--dim); font-size: 0.82rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.arrival-words small { color: var(--dim); }
+.arrival-do { display: flex; }
+@media (max-width: 760px) { .arrivals { top: max(10px, env(safe-area-inset-top)); right: 12px; } }
+
+.confetti { position: fixed; z-index: 61; left: 50%; top: 62%; pointer-events: none; }
+.confetti i { position: absolute; width: 9px; height: 13px; background: var(--c); clip-path: polygon(0 0, 100% 50%, 0 100%); animation: burst 1.25s cubic-bezier(0.15, 0.75, 0.35, 1) both; }
+@keyframes burst {
+  from { transform: rotate(var(--a)) translateX(0) rotate(0); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: rotate(var(--a)) translateX(var(--d)) rotate(var(--r)) scale(0.5); translate: 0 90px; opacity: 0; }
+}
+[data-calm='true'] .confetti { display: none; }
+
+/* A new theme comes in the way the light does: swept round from the lamp. */
+@property --sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+::view-transition-old(root) { animation: none; z-index: 0; }
+::view-transition-new(root) { z-index: 1; animation: sweep 900ms cubic-bezier(0.5, 0, 0.3, 1) both; mix-blend-mode: normal; mask-image: conic-gradient(from 120deg at 50% 0%, #000 var(--sweep), rgb(0 0 0 / 0.35) calc(var(--sweep) + 5deg), transparent calc(var(--sweep) + 14deg)); }
+@keyframes sweep { from { --sweep: -14deg; } to { --sweep: 125deg; } }

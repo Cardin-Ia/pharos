@@ -14,6 +14,9 @@ export const DesktopBadge = ({ why }: { why?: string }) => (
   <span className="desktop-badge" title={why ?? 'This works in the Pharos desktop app for Windows and Mac.'}><Monitor size={11} aria-hidden /> Desktop app</span>
 )
 
+/** Figures that count down. Each sits in a cell of its own, so the rest does not shift when one changes. */
+export const Digits = ({ children }: { children: string }) => <span className="digits">{[...children].map((c, i) => <i key={i} className={/\d/.test(c) ? 'n' : undefined}>{c}</i>)}</span>
+
 export function Switch({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label: string; disabled?: boolean }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch" disabled={disabled} onClick={() => set(!on)}><i /></button>
 }
@@ -95,7 +98,11 @@ export function Dialog({ open, onClose, title, children, className, footer }: { 
   const id = useId()
   useEffect(() => {
     const d = ref.current
-    if (open && d && !d.open) d.showModal()
+    if (open && d && !d.open) {
+      d.showModal()
+      // The browser would pick the close button. The field that matters comes first instead.
+      d.querySelector<HTMLElement>('[data-first]')?.focus()
+    }
     return () => { if (d?.open) d.close() }
   }, [open])
   if (!open) return null

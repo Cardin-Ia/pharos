@@ -97,7 +97,7 @@ function Editor({ board, id }: { board: string; id: string | null }) {
         <div className="ed-preview"><DeckKey slot={draft} onPress={() => {}} /></div>
         <div className="ed-look">
           {!old && <Segmented label="Kind" value={kind} set={(k) => { setKind(k); if (k === 'folder') setIcon('folder') }} options={[{ id: 'action', name: 'Button' }, { id: 'folder', name: 'Folder' }]} />}
-          <input autoFocus placeholder="Label" aria-label="Label" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
+          <input data-first placeholder="Label" aria-label="Label" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
           <Radios className="swatches" label="Color">{COLORS.map((c) => <button key={c} type="button" role="radio" aria-checked={c === color} aria-label={c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" aria-label="Any color" value={color} onChange={(e) => setColor(e.target.value)} /></Radios>
         </div>
       </div>

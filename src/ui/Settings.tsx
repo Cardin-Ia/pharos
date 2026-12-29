@@ -9,6 +9,7 @@ import { isDemo, setDemo } from '../platform/storage'
 import type { Account, DesktopSettings, PhoneInfo } from '../platform/types'
 import { useBulk, useData } from '../store/data'
 import type { FeedName } from '../store/live'
+import { settled } from '../store/persist'
 import { useSettings } from '../store/settings'
 import { confirmBox, toast, ui, useUi } from '../store/ui'
 import { HotkeyInput } from './DeckEditor'
@@ -206,7 +207,7 @@ function YourData() {
       <Row title="Save a copy" hint="Layouts, themes, prices, deck and settings. Connected accounts and private header values are never in it. Anything else in a button that looks like a key is blanked, but read through the file before you give it to someone."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks, notes, deadlines, reminders and focus history too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
       <Row title="Bring in a copy" hint="Shows what is in the file before anything changes. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
       <Row title="Review buttons" hint="See any buttons that are waiting for your approval."><Button small onClick={() => ui({ sheet: 'review' })}>Open</Button></Row>
-      <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => setDemo(!isDemo)}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>
+      <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => void settled().then(() => setDemo(!isDemo))}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>
       <Row title="Start over" hint="Erases every layout, note, task and setting here."><Button small tone="danger" onClick={async () => { if (await confirmBox({ title: 'Erase everything?', body: 'Layouts, notes, tasks and settings on this device will be gone for good.', yes: 'Erase', danger: true })) await eraseAll() }}>Erase</Button></Row>
     </>
   )

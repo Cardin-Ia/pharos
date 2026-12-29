@@ -5,12 +5,16 @@ export const isDemo = (() => {
 })()
 export const PREFIX = isDemo ? 'pharos-demo:' : 'pharos:'
 
-export function setDemo(on: boolean) {
+export async function setDemo(on: boolean) {
   if (on) localStorage.setItem(FLAG, '1')
   else {
     localStorage.removeItem(FLAG)
     for (const k of Object.keys(localStorage)) if (k.startsWith('pharos-demo:')) localStorage.removeItem(k)
-    globalThis.indexedDB?.deleteDatabase('pharos-demo:media')
+    await Promise.all(['pharos-demo:state', 'pharos-demo:media'].map((name) => new Promise<void>((done) => {
+      const r = indexedDB.deleteDatabase(name)
+      // Another tab still showing the demo holds it open. It goes as soon as that tab closes.
+      r.onsuccess = r.onerror = r.onblocked = () => done()
+    })))
   }
   location.reload()
 }

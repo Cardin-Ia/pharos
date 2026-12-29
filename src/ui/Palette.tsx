@@ -50,7 +50,7 @@ export function Palette() {
   return (
     <Dialog open onClose={close} title="Commands" className="palette">
       <Command loop label="Commands" filter={(v, s) => { if (v.startsWith('capture')) return 2; const a = v.toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
-        <Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Type a command, or: remind me to stretch in 20m" />
+        <Command.Input data-first value={q} onValueChange={setQ} placeholder="Type a command, or: remind me to stretch in 20m" />
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
           {cap && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}

@@ -1,0 +1,110 @@
+import { MotionConfig } from 'motion/react'
+import { lazy, Suspense, useEffect } from 'react'
+import { setMode } from '../engine/run'
+import { Backdrop } from '../backgrounds/Backdrop'
+import { Dock } from '../modes/Dock'
+import { DeckMode } from '../modes/DeckMode'
+import { Island } from '../modes/Island'
+import { Minimal } from '../modes/Minimal'
+import { caps, platform } from '../platform'
+import { activeProfile, useLayout } from '../store/layout'
+import { useNotifs } from '../store/notifs'
+import { settings, useSettings } from '../store/settings'
+import { ui, useUi } from '../store/ui'
+import { Beam, Confetti } from '../ui/Beam'
+import { Dashboard } from '../ui/Grid'
+import { SignalCenter } from '../ui/Signals'
+import { AskBox, OutputBox, TextBox, Toasts, Welcome, WidgetSheet } from '../ui/Sheets'
+import { TokenSheet } from '../widgets/tokens'
+import { Arrivals } from './Arrivals'
+import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
+import { LookNow, useThemeOnPage } from './theme'
+
+const Palette = lazy(() => import('../ui/Palette').then((m) => ({ default: m.Palette })))
+const SettingsSheet = lazy(() => import('../ui/Settings').then((m) => ({ default: m.SettingsSheet })))
+const ThemeSheet = lazy(() => import('../ui/Themes').then((m) => ({ default: m.ThemeSheet })))
+const DeckEditor = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.DeckEditor })))
+const ReviewSheet = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.ReviewSheet })))
+
+/** Drawers and dialogs. The big ones load the first time they are opened. */
+function Sheets() {
+  const { sheet, palette, editSlot } = useUi()
+  return (
+    <>
+      <WidgetSheet /><SignalCenter /><TokenSheet />
+      <Suspense>
+        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}
+        {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
+      </Suspense>
+      <OutputBox /><Welcome /><TextBox /><AskBox /><Toasts />
+    </>
+  )
+}
+
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+
+function useKeys() {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); ui((s) => ({ palette: !s.palette })); return }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target) || document.querySelector('dialog[open], .menu')) return
+      const board = settings().mode === 'dashboard'
+      if (e.key === 'Escape') { if (useUi.getState().editing) ui({ editing: false }); else if (!board) setMode('dashboard'); return }
+      if (e.key === 'n') { e.preventDefault(); ui({ sheet: 'signals' }) }
+      if (e.key === 'e' && board) { e.preventDefault(); ui((s) => ({ editing: !s.editing })) }
+      const p = /^[1-9]$/.test(e.key) && board ? activeProfile(useLayout.getState()).pages[+e.key - 1] : null
+      if (p) useLayout.getState().setPage(p.id)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
+}
+
+/** Unread signals show in the tab or window title. */
+function useTitle() {
+  const n = useNotifs((s) => s.list.filter((x) => !x.read && !x.dismissedAt && !x.snoozedUntil).length)
+  useEffect(() => { document.title = n ? `(${n}) Pharos` : 'Pharos' }, [n])
+}
+
+function Main() {
+  const mode = useSettings((s) => s.mode)
+  const editing = useUi((s) => s.editing)
+  const cheers = useUi((s) => s.cheer)
+  useKeys()
+  useTitle()
+  useEffect(() => platform.on('mode', (m) => setMode(m)), [])
+  useEffect(() => platform.on('hotkey', (id) => { if (id === '@palette') ui({ palette: true }) }), [])
+  // The desktop app shows the island and the dock in windows of their own, so there this window keeps the dashboard.
+  const view = caps.desktop && (mode === 'island' || mode === 'dock' || mode === 'tray') ? 'dashboard' : mode
+  return (
+    <>
+      <Backdrop />
+      <div className="stage" data-mode={view}>
+        {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}
+        {view === 'minimal' && <Minimal />}
+        {view === 'island' && <><div className="island-place"><Island /></div><WayBack /></>}
+        {view === 'dock' && <><Dock /><WayBack /></>}
+        {view === 'deck' && <DeckMode />}
+      </div>
+      <Beam />
+      {view !== 'island' && <Arrivals />}
+      <Confetti n={cheers} />
+      <DemoLabel />
+      <Sheets />
+    </>
+  )
+}
+
+export function App() {
+  const look = useThemeOnPage()
+  const role = platform.role
+  return (
+    <LookNow value={look}>
+      <MotionConfig reducedMotion={look.calm ? 'always' : 'never'}>
+        {role === 'main' && <Main />}
+        {role === 'island' && <Island />}
+        {role === 'dock' && <Dock />}
+      </MotionConfig>
+    </LookNow>
+  )
+}

@@ -13,6 +13,7 @@ import { onSaveFailed, transact } from '../store/persist'
 import { useLive } from '../store/live'
 import { fresh, land, notify, onArrival, useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
+import { seedDemo } from './demo'
 import { refresh } from './feeds'
 import { runAction } from './run'
 import { allActions } from '../core/actions'
@@ -220,6 +221,7 @@ export function startEngine() {
   onSaveFailed(trouble)
   if (started || platform.role !== 'main') return
   started = true
+  if (isDemo) seedDemo()
   if (caps.desktop || !navigator.locks) lead()
   else void navigator.locks.request(`${PREFIX}engine`, () => { lead(); return new Promise(() => {}) })
 }

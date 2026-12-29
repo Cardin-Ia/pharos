@@ -7,7 +7,7 @@ import { useFeed } from '../engine/feeds'
 import { useData } from '../store/data'
 import { useSettings } from '../store/settings'
 import { cheer } from '../store/ui'
-import { Button, chartKeys, cx, IconButton, localInput, timeOf, useNow } from '../ui/kit'
+import { Button, chartKeys, cx, Digits, IconButton, localInput, timeOf, useNow } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { FeedView } from './parts'
 
@@ -54,7 +54,7 @@ export function Weather() {
             <button type="button" className="weather-now" onClick={() => set({ celsius: !celsius })} title="Switch between Fahrenheit and Celsius">
               <Icon name={code.icon} size={34} stroke={1.6} />
               <span className="big">{t(h?.temp ?? w.now.temp)}°</span>
-              <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place?.name}. High ${t(w.today.hi)}, low ${t(w.today.lo)}`}</small></span>
+              <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place ? `${place.name}. ` : ''}High ${t(w.today.hi)}, low ${t(w.today.lo)}`}</small></span>
             </button>
             <div className="hours" onPointerLeave={() => setPick(null)} {...chartKeys(w.hours.length, pick, setPick)} role="group" aria-roledescription="chart" aria-label={`Next 24 hours, from ${t(lo)} to ${t(hi)} degrees. Arrow keys read each hour.`}>
               <span className="sr" aria-live="polite">{h && `${timeOf(h.at, clock24)}: ${t(h.temp)} degrees, ${code.text}, ${h.rain}% chance of rain`}</span>
@@ -239,7 +239,7 @@ export function Focus() {
           <circle className="fill" cx="50" cy="50" r={R} pathLength={100} strokeDasharray={`${p * 100} 100`} transform="rotate(-90 50 50)" />
           {[36, 28, 20].map((r) => <circle key={r} className="ring" cx="50" cy="50" r={r} />)}
         </svg>
-        <div className="lens-text" role="timer" aria-label={`${mm} minutes ${ss} seconds left`}><b>{mm}:{ss}</b><small>{timer?.label ?? (timer?.kind === 'break' ? 'Break' : today.length ? `${today.reduce((a, f) => a + f.minutes, 0)} min today` : 'Focus')}</small></div>
+        <div className="lens-text" role="timer" aria-label={`${mm} minutes ${ss} seconds left`}><b><Digits>{`${mm}:${ss}`}</Digits></b><small>{timer?.label ?? (timer?.kind === 'break' ? 'Break' : today.length ? `${today.reduce((a, f) => a + f.minutes, 0)} min today` : 'Focus')}</small></div>
       </div>
       {timer ? (
         <div className="btn-line">

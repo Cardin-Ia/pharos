@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useDeck } from '../store/deck'
 import { useLayout, WIDGET_TYPES } from '../store/layout'
+import { settled } from '../store/persist'
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
 import { onlyDesktop, WIDGETS } from '../widgets'
@@ -28,7 +29,7 @@ export function AskBox() {
   const ask = useUi((s) => s.ask)
   if (!ask) return null
   return (
-    <Dialog open onClose={() => ask.done(false)} title={ask.title} className="ask" footer={<><span className="grow" /><Button autoFocus onClick={() => ask.done(false)}>Cancel</Button><Button tone={ask.danger ? 'danger' : 'main'} onClick={() => ask.done(true)}>{ask.yes}</Button></>}>
+    <Dialog open onClose={() => ask.done(false)} title={ask.title} className="ask" footer={<><span className="grow" /><Button data-first onClick={() => ask.done(false)}>Cancel</Button><Button tone={ask.danger ? 'danger' : 'main'} onClick={() => ask.done(true)}>{ask.yes}</Button></>}>
       <p>{ask.body}</p>{ask.code && <pre className="code">{ask.code}</pre>}
     </Dialog>
   )
@@ -42,7 +43,7 @@ function TextIn() {
   const ask = useUi((s) => s.askText)!
   const [v, setV] = useState(ask.value)
   return <Dialog open onClose={() => ask.done(null)} title={ask.title} className="ask" footer={<><span className="grow" /><Button onClick={() => ask.done(null)}>Cancel</Button><Button tone="main" disabled={!v.trim()} onClick={() => ask.done(v)}>{ask.yes}</Button></>}>
-    <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) ask.done(v) }}><input autoFocus aria-label={ask.title} value={v} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></form></Dialog>
+    <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) ask.done(v) }}><input data-first aria-label={ask.title} value={v} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></form></Dialog>
 }
 
 export function OutputBox() {
@@ -63,9 +64,9 @@ export function Welcome() {
   if (welcomed) return null
   const start = () => { if (starters) useDeck.getState().addStarters(); set({ welcomed: true, name: name.trim() }) }
   return (
-    <Dialog open onClose={start} title="Welcome aboard" className="ask welcome" footer={<><Button onClick={() => { start(); setDemo(true) }}>Look around with demo data</Button><span className="grow" /><Button tone="main" onClick={start}>Start fresh</Button></>}>
+    <Dialog open onClose={start} title="Welcome aboard" className="ask welcome" footer={<><Button onClick={() => { start(); void settled().then(() => setDemo(true)) }}>Look around with demo data</Button><span className="grow" /><Button tone="main" onClick={start}>Start fresh</Button></>}>
       <p>Pharos keeps watch over your day: deadlines, messages, tasks, tokens and shortcuts. Everything stays on this device.</p>
-      <form onSubmit={(e) => { e.preventDefault(); start() }}><label className="f"><span>What should it call you? You can skip this.</span><input autoFocus value={name} maxLength={30} onChange={(e) => setName(e.target.value)} /></label>
+      <form onSubmit={(e) => { e.preventDefault(); start() }}><label className="f"><span>What should it call you? You can skip this.</span><input data-first value={name} maxLength={30} onChange={(e) => setName(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={starters} onChange={(e) => setStarters(e.target.checked)} /> Put a few ready-made buttons on my deck: timers, looks, layouts and two websites.</label></form>
     </Dialog>
   )

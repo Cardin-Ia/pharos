@@ -1,0 +1,51 @@
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { platform } from '../platform'
+import { useSettings } from '../store/settings'
+import { useUi } from '../store/ui'
+import { applyTheme, DEFAULT_THEME, findTheme, type BackgroundId, type Theme } from '../theme/themes'
+import { useCalm } from '../ui/calm'
+
+export interface Look { theme: Theme; background: BackgroundId; calm: boolean; low: boolean }
+export const LookNow = createContext<Look>({ theme: findTheme(DEFAULT_THEME, []), background: 'none', calm: false, low: false })
+export const useLook = () => useContext(LookNow)
+
+/** Low when asked for, or when Auto has seen frames drop on this device. */
+export const useLow = () => {
+  const p = useSettings((s) => s.performance)
+  const slow = useUi((s) => s.lowPower)
+  return p === 'low' || (p === 'auto' && slow)
+}
+
+/**
+ * Puts the theme on the page. Picking another theme sweeps it in like the lamp going round,
+ * with the browser's own view transitions. Edits to the same theme, reduced motion and small windows change at once.
+ */
+export function useThemeOnPage(): Look {
+  const id = useSettings((s) => s.theme)
+  const custom = useSettings((s) => s.customThemes)
+  const override = useSettings((s) => s.background)
+  const calm = useCalm()
+  const low = useLow()
+  const theme = findTheme(id, custom)
+  const want: Look = { theme, background: override ?? theme.background, calm, low }
+  const [shown, setShown] = useState<Look>(() => { applyTheme(theme, { calm, lowPower: low }); return want })
+  const sweeping = useRef<ViewTransition | null>(null)
+  const key = JSON.stringify([theme, want.background, calm, low])
+  useEffect(() => {
+    const put = () => {
+      applyTheme(theme, { calm, lowPower: low })
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.colors.bg)
+      flushSync(() => setShown(want))
+    }
+    if (shown.theme.id === theme.id || calm || low || platform.role !== 'main' || document.hidden || !document.startViewTransition) { queueMicrotask(put); return }
+    sweeping.current?.skipTransition()
+    const t = (sweeping.current = document.startViewTransition(put))
+    // A transition that gets skipped rejects. The new theme is on the page either way.
+    t.ready.catch(() => {})
+    t.finished.catch(() => {})
+    // `want` is rebuilt on every render, and `key` changes exactly when something in it does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return shown
+}

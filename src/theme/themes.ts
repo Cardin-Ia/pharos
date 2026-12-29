@@ -1,5 +1,9 @@
 export type BackgroundId = 'lighthouse' | 'lens' | 'aurora' | 'contours' | 'radar' | 'flags' | 'godrays' | 'mesh' | 'gradient' | 'image' | 'video' | 'none'
 
+/** How cards, buttons and headings are built, apart from their colors. */
+export const LOOKS = { lamp: 'Lamp lit', stone: 'Cut stone', flag: 'Flag blocks', tube: 'Screen tube', glass: 'Thick glass', chart: 'Chart paper', mist: 'Soft mist', puff: 'Blown up' } as const
+export type LookId = keyof typeof LOOKS
+
 export interface Theme {
   id: string
   name: string
@@ -26,6 +30,7 @@ export interface Theme {
   density: number
   motion: number
   background: BackgroundId
+  look: LookId
   custom?: boolean
 }
 
@@ -50,42 +55,42 @@ export const THEMES: Theme[] = [
   {
     id: 'night-watch', name: 'Night Watch', blurb: 'Dark sea, warm lamp', dark: true,
     colors: { bg: '#04171c', bg2: '#0b3a40', surface: '#0a2529', ink: '#eaf4ee', dim: '#9dbcb8', line: '#2a5355', accent: '#ffcb70', accentInk: '#2a1a00', support: '#6fd3c7' },
-    opacity: 0.74, fonts: f('Mona Sans', 'Mona Sans', 680, '118%'), blur: 14, glow: 0.7, radius: 22, border: 1, density: 1, motion: 1, background: 'lighthouse',
+    opacity: 0.74, fonts: f('Mona Sans', 'Mona Sans', 680, '118%'), blur: 14, glow: 0.7, radius: 22, border: 1, density: 1, motion: 1, background: 'lighthouse', look: 'lamp',
   },
   {
     id: 'alexandria', name: 'Alexandria', blurb: 'Limestone and bright water', dark: false,
     colors: { bg: '#7cc4dc', bg2: '#f3f1ea', surface: '#ffffff', ink: '#12313f', dim: '#4a6876', line: '#c9dbe0', accent: '#0f5fc2', accentInk: '#ffffff', support: '#d9662b' },
-    opacity: 0.86, fonts: f('Marcellus', 'Figtree', 400), blur: 10, glow: 0.2, radius: 6, border: 1, density: 1.05, motion: 0.9, background: 'lighthouse',
+    opacity: 0.86, fonts: f('Marcellus', 'Figtree', 400), blur: 10, glow: 0.2, radius: 6, border: 1, density: 1.05, motion: 0.9, background: 'lighthouse', look: 'stone',
   },
   {
     id: 'signal-flags', name: 'Signal Flags', blurb: 'Loud, flat and square', dark: false,
     colors: { bg: '#ffd400', bg2: '#e4002b', surface: '#ffffff', ink: '#0a0a0a', dim: '#3d3d3d', line: '#0a0a0a', accent: '#0047bb', accentInk: '#ffffff', support: '#e4002b' },
-    opacity: 1, fonts: f('Archivo', 'Archivo', 850, '122%', true), blur: 0, glow: 0, radius: 0, border: 3, density: 1, motion: 1.1, background: 'flags',
+    opacity: 1, fonts: f('Archivo', 'Archivo', 850, '122%', true), blur: 0, glow: 0, radius: 0, border: 3, density: 1, motion: 1.1, background: 'flags', look: 'flag',
   },
   {
     id: 'radar', name: 'Radar Room', blurb: 'One green tube, all mono', dark: true,
     colors: { bg: '#010a05', bg2: '#04170c', surface: '#031008', ink: '#9dffb8', dim: '#5fbf7c', line: '#17512b', accent: '#5dff8f', accentInk: '#00200b', support: '#d6ff5d' },
-    opacity: 0.88, fonts: f('Martian Mono', 'Martian Mono', 500, '100%'), blur: 0, glow: 1, radius: 3, border: 1, density: 0.88, motion: 0.8, background: 'radar',
+    opacity: 0.88, fonts: f('Martian Mono', 'Martian Mono', 500, '100%'), blur: 0, glow: 1, radius: 3, border: 1, density: 0.88, motion: 0.8, background: 'radar', look: 'tube',
   },
   {
     id: 'aurora', name: 'Aurora', blurb: 'Glass under polar light', dark: true,
     colors: { bg: '#0b0a24', bg2: '#19406b', surface: '#17163a', ink: '#f3f1ff', dim: '#b3afd9', line: '#4a478a', accent: '#7ef5cf', accentInk: '#03281c', support: '#ff8fd2' },
-    opacity: 0.42, fonts: f('Unbounded', 'Outfit', 500), blur: 26, glow: 0.9, radius: 30, border: 1, density: 1.1, motion: 1, background: 'aurora',
+    opacity: 0.42, fonts: f('Unbounded', 'Outfit', 500), blur: 26, glow: 0.9, radius: 30, border: 1, density: 1.1, motion: 1, background: 'aurora', look: 'glass',
   },
   {
     id: 'sea-chart', name: 'Sea Chart', blurb: 'Survey paper, magenta ink', dark: false,
     colors: { bg: '#cfe6ef', bg2: '#f4e6b4', surface: '#fbfaf3', ink: '#1c2a33', dim: '#516470', line: '#93adb9', accent: '#a81f74', accentInk: '#ffffff', support: '#1f6f8f' },
-    opacity: 0.95, fonts: f('Barlow Condensed', 'Barlow', 600, '100%'), blur: 0, glow: 0, radius: 2, border: 1, density: 0.92, motion: 0.7, background: 'contours',
+    opacity: 0.95, fonts: f('Barlow Condensed', 'Barlow', 600, '100%'), blur: 0, glow: 0, radius: 2, border: 1, density: 0.92, motion: 0.7, background: 'contours', look: 'chart',
   },
   {
     id: 'fog', name: 'Fog', blurb: 'Quiet, soft, almost nothing', dark: false,
     colors: { bg: '#dfe3e4', bg2: '#f4f5f5', surface: '#f3f5f5', ink: '#23292b', dim: '#5b6568', line: '#d3d9da', accent: '#23292b', accentInk: '#ffffff', support: '#8a5a44' },
-    opacity: 0.8, fonts: f('Hanken Grotesk', 'Hanken Grotesk', 450), blur: 18, glow: 0, radius: 26, border: 0, density: 1.15, motion: 0.5, background: 'gradient',
+    opacity: 0.8, fonts: f('Hanken Grotesk', 'Hanken Grotesk', 450), blur: 18, glow: 0, radius: 26, border: 0, density: 1.15, motion: 0.5, background: 'gradient', look: 'mist',
   },
   {
     id: 'regatta', name: 'Regatta', blurb: 'Round, bright, a bit silly', dark: false,
     colors: { bg: '#ff8f8a', bg2: '#42c6d6', surface: '#fffaf5', ink: '#3a1740', dim: '#74527a', line: '#f3d3dc', accent: '#c4266b', accentInk: '#ffffff', support: '#0e8b9b' },
-    opacity: 0.94, fonts: f('Fredoka', 'Nunito', 600), blur: 0, glow: 0.15, radius: 34, border: 2, density: 1.08, motion: 1.3, background: 'mesh',
+    opacity: 0.94, fonts: f('Fredoka', 'Nunito', 600), blur: 0, glow: 0.15, radius: 34, border: 2, density: 1.08, motion: 1.3, background: 'mesh', look: 'puff',
   },
 ]
 
@@ -116,6 +121,7 @@ export function cleanTheme(x: unknown): Theme | null {
     blur: clamp(t.blur, 0, 40, 10), glow: clamp(t.glow, 0, 1, 0.4), radius: clamp(t.radius, 0, 40, 16), border: clamp(t.border, 0, 4, 1),
     density: clamp(t.density, 0.8, 1.3, 1), motion: clamp(t.motion, 0, 1.5, 1),
     background: ['lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'image', 'video', 'none'].includes(t.background) ? t.background : 'gradient',
+    look: Object.hasOwn(LOOKS, t.look) ? t.look : 'lamp',
     custom: true,
   }
 }
@@ -130,6 +136,8 @@ export function applyTheme(t: Theme, opts: { calm: boolean; lowPower: boolean },
   const s = root.style
   const set = (k: string, v: string | number) => s.setProperty(`--${k}`, String(v))
   for (const [k, v] of Object.entries(t.colors)) set(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v)
+  // Mona Sans swaps in slashed zeros when asked for even figures, so its own are used as they are.
+  set('nums', t.fonts.display === 'Mona Sans' || t.fonts.body === 'Mona Sans' ? 'normal' : 'tabular-nums')
   const solid = opts.lowPower ? Math.max(t.opacity, 0.94) : t.opacity
   set('card', `color-mix(in oklab, ${t.colors.surface} ${Math.round(solid * 100)}%, transparent)`)
   set('blur', opts.lowPower ? '0px' : `${t.blur}px`)
@@ -146,6 +154,7 @@ export function applyTheme(t: Theme, opts: { calm: boolean; lowPower: boolean },
   VIZ[t.dark ? 'dark' : 'light'].forEach((c, i) => set(`viz-${i + 1}`, c))
   s.colorScheme = t.dark ? 'dark' : 'light'
   root.dataset.theme = t.id
+  root.dataset.look = t.look
   root.dataset.tone = t.dark ? 'dark' : 'light'
   root.dataset.calm = opts.calm ? 'true' : 'false'
 }

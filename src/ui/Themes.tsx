@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useSettings, type BuddyId } from '../store/settings'
 import { cheer, toast, ui, useUi } from '../store/ui'
 import { uid } from '../store/persist'
-import { findTheme, FONTS, THEMES, type BackgroundId, type Theme } from '../theme/themes'
+import { findTheme, FONTS, LOOKS, THEMES, type BackgroundId, type LookId, type Theme } from '../theme/themes'
 import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
 import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
@@ -36,7 +36,7 @@ function Pick({ edit }: { edit: () => void }) {
     <Radios className="theme-grid" label="Theme">
       {[...THEMES, ...customThemes].map((t) => (
         <div key={t.id} className="theme-wrap">
-          <button type="button" role="radio" aria-checked={theme === t.id} className="theme-card" onClick={() => set({ theme: t.id, background: null })} style={{
+          <button type="button" role="radio" aria-checked={theme === t.id} className="theme-card" data-look={t.look} onClick={() => set({ theme: t.id, background: null })} style={{
             background: `linear-gradient(150deg, ${t.colors.bg}, ${t.colors.bg2})`, color: t.colors.ink, fontFamily: FONTS[t.fonts.body], borderRadius: Math.min(22, t.radius),
           }}>
             <span className="theme-mini" style={{ background: t.colors.surface, borderRadius: t.radius / 2, border: `${t.border}px solid ${t.colors.line}` }}>
@@ -68,6 +68,7 @@ function Edit() {
       {low && <p className="warn">{low}</p>}
       <div className="color-grid">{NAMES.map(([k, n]) => <label key={k}><input type="color" value={t.colors[k]} onChange={(e) => put({ colors: { ...t.colors, [k]: e.target.value } })} /><span>{n}</span></label>)}</div>
       <Row title="Dark theme"><Switch label="Dark theme" on={t.dark} set={(dark) => put({ dark })} /></Row>
+      <Row title="Card style"><select aria-label="Card style" value={t.look} onChange={(e) => put({ look: e.target.value as LookId })}>{Object.entries(LOOKS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Row>
       <Row title="Headline font"><select aria-label="Headline font" value={t.fonts.display} onChange={(e) => put({ fonts: { ...t.fonts, display: e.target.value } })}>{Object.keys(FONTS).map((f) => <option key={f}>{f}</option>)}</select></Row>
       <Row title="Text font"><select aria-label="Text font" value={t.fonts.body} onChange={(e) => put({ fonts: { ...t.fonts, body: e.target.value } })}>{Object.keys(FONTS).map((f) => <option key={f}>{f}</option>)}</select></Row>
       {([['Headline weight', t.fonts.displayWeight, 300, 900, 50, (v) => put({ fonts: { ...t.fonts, displayWeight: v } })], ['Card fill', t.opacity, 0.1, 1, 0.02, (v) => put({ opacity: v })], ['Blur', t.blur, 0, 40, 1, (v) => put({ blur: v })], ['Glow', t.glow, 0, 1, 0.05, (v) => put({ glow: v })], ['Corners', t.radius, 0, 40, 1, (v) => put({ radius: v })], ['Border', t.border, 0, 4, 1, (v) => put({ border: v })], ['Spacing', t.density, 0.8, 1.3, 0.01, (v) => put({ density: v })], ['Movement', t.motion, 0, 1.5, 0.05, (v) => put({ motion: v })]] as [string, number, number, number, number, (v: number) => void][])

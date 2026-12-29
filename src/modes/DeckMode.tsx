@@ -1,0 +1,31 @@
+import { ModeMenu, useUnread } from '../app/Bars'
+import { Bell } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSettings } from '../store/settings'
+import { ui } from '../store/ui'
+import { DeckGrid } from '../ui/Deck'
+import { IconButton, timeOf, useNow } from '../ui/kit'
+import { useNext } from './next'
+
+/** Big keys, made for a small touchscreen propped up next to the keyboard. */
+export function DeckMode() {
+  const now = useNow(1000)
+  const { clock24, deckColumns } = useSettings()
+  const n = useUnread()
+  const { list, timer } = useNext(1)
+  const [cols, setCols] = useState(3)
+  useEffect(() => {
+    // As many columns as fit with keys no smaller than a thumb wants, up to the number picked in Settings.
+    const fit = () => setCols(Math.max(2, Math.min(innerWidth > innerHeight ? Math.max(deckColumns, 5) : deckColumns, Math.floor(innerWidth / 104))))
+    fit()
+    addEventListener('resize', fit)
+    return () => removeEventListener('resize', fit)
+  }, [deckColumns])
+  return (
+    <main className="deck-mode">
+      <header><b>{timeOf(now, clock24)}</b><span>{timer ? `${timer.text} left` : list[0] ? `${list[0].title} ${list[0].when}` : ''}</span>
+        <IconButton label={`Signals${n ? `, ${n} unread` : ''}`} className="bell" onClick={() => ui({ sheet: 'signals' })}><Bell size={19} />{n > 0 && <span className="count">{n}</span>}</IconButton><ModeMenu /></header>
+      <DeckGrid big columns={cols} />
+    </main>
+  )
+}

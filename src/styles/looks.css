@@ -1,0 +1,90 @@
+/* What makes each look a different thing and not a recolor. A custom theme can wear any of these. */
+
+/* Cut stone: flat slabs with a chiseled edge and carved capitals */
+[data-look='stone'] .card:not(.bare) { box-shadow: inset 0 1px 0 #fff, inset 0 0 0 4px color-mix(in oklab, var(--surface) 80%, transparent), inset 0 0 0 5px color-mix(in oklab, var(--line) 80%, transparent), 0 22px 44px -28px rgb(18 49 63 / 0.6); }
+[data-look='stone'] .card-body { padding: calc(var(--pad) + 5px); }
+[data-look='stone'] :is(.clock-time, .dl-count, .big, .tok-num b) { letter-spacing: -0.015em; }
+[data-look='stone'] .clock-time { font-size: min(32cqw, 66cqh); }
+[data-look='stone'] .brand b { letter-spacing: 0.06em; font-size: 1.3rem; }
+[data-look='stone'] .key { --lift: 3px; }
+
+/* Flag blocks: hard edges, hard shadows, whole cards in one flat color */
+[data-look='flag'] .card:not(.bare) { box-shadow: 7px 7px 0 var(--line); backdrop-filter: none; overflow: visible; }
+[data-look='flag'] .card::before, [data-look='flag'] .card::after { display: none; }
+[data-look='flag'] .card:is(.w-deadlines, .w-streak) { --surface: var(--support); --card: var(--support); --ink: #fff; --dim: #ffe1e4; --hair: rgb(255 255 255 / 0.45); --accent: #ffd400; --accent-ink: #0a0a0a; --support: #ffd400; --bad: #fff; color: #fff; }
+[data-look='flag'] .card:is(.w-focus, .w-media, .w-stats) { --surface: var(--accent); --card: var(--accent); --ink: #fff; --dim: #cfdcff; --hair: rgb(255 255 255 / 0.4); --support: #ffd400; --bad: #ffd9d9; color: #fff; }
+[data-look='flag'] .card.w-focus, [data-look='flag'] .card.w-media { --lamp: #ffd400; }
+[data-look='flag'] .w-focus .fill { stroke: #ffd400; }
+[data-look='flag'] .w-focus .btn.main { background: #ffd400; color: #0a0a0a; }
+[data-look='flag'] .w-media .icon-btn.main { background: #ffd400; color: #0a0a0a; }
+[data-look='flag'] .w-media .disc { background: radial-gradient(circle, #ffd400 0 17%, #fff 17.5% 20%, transparent 20.5%), repeating-radial-gradient(circle, #14181b 0 2px, #20262a 3px 4px); }
+[data-look='flag'] :is(.btn, .segmented, .segmented button, .switch, .switch i, .menu, .profile, .ask-bar, .ask-bar kbd, .count, .sig, .glyph, .note, .top .icon-btn, .edit-bar, .phone-bar, .tick, .toasts p, .demo-label, .demo-label button) { border-radius: 0; }
+[data-look='flag'] .btn:not(.link) { box-shadow: inset 0 0 0 2px var(--line); text-transform: uppercase; font-weight: 800; letter-spacing: 0; }
+[data-look='flag'] :is(.w-focus, .w-deadlines) .btn { box-shadow: none; }
+[data-look='flag'] :is(.profile, .ask-bar) { background: #fff; box-shadow: inset 0 0 0 3px var(--line); }
+[data-look='flag'] .top::before { background: var(--bg); inset: 0; opacity: 1; border-bottom: 3px solid var(--line); }
+[data-look='flag'] .page { padding-top: 26px; }
+[data-look='flag'] .pages > button { text-transform: uppercase; font-weight: 800; }
+[data-look='flag'] .page-lamp { inset: 13px 0; height: auto; margin: 0 3px; background: var(--ink); border-radius: 0; }
+[data-look='flag'] .page-lamp::after { display: none; }
+[data-look='flag'] .pages > button[aria-current] { color: var(--bg); }
+[data-look='flag'] .key { --lift: 6px; border-radius: 0; background: var(--line); box-shadow: 0 0 0 3px var(--line); }
+[data-look='flag'] .key-cap { background: var(--key); box-shadow: none; }
+[data-look='flag'] .key.new { background: none; box-shadow: inset 0 0 0 3px var(--line); }
+[data-look='flag'] .key:has(img) .key-label { border-radius: 0; }
+[data-look='flag'] :is(.dialog, .menu, .arrival) { box-shadow: 9px 9px 0 var(--line); }
+[data-look='flag'] .island { border-radius: 0; }
+
+/* Screen tube: corner brackets, scan lines and phosphor glow */
+[data-look='tube'] .card:not(.bare) { border-color: transparent; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 0.22) 2px 3px), var(--card); box-shadow: none; }
+[data-look='tube'] .card:not(.bare)::before { inset: 0; padding: 0; opacity: calc(0.6 + var(--lit) * 0.4); border-radius: 0; mask: none; background: linear-gradient(var(--accent) 0 0) 0 0 / 18px 1.5px, linear-gradient(var(--accent) 0 0) 0 0 / 1.5px 18px, linear-gradient(var(--accent) 0 0) 100% 0 / 18px 1.5px, linear-gradient(var(--accent) 0 0) 100% 0 / 1.5px 18px, linear-gradient(var(--accent) 0 0) 0 100% / 18px 1.5px, linear-gradient(var(--accent) 0 0) 0 100% / 1.5px 18px, linear-gradient(var(--accent) 0 0) 100% 100% / 18px 1.5px, linear-gradient(var(--accent) 0 0) 100% 100% / 1.5px 18px; background-repeat: no-repeat; }
+[data-look='tube'] body { font-size: 0.78rem; }
+[data-look='tube'] :is(.clock-time, .dl-count, .big, .tok-num b, .lens-text b, .brand b) { text-shadow: 0 0 calc(16px * var(--glow)) color-mix(in oklab, var(--accent) 70%, transparent); letter-spacing: -0.07em; }
+[data-look='tube'] .clock-time { font-size: min(26cqw, 56cqh); }
+[data-look='tube'] .btn:not(.main):not(.danger) { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+[data-look='tube'] .key { --lift: 0px; background: none; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--key) 60%, transparent); color: var(--ink); }
+[data-look='tube'] .key-cap { background: color-mix(in oklab, var(--key) 13%, transparent); color: var(--key); box-shadow: none; }
+[data-look='tube'] .key:hover > .key-cap { background: color-mix(in oklab, var(--key) 30%, transparent); }
+[data-look='tube'] .lens .track { stroke-dasharray: 1 3; }
+[data-look='tube'] .disc { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(3); }
+
+/* Thick glass: a bright rim on top, a soft one below */
+[data-look='glass'] .card:not(.bare) { border-color: transparent; background: linear-gradient(155deg, color-mix(in oklab, var(--ink) 13%, transparent), transparent 42%), var(--card); box-shadow: inset 0 1.5px 0 -0.5px rgb(255 255 255 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 -18px 34px -26px color-mix(in oklab, var(--support) 70%, transparent), 0 30px 60px -34px rgb(0 0 0 / 0.8); }
+[data-look='glass'] :is(.btn, .segmented, .segmented button, .profile) { border-radius: 40px; }
+[data-look='glass'] .key { background: color-mix(in oklab, var(--key) 40%, transparent); }
+[data-look='glass'] .key-cap { background: linear-gradient(160deg, color-mix(in oklab, var(--key) 74%, #fff), color-mix(in oklab, var(--key) 88%, transparent)); }
+[data-look='glass'] .clock-time { font-size: min(23cqw, 56cqh); background: linear-gradient(100deg, var(--ink) 30%, var(--accent) 62%, var(--support)); background-clip: text; }
+[data-look='glass'] .clock-time :is(b, i, small) { color: transparent; background: inherit; background-clip: text; }
+
+/* Chart paper: ruled like the edge of a sea chart, with figures in condensed type */
+[data-look='chart'] .card:not(.bare) { --rule: 7px; border: var(--rule) solid transparent; border-image: repeating-linear-gradient(90deg, var(--ink) 0 26px, var(--surface) 26px 52px) 7; background: linear-gradient(var(--card), var(--card)) padding-box; box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--ink); border-radius: 0; backdrop-filter: none; }
+[data-look='chart'] .card::before, [data-look='chart'] .card::after { display: none; }
+[data-look='chart'] body { font-size: 0.93rem; }
+[data-look='chart'] :is(.big, .dl-count, .tok-num b, .clock-time) { letter-spacing: -0.025em; }
+[data-look='chart'] .clock-time { font-size: min(38cqw, 78cqh); }
+[data-look='chart'] .pages > button { font-family: var(--font-display); font-size: 1.15rem; }
+[data-look='chart'] .key { --lift: 2px; background: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+[data-look='chart'] .key-cap { background: var(--key); box-shadow: none; }
+[data-look='chart'] .key.new { background: none; }
+[data-look='chart'] :is(.glyph, .avatar) { border-radius: 50%; background: none; box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Soft mist: no lines at all, everything told apart by light */
+[data-look='mist'] .card:not(.bare) { box-shadow: 0 1px 1px rgb(255 255 255 / 0.8) inset, 0 30px 60px -36px rgb(40 55 60 / 0.42); }
+[data-look='mist'] .card::before { display: none; }
+[data-look='mist'] :is(.tasks li, .rows li, .agenda li, .dl-rest button, .row, .plain > li) { border-color: transparent !important; }
+[data-look='mist'] .key { --lift: 0px; background: none; box-shadow: none; color: var(--ink); }
+[data-look='mist'] .key-cap { background: color-mix(in oklab, var(--key) 34%, var(--surface)); box-shadow: 0 10px 22px -16px rgb(40 55 60 / 0.7); }
+[data-look='mist'] .clock-time { letter-spacing: -0.065em; }
+[data-look='mist'] .btn:not(.main):not(.danger) { background: color-mix(in oklab, var(--surface) 55%, #fff); box-shadow: 0 8px 18px -14px rgb(40 55 60 / 0.7); }
+
+/* Blown up: fat, round and squashy, like something from a toy boat */
+[data-look='puff'] .card:not(.bare) { box-shadow: inset 0 -7px 0 color-mix(in oklab, var(--line) 80%, transparent), inset 0 3px 0 #fff, 0 20px 34px -22px color-mix(in oklab, var(--ink) 60%, transparent); }
+[data-look='puff'] .card:not(.bare) .card-body { padding-bottom: calc(var(--pad) + 6px); }
+[data-look='puff'] :is(.btn, .segmented, .segmented button, .profile) { border-radius: 40px; }
+[data-look='puff'] .btn { box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.14); transition: transform calc(300ms * var(--motion)) var(--bounce); }
+[data-look='puff'] .btn:hover:not(:disabled) { transform: scale(1.05); }
+[data-look='puff'] .btn:active:not(:disabled) { transform: scale(0.95); }
+[data-look='puff'] .key { --lift: 8px; border-radius: 24px; transition: translate 90ms, transform calc(320ms * var(--motion)) var(--bounce); }
+[data-look='puff'] .key:hover { transform: rotate(-2deg) scale(1.04); }
+[data-look='puff'] .key-cap { box-shadow: inset 0 5px 0 rgb(255 255 255 / 0.45), inset 0 -8px 14px -8px rgb(0 0 0 / 0.2); }
+[data-look='puff'] .tick { border-radius: 50%; }

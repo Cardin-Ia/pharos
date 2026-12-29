@@ -1,0 +1,55 @@
+.board .react-grid-layout { position: relative; }
+.board .react-grid-item { transition: transform calc(300ms * var(--motion)) var(--out), width calc(300ms * var(--motion)) var(--out), height calc(300ms * var(--motion)) var(--out); }
+.board .react-grid-item.react-draggable-dragging, .board .react-grid-item.resizing { transition: none; z-index: 5; }
+.board .react-grid-item.react-draggable-dragging .card { box-shadow: 0 40px 70px -26px rgb(0 0 0 / 0.7); scale: 1.02; }
+.board .react-grid-item.react-grid-placeholder { background: color-mix(in oklab, var(--accent) 30%, transparent); border-radius: var(--r); opacity: 1; transition: all 120ms; }
+.board:not(.editing) .react-resizable-handle { display: none; }
+.board .react-resizable-handle { position: absolute; z-index: 4; background: none; }
+.board .react-resizable-handle::after { content: ''; position: absolute; border: 0 solid var(--accent); width: auto; height: auto; inset: auto; }
+.board .react-resizable-handle-se, .board .react-resizable-handle-sw { width: 28px; height: 28px; bottom: 0; }
+.board .react-resizable-handle-se { right: 0; cursor: se-resize; }
+.board .react-resizable-handle-sw { left: 0; cursor: sw-resize; rotate: none; transform: none; }
+.board .react-resizable-handle-se::after { right: 7px; bottom: 7px; width: 14px; height: 14px; border-width: 0 3px 3px 0; border-radius: 0 0 calc(var(--r-in) * 0.8) 0; }
+.board .react-resizable-handle-sw::after { left: 7px; bottom: 7px; width: 14px; height: 14px; border-width: 0 0 3px 3px; border-radius: 0 0 0 calc(var(--r-in) * 0.8); }
+.board .react-resizable-handle-e { right: 0; top: 30%; bottom: 30%; width: 14px; height: auto; margin: 0; cursor: e-resize; transform: none; }
+.board .react-resizable-handle-e::after { right: 4px; top: calc(50% - 14px); width: 4px; height: 28px; border-radius: 4px; background: var(--accent); }
+.board .react-resizable-handle-s { bottom: 0; left: 30%; right: 30%; width: auto; height: 14px; margin: 0; cursor: s-resize; transform: none; }
+.board .react-resizable-handle-s::after { bottom: 4px; left: calc(50% - 14px); height: 4px; width: 28px; border-radius: 4px; background: var(--accent); }
+
+.card { --lit: 0; position: relative; height: 100%; border-radius: var(--r); background: var(--card); border: var(--border) solid var(--line); box-shadow: var(--drop); backdrop-filter: blur(var(--blur)) saturate(1.25); transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 260ms var(--out), box-shadow var(--t), scale var(--t); }
+/* The edge nearest the pointer catches the lamp. */
+.card::before { content: ''; position: absolute; inset: calc(var(--border) * -1); border-radius: inherit; padding: max(1.5px, var(--border)); pointer-events: none; opacity: calc(var(--lit) * (0.35 + 0.65 * var(--glow))); transition: opacity 300ms; background: radial-gradient(260px circle at var(--px, 50%) var(--py, 50%), var(--accent), transparent 72%); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: calc(var(--lit) * var(--glow)); transition: opacity 300ms; background: radial-gradient(340px circle at var(--px, 50%) var(--py, 50%), color-mix(in oklab, var(--accent) 11%, transparent), transparent 70%); }
+.card.bare { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; transform: none; }
+.card.bare::before, .card.bare::after { display: none; }
+.card-in { container: card / size; position: relative; height: 100%; border-radius: inherit; overflow: hidden; perspective: 900px; }
+.card.bare .card-in { overflow: visible; }
+.card-body { height: 100%; padding: var(--pad); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.card.bare .card-body { padding: 0; overflow: visible; }
+.stale { position: sticky; top: 0; z-index: 2; margin-bottom: 8px; padding: 5px 9px; border-radius: 8px; background: color-mix(in oklab, var(--warm) 16%, var(--surface)); font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blank { display: grid; place-items: center; min-height: 52dvh; }
+.blank .empty { justify-items: center; text-align: center; }
+.blank .empty b { font-size: 1.7rem; }
+
+/* Stacked widgets */
+.dots { position: absolute; z-index: 3; left: 50%; bottom: 6px; translate: -50% 0; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 20px; background: color-mix(in oklab, var(--surface) 80%, transparent); opacity: 0.75; transition: opacity var(--t); }
+.card:has(.dots) .card-body { padding-bottom: calc(var(--pad) + 22px); }
+.dots:hover, .dots:focus-within { opacity: 1; }
+.dots > button:not(.icon-btn) { position: relative; width: 16px; height: 24px; }
+.dots > button:not(.icon-btn)::after { content: ''; position: absolute; inset: 9px 5px; border-radius: 6px; background: var(--dim); transition: inset var(--t), background var(--t); }
+.dots > button[aria-pressed='true']::after { inset: 9px 2px; background: var(--accent); }
+.dots .icon-btn { width: 24px; height: 24px; }
+@media (pointer: coarse) { .dots .icon-btn { width: 32px; height: 32px; } .dots > button:not(.icon-btn) { width: 22px; height: 32px; } .dots > button:not(.icon-btn)::after { inset: 13px 8px; } .dots > button[aria-pressed='true']::after { inset: 13px 5px; } }
+
+/* Editing */
+.board.editing .card { transform: none; }
+.board.editing .card.bare { border: 2px dashed color-mix(in oklab, var(--dim) 60%, transparent); }
+.board.editing .card-in { pointer-events: none; opacity: 0.42; }
+.board.editing { background-image: radial-gradient(color-mix(in oklab, var(--ink) 24%, transparent) 1px, transparent 1.5px); background-size: 26px 26px; border-radius: var(--r); padding-bottom: 120px; }
+.card-edit { position: absolute; z-index: 3; inset: 0; display: flex; align-items: flex-start; gap: 4px; padding: 8px; border-radius: inherit; }
+.card-move { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px 0 9px; border-radius: 20px; background: var(--accent); color: var(--accent-ink); font-weight: 640; font-size: 0.82rem; cursor: grab; touch-action: none; min-width: 0; white-space: nowrap; overflow: hidden; }
+.card-move:active { cursor: grabbing; }
+.card-edit .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.stack-handle { cursor: copy; touch-action: none; }
+.stack-target .card { outline: 3px solid var(--accent); outline-offset: 4px; scale: 0.97; }
+.stack-ghost { position: fixed; z-index: 99; left: 14px; top: 10px; pointer-events: none; padding: 8px 15px; border-radius: 20px; background: var(--accent); color: var(--accent-ink); font-weight: 640; box-shadow: var(--drop); }

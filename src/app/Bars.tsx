@@ -1,0 +1,126 @@
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { motion } from 'motion/react'
+import { useEffect, useRef } from 'react'
+import { setMode } from '../engine/run'
+import { caps, platform } from '../platform'
+import { isDemo, setDemo } from '../platform/storage'
+import { activePage, activeProfile, useLayout } from '../store/layout'
+import { useNotifs } from '../store/notifs'
+import { useSettings } from '../store/settings'
+import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
+import { Icon } from '../ui/Icon'
+import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
+import { Mark } from '../ui/Mark'
+import { MODES } from '../ui/modes-list'
+
+const isMac = platform.os === 'darwin' || /Mac|iPhone|iPad/.test(navigator.platform)
+export const useUnread = () => useNotifs((s) => s.list.filter((n) => !n.read && !n.dismissedAt && !n.snoozedUntil).length)
+
+function ProfileMenu() {
+  const s = useLayout()
+  const p = activeProfile(s)
+  const items: (MenuItem | 'line')[] = [
+    ...s.profiles.map((x) => ({ key: x.id, label: x.name, icon: <Icon name={x.icon} size={15} />, checked: x.id === p.id, run: () => s.setProfile(x.id) })),
+    'line',
+    { label: 'New layout', icon: <Plus size={15} />, run: async () => { const n = await nameBox('Name the new layout', '', 'Create'); if (n) s.addProfile(n, false) } },
+    { label: `Copy ${p.name}`, icon: <Copy size={14} />, run: async () => { const n = await nameBox('Name the copy', `${p.name} 2`, 'Copy'); if (n) s.addProfile(n, true) } },
+    { label: `Rename ${p.name}`, icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this layout', p.name); if (n) s.renameProfile(p.id, n) } },
+    { label: `Delete ${p.name}`, icon: <Trash2 size={14} />, danger: true, disabled: s.profiles.length < 2, run: async () => { if (await confirmBox({ title: `Delete the ${p.name} layout?`, body: 'Its pages and widget places go. Your tasks, notes and dates stay.', yes: 'Delete', danger: true })) s.removeProfile(p.id) } },
+  ]
+  return <Menu className="profile" align="start" label={`Layout: ${p.name}`} trigger={<><Icon name={p.icon} size={16} /><span>{p.name}</span><ChevronDown size={13} aria-hidden /></>} items={items} />
+}
+
+/** Page names as plain words. The open one stands in the light of its own small lamp. */
+function Pages() {
+  const s = useLayout()
+  const p = activeProfile(s)
+  const now = activePage(s)
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => { box.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [now.id])
+  return (
+    <nav className="pages" aria-label="Pages" ref={box}>
+      {p.pages.map((x) => (
+        <button key={x.id} type="button" aria-current={x.id === now.id ? 'page' : undefined} onClick={() => s.setPage(x.id)}>
+          {x.id === now.id && <motion.i layoutId="page-lamp" className="page-lamp" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+          <span>{x.name}</span>
+        </button>
+      ))}
+      <IconButton label="Add a page" className="page-add" onClick={async () => { const n = await nameBox('Name the new page', '', 'Add page'); if (n) { s.addPage(n); ui({ editing: true }) } }}><Plus size={15} /></IconButton>
+    </nav>
+  )
+}
+
+export function ModeMenu({ className }: { className?: string }) {
+  const mode = useSettings((s) => s.mode)
+  return <Menu className={className} label="Change mode" trigger={<LayoutGrid size={18} />} items={MODES.map((m) => ({
+    key: m.id, label: <span className="two-line"><b>{m.name}</b><small>{m.about}</small></span>, icon: <Icon name={m.icon} size={16} />, checked: m.id === mode, disabled: m.id === 'tray' && !caps.tray,
+    note: m.id === 'tray' && !caps.tray ? 'Desktop app' : undefined, run: () => setMode(m.id),
+  }))} />
+}
+
+function SignalButton() {
+  const n = useUnread()
+  const dnd = useSettings((s) => s.dnd)
+  return (
+    <IconButton label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx('bell', n > 0 && 'lit')} onClick={() => ui({ sheet: 'signals' })}>
+      {dnd ? <BellOff size={18} /> : <Bell size={18} />}{n > 0 && <span className="count" aria-hidden>{n > 99 ? '99+' : n}</span>}
+    </IconButton>
+  )
+}
+
+export function TopBar() {
+  const editing = useUi((s) => s.editing)
+  return (
+    <header className="top">
+      <div className="top-left"><span className="brand"><Mark size={28} /><b>Pharos</b></span><ProfileMenu /></div>
+      <Pages />
+      <div className="top-do">
+        <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
+        <IconButton label={editing ? 'Done editing' : 'Edit layout'} aria-pressed={editing} className="wide-only" onClick={() => ui({ editing: !editing })}>{editing ? <Check size={18} /> : <Pencil size={17} />}</IconButton>
+        <IconButton label="Looks" className="wide-only" onClick={() => ui({ sheet: 'themes' })}><Palette size={18} /></IconButton>
+        <ModeMenu />
+        <span className="wide-only"><SignalButton /></span>
+        <IconButton label="Settings" onClick={() => openSettings('general')}><Settings size={18} /></IconButton>
+      </div>
+    </header>
+  )
+}
+
+/** On a phone the main buttons sit under the thumb. */
+export function PhoneBar() {
+  return (
+    <nav className="phone-bar" aria-label="Main">
+      <button type="button" onClick={() => ui({ palette: true })}><Command size={19} aria-hidden /><small>Commands</small></button>
+      <button type="button" onClick={() => setMode('deck')}><Icon name="smartphone" size={19} /><small>Deck</small></button>
+      <SignalButton />
+      <button type="button" onClick={() => ui({ sheet: 'themes' })}><Palette size={19} aria-hidden /><small>Looks</small></button>
+      <button type="button" onClick={() => ui({ editing: true })}><Pencil size={18} aria-hidden /><small>Edit</small></button>
+    </nav>
+  )
+}
+
+export function EditBar() {
+  const s = useLayout()
+  const p = activeProfile(s)
+  const page = activePage(s)
+  const i = p.pages.findIndex((x) => x.id === page.id)
+  return (
+    <motion.div className="edit-bar" role="toolbar" aria-label="Edit this page" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 30 }}>
+      <Button tone="main" onClick={() => ui({ sheet: 'widgets' })}><Plus size={16} /> Add a widget</Button>
+      <Menu className="btn" align="start" label={`Options for the page ${page.name}`} trigger={<>{page.name} <Ellipsis size={15} /></>} items={[
+        { label: 'Rename page', icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this page', page.name); if (n) s.renamePage(page.id, n) } },
+        { label: 'Move page left', icon: <ArrowLeft size={14} />, disabled: i === 0, run: () => s.movePage(page.id, -1) },
+        { label: 'Move page right', icon: <ArrowRight size={14} />, disabled: i === p.pages.length - 1, run: () => s.movePage(page.id, 1) },
+        'line',
+        { label: 'Delete page', icon: <Trash2 size={14} />, danger: true, disabled: p.pages.length < 2, run: async () => { if (!page.items.length || await confirmBox({ title: `Delete the page ${page.name}?`, body: 'The widgets on it go. What is in them stays.', yes: 'Delete', danger: true })) s.removePage(page.id) } },
+      ]} />
+      <Button onClick={() => ui({ editing: false })}><Check size={16} /> Done</Button>
+    </motion.div>
+  )
+}
+
+/** Every mode other than the dashboard has one plain way back. */
+export const WayBack = () => <div className="way-back"><Button small onClick={() => setMode('dashboard')}><ArrowLeft size={14} /> Dashboard</Button></div>
+
+/** Stays on screen in every mode for as long as the data is made up. */
+export const DemoLabel = () => isDemo ? <div className="demo-label" role="note"><span><b>Demo data.</b> Nothing here is real.</span><button type="button" onClick={() => setDemo(false)}>Leave</button></div> : null
