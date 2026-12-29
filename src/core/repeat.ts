@@ -79,7 +79,7 @@ const EVERY = {
   unit: re(`\\s(?:every|each)\\s+(other\\s+|\\d{1,3}\\s*)?(hour|hr|h|day|d|week|month|year|${PART})s?${END}`),
 }
 const LASTDAY = re(`\\s(?:(?:on|at|by)\\s+)?the\\s+(?:last\\s+day(?:\\s+of\\s+\\0)?|end\\s+of\\s+\\0)|\\slast\\s+day\\s+of\\s+\\0`)
-const DAYOF = re(`\\s(?:(?:on|by)\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)(?:\\s+of\\s+\\0)?${END}`)
+const DAYOF = re(`\\s(?:(?:on|by|from|(?:starting|beginning)(?:\\s+on)?)\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)(?:\\s+of\\s+\\0)?${END}`)
 
 /** Each of these goes with a repeat in a way that it cannot keep. Leaving one out in silence would set something else. */
 const LIMITS: [RegExp, (what: string) => string, drop?: true][] = [
