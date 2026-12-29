@@ -42,10 +42,10 @@ describe('asking a provider', () => {
   })
   it('reads the answer of models that think first, and of models that fence it', async () => {
     const say = async (connection: Connection, body: unknown) => { const f = fixture(connection, body); return { r: await request({ connection, prompt }, f, signal), sent: JSON.parse(String(f.fetch.mock.calls[0]![1]!.body)) } }
-    const claude = await say(cloud('anthropic'), { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text }] })
-    expect(claude.r).toEqual({ reply })
+    const thinks = await say(cloud('anthropic'), { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text }] })
+    expect(thinks.r).toEqual({ reply })
     // Thinking counts against the limit too.
-    expect(claude.sent.max_tokens).toBeGreaterThanOrEqual(4000)
+    expect(thinks.sent.max_tokens).toBeGreaterThanOrEqual(4000)
     expect((await say(cloud('gemini'), { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'hm', thought: true }, { text }] } }] })).r).toEqual({ reply })
     expect((await say(local, { choices: [{ finish_reason: 'stop', message: { content: '```json\n' + text + '\n```' } }] })).r).toEqual({ reply })
     await expect(say(cloud('anthropic'), { stop_reason: 'end_turn', content: [{ type: 'text', text }, { type: 'tool_use' }] })).rejects.toThrow(/format/)
