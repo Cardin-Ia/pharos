@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { habitStreak, isDone, wanted } from '../../../core/habits'
 import { plusDays } from '../../../core/numbers'
 import { describeWeather } from '../../../core/weather'
+import { STALE } from '../../../world/sky'
 import { daysTo, dueText } from '../../../core/when'
 import { alsoDated, alsoOn } from '../../../engine/everyday'
 import { useFeed } from '../../../engine/feeds'
@@ -26,7 +27,7 @@ export default function Briefing() {
   const { clock24: h24, celsius, place } = useSettings()
   const now = useNow(60e3)
   const cal = useFeed('calendar').data
-  const weather = useFeed('weather').data
+  const { data: weather, okAt } = useFeed('weather')
   const { tasks, deadlines, toggleTask } = useData()
   const habits = useThings((s) => s.habits)
   // These two are read through the engine below, and drawn again when they change.
@@ -44,7 +45,7 @@ export default function Briefing() {
   const news = o.facts ? facts(now).slice(0, o.facts) : []
   const left = habits.filter((h) => wanted(h, now) && !isDone(h, now))
   const t = (c: number) => `${Math.round(celsius ? c : c * 1.8 + 32)}°`
-  const w = o.weather ? weather : null
+  const w = o.weather && now - okAt <= STALE ? weather : null
   const wet = w?.hours.find((h) => h.at > now - 3600e3 && h.at < end && h.rain >= 50)
   const code = w && describeWeather(w.now.code)
   const nothing = !events.length && !due.length && !news.length && !left.length

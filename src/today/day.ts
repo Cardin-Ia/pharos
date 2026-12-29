@@ -119,9 +119,11 @@ const within = (t: number, day: number) => Math.min(plusDays(day, 1) - QUARTER, 
 export const timeAt = (y: number, lo: number, perHour: number, day: number) => within(snap(lo + (y / perHour) * H), day)
 export const stepTime = (t: number, quarters: number, day: number) => within(snap(t) + quarters * QUARTER, day)
 
-/** Where each one goes, in pixels. What only takes a moment still needs room for its words, so it counts as that tall. */
+/** Whether it is over by the first hour in sight. */
+export const isBefore = (r: Row, lo: number) => (r.end ?? r.at + 1) <= lo
+/** Where each one goes, in pixels. What was over before the first hour is not on it. What only takes a moment still needs room for its words, so it counts as that tall. */
 export function spread(rows: Row[], lo: number, perHour: number, least: number, hi = Infinity) {
-  return lanes(rows.map((row) => { const y = Math.max(0, topOf(row.at, lo, perHour)); const height = Math.max(least, topOf(row.end ?? row.at, lo, perHour) - y); const top = Math.max(0, Math.min(y, topOf(hi, lo, perHour) - height)); return { row, top, height, from: top, to: top + height - 0.5 } }))
+  return lanes(rows.filter((r) => !isBefore(r, lo)).map((row) => { const y = Math.max(0, topOf(row.at, lo, perHour)); const height = Math.max(least, topOf(row.end ?? row.at, lo, perHour) - y); const top = Math.max(0, Math.min(y, topOf(hi, lo, perHour) - height)); return { row, top, height, from: top, to: top + height - 0.5 } }))
 }
 
 /** The first moment from now on that is free for so long. On another day it looks from nine on. */
