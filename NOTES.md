@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T13:19:14Z
+Heartbeat: 2026-12-29T13:28:12Z
 Status: IN PROGRESS
 
 ## Exact next step
-main=3c9ca14 building (run 52529150628). Next: review+merge phase-2-buddies, then phase-3-base (fix grid.test load), then phase 4. Second engineer at 77% short limit, back 17:57 UTC; queue: review phase-2-buddies, phase-3-base, phase-3-everyday, then sign-in module + Spotify + Gmail
+Waiting for CI on main; buddies branch reviewed, fixing and merging next; then phase-3-base
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -22,6 +22,7 @@ main=3c9ca14 building (run 52529150628). Next: review+merge phase-2-buddies, the
 - Two reviews of phases 0-1 received
 - Second engineer's data fixes reviewed and merged
 - Phase 1 fixes pushed to main
+- Buddies branch reviewed
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
