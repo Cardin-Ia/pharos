@@ -14,7 +14,8 @@ function Field({ o, v, set }: { o: Option; v: Value; set: (v: Value | undefined)
     case 'text': return <Row title={o.name} hint={o.hint}><input aria-label={o.name} placeholder={o.placeholder} maxLength={o.max} value={v as string} onChange={(e) => set(e.target.value || undefined)} /></Row>
     case 'color': return <Row title={o.name} hint={o.hint}><span className="btn-line"><input type="color" aria-label={o.name} value={(v as string) || '#ffcb70'} onChange={(e) => set(e.target.value)} />{v ? <Button small onClick={() => set(undefined)}>Use the theme's</Button> : <small className="quiet">As the theme</small>}</span></Row>
     case 'pick': {
-      const all = choices(o)
+      const now = choices(o)
+      const all = now.some((c) => c.id === v) ? now : [...now, { id: v as string, name: v as string }]
       return (
         <Row title={o.name} hint={o.hint}>
           {all.length < 4

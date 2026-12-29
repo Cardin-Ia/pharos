@@ -113,7 +113,7 @@ function Numbers() {
           <section aria-label="Your year">
             <div className="chart-head"><h3>Your year</h3><Segmented label="What to show" value={metric} set={setMetric} options={[{ id: 'focus', name: 'Focus' }, { id: 'tasks', name: 'Tasks' }, { id: 'github', name: 'GitHub' }, { id: 'tokens', name: 'Tokens' }]} /></div>
             {days ? <Year key={metric} days={days} now={day} unit={unit} also={metric === 'tokens' ? tokens!.count : undefined} /> : <p className="quiet no-days">{metric === 'github' ? 'No GitHub data. Add your username in Settings, under Connections.' : caps.logs ? 'No token logs were found on this computer yet.' : 'No token logs yet. Add log files in the token tracker, or use the desktop app, which reads them by itself.'}</p>}
-            {metric === 'github' && git && <p className="fine">GitHub's public feed goes back 90 days at most, so older days are empty here.</p>}
+            {metric === 'github' && git && <p className="fine">Pharos reads the last 28 days from GitHub, so older days are empty here.</p>}
           </section>
           <section aria-label="Weekly review" className="review">
             <div className="chart-head"><h3>{back === 0 ? 'This week' : back === 1 ? 'Last week' : 'The week of'} <small>{date(w.from)} to {date(plusDays(w.to, -1))}</small></h3>

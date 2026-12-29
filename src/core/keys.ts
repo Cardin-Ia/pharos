@@ -19,9 +19,9 @@ export const keyFrom = (what: string, mine: KeyMap) => (Object.keys(KEYS) as Key
 export const taken = (k: string) => {
   const bare = k.replace(/^(mod\+)?(alt\+)?(shift\+)?/, '')
   // These belong to the browser or the system with every modifier: F5, Ctrl 1, Alt Left, Ctrl plus and so on.
-  if (/^(escape|tab|enter|space|backspace|delete|insert|arrow\w+|home|end|page\w+|f\d{1,2}|browser\w+|audio\w+|media\w+|\d)$/.test(bare)) return true
+  if (/^(escape|tab|enter|space|backspace|delete|insert|arrow\w+|home|end|page\w+|f\d{1,2}|browser\w+|audio\w+|media\w+|contextmenu|altgraph|printscreen|numlock|scrolllock|pause|fn\w*|launch\w+|\d)$/.test(bare)) return true
   if (k.startsWith('mod+alt+')) return false
-  if (k.startsWith('mod+')) return !/^mod\+(k|b|e|;|'|\.|\/|\\|\[|\]|shift\+[aegklfxyz])$/.test(k)
+  if (k.startsWith('mod+')) return !/^mod\+(k|b|e|;|'|\.|\/|\\|\[|\]|shift\+[aegklfxy])$/.test(k)
   return /^alt\+(shift\+)?[defhtv]$/.test(k)
 }
 export const keyText = (k: string, mac: boolean) => k.split('+').map((x) => (x === 'mod' ? (mac ? 'Cmd' : 'Ctrl') : x.length === 1 ? x.toUpperCase() : x[0]!.toUpperCase() + x.slice(1))).join(' ')

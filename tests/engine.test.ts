@@ -161,6 +161,7 @@ describe('rules at work', () => {
     const id = a.rules.getState().put({ name: 'R', on: true, when: { type: 'open' }, then: [{ type: 'profile', profile: 'nope' }, { type: 'theme', theme: 'nope' }] })
     const r = a.rules.getState().rules.find((x) => x.id === id)!
     await a.acts.tryOut(r, {}); expect(titles(a)).toEqual(['The rule "R" has lost its look', 'The rule "R" has lost its layout'])
+    vi.setSystemTime(Date.now() + 5); await a.acts.tryOut(r, {}); expect(titles(a)).toHaveLength(4)
     const hi = { ...r, id: 'h', then: [{ type: 'notify' as const, title: 'Hi', priority: 'normal' as const }] }
     for (let i = 0; i < 9; i++) await a.acts.tryOut(hi, {}); expect(titles(a).filter((t) => t === 'Hi')).toHaveLength(9)
   })
