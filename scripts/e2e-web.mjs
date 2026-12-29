@@ -1,6 +1,7 @@
 // Opens the built site in a real browser and uses it: first start, saving, demo mode, every mode and a phone.
 // The parts do not depend on each other and run two at a time. Name some to run only those: node scripts/e2e-web.mjs start buddy
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
@@ -798,7 +799,9 @@ async function mini() {
 /** Things only the desktop app did before: a folder of logs that is read again, links into other apps, and OpenAI's own figures. */
 async function follow() {
   // A folder of the browser itself stands in for one on the computer. It is stored and read the same way.
-  const c = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  // In a browser with a profile, as people have. Some versions fall over when a private window is asked to remember a folder.
+  const profile = mkdtempSync(join(tmpdir(), 'pharos-follow-'))
+  const c = await chromium.launchPersistentContext(profile, { viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   const asked = []
   await c.route((u) => u.hostname !== 'localhost', (r) => {
     const u = r.request().url()
@@ -840,7 +843,7 @@ async function follow() {
   await app.fill('spotify:'); check('an app with a link does not', !(await edit.getByText('runs in the desktop app only').count())); await edit.getByRole('button', { name: /^Save/ }).click(); await edit.waitFor({ state: 'detached' }).catch(() => {})
   await deck.getByRole('button', { name: 'Done' }).click(); await deck.getByRole('button', { name: 'Music' }).click()
   check('pressing it asks the browser, and says what that means', await p.getByText('Asked your browser to open Spotify').waitFor({ timeout: 5000 }).then(() => true, () => false) && await p.locator('.deck-mode').isVisible())
-  await c.close()
+  await c.close(); rmSync(profile, { recursive: true, force: true })
 }
 async function calendars() {
   const p = await open({ viewport: { width: 1360, height: 900 }, timezoneId: 'UTC', reducedMotion: 'reduce' })

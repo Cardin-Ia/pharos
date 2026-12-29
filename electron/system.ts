@@ -5,7 +5,8 @@ import type { Result, Running } from '../src/platform/types'
 
 export type Run = (file: string, args: string[]) => Promise<string>
 const run: Run = (file, args) => new Promise((ok, no) => {
-  execFile(file, args, { timeout: 8000, windowsHide: true, maxBuffer: 4e6, env: { ...process.env, LC_ALL: 'C' } }, (e, out) => (e ? no(e) : ok(out)))
+  // The first answer of a Windows machine that just started can take longer than ten seconds.
+  execFile(file, args, { timeout: 25_000, windowsHide: true, maxBuffer: 4e6, env: { ...process.env, LC_ALL: 'C' } }, (e, out) => (e ? no(e) : ok(out)))
 })
 /** By its full path, so nothing of the same name elsewhere is started instead. */
 const windows = (...rest: string[]) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', ...rest)
