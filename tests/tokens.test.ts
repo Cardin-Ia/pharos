@@ -46,7 +46,7 @@ describe('sample logs against the hand calculation', () => {
   })
   it('names the unknown model instead of pricing it at zero', () => {
     const b = collect('both').buckets()
-    expect(unknownModels(b, prices)).toEqual(['claude-nova-9'])
+    expect(unknownModels(b, prices)).toEqual([{ provider: 'claude', id: 'claude-nova-9' }])
     expect(groupBy(b, 'model', prices).find((m) => m.name === 'claude-nova-9')!.priced).toBe(false)
   })
   it('splits by project', () => {
@@ -393,7 +393,7 @@ describe('four providers against the hand calculation', () => {
     const t = totals(r.buckets, prices)
     expect(t).toMatchObject({ tokens: 1_012_750, requests: 17, unpricedTokens: 150 })
     expect(t.cost).toBeCloseTo(1.17565, 10)
-    expect(unknownModels(r.buckets, prices)).toEqual(['claude-nova-9'])
+    expect(unknownModels(r.buckets, prices)).toEqual([{ provider: 'claude', id: 'claude-nova-9' }])
     expect(worth(t)).toBe('partial')
   })
 })
@@ -518,12 +518,13 @@ describe('usage prices', () => {
     expect(costOf(b, prices)!.total).toBe(1e-8)
     expect(unknownModels([b], prices)).toEqual([])
     expect(groupBy([b], 'model', prices)[0]!.priced).toBe(true)
-    expect(unknownModels([b, { ...b, billed: undefined }], prices)).toEqual(['future'])
+    expect(unknownModels([b, { ...b, billed: undefined }], prices)).toEqual([{ provider: 'grok', id: 'future' }])
   })
 
   it('gives custom prices priority over bills and date changes', () => {
-    for (const model of ['grok-4.7', 'gemini-3.8-flash']) {
-      const p = cleanPrice({ ...prices.get(model)!, input: 9 })!
+    for (const [provider, model] of [['grok', 'grok-4.7'], ['gemini', 'gemini-3.8-flash']] as const) {
+      const p = cleanPrice({ ...prices.get(`${provider}:${model}`)!, input: 9 })!
+      expect(p.provider).toBe(provider)
       const custom = indexPrices(mergePrices([p]))
       expect(costOf({ ...base, provider: p.provider, model, day: '2027-02-01', billed: 3 }, custom)!.total).toBe(9)
     }

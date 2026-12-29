@@ -48,7 +48,7 @@ async function readOne(f: File, all: UsageCollector, limit: number): Promise<num
   if (!log.provider) throw new Error('Not a Claude Code, Codex, Gemini CLI or Grok Build log')
   // Only counted once the whole file has been read, so half a file never slips in.
   if (log.session) all.addGrokSession(log.session)
-  all.addAll(found)
+  all.addAll(found, log.removedGemini)
   return log.broken
 }
 
