@@ -55,3 +55,68 @@ describe('a rule that is switched on from elsewhere', () => {
     }
   })
 })
+
+describe('a rule in a button from a file', () => {
+  const rule = (id: string, name: string, x: object = {}) => ({ id, name, on: false, when: { type: 'time', at: 540, days: [] }, then: [{ type: 'theme', theme: 'fog' }], ...x })
+  const file = (steps: object[], x: object = {}, a: object = {}) => ({ app: 'pharos', version: 1, deck: { pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [{ kind: 'action', id: 'b', action: { id: 'b', label: 'B', icon: 'zap', color: '#ffffff', steps, ...a } }] } } }, ...x })
+  const only = () => allActions(app.deck.useDeck.getState())[0]!
+
+  it('is shown under its real name, whatever the file calls it, and a rule that is not here is never allowed', async () => {
+    app.rules.setState({ rules: [rule('mine', 'Wipe the disk')] as Rule[] })
+    await app.io.applyImport(file([{ type: 'rule', rule: 'mine', name: 'Good night', value: 'on' }]))
+    expect(app.run.sayStep(only().steps[0]!)).toBe('Switch on a rule: Wipe the disk')
+    expect(only().steps[0]).toMatchObject({ name: 'Wipe the disk' })
+    // The same for one that is already on the deck, and what is approved then says so too.
+    const lying = button('lying', [{ type: 'rule', rule: 'mine', name: 'Good night', value: 'on' }, { type: 'copy', text: 'x' }])
+    app.deck.useDeck.getState().putSlot(app.deck.useDeck.getState().pages[0]!, { kind: 'action', id: 'lying', action: lying })
+    app.platform.caps.commands = true
+    const approve = vi.spyOn(app.platform.platform.deck, 'approve').mockResolvedValue(true)
+    expect(await app.run.approveAction(lying)).toBe(true)
+    expect(approve.mock.lastCall![0].steps[0]).toMatchObject({ name: 'Wipe the disk' })
+    const now = allActions(app.deck.useDeck.getState()).find((a) => a.id === 'lying')!
+    expect(app.deck.isTrusted(now)).toBe(true); expect(now.steps[0]).toMatchObject({ name: 'Wipe the disk' })
+    // A name is no longer a way to reach a rule.
+    const byName = button('by-name', [{ type: 'rule', rule: 'Wipe the disk', name: 'Good night', value: 'on' }])
+    app.deck.useDeck.getState().putSlot(app.deck.useDeck.getState().pages[0]!, { kind: 'action', id: 'by-name', action: byName })
+    expect(app.run.sayStep(byName.steps[0]!)).toBe('Switch on a rule: one that is not here')
+    expect(await app.run.approveAction(byName)).toBe(false); expect(said()).toContain('a rule that is not here')
+    app.deck.useDeck.getState().trust(byName)
+    expect(await app.run.runAction('by-name')).toBe(false); expect(app.rules.getState().rules[0]!.on).toBe(false)
+  })
+
+  it('and everything else that points at something in the file still does afterwards', async () => {
+    app.links.setState({ links: [{ id: 'aaaa', source: 'feed', set: { url: 'https://example.org/rss' }, keys: [], on: true, added: 1 }] })
+    app.rules.setState({ rules: [rule('r1', 'Early'), rule('r2', 'Late')] as Rule[] })
+    const deck = app.deck.useDeck.getState()
+    const second = deck.addBoard('Second')
+    const at = deck.pages[0]!
+    deck.putSlot(at, { kind: 'action', id: 'sw', action: button('sw', [{ type: 'rule', rule: 'r2', name: 'Late', value: 'on' }], { off: [{ type: 'rule', rule: 'r2', name: 'Late', value: 'off' }], shows: { of: 'rule', id: 'r2' } }) })
+    deck.putSlot(at, { kind: 'action', id: 'li', action: button('li', [{ type: 'stop' }], { shows: { of: 'link', id: 'aaaa' } }) })
+    app.contents.setState({ by: { island: [{ id: 'k', type: '@keys', size: 'm', set: { page: second } }] } })
+    const w = app.layout.getState().profiles[0]!.pages[0]!.items[0]!.widgets[0]!.id
+    app.layout.getState().setWidget(w, { from: 'aaaa' })
+    const file = JSON.parse(JSON.stringify(app.io.buildExport(false).file))
+    expect(JSON.stringify(file)).not.toContain('aaaa')
+
+    // On another computer, where nothing of it exists yet.
+    vi.stubGlobal('indexedDB', new IDBFactory()); app = await load()
+    app.rules.setState({ rules: [rule('r2', 'Something else', { then: [{ type: 'theme', theme: 'radar' }] })] as Rule[] })
+    const p = await app.io.applyImport(file)
+    const late = p.rules.find((r) => r.name === 'Late')!.id, link = app.links.getState().links[0]!.id
+    const [sw, li] = allActions(app.deck.useDeck.getState())
+    expect(sw).toMatchObject({ steps: [{ rule: late }], off: [{ rule: late }], shows: { of: 'rule', id: late } })
+    expect(li).toMatchObject({ shows: { of: 'link', id: link } })
+    expect(app.keys.keyNow(sw!)).toEqual({ on: false })
+    const page = app.contents.getState().by.island![0]!.set!.page as string
+    expect(app.deck.useDeck.getState().boards[page]?.name).toBe('Second')
+    expect(app.layout.getState().profiles[0]!.pages[0]!.items[0]!.widgets[0]!.set).toMatchObject({ from: link })
+    // The same file again finds the ones that are here by now.
+    await app.io.applyImport(file)
+    expect(allActions(app.deck.useDeck.getState())[0]).toMatchObject({ shows: { id: late } })
+    expect(app.links.getState().links).toHaveLength(1)
+    // Two rules with the same id in a file cannot be told apart, so a step that names it leads nowhere, and not to one of yours.
+    const twice = app.io.planImport({ ...file, rules: [rule('r2', 'A'), rule('r2', 'B')] })
+    const [s] = allActions(twice.deck!)[0]!.steps
+    expect(s).not.toMatchObject({ rule: 'r2' }); expect(app.run.sayStep(s!)).toContain('not here')
+  })
+})

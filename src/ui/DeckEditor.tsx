@@ -1,10 +1,10 @@
 import { ArrowDown, ArrowUp, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { allActions, cleanStep, describeStep, isDestructive, isUnknowable, MAX_STEPS, mustConfirm, needsApproval, needsDesktop, runsCode, SLIDES, stepNeedsDesktop, stepsOf } from '../core/actions'
+import { allActions, cleanStep, isDestructive, isUnknowable, MAX_STEPS, mustConfirm, needsApproval, needsDesktop, runsCode, SLIDES, stepNeedsDesktop, stepsOf } from '../core/actions'
 import { savedKeys } from '../core/secrets'
 import { playSound, SOUNDS } from '../core/sound'
 import type { Action, Shows, SlideOf, Slot, Step, StepType } from '../core/types'
-import { approveAction, saveAction } from '../engine/run'
+import { approveAction, ruleName, saveAction, sayStep } from '../engine/run'
 import { caps } from '../platform'
 import { isTrusted, useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
@@ -113,7 +113,7 @@ function Editor({ board, id, recorded }: { board: string; id: string | null; rec
     if (kind === 'switch' && 'id' in shows && !shows.id) { setError('Choose what the switch shows.'); return }
     const a: Action = { id: actionId || uid(), label: label.trim().slice(0, 40), icon, color, steps: clean as Step[], ...more, ...(other && { off: other as Step[] }), confirm, phone: phone || undefined, ...(phone && free && runs && !asks && { phoneFree: true }), hotkey: hotkey || undefined }
     if (await saveAction(board, old?.id ?? null, a)) close()
-    else setError('Not saved, because it was not approved.')
+    else setError(all.some((s) => s.type === 'rule' && !ruleName(s.rule)) ? 'Not saved, because it switches a rule that is gone.' : 'Not saved, because it was not approved.')
   }
   const risky = all.some(isDestructive)
   const unknown = all.some(isUnknowable)
@@ -255,12 +255,12 @@ function StepFields({ s, set }: { s: Step; set: (s: Step) => void }) {
   }
 }
 
-const ruleName = (id: string) => useRules.getState().rules.find((r) => r.id === id)?.name || undefined
 /** Every imported button is listed with exactly what it does, and stays off until allowed here. */
 export function ReviewSheet() {
   const open = useUi((s) => s.sheet === 'review')
   const deck = useDeck()
   const [, bump] = useState(0)
+  useRules((s) => s.rules)
   if (!open) return null
   const waiting = allActions(deck).filter((a) => !isTrusted(a))
   // A browser cannot run these, so there is nothing to say yes to here.
@@ -275,7 +275,7 @@ export function ReviewSheet() {
         <ul className="review">{list.map((a) => (
           <li key={a.id} className={cx(mustConfirm(a) && 'risky')}>
             <div className="step-head"><span className="review-icon" style={{ color: a.color }}><Icon name={a.icon} size={18} /></span><b>{a.label}</b>{mustConfirm(a) && <em className="flag">{stepsOf(a).some(isDestructive) ? 'Looks destructive' : 'Asks before running'}</em>}</div>
-            <pre>{a.slide ? `Slider: ${SLIDES[a.slide].name}` : [a.steps, ...(a.off ? [a.off] : [])].map((l, n) => `${a.off ? (n ? 'To switch it off:\n' : 'To switch it on:\n') : ''}${l.map((s, i) => `${i + 1}. ${describeStep(s)}`).join('\n') || 'Does nothing yet.'}`).join('\n\n')}</pre>
+            <pre>{a.slide ? `Slider: ${SLIDES[a.slide].name}` : [a.steps, ...(a.off ? [a.off] : [])].map((l, n) => `${a.off ? (n ? 'To switch it off:\n' : 'To switch it on:\n') : ''}${l.map((s, i) => `${i + 1}. ${sayStep(s)}`).join('\n') || 'Does nothing yet.'}`).join('\n\n')}</pre>
             {(a.hotkey || a.phone || a.confirm === false) && <p className="fine">{[a.hotkey && `Also runs with ${a.hotkey.replace('CommandOrControl', 'Ctrl or ⌘')}.`, a.phone && (a.phoneFree ? 'Runs from paired phones without asking here.' : 'Shows on paired phones.'), a.confirm === false && 'Set to run without asking.'].filter(Boolean).join(' ')}</p>}
             <div className="btn-line"><Button small tone="main" onClick={() => void allow(a)}>Allow{needsApproval(a) && caps.commands ? ' (asks again)' : ''}</Button>
               <Button small onClick={() => { for (const b of Object.values(deck.boards)) if (b.slots.some((s) => s.kind === 'action' && s.action.id === a.id)) deck.removeSlot(b.id, b.slots.find((s) => s.kind === 'action' && s.action.id === a.id)!.id) }}>Delete</Button></div>

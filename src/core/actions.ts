@@ -89,7 +89,7 @@ export function describeStep(s: Step): string {
     case 'media': return s.cmd === 'toggle' ? 'Play or pause the music' : s.cmd === 'next' ? 'Next song' : 'Previous song'
     case 'volume': return `Set the volume to ${s.to} %`
     case 'mute': return s.value === 'toggle' ? 'Mute or unmute the sound' : s.value === 'on' ? 'Mute the sound' : 'Unmute the sound'
-    case 'rule': return s.value === 'toggle' ? `Switch a rule on or off: ${s.name || s.rule}` : `Switch ${s.value} a rule: ${s.name || s.rule}`
+    case 'rule': return s.value === 'toggle' ? `Switch a rule on or off: ${s.name || 'one without a name'}` : `Switch ${s.value} a rule: ${s.name || 'one without a name'}`
     case 'copy': return `Copy this text: ${s.text}`
   }
 }
@@ -209,21 +209,21 @@ export function cleanAction(x: unknown): Action | null {
  * already here. Hotkeys, phone sharing and "do not ask" are left behind: only the person here can grant those.
  * Folders are walked from the pages down, so loops and boards nobody can reach never make it in.
  */
-export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID()): { deck: Deck; buttons: Map<string, string | null>; skipped: number; pages: number; keys: number } | null {
+export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID()): { deck: Deck; buttons: Map<string, string | null>; /** The new id of each page and folder. */ places: Map<string, string>; skipped: number; pages: number; keys: number } | null {
   if (!x || typeof x !== 'object') return null
   const d = x as Record<string, any>
   if (!Array.isArray(d.pages) || !d.boards || typeof d.boards !== 'object') return null
   const boards: Deck['boards'] = {}
   const buttons = new Map<string, string | null>()
-  const seen = new Set<string>()
+  const places = new Map<string, string>()
   let skipped = 0
   let keys = 0
   const take = (old: unknown, parent?: string): string | null => {
-    if (typeof old !== 'string' || !Object.hasOwn(d.boards, old) || seen.has(old) || seen.size >= 100) return null
+    if (typeof old !== 'string' || !Object.hasOwn(d.boards, old) || places.has(old) || places.size >= 100) return null
     const raw = d.boards[old]
     if (!raw || !Array.isArray(raw.slots)) return null
-    seen.add(old)
     const me = id()
+    places.set(old, me)
     const apps = Array.isArray(raw.apps) ? raw.apps.slice(0, 20).flatMap((n: unknown) => str(n, 80) ?? []) : []
     const board = { id: me, name: str(raw.name, 40) ?? 'Page', parent, ...(apps.length && { apps }), slots: [] as Slot[] }
     boards[me] = board
@@ -247,7 +247,7 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
     return me
   }
   const pages = d.pages.slice(0, 30).map((p: unknown) => take(p)).filter((p: string | null): p is string => !!p)
-  return pages.length ? { deck: { pages, boards }, buttons, skipped, pages: d.pages.length - pages.length, keys } : null
+  return pages.length ? { deck: { pages, boards }, buttons, places, skipped, pages: d.pages.length - pages.length, keys } : null
 }
 
 /** A board and everything inside its folders. */
