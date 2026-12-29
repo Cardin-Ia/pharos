@@ -15,6 +15,7 @@ import { PREFIX } from '../platform/storage'
 import { keepFeedsRight } from '../engine/feeds'
 import { dropMedia } from '../backgrounds/media'
 import { BackupFailed, importSaved } from '../store/backup'
+import { cleanContents, PLACES, useContents, type Contents } from '../store/contents'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
@@ -63,11 +64,13 @@ export function buildExport(withContent: boolean) {
   const t = useThings.getState()
   const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
   const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
+  // What the modes hold. An address in the settings of a widget may have a key in it.
+  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: Object.fromEntries(Object.entries(w.set).map(([k, v]) => { const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) } : w))]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
-    layouts: { profiles: l.profiles, active: l.active }, deck,
+    layouts: { profiles: l.profiles, active: l.active }, modes, deck,
     ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, things } }), rules: useRules.getState().rules, links,
   }
   return { file, removed }
@@ -88,6 +91,8 @@ export interface Plan {
   themes: Theme[]
   prices: Price[]
   layouts: { profiles: Profile[]; active: string } | null
+  /** What the island, the dock and the other modes hold. */
+  modes: Contents['by'] | null
   deck: Deck | null
   content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[]; doneLog: DoneEntry[] }> | null
   /** What the everyday widgets hold. */
@@ -152,6 +157,15 @@ export function planImport(j: any): Plan {
     has.push(count(profiles.length, 'layout')); replaces.push('layouts')
     lose(countWidgets(j.layouts.profiles) - countWidgets(profiles), 'widget')
   } else if (j.layouts) left.push('the layouts')
+
+  const inPages = new Set((profiles ?? useLayout.getState().profiles).flatMap((p) => p.pages).flatMap((p) => p.items).flatMap((i) => i.widgets).map((w) => w.id))
+  const filled = cleanContents(j.modes, uid, inPages)
+  const modes = Object.keys(filled.by).length ? filled.by : null
+  if (modes) {
+    has.push(`what is in ${count(Object.keys(modes).length, 'mode')}`)
+    if (PLACES.some((p) => modes[p] && useContents.getState().by[p])) replaces.push('changes to those modes')
+  }
+  lose(filled.lost, 'part of a mode', 'parts of modes')
 
   const got = cleanDeck(j.deck)
   if (got) {
@@ -224,7 +238,7 @@ export function planImport(j: any): Plan {
   if (links.length && !more.length) has.push('connections you already have')
   if (more.length) has.push(`${count(more.length, 'connection')}, switched off and without keys`)
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, things, rules: news, links: more, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, modes, deck: got?.deck ?? null, content, things, rules: news, links: more, has, replaces, left }
 }
 
 // Only the lists in the file change. A live task or deadline takes its old place back from the log.
@@ -238,6 +252,7 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
         ...(p.prices.length && { prices: [...s.prices.filter((x) => !p.prices.some((t) => priceKey(t) === priceKey(x))), ...p.prices] }),
       })),
       ...patchSaved(now, useLayout, p.layouts),
+      ...patchSaved(now, useContents, p.modes && ((s) => ({ by: { ...s.by, ...p.modes } }))),
       ...patchSaved(now, useData, content && ((d) => {
         if (!content.tasks && !content.deadlines && !content.doneLog) return content
         return { ...content, doneLog: archived({ ...d, ...content }) }

@@ -67,6 +67,12 @@ const STALE: Record<FeedName, number> = {
 }
 const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ? caps.nowPlaying : k === 'tokens' ? caps.logs : k === 'mail' ? caps.gmail : k.startsWith('official') ? caps.usageApi : true)
 
+/** In the desktop app only the main window may read accounts, logs and the computer. The others ask it, so each is also read once. */
+export const second = caps.desktop && platform.role !== 'main' && !isDemo
+const waits = new Map<string, () => void>()
+export const fromMain = (want: string, link?: true, force = false) => new Promise<void>((ok) => { const k = `${link ? 'link ' : ''}${want}`; waits.get(k)?.(); const t = setTimeout(ok, 4000); waits.set(k, () => { clearTimeout(t); ok() }); say({ want, ...(link && { link }), force }) })
+export const answered = (k: string) => { waits.get(k)?.(); waits.delete(k) }
+
 const busy = new Map<FeedName, { run: number; done: Promise<void> }>()
 let runs = 0
 /** When each feed was last asked for. Counting from the answer instead would make every second look come too early and be skipped. */
@@ -77,6 +83,7 @@ const asked = new Map<FeedName, number>()
  * so an account that was just disconnected cannot show up again.
  */
 export function refresh(k: FeedName, force = false): Promise<void> {
+  if (second) return fromMain(k, undefined, force)
   const cur = useLive.getState()[k]
   const now = busy.get(k)
   if (now && !force) return now.done
@@ -111,6 +118,11 @@ export function reload(k: FeedName): Promise<void> {
   return restart(k)
 }
 hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settled().then(() => restart(w.reload as FeedName)) })
+
+hear((w) => {
+  if ('want' in w && !w.link && caps.desktop && platform.role === 'main' && Object.hasOwn(loaders, w.want)) { const k = w.want as FeedName; void refresh(k, w.force === true).then(() => { const s = useLive.getState(); say({ have: k, feed: s[k], ...(k === 'stats' && { history: s.history }) }) }) }
+  if ('have' in w && !w.link && second && Object.hasOwn(loaders, w.have)) { useLive.setState({ [w.have]: w.feed, ...(w.history ? { history: w.history } : {}) } as Partial<LiveState>); answered(w.have) }
+})
 
 const setup = () => { const s = settings(); return { weather: [s.place], github: [s.githubUser], mail: [s.mailQuery], officialGrok: [s.xaiTeam], calendar: [useBulk.getState().icsFile] } }
 /** Around anything that can replace a lot of settings at once, like a backup. A feed whose place or account is another one after it starts over. */

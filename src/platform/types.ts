@@ -2,7 +2,7 @@ import type { Answer, Ask } from '../connect/types'
 import type { ScanResult, UsageBucket } from '../core/tokens/types'
 import type { Action, CalEvent, Mode, Step } from '../core/types'
 
-export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'remote'
+export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'pop' | 'remote'
 /** `note` is something the person should know about data that did arrive. */
 export type Result<T> = { ok: true; data: T; note?: string } | { ok: false; error: string }
 export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'xaiManagement' | 'gmail'
@@ -117,6 +117,8 @@ export interface Platform {
   phone: { info(newCode?: boolean): Promise<PhoneInfo | null>; revoke(id: string): Promise<void>; publish(state: unknown): void }
   notify(n: { title: string; body?: string; silent: boolean }): void
   win(cmd: 'minimize' | 'maximize' | 'close' | 'quit' | 'show'): void
+  /** Pop-outs that stay on top, in the desktop app. What is shown goes by the names in src/popout/pops.ts. */
+  pop?: { open(show: string, size: { width: number; height: number }): Promise<void>; close(show: string): Promise<void> }
   /** Island and buddy windows: whether the pointer is over something solid. */
   solid(on: boolean): void
   on(event: 'tick', cb: () => void): () => void

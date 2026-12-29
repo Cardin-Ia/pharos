@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Action } from '../core/types'
 import { hear, say } from '../platform/channel'
 
-export type Sheet = 'none' | 'numbers' | 'rules' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief'
+export type Sheet = 'none' | 'numbers' | 'rules' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief' | 'modes'
 export interface Ask { title: string; body: string; code?: string; yes: string; danger?: boolean; done: (ok: boolean) => void }
 export interface AskText { title: string; value: string; yes: string; /** How long it may be, 40 letters unless it says otherwise. */ max?: number; done: (v: string | null) => void }
 export interface Toast { id: number; text: string; tone: 'info' | 'good' | 'bad'; action?: { label: string; run: () => void } }
@@ -16,8 +16,8 @@ interface Ui {
   askText: AskText | null
   toasts: Toast[]
   editSlot: { board: string; id: string | null; action?: Action } | null
-  /** The widget whose settings are open. */
-  editWidget: { page: string; id: string } | null
+  /** The widget whose settings are open, and its page unless it is in a mode. */
+  editWidget: { page?: string; id: string } | null
   /** The connection that is being set up or looked at. */
   connect: { source: string; link?: string } | null
   /** Setup is being gone through once more, so nothing is suggested that would change what is there. */

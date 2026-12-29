@@ -11,7 +11,7 @@ import pkg from './package.json' with { type: 'json' }
 // Such a page runs in a sandbox and on its own address, so it cannot read or reach Pharos. See src/core/embed.ts.
 const policy: Plugin = {
   name: 'policy', apply: 'build',
-  transformIndexHtml: () => [{ tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy', content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https: http:; worker-src 'self' blob:; manifest-src 'self'; frame-src https:; base-uri 'none'; form-action 'none'" } }],
+  transformIndexHtml: () => [{ tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy', content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https: http:; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' https:; base-uri 'none'; form-action 'none'" } }],
 }
 
 /**

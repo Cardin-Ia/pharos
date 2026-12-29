@@ -1,5 +1,5 @@
 import { Command } from 'cmdk'
-import { AlarmClock, Flag, ListChecks, StickyNote, Timer } from 'lucide-react'
+import { AlarmClock, Flag, ListChecks, PictureInPicture2, StickyNote, Timer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { allActions, needsDesktop } from '../core/actions'
 import { answerAgenda, answerDone, answerDue, answerFocus, answerStreak, answerWeather, isQuestion, maybes, parseAsk, type Ask, type Reply } from '../core/ask'
@@ -17,7 +17,10 @@ import { backupNow } from '../store/backup'
 import { askBuddy, hush, unhush } from '../store/buddy'
 import { hushed } from '../buddies/habits'
 import { useDeck } from '../store/deck'
-import { activeProfile, useLayout } from '../store/layout'
+import { PLACE_INFO } from '../modes/blocks'
+import { popOut } from '../popout/pops'
+import { PLACES } from '../store/contents'
+import { activePage, activeProfile, useLayout } from '../store/layout'
 import { notify, useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { openSettings, toast, ui, useUi } from '../store/ui'
@@ -139,7 +142,14 @@ export function Palette() {
             {activeProfile(layout).pages.map((p) => <Command.Item key={p.id} value={`page ${p.name}`} onSelect={go(() => layout.setPage(p.id))}><Icon name="app-window" size={16} />Page: {p.name}</Command.Item>)}
             {MODES.map((m) => <Command.Item key={m.id} value={`mode ${m.name}`} disabled={m.id === 'tray' && !caps.tray} onSelect={go(() => setMode(m.id as Mode))}><Icon name={m.icon} size={16} />{m.name}{m.id === 'tray' && !caps.tray && <DesktopBadge />}</Command.Item>)}
           </Command.Group>
+          {(!q || /\b(pop|float|window|pin)/i.test(q)) && <Command.Group heading="Pop out">
+            {activePage(layout).items.flatMap((i) => i.widgets).map((w) => WIDGETS[w.type] && <Command.Item key={w.id} value={`pop out ${WIDGETS[w.type]!.name} float window ${w.id}`} onSelect={go(() => void popOut(`w:${w.id}`))}><PictureInPicture2 size={16} />Pop out: {typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : WIDGETS[w.type]!.name}</Command.Item>)}
+            <Command.Item value="pop out this page float window" onSelect={go(() => void popOut(`p:${activePage(layout).id}`))}><PictureInPicture2 size={16} />Pop out: this page</Command.Item>
+            {PLACES.map((p) => <Command.Item key={p} value={`pop out mode ${PLACE_INFO[p].name} float window`} onSelect={go(() => void popOut(`m:${p}`))}><PictureInPicture2 size={16} />Pop out: {PLACE_INFO[p].name}</Command.Item>)}
+            {buddyOn && <Command.Item value="pop out the buddy float window" onSelect={go(() => void popOut('buddy'))}><PictureInPicture2 size={16} />Pop out: your buddy</Command.Item>}
+          </Command.Group>}
           <Command.Group heading="Do">
+            <Command.Item value="what is in each mode island dock deck taskbar contents customize" onSelect={go(() => ui({ sheet: 'modes', settingsTab: 'island' }))}><Icon name="layout-grid" size={16} />What is in each mode</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'signals' }))}><Icon name="bell" size={16} />Open signals</Command.Item>
             <Command.Item value="give me the briefing my day wrap-up buddy" onSelect={go(() => askBuddy('brief'))}><Icon name="book-open" size={16} />Give me the briefing</Command.Item>
             <Command.Item value="talk to me buddy" onSelect={go(() => askBuddy('talk'))}><Icon name="sparkles" size={16} />Talk to me</Command.Item>

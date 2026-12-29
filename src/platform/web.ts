@@ -5,6 +5,7 @@ import { mayAsk, packKey, ready, send } from '../connect/gate'
 import { Trouble } from '../connect/types'
 import { parseICal } from '../core/ical'
 import { alertAway } from './alerts'
+import { hear } from './channel'
 import { PREFIX } from './storage'
 import type { Account, Caps, Platform, Result, Role } from './types'
 
@@ -81,8 +82,10 @@ export function webPlatform(role: Role = 'main'): Platform {
     webhookToken: async () => null,
     phone: { info: async () => null, revoke: async () => {}, publish: () => {} },
     notify: alertAway,
-    win: () => {},
+    // From a pop-out, the tab it came from comes forward.
+    win: (cmd) => { if (role === 'pop' && cmd === 'show') try { (window.opener ?? window.parent.opener)?.focus() } catch { /* That tab is gone. */ } },
     solid: () => {},
-    on: () => () => {},
+    // A tab in the background is slowed down. A pop-out in sight keeps the time for it.
+    on: (event: string, cb: (x?: any) => void) => (event === 'tick' ? hear((w) => { if ('tick' in w) cb() }) : () => {}),
   }
 }

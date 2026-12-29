@@ -1,7 +1,9 @@
-import { ArrowUpRight, RotateCw } from 'lucide-react'
+import { ArrowUpRight, PictureInPicture2, RotateCw } from 'lucide-react'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { cannotFrame, refuses, sandbox, toEmbed, type Embed } from '../../../core/embed'
 import { platform } from '../../../platform'
+import { Elsewhere } from '../../../popout/Offer'
+import { popOut, usePlaysHere } from '../../../popout/pops'
 import { setWidget } from '../../../store/contents'
 import { toast } from '../../../store/ui'
 import { Button, cx, Empty, IconButton } from '../../../ui/kit'
@@ -17,6 +19,7 @@ export default function WebPage() {
   const [round, setRound] = useState(0)
   useEffect(() => setText(at), [at])
   const e = at ? toEmbed(at) : null
+  const here = usePlaysHere(w?.id ?? '')
   const go = () => {
     const t = text.trim()
     if (!t) { if (w) setWidget(w.id, { url: undefined, fine: undefined }); return }
@@ -29,9 +32,9 @@ export default function WebPage() {
     <div className="webpage">
       {(o.bar || !e) && <form className="web-bar" onSubmit={(x) => { x.preventDefault(); go() }}>
         <input inputMode="url" aria-label="Address" placeholder="A YouTube, Spotify or web address" value={text} spellCheck={false} autoComplete="off" onFocus={(x) => x.target.select()} onChange={(x) => setText(x.target.value)} />
-        {e && <><IconButton label="Load it again" onClick={() => setRound(round + 1)}><RotateCw size={14} /></IconButton><IconButton label="Open in the browser" onClick={() => platform.openUrl(e.open)}><ArrowUpRight size={15} /></IconButton></>}
+        {e && <>{here && w && platform.role === 'main' && <IconButton label="Pop out" onClick={() => void popOut(`w:${w.id}`)}><PictureInPicture2 size={15} /></IconButton>}<IconButton label="Load it again" onClick={() => setRound(round + 1)}><RotateCw size={14} /></IconButton><IconButton label="Open in the browser" onClick={() => platform.openUrl(e.open)}><ArrowUpRight size={15} /></IconButton></>}
       </form>}
-      {e ? <Frame key={`${e.src} ${round}`} e={e} fine={w?.set?.fine === true} setFine={() => { if (w) setWidget(w.id, { fine: true }) }} /> : <Empty title="A page of your choice">Paste a link to a video, an album or a page. Some sites do not allow this, and then it opens in your browser.</Empty>}
+      {e && !here ? <Elsewhere id={w!.id} what={e.kind === 'page' ? 'The page' : 'The player'} /> : e ? <Frame key={`${e.src} ${round}`} e={e} fine={w?.set?.fine === true} setFine={() => { if (w) setWidget(w.id, { fine: true }) }} /> : <Empty title="A page of your choice">Paste a link to a video, an album or a page. Some sites do not allow this, and then it opens in your browser.</Empty>}
     </div>
   )
 }

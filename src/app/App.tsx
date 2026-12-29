@@ -9,12 +9,14 @@ import { DeckMode } from '../modes/DeckMode'
 import { Island } from '../modes/Island'
 import { Minimal } from '../modes/Minimal'
 import { caps, platform } from '../platform'
-import { hear, say } from '../platform/channel'
+import { SOURCES } from '../connect'
+import { Offer, HerePop, usePopWithMode } from '../popout/Offer'
+import { askMain, hearAsked, usePopped } from '../popout/pops'
 import { OPEN_NEXT } from '../platform/storage'
 import { activeProfile, useLayout } from '../store/layout'
 import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
-import { openSettings, ui, useUi, type Sheet } from '../store/ui'
+import { openSettings, toast, ui, useUi, type Sheet } from '../store/ui'
 import { redo, undo } from '../store/undo'
 import { Beam, Confetti } from '../ui/Beam'
 import { QuietBadge } from '../ui/Quiet'
@@ -32,10 +34,12 @@ import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 
 const Buddy = lazy(() => import('../buddies/Buddy'))
+const PopWindow = lazy(() => import('../popout/PopPage'))
 const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
 const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
 const ThemeSheet = part(() => import('../ui/Themes').then((m) => m.ThemeSheet))
 const NumbersSheet = part(() => import('../ui/Numbers').then((m) => m.NumbersSheet))
+const ContentsSheet = part(() => import('../modes/Contents').then((m) => m.ContentsSheet))
 const RulesSheet = part(() => import('../ui/Rules').then((m) => m.RulesSheet))
 const Welcome = lazy(() => import('../ui/Welcome'))
 const DeckEditor = part(() => import('../ui/DeckEditor').then((m) => m.DeckEditor))
@@ -62,7 +66,7 @@ function Sheets() {
     <>
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
-        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}
+        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}
         {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -119,7 +123,9 @@ function Main() {
   useEffect(() => platform.on('mode', (m) => setMode(m)), [])
   // The desktop side opens and closes its own windows, so it has to know how this one is set.
   const dock = useSettings((s) => s.dockSide)
-  useEffect(() => platform.floating({ buddy, dock }), [buddy, dock])
+  const buddyOut = usePopped('buddy')
+  useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock }), [buddy, buddyOut, dock])
+  usePopWithMode(mode)
   useEffect(() => { void platform.setMode(settings().mode) }, [])
   useEffect(() => {
     const tab = sessionStorage.getItem(OPEN_NEXT)
@@ -136,39 +142,74 @@ function Main() {
       <div className="stage" data-mode={view}>
         {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}
         {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /></>}
-        {view === 'island' && <><div className="island-place"><Island /></div><WayBack /></>}
-        {view === 'dock' && <><Dock /><WayBack /></>}
+        {(view === 'island' || view === 'dock') && <>
+          {view === 'island' ? <div className="island-place"><Island /></div> : <Dock />}
+          <main className="page beneath" data-side={view === 'dock' ? dock : undefined}><Offer place={view} /><Dashboard /></main>
+          {editing ? <EditBar /> : <WayBack edit={view} />}
+        </>}
         {view === 'deck' && <><div className="quiet-line"><QuietBadge /></div><DeckMode /></>}
       </div>
       <Beam />
       {/* Until the buddy has loaded, signals land in the corner instead. */}
-      {view === 'island' ? null : buddy && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
+      {view === 'island' ? null : buddy && !buddyOut && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
       <Confetti n={cheers} />
       <Strips />
+      <HerePop />
       <Sheets />
     </>
   )
 }
 
 /** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
-const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief'] satisfies Sheet[]
+const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes'] satisfies Sheet[]
 function useSheetsInMain() {
   useEffect(() => (platform.role === 'main'
-    ? hear((w) => { if ('sheet' in w && SHEETS.includes(w.sheet)) ui({ sheet: w.sheet as Sheet, ...(typeof w.tab === 'string' && { settingsTab: w.tab }) }) })
-    : useUi.subscribe((s) => { if (s.sheet === 'none') return; ui({ sheet: 'none' }); say({ sheet: s.sheet, tab: s.settingsTab }); platform.win('show') })), [])
+    ? hearAsked((w) => {
+      if ('sheet' in w && SHEETS.includes(w.sheet)) ui({ sheet: w.sheet as Sheet, ...(typeof w.tab === 'string' && { settingsTab: w.tab }) })
+      if (!('open' in w)) return
+      const o = w.open as { palette?: unknown; slot?: { board?: unknown; id?: unknown }; connect?: { source?: unknown; link?: unknown } } | null
+      if (o?.palette === true) ui({ palette: true })
+      if (typeof o?.slot?.board === 'string') ui({ editSlot: { board: o.slot.board, id: typeof o.slot.id === 'string' ? o.slot.id : null } })
+      if (typeof o?.connect?.source === 'string' && Object.hasOwn(SOURCES, o.connect.source)) ui({ connect: { source: o.connect.source, ...(typeof o.connect.link === 'string' && { link: o.connect.link }) } })
+    })
+    : useUi.subscribe((s) => {
+      // What a button there should do is never passed on, only which one was meant.
+      const open = s.palette ? { palette: true } : s.editSlot ? { slot: { board: s.editSlot.board, id: s.editSlot.id } } : s.connect ? { connect: s.connect } : null
+      if (s.sheet === 'none' && !open) return
+      const { sheet, settingsTab: tab } = s
+      ui({ sheet: 'none', palette: false, editSlot: null, connect: null })
+      if (askMain(open ? { open } : { sheet, tab })) platform.win('show')
+      else toast('The Pharos tab this came from is closed. Open Pharos again to do that.', 'bad')
+    })), [])
 }
+
+/** The island and the dock are drawn on a window that lets clicks through, except where something is. */
+const useSolid = () => useEffect(() => {
+  if (platform.role !== 'island' && platform.role !== 'dock') return
+  let was = false
+  const say = (on: boolean) => { if (on !== was) platform.solid((was = on)) }
+  const move = (e: PointerEvent) => { if (!e.buttons) say(!!(e.target as Element).closest?.('.island, .dock, .dock-fly, .menu, dialog, .toasts p')) }
+  const out = () => say(false)
+  addEventListener('pointermove', move)
+  document.documentElement.addEventListener('pointerleave', out)
+  return () => { removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', out) }
+}, [])
+/** The questions and messages widgets have, in a window without sheets of its own. */
+const Small = () => <><WidgetOptions /><OutputBox /><TextBox /><AskBox /><Toasts /></>
 
 export function App() {
   useSheetsInMain()
+  useSolid()
   const look = useThemeOnPage()
   const role = platform.role
   return (
     <LookNow value={look}>
       <MotionConfig reducedMotion={look.calm ? 'always' : 'never'}>
         {role === 'main' && <Main />}
-        {role === 'island' && <Island />}
-        {role === 'dock' && <Dock />}
-        {role === 'tray' && <Tray />}
+        {role === 'island' && <><Island /><Small /></>}
+        {role === 'dock' && <><Dock /><Small /></>}
+        {role === 'tray' && <><Tray /><Small /></>}
+        {role === 'pop' && <><Suspense><PopWindow /></Suspense><Small /></>}
         {role === 'buddy' && <Suspense><Buddy /></Suspense>}
       </MotionConfig>
     </LookNow>

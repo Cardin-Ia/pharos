@@ -51,7 +51,7 @@ export default function Buddy() {
   const who = BUDDIES.find((b) => b.id === id)!
   const box = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
-  const own = platform.role === 'buddy'
+  const own = platform.role === 'buddy' || platform.role === 'pop'
   const [docked, setDocked] = useState(false)
   const dock = useRef<DOMRect | null>(null)
   /** No room on the floor and none in the bar: it steps out of sight, and still brings what comes in. */

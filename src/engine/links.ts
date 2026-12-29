@@ -9,6 +9,7 @@ import { isDemo, PREFIX } from '../platform/storage'
 import { broughtBy, linkSet, nameOf, NOTHING, useBrought, useLinks } from '../store/links'
 import type { Feed } from '../store/live'
 import { settled } from '../store/persist'
+import { answered, fromMain, second } from './feeds'
 
 /** In the demo everything is connected, to made-up data. */
 const demoLinks: Link[] = isDemo ? Object.values(SOURCES).map((s) => ({ id: `demo-${s.id}`, source: s.id, set: {}, keys: Object.keys(s.keys ?? {}), on: true, added: 0 })) : []
@@ -48,6 +49,7 @@ export function loadLink(id: string, force = false): Promise<void> {
   const l = allLinks().find((x) => x.id === id)
   const src = l && SOURCES[l.source]
   if (!l || !src || !l.on) return Promise.resolve()
+  if (second) return fromMain(id, true, force)
   const now = Date.now()
   const cur = broughtBy(id)
   const going = busy.get(id)
@@ -98,6 +100,8 @@ hear((w) => {
   // Another window just loaded this one, so there is no need to ask twice.
   if ('brought' in w && useLinks.getState().links.some((l) => l.id === w.brought && l.rev === w.rev) && w.at > broughtBy(w.brought).okAt) put(w.brought, { data: w.data, error: null, note: w.note, busy: false, at: w.at, okAt: w.at })
   if ('unlinked' in w) drop(w.unlinked)
+  if ('want' in w && w.link && caps.desktop && platform.role === 'main') void loadLink(w.want, w.force === true).then(() => say({ have: w.want, link: true, feed: broughtBy(w.want) }))
+  if ('have' in w && w.link && second) { put(w.have, w.feed as Feed<any>); answered(`link ${w.have}`) }
 })
 
 /** Keeps the keys of a connection. They go to these hosts and nowhere else. */

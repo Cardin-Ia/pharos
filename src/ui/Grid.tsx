@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, Plus, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, PictureInPicture2, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
 import { valuesOf } from '../core/options'
+import { popOut } from '../popout/pops'
 import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
@@ -162,7 +163,8 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     btn.addEventListener('pointercancel', up)
   }
   const menu: (MenuItem | 'line')[] = [
-    { label: 'Change this widget', icon: <SlidersHorizontal size={14} />, run: () => ui({ editWidget: { page: activePage(useLayout.getState()).id, id: w.id } }) }, 'line',
+    { label: 'Change this widget', icon: <SlidersHorizontal size={14} />, run: () => ui({ editWidget: { page: activePage(useLayout.getState()).id, id: w.id } }) },
+    { label: `Pop out ${label}`, icon: <PictureInPicture2 size={14} />, run: () => void popOut(`w:${w.id}`) }, 'line',
     ...others.filter((o) => o.id !== item.id).map((o) => ({ label: `Stack onto ${name(o)}`, icon: <Layers size={14} />, run: () => change('Stack', () => stack(item.id, o.id)) })),
     ...(many ? (['line', { label: `Take ${def.name} out of the stack`, run: () => change('Take out of the stack', () => unstack(item.id, w.id)) }] as const) : []),
     'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },

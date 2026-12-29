@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, Plus, Redo2, Settings, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import { setMode } from '../engine/run'
@@ -7,6 +7,8 @@ import { isDemo, setDemo } from '../platform/storage'
 import { getBreakpointFromWidth } from 'react-grid-layout'
 import { activePage, activeProfile, BREAKPOINTS, useLayout, type Bp } from '../store/layout'
 import { change, redo, undo, useUndo } from '../store/undo'
+import { popKind, popOut } from '../popout/pops'
+import type { Place } from '../store/contents'
 import { useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
@@ -60,6 +62,8 @@ export function ModeMenu({ className }: { className?: string }) {
     key: m.id, label: <span className="two-line"><b>{m.name}</b><small>{m.about}</small></span>, icon: <Icon name={m.icon} size={16} />, checked: m.id === mode, disabled: m.id === 'tray' && !caps.tray,
     note: m.id === 'tray' && !caps.tray ? 'Desktop app' : undefined, run: () => setMode(m.id),
   })), 'line' as const,
+  { key: 'contents', label: <span className="two-line"><b>What is in each mode</b><small>Your own widgets in the island, dock and deck</small></span>, icon: <SlidersHorizontal size={16} />, run: () => ui({ sheet: 'modes', settingsTab: mode === 'dashboard' ? 'island' : mode }) },
+  { key: 'pop', label: <span className="two-line"><b>Pop out this page</b><small>{popKind() === 'top' ? 'A small window that stays on top' : 'A small window with its widgets'}</small></span>, icon: <PictureInPicture2 size={16} />, run: () => void popOut(`p:${activePage(useLayout.getState()).id}`) },
   { key: 'numbers', label: <span className="two-line"><b>Statistics</b><small>Your year, and each week in review</small></span>, icon: <Icon name="chart-column" size={16} />, run: () => ui({ sheet: 'numbers' }) },
   { key: 'rules', label: <span className="two-line"><b>Rules</b><small>When this happens, do that</small></span>, icon: <Icon name="zap" size={16} />, run: () => ui({ sheet: 'rules' }) }]} />
 }
@@ -135,7 +139,7 @@ export function EditBar() {
 }
 
 /** Every mode other than the dashboard has one plain way back. */
-export const WayBack = () => <div className="way-back"><Button small onClick={() => setMode('dashboard')}><ArrowLeft size={14} /> Dashboard</Button><BuddySlot /></div>
+export const WayBack = ({ edit }: { edit?: Place }) => <div className="way-back"><Button small onClick={() => setMode('dashboard')}><ArrowLeft size={14} /> Dashboard</Button>{edit && <IconButton label="Choose what is in here" onClick={() => ui({ sheet: 'modes', settingsTab: edit })}><SlidersHorizontal size={16} /></IconButton>}<BuddySlot /></div>
 
 /** Stays on screen in every mode for as long as the data is made up. */
 export const DemoLabel = () => isDemo ? <div className="demo-label" role="note"><span><b>Demo data.</b> Nothing here is real.</span><button type="button" onClick={() => setDemo(false)}>Leave</button></div> : null
