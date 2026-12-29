@@ -156,3 +156,7 @@ input[type='color']::-webkit-color-swatch { border: 0; }
 @keyframes toast { from { opacity: 0; translate: 0 24px; scale: 0.9; } }
 body:has(.edit-bar) .toasts { bottom: calc(88px + env(safe-area-inset-bottom)); }
 @media (max-width: 760px) { .toasts { bottom: calc(92px + env(safe-area-inset-bottom)); } }
+.icon-btn.main:hover:not(:disabled), .icon-btn[aria-pressed='true']:hover:not(:disabled) { background: color-mix(in oklab, var(--accent) 86%, var(--ink)); }
+.toasts p.has-do { display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+.toasts p button { min-height: 30px; padding: 0 13px; border-radius: 20px; background: color-mix(in oklab, currentcolor 16%, transparent); font-weight: 700; }
+.toasts p button:hover { background: color-mix(in oklab, currentcolor 28%, transparent); }

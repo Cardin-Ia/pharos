@@ -94,11 +94,11 @@ export async function checkReminders(now: number) {
     for (const r of ring) {
       const x = r.before && of(r)
       const at = x && ('at' in x ? x.at : x.due)
-      const late = missed.includes(r) ? `Was due ${dueWordsAt(r.at, now, { h24: settings().clock24 })}, while Pharos was closed.` : undefined
+      const late = missed.includes(r) ? `Was due ${dueWordsAt(r.at, now, { h24: settings().clock24 }).replace(/^today /, '')}, while Pharos was closed or asleep.` : undefined
       const say = fresh({ title: at ? `${r.title} ${dueWords(at, now)}` : r.title, body: late, source: 'Reminders', kind: 'info', priority: r.priority, own: true, about: r.before ? { kind: r.before.kind, id: r.before.id } : { kind: 'reminder', id: r.id }, ...(late && many && { held: 'away' as const }) }, now)
       next = land(next, say, now) ?? next
     }
-    if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
+    if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed or asleep`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
     // What rang long ago has served its purpose. A repeat goes to its next time ahead, however many were missed.
     const reminders = d.reminders.filter((r) => !r.firedAt || now - r.firedAt < 30 * 86400e3).map((r) => (!due(r) ? r : r.repeat ? { ...r, at: nextTime(r.at, r.repeat, now) } : { ...r, firedAt: now }))
     return [[{ reminders: reminders.sort((a, b) => a.at - b.at) }, { list: next.list, sent: next.sent }], null]

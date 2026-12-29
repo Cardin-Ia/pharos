@@ -96,6 +96,7 @@
 .tasks .late { color: var(--bad) !important; font-weight: 640; }
 .tasks .done .task-text { color: var(--dim); text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .tasks li > .icon-btn { opacity: 0; width: 28px; height: 28px; }
+.tasks li > .icon-btn.has-reminder { opacity: 1; }
 .tasks li:hover > .icon-btn, .tasks li > .icon-btn:focus-visible { opacity: 0.8; }
 @media (hover: none) { .tasks li > .icon-btn { opacity: 0.55; } }
 .tasks > .link { align-self: start; font-size: 0.8rem; color: var(--dim); }

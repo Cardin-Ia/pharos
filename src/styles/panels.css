@@ -189,3 +189,77 @@ details[open] > summary { margin-bottom: 10px; }
 .demo-note { display: grid; justify-items: start; gap: 10px; margin-bottom: 14px; padding: 13px 15px; border-radius: var(--r-in); background: var(--well); font-size: 0.85rem; }
 .demo-off { display: contents; }
 .demo-off :is(input, .btn, .icon-btn, .switch) { opacity: 0.6; cursor: not-allowed; }
+
+/* What can be done about a signal, right on it */
+.deals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.deals .btn { min-height: 30px; padding: 0 11px; font-size: 0.78rem; }
+.sig-find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.sig-find label { position: relative; display: block; }
+.sig-find label svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--dim); }
+.sig-find input { width: 100%; padding-left: 32px; }
+.sig-find select { max-width: 150px; }
+.sources .plain select { max-width: 130px; }
+.has-reminder { color: var(--warm); }
+
+/* Statistics */
+.numbers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
+.figures { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 18px 22px; margin: 2px 0 0; }
+.figures dt { color: var(--dim); font-size: 0.8rem; font-weight: 560; }
+.figures dd { margin: 5px 0 6px; font: var(--display-weight) 1.7rem/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
+.figures div:first-child dd { font-size: 2.5rem; }
+.figures div { display: grid; align-content: end; }
+.figures small { color: var(--dim); }
+.year { margin: 14px 0 0; }
+.year-box { overflow-x: auto; overscroll-behavior-x: contain; padding: 0 2px 8px; }
+.year-months { display: grid; grid-template-columns: repeat(53, minmax(11px, 1fr)); gap: 3px; min-width: 740px; height: 18px; color: var(--dim); font-size: 0.7rem; }
+.year-months span { width: 0; white-space: nowrap; }
+.cells.year-cells { grid-template: repeat(7, auto) / none; grid-auto-flow: column; grid-auto-columns: minmax(11px, 1fr); gap: 3px; max-width: none; min-width: 740px; justify-self: stretch; }
+.year-cells i { border-radius: 3px; }
+.year-cells i:hover { scale: 1; }
+.year-cells i:is(:hover, .at) { outline: 2px solid var(--ink); outline-offset: 0; }
+.year figcaption { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; font-size: 0.82rem; }
+.year-key { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); }
+.year-key i { width: 11px; height: 11px; border-radius: 3px; background: var(--well-2); }
+.year-key [data-l='1'] { background: color-mix(in oklab, var(--accent) 34%, var(--well-2)); }
+.year-key [data-l='2'] { background: color-mix(in oklab, var(--accent) 56%, var(--well-2)); }
+.year-key [data-l='3'] { background: color-mix(in oklab, var(--accent) 80%, var(--well-2)); }
+.year-key [data-l='4'] { background: var(--accent); }
+.no-days { padding: 26px 0; max-width: 60ch; }
+.numbers .chart-head small { color: var(--dim); font-weight: 500; margin-left: 8px; }
+.week-list { display: grid; margin: 8px 0 12px; }
+.week-list li { display: grid; grid-template-columns: 150px 92px minmax(0, 1fr) minmax(170px, auto); align-items: center; gap: 14px; min-height: 48px; }
+.week-list li + li { border-top: 1px solid var(--hair); }
+.week-list b { font: var(--display-weight) 1.15rem/1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); letter-spacing: -0.02em; }
+.week-list small { color: var(--dim); text-align: right; }
+.pair-bars { display: grid; gap: 3px; }
+.pair-bars i { height: 9px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.pair-bars i + i { height: 4px; background: color-mix(in oklab, var(--ink) 34%, transparent); }
+@media (max-width: 720px) {
+  .figures { grid-template-columns: 1fr 1fr; }
+  .week-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 0; }
+  .pair-bars { grid-column: 1 / -1; }
+  .week-list small { grid-column: 1 / -1; text-align: left; }
+}
+
+/* Rules */
+.rules { display: grid; }
+.rules li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 12px 0; }
+.rules li + li { border-top: 1px solid var(--hair); }
+.rule-words { display: grid; gap: 3px; text-align: left; border-radius: var(--r-ctl); }
+.rule-words:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.rule-words small { color: var(--dim); }
+.picker.ideas button { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 10px 12px; text-align: left; }
+.rule-edit { display: grid; gap: 12px; }
+.rule-edit h3 { margin-top: 8px; }
+.rule-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 12px; font-weight: 560; }
+.rule-then select, .rule-then input, .rule-edit > :is(input, select) { width: 100%; }
+.rule-then .btn-line { flex-wrap: nowrap; }
+.day-picks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day-picks button { min-height: 36px; border-radius: var(--r-ctl); background: var(--well); color: var(--dim); font-weight: 600; font-size: 0.8rem; }
+.day-picks [aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+
+/* Reminders */
+.rem-words { display: grid; flex: 1; min-width: 0; }
+.rem-words b { font-weight: 560; overflow: hidden; text-overflow: ellipsis; }
+.rem-words small { color: var(--dim); }
+.rem-move { font-size: 0.78rem; padding: 0 6px; }
