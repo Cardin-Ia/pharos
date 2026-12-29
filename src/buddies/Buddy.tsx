@@ -65,7 +65,7 @@ export default function Buddy() {
     const seat = docked ? dock.current : null
     // Where its picture is: on the floor, or with its feet on the bottom edge of its place in the bar.
     const left = seat ? seat.left + seat.width / 2 - s / 2 : b.x
-    const down = seat && el ? seat.bottom + s * (1 - BODY_IN.bottom) - (el.offsetTop + s) : -b.y
+    const down = seat && el ? seat.bottom + s * (1 - BODY_IN.bottom) - (el.offsetTop + el.offsetHeight) : -b.y
     const cx = left + s / 2
     const cy = el ? el.offsetTop + down + s * 0.45 : innerHeight - b.y - s * 0.55
     feel(pose, b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - cx) / 420)), y: Math.max(-1, Math.min(1, (cy - pointer.current.y) / 420)) })

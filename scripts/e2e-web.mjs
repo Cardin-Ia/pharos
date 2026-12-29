@@ -50,15 +50,22 @@ async function start() {
   check('it is still there after a restart', await p.getByText('Call home').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
   await shot(p, 'fresh')
   // Questions are answered. Writing things down takes the command words off.
-  const ask = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(350) }
+  const ask = async (q) => {
+    // Whatever the last answer opened is closed first. It may take a moment to appear.
+    await p.waitForTimeout(500)
+    await until(async () => { if (!(await p.locator('dialog[open]').count())) return true; await p.keyboard.press('Escape'); return false })
+    await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(350)
+  }
   const tasks = () => p.evaluate(() => [...document.querySelectorAll('.w-tasks li')].map((l) => l.innerText))
   const before = (await tasks()).length
   await ask('what is due'); const due = await p.locator('.palette .answer').first().innerText().catch(() => '')
   check('"what is due" is answered', /1 thing due/.test(due) && /Call home/.test(due), due.replace(/\n/g, ' ').slice(0, 80))
   await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await ask('weather')
   check('"weather" is answered', await p.locator('.palette .answer').first().isVisible()); await p.keyboard.press('Enter'); await p.keyboard.press('Escape')
-  await ask('read chapter 3'); await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await p.waitForTimeout(200)
+  await ask('read chapter 3'); await p.keyboard.press('Enter'); await p.waitForTimeout(400)
   check('and none of that makes a task', (await tasks()).length === before)
+  await ask('read chapter 2'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(400)
+  check('a guess that is picked does', (await tasks()).some((t) => /^read chapter 2/i.test(t)))
   await ask('add task read chapter 3'); await p.keyboard.press('Enter'); await p.waitForTimeout(400)
   check('"add task read chapter 3" makes "read chapter 3"', (await tasks()).some((t) => /^read chapter 3/i.test(t)))
   await p.keyboard.press('Escape')
@@ -136,12 +143,14 @@ async function signal() {
   await d.context().close()
 }
 async function looks() {
-  const d = await open({ viewport: { width: 1360, height: 900 } }, true)
+  // Standing still, so that a machine without a graphics card gets through every look. The signal part has it moving.
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   // Every look and every mode.
   const paint = () => d.evaluate(() => JSON.stringify([getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color, getComputedStyle(document.body).fontFamily]))
   const looks = new Set([await paint()])
   await d.getByRole('button', { name: 'Looks', exact: true }).click()
   const themes = d.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')
+  await themes.first().waitFor({ timeout: 8000 })
   const n = await themes.count()
   for (let i = 0; i < n; i++) { await themes.nth(i).click(); await d.waitForTimeout(900); looks.add(await paint()); await shot(d, `theme-${i + 1}`) }
   check('every theme changes the page', n >= 6 && looks.size >= n, `${n} themes`)

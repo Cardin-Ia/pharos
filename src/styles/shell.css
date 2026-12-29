@@ -124,7 +124,7 @@
 @keyframes sweep { from { --sweep: -14deg; } to { --sweep: 125deg; } }
 
 /* The buddy walks along the bottom edge, on top of the page. Only its body takes clicks. */
-.buddy { position: fixed; z-index: 46; left: 0; bottom: calc(env(safe-area-inset-bottom) - 14px); pointer-events: none; will-change: transform; }
+.buddy { transition: none; position: fixed; z-index: 46; left: 0; bottom: calc(env(safe-area-inset-bottom) - 14px); pointer-events: none; will-change: transform; }
 .buddy > div:first-child { position: absolute !important; inset: 0; }
 .buddy-touch { position: absolute; left: 22%; top: 24%; width: 56%; height: 66%; border-radius: 46% 46% 30% 30%; pointer-events: auto; cursor: grab; touch-action: none; }
 .buddy[data-mood='dragged'] .buddy-touch { cursor: grabbing; }
