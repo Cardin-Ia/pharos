@@ -155,6 +155,7 @@ export function Palette() {
             {([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => <Command.Item key={c} value={`${name} music song pause`} onSelect={go(() => void command(c).then((why) => { if (why) toast(why, 'bad') }))}><Icon name={icon} size={16} />{name}</Command.Item>)}
           </Command.Group>}
           <Command.Group heading="Do">
+            <Command.Item value="your day today timeline agenda schedule plan tomorrow week" onSelect={go(() => ui({ sheet: 'today' }))}><Icon name="sunrise" size={16} />Your day</Command.Item>
             <Command.Item value="show the mini player hide put the mini player away music bar" onSelect={go(() => useSettings.setState((s) => ({ mini: !s.mini })))}><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</Command.Item>
             <Command.Item value="what is in each mode island dock deck taskbar contents customize" onSelect={go(() => ui({ sheet: 'modes', settingsTab: 'island' }))}><Icon name="layout-grid" size={16} />What is in each mode</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'signals' }))}><Icon name="bell" size={16} />Open signals</Command.Item>

@@ -866,9 +866,66 @@ async function calendars() {
   } finally { await c.close() }
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+async function today() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  await p.clock.install({ time: new Date('2027-03-10T14:20:00-08:00') })
+  await p.reload(); await p.waitForSelector('.stage')
+  await p.getByRole('button', { name: /^Your day, Wednesday/ }).click()
+  const day = p.locator('dialog.today'), line = day.locator('.tl-track')
+  await day.getByText('Nothing is planned today').waitFor()
+  check('an empty day says so and shows no made-up weather', !(await day.locator('.tl-hours span').count()) && await day.getByText('No calendar is connected.').isVisible())
+  await shot(p, 'today-empty')
+  const box = day.getByLabel('Add something for today')
+  for (const t of ['call home 6pm', 'read chapter 3', 'buy stamps', 'focus on thesis 4pm for 50 min']) { await box.fill(t); await box.press('Enter') }
+  const at = (t) => line.locator('li').filter({ hasText: t })
+  check('what is typed lands where it belongs', /6:00\sPM/.test(await at('call home').innerText()) && /4:00\sPM to 4:50\sPM/.test(await at('thesis').innerText()) && await day.locator('.td-list').getByText('read chapter 3').isVisible())
+  check('and it says how long until the next thing', /in 1 h 40 min/.test(await day.locator('.td-next').innerText()), (await day.locator('.td-next').innerText()).replace(/\n+/g, ' '))
+  // With the keyboard: its clock, three steps down, Enter.
+  await day.getByRole('button', { name: 'Give read chapter 3 a time' }).focus(); await p.keyboard.press('Enter')
+  const ghost = day.getByRole('slider', { name: /Time for read chapter 3/ }); await ghost.waitFor()
+  check('a time is picked with the keyboard', await ghost.evaluate((e) => e === document.activeElement))
+  await p.keyboard.press('Escape')
+  check('Escape leaves it as it was and the day stays open', !(await ghost.count()) && await day.isVisible())
+  await day.getByRole('button', { name: 'Give read chapter 3 a time' }).click(); await ghost.waitFor()
+  for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown']) await p.keyboard.press(k)
+  await p.keyboard.press('Enter')
+  check('and Enter puts it there', /3:15\sPM/.test(await at('read chapter 3').innerText()), (await at('read chapter 3').innerText()).replace(/\n+/g, ' '))
+  // With the mouse, from the list onto the line.
+  const row = day.locator('.td-list.can li').filter({ hasText: 'buy stamps' }), from = await row.locator('b').boundingBox(), to = await day.locator('.tl-hours time', { hasText: /^5 PM$/ }).boundingBox(), t = await line.boundingBox()
+  await p.mouse.move(from.x + 20, from.y + 8); await p.mouse.down(); await p.mouse.move(from.x - 60, from.y + 20, { steps: 4 }); await p.mouse.move(t.x + 200, to.y + 5, { steps: 6 }); await shot(p, 'today-drag'); await p.mouse.up()
+  check('a task is dragged onto the line', /5:00\sPM/.test(await at('buy stamps').innerText().catch(() => '')))
+  await p.locator('.toasts').getByRole('button', { name: 'Undo' }).last().click()
+  check('and can be put back', await row.waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await at('call home').getByRole('checkbox').click()
+  check('ticking it off works from the line', await at('call home').getByRole('checkbox').getAttribute('aria-checked') === 'true')
+  await shot(p, 'today-day')
+  await day.getByRole('button', { name: /^Thursday, March 11/ }).click()
+  check('tomorrow is one step away', await day.getByRole('heading', { name: 'Tomorrow' }).isVisible() && await day.getByText('Nothing is planned tomorrow').isVisible())
+  // The clocks go forward on this Sunday, so there is no 2 AM.
+  await day.getByRole('button', { name: /^Sunday, March 14/ }).click(); await day.getByRole('button', { name: 'Show the whole day' }).click()
+  const hours = await day.locator('.tl-hours time').allInnerTexts()
+  check('the day the clocks change has 23 hours', hours.length === 24 && !hours.includes('2\u202fAM') && !hours.includes('2 AM'), hours.slice(0, 4).join(' '))
+  await p.keyboard.press('Escape'); await day.waitFor({ state: 'detached' })
+  // The next day the focus that never started and the task that was not done are loose ends.
+  await p.clock.setSystemTime(new Date('2027-03-11T09:00:00-08:00')); await p.reload(); await p.waitForSelector('.stage')
+  await p.keyboard.press('a'); await day.getByText('Left from before').waitFor()
+  await shot(p, 'today-left')
+  await day.getByRole('button', { name: 'Bring read chapter 3 to today' }).click()
+  check('loose ends are brought to today', await day.locator('.td-list.can').getByText('read chapter 3').waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await day.getByRole('button', { name: 'Start thesis now' }).click()
+  check('a planned block starts from here', await line.locator('[data-kind=running]').waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300)
+  const wide = await day.evaluate((e) => [...e.querySelectorAll('button, input')].filter((x) => x.offsetParent && (x.getBoundingClientRect().right > innerWidth + 1 || x.getBoundingClientRect().left < -1)).length)
+  check('on a phone nothing sticks out', wide === 0); await shot(p, 'today-phone')
+  await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('your day'); await p.waitForTimeout(300)
+  check('the command bar has it', await p.locator('.palette').getByRole('option', { name: 'Your day', exact: true }).first().isVisible())
+  await p.context().close()
+}
+
+const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days, today }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
-const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
+const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])
 check('nothing broke on the way', !problems.length, [...new Set(problems)].slice(0, 3).join(' | ').slice(0, 500))
 await browser.close()

@@ -1,7 +1,7 @@
 /** Keys inside Pharos. "mod" is Ctrl, or Command on a Mac. */
 export const KEYS = {
   palette: { name: 'Command bar', key: 'mod+k' }, signals: { name: 'Signals', key: 'n' }, edit: { name: 'Edit the layout', key: 'e' }, looks: { name: 'Looks', key: 't' },
-  numbers: { name: 'Statistics', key: 's' }, rules: { name: 'Rules', key: 'r' }, settings: { name: 'Settings', key: ',' }, focus: { name: 'Start or stop a focus block', key: 'f' }, quiet: { name: 'Do not disturb', key: 'd' },
+  numbers: { name: 'Statistics', key: 's' }, rules: { name: 'Rules', key: 'r' }, settings: { name: 'Settings', key: ',' }, focus: { name: 'Start or stop a focus block', key: 'f' }, quiet: { name: 'Do not disturb', key: 'd' }, today: { name: 'Your day', key: 'a' },
 } as const
 export type KeyId = keyof typeof KEYS
 export type KeyMap = Partial<Record<KeyId, string>>
@@ -13,7 +13,9 @@ export function pressed(e: { key: string; ctrlKey: boolean; metaKey: boolean; al
   // Shift is part of the sign itself for "?" and the like, and only counts for letters and named keys.
   return [(e.ctrlKey || e.metaKey) && 'mod', e.altKey && 'alt', e.shiftKey && (k.length > 1 || /\p{L}/u.test(k)) && 'shift', k].filter(Boolean).join('+')
 }
-export const keyFor = (id: KeyId, mine: KeyMap) => mine[id] ?? KEYS[id].key
+/** These came later. Someone may have given their key to something else by then, and that stays. */
+const LATER: readonly string[] = ['today'] satisfies KeyId[]
+export const keyFor = (id: KeyId, mine: KeyMap): string => mine[id] ?? (LATER.includes(id) && Object.entries(mine).some(([o, k]) => o !== id && k === KEYS[id].key) ? '' : KEYS[id].key)
 export const keyFrom = (what: string, mine: KeyMap) => (Object.keys(KEYS) as KeyId[]).find((id) => keyFor(id, mine) === what)
 /** Keys that mean something else already: Escape closes, digits go to pages, Tab and Enter move and press. */
 export const taken = (k: string) => {

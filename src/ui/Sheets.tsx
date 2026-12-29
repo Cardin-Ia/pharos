@@ -1,6 +1,7 @@
 import { spot } from './reveal'
 import { Plus, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLayout } from '../store/layout'
 import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
@@ -68,5 +69,15 @@ export function OutputBox() {
 
 export const Toasts = () => {
   const list = useUi((s) => s.toasts)
-  return <div className="toasts" role="status" popover="manual" ref={(el) => { if (!el) return; if (list.length) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover() } else if (el.matches(':popover-open')) el.hidePopover() }}>{list.map((t) => <p key={t.id} className={cx(t.tone, t.action && 'has-do')}>{t.text}{t.action && <button type="button" onClick={() => { t.action!.run(); ui((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })) }}>{t.action.label}</button>}</p>)}</div>
+  const [host, set] = useState<Element>(document.body)
+  // Nothing outside an open dialog can be pressed, so "Undo" has to stand inside the one on top.
+  useLayoutEffect(() => {
+    if (!list.length) return
+    const look = () => set([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body)
+    look()
+    const o = new MutationObserver(look)
+    o.observe(document.body, { childList: true })
+    return () => o.disconnect()
+  }, [list])
+  return createPortal(<div className="toasts" role="status" popover="manual" ref={(el) => { if (!el?.isConnected) return; if (list.length) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover() } else if (el.matches(':popover-open')) el.hidePopover() }}>{list.map((t) => <p key={t.id} className={cx(t.tone, t.action && 'has-do')}>{t.text}{t.action && <button type="button" onClick={() => { t.action!.run(); ui((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })) }}>{t.action.label}</button>}</p>)}</div>, host)
 }

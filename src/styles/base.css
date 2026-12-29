@@ -18,6 +18,9 @@
   --lamp-x: 76%;
   --lamp-y: 34%;
 }
+/* The build turns light-dark() into something older browsers know, and that goes by these two lines. */
+:root[data-tone='light'] { color-scheme: light; }
+:root[data-tone='dark'] { color-scheme: dark; }
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
 html { font-size: 16px; background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
