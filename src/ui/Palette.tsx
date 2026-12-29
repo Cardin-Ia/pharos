@@ -49,7 +49,7 @@ function Answer({ ask, go }: { ask: Ask; go: (fn: () => void) => () => void }) {
     else if (!place) return <Command.Item value="answer place" onSelect={go(() => openSettings('general'))}><Icon name="cloud-sun" size={18} /><span className="answer"><b>Which town?</b><small>Pick your town in Settings and this answers right here.</small></span></Command.Item>
   } else {
     const mine = (feed.data as { events: Parameters<typeof answerAgenda>[1]['events'] } | null)?.events ?? null
-    const others = eventsElsewhere()
+    const others = eventsElsewhere(mine ?? [])
     const theirs = [...others, ...classEvents(now, [...(mine ?? []), ...others], 15)]
     const f = { tasks, deadlines: [...deadlines, ...alsoDated()], focusLog, h24: clock24, events: mine || theirs.length ? [...(mine ?? []), ...theirs].sort((a, b) => a.start - b.start) : null }
     r = ask.kind === 'due' ? answerDue(ask, f, now) : ask.kind === 'agenda' ? answerAgenda(ask, f, now, feed) : ask.kind === 'done' ? answerDone(ask, kept) : ask.kind === 'streak' ? answerStreak(kept, now) : answerFocus(ask, f)

@@ -79,8 +79,19 @@ describe('a connection', () => {
     expect(broughtBy('l1').data.entries).toHaveLength(1); expect(broughtBy('l1').error).toMatch(/problem of its own/); await loadLink('l1'); expect(f).toHaveBeenCalledTimes(2)
   })
   it('leaves nothing behind when it is cut, also not from an answer that was still on its way', async () => {
-    let answer = (_: Response) => {}; vi.stubGlobal('fetch', () => new Promise<Response>((r) => { answer = r })); connect(link()); const p = loadLink('l1'); await new Promise((r) => setTimeout(r)); await disconnect('l1'); answer(new Response(FEED)); await p
+    let answer: ((_: Response) => void) | undefined; vi.stubGlobal('fetch', () => new Promise<Response>((r) => { answer = r })); connect(link()); const p = loadLink('l1'); await vi.waitFor(() => expect(answer).toBeDefined()); await disconnect('l1'); answer!(new Response(FEED)); await p
     expect(useLinks.getState().links).toEqual([]); expect(broughtBy('l1').data).toBeNull()
+  })
+  it('is not asked any more when it is cut before the question went out', async () => {
+    const f = vi.fn(async () => new Response(FEED)); vi.stubGlobal('fetch', f); connect(link()); const p = loadLink('l1'); await disconnect('l1'); await p; expect(f).not.toHaveBeenCalled()
+  })
+  it('takes what another window already has, once that is fresh', async () => {
+    const f = vi.fn(async () => new Response(FEED)); vi.stubGlobal('fetch', f); connect(link())
+    const other = new BroadcastChannel('pharos:windows'); const rev = useLinks.getState().links[0]!.rev!
+    let at = Date.now() - 1000
+    other.onmessage = (e) => { if (e.data.missing === 'l1') other.postMessage({ brought: 'l1', rev, data: { items: [] }, note: null, at }) }
+    await loadLink('l1'); expect(f).not.toHaveBeenCalled(); expect(broughtBy('l1').okAt).toBe(at)
+    connect(link()); at = 5; await loadLink('l1'); expect(f).toHaveBeenCalled(); other.close(); await disconnect('l1')
   })
   it('has its key deleted with it', async () => {
     const l = { ...link({ host: 'c.edu' }, 'c1'), source: 'canvas', keys: ['token'] }; expect(await keepKeys(l, { token: 'abc' }, true)).toBeNull(); expect(localStorage.getItem('pharos:secret:link.c1.token')).toContain('"c.edu"')
@@ -148,8 +159,8 @@ describe('what the review found', () => {
     expect(await a.ask('a', { url: 'https://h.co/?k={{t}}' })).toMatchObject({ ok: true }); expect((f.mock.calls as any)[0][1].redirect).toBe('error')
   })
   it('an answer to an older setup is dropped, and a broken one never shows its text in the log', async () => {
-    let answer = (_: Response) => {}; vi.stubGlobal('fetch', () => new Promise<Response>((r) => { answer = r })); connect(link()); const p = loadLink('l1'); await new Promise((r) => setTimeout(r))
-    useLinks.setState({ links: useLinks.getState().links.map((l) => ({ ...l, rev: 5 })) }); answer(new Response(FEED)); await p; expect(broughtBy('l1')).toMatchObject({ data: null, busy: false })
+    let answer: ((_: Response) => void) | undefined; vi.stubGlobal('fetch', () => new Promise<Response>((r) => { answer = r })); connect(link()); const p = loadLink('l1'); await vi.waitFor(() => expect(answer).toBeDefined())
+    useLinks.setState({ links: useLinks.getState().links.map((l) => ({ ...l, rev: 5 })) }); answer!(new Response(FEED)); await p; expect(broughtBy('l1')).toMatchObject({ data: null, busy: false })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {}); vi.stubGlobal('fetch', async () => new Response('my private words', { status: 200 }))
     connect({ ...link({ server: '81384788765712384' }, 'd1'), source: 'discord' }); await loadLink('d1'); expect(broughtBy('d1').error).toMatch(/does not understand/); expect(JSON.stringify(log.mock.calls)).not.toMatch(/private/); log.mockRestore()
   })

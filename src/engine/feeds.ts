@@ -10,6 +10,7 @@ import type { CalEvent } from '../core/types'
 import { clearFeed, setFeed, useLive, type FeedName, type LiveState } from '../store/live'
 import { settled } from '../store/persist'
 import { settings } from '../store/settings'
+import { localCalendar, setCalendar } from './calendars'
 
 const DAY = 86400e3
 type Loader = () => Promise<Result<any>>
@@ -71,7 +72,7 @@ const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ?
 /** In the desktop app only the main window may read accounts, logs and the computer. The others ask it, so each is also read once. */
 export const second = caps.desktop && platform.role !== 'main' && !isDemo
 const waits = new Map<string, () => void>()
-export const fromMain = (want: string, link?: true, force = false) => new Promise<void>((ok) => { const k = `${link ? 'link ' : ''}${want}`; waits.get(k)?.(); const t = setTimeout(ok, 4000); waits.set(k, () => { clearTimeout(t); ok() }); say({ want, ...(link && { link }), force }) })
+export const fromMain = (want: string, link?: true, force = false, day?: number) => new Promise<void>((ok) => { const k = `${link ? 'link ' : ''}${want}`; waits.get(k)?.(); const t = setTimeout(ok, 4000); waits.set(k, () => { clearTimeout(t); ok() }); say({ want, ...(link && { link }), force, ...(day !== undefined && { day }) }) })
 export const answered = (k: string) => { waits.get(k)?.(); waits.delete(k) }
 
 const busy = new Map<FeedName, { run: number; done: Promise<void> }>()
@@ -85,7 +86,7 @@ const asked = new Map<FeedName, number>()
  */
 export function refresh(k: FeedName, force = false): Promise<void> {
   if (second) return fromMain(k, undefined, force)
-  const cur = useLive.getState()[k]
+  const cur = k === 'calendar' ? localCalendar : useLive.getState()[k]
   const now = busy.get(k)
   if (now && !force) return now.done
   if (!force && cur.at && Date.now() - (asked.get(k) ?? 0) < STALE[k] - 50) return Promise.resolve()
@@ -93,7 +94,8 @@ export function refresh(k: FeedName, force = false): Promise<void> {
   const run = ++runs
   const current = () => busy.get(k)?.run === run
   const done = (async () => {
-    setFeed(k, { busy: true } as Partial<LiveState[typeof k]>)
+    if (k === 'calendar') setCalendar({ busy: true })
+    else setFeed(k, { busy: true } as Partial<LiveState[typeof k]>)
     await null
     let r: Result<any>
     if (isDemo) r = await import('./demo').then((d) => d.demoFeed(k))
@@ -102,7 +104,9 @@ export function refresh(k: FeedName, force = false): Promise<void> {
     if (!current()) return
     busy.delete(k)
     const at = Date.now()
-    setFeed(k, (r.ok ? { data: r.data, error: null, note: r.note ?? null, busy: false, at, okAt: at } : { error: r.error, busy: false, at, ...(r.error === '' && { data: null, note: null }) }) as Partial<LiveState[typeof k]>)
+    const patch = r.ok ? { data: r.data, error: null, note: r.note ?? null, busy: false, at, okAt: at } : { error: r.error, busy: false, at, ...(r.error === '' && { data: null, note: null }) }
+    if (k === 'calendar') setCalendar(patch)
+    else setFeed(k, patch)
     if (k === 'stats' && r.ok) {
       const d = r.data
       const on = (all: number[], v: number | undefined) => (v === undefined ? all : [...all, v].slice(-60))
@@ -113,7 +117,7 @@ export function refresh(k: FeedName, force = false): Promise<void> {
   return done
 }
 
-const restart = (k: FeedName) => { busy.delete(k); clearFeed(k); return refresh(k, true) }
+const restart = (k: FeedName) => { busy.delete(k); if (k === 'calendar') setCalendar(); else clearFeed(k); return refresh(k, true) }
 /** For when the account, place or link behind a feed changes: what was shown goes at once, in every window, then it loads again. */
 export function reload(k: FeedName): Promise<void> {
   // Others hear of it once the change itself is saved, or they would load the old account again.
@@ -123,8 +127,13 @@ export function reload(k: FeedName): Promise<void> {
 hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settled().then(() => restart(w.reload as FeedName)) })
 
 hear((w) => {
-  if ('want' in w && !w.link && caps.desktop && platform.role === 'main' && Object.hasOwn(loaders, w.want)) { const k = w.want as FeedName; void refresh(k, w.force === true).then(() => { const s = useLive.getState(); say({ have: k, feed: s[k], ...(k === 'stats' && { history: s.history }) }) }) }
-  if ('have' in w && !w.link && second && Object.hasOwn(loaders, w.have)) { useLive.setState({ [w.have]: w.feed, ...(w.history ? { history: w.history } : {}) } as Partial<LiveState>); answered(w.have) }
+  if ('want' in w && !w.link && caps.desktop && platform.role === 'main' && Object.hasOwn(loaders, w.want)) { const k = w.want as FeedName; void refresh(k, w.force === true).then(() => { const s = useLive.getState(); say({ have: k, feed: k === 'calendar' ? localCalendar : s[k], ...(k === 'stats' && { history: s.history }) }) }) }
+  if ('have' in w && !w.link && second && Object.hasOwn(loaders, w.have)) {
+    // Connected calendars come on their own, so this is only the part from a file or link.
+    if (w.have === 'calendar') setCalendar(w.feed as LiveState['calendar'])
+    else useLive.setState({ [w.have]: w.feed, ...(w.history ? { history: w.history } : {}) } as Partial<LiveState>)
+    answered(w.have)
+  }
 })
 
 const setup = () => { const s = settings(); return { weather: [s.place], github: [s.githubUser], mail: [s.mailQuery], officialGrok: [s.xaiTeam], calendar: [useBulk.getState().icsFile] } }

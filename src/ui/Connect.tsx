@@ -1,13 +1,14 @@
 import './signin.css'
 import { ArrowUpRight, Plus, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { calendars, type Choice } from '../connect/sources/gcal'
 import { SOURCES } from '../connect'
-import type { Link, Source } from '../connect/types'
+import { Trouble, type Link, type Source } from '../connect/types'
 import { fit, valuesOf } from '../core/options'
 import { trial } from '../connect/gate'
-import { connect, disconnect, dropKeys, keepKeys, loadLink, tryLink } from '../engine/links'
+import { connect, disconnect, dropKeys, ioFor, keepKeys, loadLink, tryLink } from '../engine/links'
 import { caps, platform } from '../platform'
-import { redirectFor } from '../platform/popup'
+import { lockedSignIn, redirectFor } from '../platform/popup'
 import { isDemo } from '../platform/storage'
 import { linkSet, nameOf, NOTHING, useBrought, useLinks } from '../store/links'
 import { uid } from '../store/persist'
@@ -74,7 +75,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const [set, setSet] = useState(() => (old ? linkSet(old) : valuesOf(s.fields)))
   const [name, setName] = useState(old?.name ?? '')
   const [keys, setKeys] = useState<Record<string, string>>({})
-  const [keep, setKeep] = useState(!s.signIn)
+  const [keep, setKeep] = useState(!s.signIn && s.id !== 'ics' && s.id !== 'ghnotices')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
   const now = useNow(30e3)
@@ -82,6 +83,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const feedback = useRef<HTMLDivElement>(null)
   useEffect(() => { if (said && login) feedback.current?.scrollIntoView({ block: 'nearest' }) }, [said])
   const f = useBrought((x) => x[id] ?? NOTHING)
+  const wait = s.id === 'ghnotices' && f.data?.interval ? Math.ceil((f.okAt + f.data.interval - now) / 60e3) : 0
   const kept = useRef<string[]>(old?.keys ?? [])
   const works = inBrowser(s)
   const redirect = login && redirectFor(s.id, caps.desktop)
@@ -91,20 +93,29 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     catch { toast('Select the redirect address and copy it by hand.', 'info') }
   }
   const steps = [...s.steps]
-  if (s.id === 'gmailweb') {
+  const google = s.id === 'gmailweb' || s.id === 'gcal'
+  if (google) {
     steps.push({ text: caps.desktop
       ? 'In Clients, click Create client. Choose Desktop app under Application type and enter a Name. Google accepts the local redirect automatically.'
       : 'In Clients, click Create Client. Choose Web application under Application type and enter a Name.', url: 'https://console.cloud.google.com/auth/clients' })
     if (redirect) steps.push({ text: `Under Authorized JavaScript origins, click Add URI and enter ${new URL(redirect).origin}. Under Authorized redirect URIs, click Add URI and paste the redirect address below.` })
-    steps.push({ text: 'Click Create. Copy the Client ID and paste it here.' })
+    steps.push({ text: caps.desktop ? 'Click Create. Copy the Client ID and the Client secret if shown. Paste them here.' : 'Click Create. Copy the Client ID and paste it here.' })
   }
+  if (s.id === 'outlook') steps.push({ text: caps.desktop
+    ? 'In Authentication, add a platform. Choose Mobile and desktop applications, select http://localhost and save. Pharos chooses the port. No client secret is needed.'
+    : 'In Authentication, add a platform. Choose Single-page application, paste the redirect URI below and save. Browser refresh tokens expire after 24 hours. Sign in again then.' })
   const close = () => ui({ connect: null })
   /** Closed or disconnected while a test was still running. Its answer changes nothing then. */
   const gone = useRef(false)
   const signing = useRef(false)
+  const [picker, pick] = useState<{ choices: Choice[]; limited: boolean; ids: string[] } | null>(null)
+  const choose = useRef<((ids: string[]) => void) | null>(null)
+  const listBox = useRef<HTMLFieldSetElement>(null)
+  useEffect(() => { if (picker) listBox.current?.scrollIntoView({ block: 'start' }) }, [!!picker])
   const cancel = () => {
     if (!signing.current) return
     signing.current = false
+    choose.current?.([])
     void platform.signOut?.(trial(id))
   }
   useEffect(() => { gone.current = false; return () => { gone.current = true; cancel() } }, [])
@@ -121,9 +132,22 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
       if (!platform.signIn || !platform.finishSignIn) return stop('Sign-in is not available here.')
       signing.current = true
       try {
-        const start = await platform.signIn(trial(id), s.id, String(set[login.client]).trim())
+        const start = await platform.signIn(trial(id), s.id, String(set[login.client]).trim(), google && caps.desktop ? typed.secret : undefined)
         if (!start.ok) { signing.current = false; return stop(start.error) }
         if (gone.current || !signing.current) return stop('Sign-in was cancelled.')
+        if (s.id === 'gcal') {
+          const list = await calendars(ioFor(l, s, undefined, trial(id)))
+          if (gone.current || !signing.current) return stop('Sign-in was cancelled.')
+          if (!list.choices.length) return stop('This account has no readable calendars.')
+          const before = String(set.calendars || '').split('\n')
+          const ids = list.choices.filter((c) => set.calendars ? before.includes(c.id) : c.primary).map((c) => c.id)
+          pick({ ...list, ids })
+          const selected = await new Promise<string[]>((resolve) => { choose.current = resolve })
+          choose.current = null
+          pick(null)
+          if (!selected.length || gone.current || !signing.current) return stop('Sign-in was cancelled.')
+          l.set = { ...set, calendars: selected.join('\n') }
+        }
         const test = await tryLink(l)
         if (gone.current || !signing.current) return stop('Sign-in was cancelled.')
         if (!test.ok) return stop(test.error)
@@ -133,7 +157,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
         connect({ ...l, keys: ['signin'] }, test.data)
         toast(`${nameOf(l)} is connected. ${test.found}.`, 'good')
         close()
-      } catch { stop('Sign-in could not be completed. Try again.') }
+      } catch (e) { stop(e instanceof Trouble ? e.message : 'Sign-in could not be completed. Try again.') }
       finally { cancel() }
       return
     }
@@ -156,12 +180,11 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const submit = () => {
     if (busy || missing.length) return
     if (!login || caps.desktop || !navigator.locks) return void go()
-    // A second tab must not replace a sign-in that is still being tested.
-    void navigator.locks.request('pharos:signin:' + id, { ifAvailable: true }, (lock) => {
-      if (gone.current) return
-      if (lock) return go()
-      setSaid({ ok: false, text: 'A sign-in for this connection is open in another tab.' })
-    }).catch(() => setSaid({ ok: false, text: 'The browser did not allow sign-in. Check your site settings.' }))
+    setBusy(true)
+    void lockedSignIn(id, async () => { if (!gone.current) await go() }).catch((e) => {
+      setBusy(false)
+      setSaid({ ok: false, text: e instanceof Trouble ? e.message : 'The browser did not allow sign-in. Check your site settings.' })
+    })
   }
   const action = login ? (busy ? 'Signing in' : old ? 'Sign in again' : 'Sign in') : (busy ? 'Testing' : old ? 'Test and save' : 'Test and connect')
   const leave = close
@@ -173,23 +196,30 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   }
   return (
     <Dialog open onClose={leave} title={old ? nameOf(old) : `Connect ${s.name}`} className={cx('drawer connect', login && 'signin')} footer={works && !isDemo ? <>{old && !(login && busy) && <Button tone="danger" onClick={() => void cut()}>Disconnect</Button>}<span className="grow" />
+      {picker && <Button tone="main" disabled={!picker.ids.length || picker.ids.length > 10 || picker.ids.join('\n').length > 2000} onClick={() => choose.current?.(picker.ids)}>Show selected</Button>}
       {login && busy && <Button onClick={cancel}>Cancel</Button>}
-      {!login && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}<Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button></> : undefined}>
+      {!login && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}{!picker && <Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button>}</> : undefined}>
       <p>{s.about}</p>
-      {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> Check now</button></p>}
+      {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy || wait > 0} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> {wait > 0 ? `Check again in ${wait} min` : 'Check now'}</button></p>}
       {isDemo && <p className="demo-note">The demo shows made-up data. Leave it to connect your own.</p>}
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
         {steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
         {redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
-        {Object.entries(s.fields).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
+        {Object.entries(s.fields).filter(([k]) => s.id !== 'gcal' || k !== 'calendars').map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
+        {google && caps.desktop && <Row title="Client secret" hint="Optional. If Google requires it, Pharos keeps it with this sign-in." wide><input type="password" aria-label="Client secret" autoComplete="off" spellCheck={false} disabled={busy} value={keys.secret ?? ''} onChange={(e) => { setSaid(null); setKeys({ secret: e.target.value }) }} /></Row>}
         {Object.entries(s.keys ?? {}).map(([k, x]) => <Row key={k} title={<>{x.name}{x.optional && <small className="quiet"> optional</small>}</>} hint={x.hint} wide><input type="password" autoComplete="off" spellCheck={false} aria-label={x.name} placeholder={kept.current.includes(k) ? 'Saved. Type here to replace it.' : x.placeholder} value={keys[k] ?? ''} onChange={(e) => { setSaid(null); setKeys((y) => ({ ...y, [k]: e.target.value })) }} /></Row>)}
         {(s.keys || login) && !caps.secureSecrets && <label className="check"><input type="checkbox" disabled={busy} checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
-        {s.many && <Row title="Name" hint="Shown on widgets and signals."><input aria-label="Name" maxLength={40} placeholder={s.name} value={name} onChange={(e) => setName(e.target.value)} /></Row>}
+        {s.many && <Row title="Name" hint="Shown on widgets and signals."><input aria-label="Name" disabled={busy} maxLength={40} placeholder={s.name} value={name} onChange={(e) => setName(e.target.value)} /></Row>}
         <button type="submit" hidden />
       </form>}
       {works && login?.web === 'token' && !caps.desktop && <p className="fine">Google signs you out after about an hour, even if you choose to remember this sign-in.</p>}
       {works && s.note && <p className="fine">{s.note}</p>}
+      {picker && <fieldset className="calendar-list" ref={listBox}><legend>Choose up to 10 calendars</legend>
+        {picker.limited && <p>Only the first 10 pages of calendars are shown.</p>}
+        {picker.choices.map((c) => <label className="check" key={c.id}><input type="checkbox" checked={picker.ids.includes(c.id)} onChange={(e) => pick({ ...picker, ids: e.target.checked ? [...picker.ids, c.id] : picker.ids.filter((id) => id !== c.id) })} />{c.name}</label>)}
+        {picker.ids.join('\n').length > 2000 && <p>These calendar addresses are too long to save together. Choose fewer.</p>}
+      </fieldset>}
       <div ref={feedback} aria-live="assertive">{said && <p className={cx('link-state', !said.ok && 'bad')}>{said.text}</p>}</div>
       {works && !isDemo && missing.length > 0 && <p className="fine">Still needed: {missing.join(', ')}.</p>}
     </Dialog>

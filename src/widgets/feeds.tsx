@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitFork, GitPullRequest, MapPin, MessageSquare, Plus, Star, Tag } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useCalendarDay } from '../engine/calendars'
 import { reachTo, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
@@ -18,6 +19,7 @@ export function Calendar() {
   const now = useNow(30e3)
   const [off, setOff] = useState(0)
   const day = midnight(off)
+  useCalendarDay(day.getTime())
   const go = (to: number) => { setOff(to); reachTo(midnight(to).getTime()) }
   return (
     <FeedView feed={feed} name="calendar" tab="connections" connect={{ title: 'Your calendar goes here', text: caps.desktop ? 'Paste your private iCal link and events show up on this day view.' : 'Add an .ics file from your calendar. A private iCal link works too, if your calendar lets browsers read it.', button: 'Connect a calendar' }}>

@@ -3,6 +3,7 @@ import { keyName, mayAsk, packKey, ready, refuse, send, trial, waitOf } from './
 import { Trouble, type Answer, type Ask, type SignIn, type Source } from './types'
 
 export interface Visit {
+  link?: string
   state: string
   signal: AbortSignal
   address(redirect: string): Promise<string>
@@ -19,7 +20,7 @@ interface Dependencies {
   current?(source: string, ask: (a: Ask) => Promise<Answer>): Promise<NowPlaying | null>
   patience?: number
 }
-interface Session { grant: string; source: string; client: string; access: string; refresh?: string; until: number }
+interface Session { grant: string; source: string; client: string; secret?: string; access: string; refresh?: string; until: number }
 const ended = () => new Trouble('This sign-in has ended. Open the connection and sign in again.')
 const wrong = 'Check the Client ID and the redirect address in the app settings.'
 const busy = 'A sign-in is already open for this connection.'
@@ -78,20 +79,26 @@ export function createSignIns(d: Dependencies) {
     } else d.save(id, JSON.stringify(session), remember)
   }
 
-  async function exchange(source: string, client: string, form: Record<string, string>, signal?: AbortSignal, previous?: Session) {
+  async function exchange(source: string, client: string, form: Record<string, string>, signal?: AbortSignal, previous?: Session, secret = previous?.secret) {
+    const google = d.desktop && config(source).token === 'https://oauth2.googleapis.com/token'
+    if (google && secret) form.client_secret = secret
     const timeout = AbortSignal.timeout(20_000)
     const r = await d.fetch(config(source).token, {
       method: 'POST', body: new URLSearchParams({ client_id: client, ...form }), redirect: 'error', credentials: 'omit',
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
     const j = await r.json().catch(() => null)
+    if (google && j?.error && /client[_ ]secret/i.test(j.error_description) && !secret) {
+      throw new Trouble('Google needs the Client secret. Copy it from the Desktop app client in Google Cloud and sign in again.')
+    }
+    if (google && j?.error === 'invalid_client') throw new Trouble('Check the Desktop app Client ID and Client secret in Google Cloud and sign in again.')
     if (j?.error === 'invalid_grant' && form.refresh_token) throw new Expired(ended().message)
     if (j?.error === 'invalid_client' || j?.error === 'unauthorized_client' || r.status === 401) throw new Trouble(wrong)
     if (!r.ok || j?.error) throw new Trouble(`The service could not complete sign-in (${r.status}). Try signing in again.`)
-    return tokens(j, source, client, previous)
+    return { ...tokens(j, source, client, previous), secret: form.client_secret }
   }
 
-  async function signIn(id: string, source: string, client: string): Promise<Result<true>> {
+  async function signIn(id: string, source: string, client: string, secret?: string): Promise<Result<true>> {
     if (!valid(id) || !original(id) || typeof client !== 'string' || !/^[\w.-]{1,300}$/.test(client)) return failed(new Trouble(wrong))
     const link = original(id)
     if (pending.has(link) || trials.has(trial(link))) return failed(new Trouble(busy))
@@ -101,6 +108,13 @@ export function createSignIns(d: Dependencies) {
     const timer = setTimeout(() => controller.abort(new Trouble('Sign-in took too long. ' + wrong)), d.patience ?? 180_000)
     try {
       const s = config(source)
+      if (secret && (typeof secret !== 'string' || secret.length > 1000)) throw new Trouble(wrong)
+      if (!secret && d.desktop && s.token === 'https://oauth2.googleapis.com/token') {
+        try {
+          const old = load(link)
+          if (old.source === source && old.client === client) secret = old.secret
+        } catch { /* First sign-in. */ }
+      }
       const mode = d.desktop ? 'code' : s.web!
       const state = random()
       const verifier = random()
@@ -114,13 +128,13 @@ export function createSignIns(d: Dependencies) {
         }
         return s.authorize + '?' + q
       }
-      const answer = await d.visit({ state, signal, address }, source)
+      const answer = await d.visit({ link, state, signal, address }, source)
       if (answer.getAll('state').length !== 1 || answer.get('state') !== state) throw new Trouble('This answer belongs to another sign-in. Try again.')
       if (answer.has('error')) throw new Trouble(answer.get('error') === 'access_denied' ? 'Access was refused. Sign in again to allow it.' : wrong)
       const code = answer.get('code')
       if (mode === 'code' && (!code || !back)) throw new Trouble('The service did not return a code. ' + wrong)
       const session = mode === 'code'
-        ? await exchange(source, client, { grant_type: 'authorization_code', code: code!, redirect_uri: back, code_verifier: verifier }, signal)
+        ? await exchange(source, client, { grant_type: 'authorization_code', code: code!, redirect_uri: back, code_verifier: verifier }, signal, undefined, secret)
         : tokens({ access_token: answer.get('access_token'), expires_in: answer.get('expires_in') }, source, client)
       signal.throwIfAborted()
       save(id, session)

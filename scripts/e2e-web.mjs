@@ -709,7 +709,117 @@ async function follow() {
   check('pressing it asks the browser, and says what that means', await p.getByText('Asked your browser to open Spotify').waitFor({ timeout: 5000 }).then(() => true, () => false) && await p.locator('.deck-mode').isVisible())
   await c.close()
 }
-const parts = { signin, music, connect, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+async function calendars() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, timezoneId: 'UTC', reducedMotion: 'reduce' })
+  const c = p.context()
+  p.setDefaultTimeout(12000)
+  const date = (off) => new Date(Date.now() + off * 86400e3).toISOString().slice(0, 10)
+  const day = (off) => date(off).replaceAll('-', '')
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Prefer, If-Modified-Since', 'access-control-expose-headers': 'X-Poll-Interval' }
+  const selected = []
+  let graph, notices, proof
+  try {
+    await c.route((u) => ['accounts.google.com', 'www.googleapis.com', 'login.microsoftonline.com', 'graph.microsoft.com', 'example.org', 'api.github.com'].includes(u.hostname), async (route) => {
+      const req = route.request(), u = new URL(req.url()), q = u.searchParams
+      const reply = (json) => route.fulfill({ headers, json })
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      if (u.pathname === '/o/oauth2/v2/auth' || u.pathname === '/common/oauth2/v2.0/authorize') {
+        const google = u.hostname === 'accounts.google.com'
+        if (google) check('Calendar requests event and calendar list read access', q.get('scope') === 'https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly')
+        else {
+          check('Outlook asks for basic calendar access and renewal', q.get('scope') === 'Calendars.ReadBasic offline_access')
+          proof = q.get('code_challenge')
+        }
+        const answer = google ? '#access_token=calendar-test-token&expires_in=3600' : '?code=sample-code'
+        const url = q.get('redirect_uri') + answer + '&state=' + q.get('state')
+        return route.fulfill({ contentType: 'text/html', body: `<a href="${url}">Continue</a>` })
+      }
+      if (u.pathname.endsWith('/token')) {
+        const form = new URLSearchParams(req.postData())
+        const { createHash } = await import('node:crypto')
+        check('Outlook exchanges the code with PKCE alone', !form.has('client_secret') && createHash('sha256').update(form.get('code_verifier')).digest('base64url') === proof)
+        return reply({ access_token: 'graph-test-token', refresh_token: 'graph-test-refresh', expires_in: 3600 })
+      }
+      if (u.pathname.endsWith('/calendarList')) return reply({ items: [{ id: 'home', summary: 'Home', primary: true }, { id: 'work', summary: 'Work' }] })
+      if (u.pathname.endsWith('/events')) {
+        selected.push(u.pathname)
+        return reply({ items: [{ iCalUID: 'walk', summary: 'Pier walk', start: { date: date(0) }, end: { date: date(1) } }] })
+      }
+      if (u.pathname.endsWith('/calendarView')) {
+        graph = req.headers().prefer
+        return reply({ value: [{ id: 'office', subject: 'Office hours', start: { dateTime: date(0) + 'T10:00:00' }, end: { dateTime: date(0) + 'T11:00:00' } }] })
+      }
+      if (u.hostname === 'example.org') return route.fulfill({ headers, contentType: 'text/calendar', body: [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:walk', 'SUMMARY:Pier walk', 'DTSTART;VALUE=DATE:' + day(0), 'DTEND;VALUE=DATE:' + day(1), 'END:VEVENT',
+        'BEGIN:VEVENT', 'UID:trip', 'SUMMARY:Boat trip', 'DTSTART;VALUE=DATE:' + day(7), 'DTEND;VALUE=DATE:' + day(8), 'END:VEVENT', 'END:VCALENDAR',
+      ].join('\r\n') })
+      if (u.pathname === '/notifications') {
+        notices = req.headers().authorization
+        return route.fulfill({ headers: { ...headers, 'X-Poll-Interval': '180' }, json: [{ id: '34', unread: true, reason: 'mention', updated_at: new Date().toISOString(), repository: { full_name: 'sample/project' }, subject: { title: 'Check dates', url: 'https://api.github.com/repos/sample/project/issues/47' } }] })
+      }
+      return route.abort()
+    })
+    await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
+    await p.getByRole('button', { name: 'Looks', exact: true }).click()
+    await p.getByRole('radio', { name: /Alexandria/ }).click()
+    await p.keyboard.press('Escape')
+    await p.getByRole('button', { name: 'Settings' }).first().click()
+    await p.getByRole('radio', { name: '2D', exact: true }).click()
+    await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click()
+    const sheet = p.locator('dialog.connect')
+    const source = (name) => p.locator('.sources button').filter({ has: p.getByText(name, { exact: true }) }).click()
+    const sign = async () => {
+      await sheet.getByLabel('Client ID').fill('sample-client')
+      const window = p.waitForEvent('popup')
+      await sheet.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await (await window).getByText('Continue').click()
+    }
+    await source('Google Calendar')
+    check('web does not ask for a Google secret', !(await sheet.getByLabel('Client secret').count()))
+    await sign()
+    await sheet.getByLabel('Home', { exact: true }).uncheck()
+    await sheet.getByLabel('Work', { exact: true }).check()
+    await shot(p, 'calendars-choose')
+    await sheet.getByText('Show selected').click()
+    await sheet.waitFor({ state: 'detached' })
+    check('only the selected calendar was read', selected.join() === '/calendar/v3/calendars/work/events')
+    await source('Outlook Calendar')
+    await sheet.getByText(/Single-page application.*24 hours/).waitFor()
+    await sign()
+    await sheet.waitFor({ state: 'detached' })
+    check('Graph is asked for UTC', graph === 'outlook.timezone="UTC"')
+    await source('Calendar link')
+    await sheet.getByLabel('Calendar URL').fill('webcal://example.org/private.ics')
+    await sheet.getByText('Test and connect').click()
+    await sheet.waitFor({ state: 'detached' })
+    await source('GitHub notifications')
+    await sheet.getByLabel('GitHub token').fill('sample-notifications-token')
+    await sheet.getByText('Test and connect').click()
+    await sheet.waitFor({ state: 'detached' })
+    check('GitHub lists unread threads', notices === 'Bearer sample-notifications-token' && (await p.locator('.link-list').innerText()).includes('1 unread notification'))
+    await p.keyboard.press('Escape')
+    const cal = p.locator('.cal').first()
+    await cal.getByText('Office hours').waitFor()
+    check('connections alone fill the calendar and duplicates show once', await cal.getByText('Pier walk').count() === 1)
+    await cal.scrollIntoViewIfNeeded()
+    if (shots) await p.locator('.toasts p').first().waitFor({ state: 'hidden' })
+    await shot(p, 'calendars-day')
+    await p.keyboard.press('Control+k')
+    await p.locator('.palette input').fill("what's on today")
+    const answer = p.locator('.palette .answer[aria-live]')
+    await answer.getByText(/Pier walk/).waitFor()
+    check('the command bar lists the shared event once', (await answer.innerText()).split('Pier walk').length === 2)
+    await p.keyboard.press('Escape')
+    await cal.getByRole('button', { name: 'Later' }).click()
+    await cal.getByText('Boat trip').waitFor()
+    check('the selected day replaces today', !(await cal.getByText('Pier walk').count()))
+    await p.setViewportSize({ width: 390, height: 844 })
+    await cal.scrollIntoViewIfNeeded()
+    await shot(p, 'calendars-phone')
+  } finally { await c.close() }
+}
+
+const parts = { signin, music, connect, calendars, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

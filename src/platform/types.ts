@@ -96,7 +96,7 @@ export interface Platform {
   /** Keeps a key of a connection, together with the only hosts it may go to. */
   keep(name: string, value: string, hosts: string[], remember?: boolean): Promise<Result<true>>
   /** Opens the sign-in page of a connection in the browser and waits for the answer. The tokens stay with the platform and are never returned. */
-  signIn?(link: string, source: string, client: string): Promise<Result<true>>
+  signIn?(link: string, source: string, client: string, secret?: string): Promise<Result<true>>
   /** Keeps the sign-in tried under trial(link) after the connection test succeeds. */
   finishSignIn?(link: string, remember: boolean): Promise<Result<true>>
   signOut?(link: string): Promise<void>

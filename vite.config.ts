@@ -26,7 +26,7 @@ const offline: Plugin = {
       const code = readFileSync('src/offline/sw.js', 'utf8')
       const files = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(dir!.length + 1).split(sep).join('/')).filter((f) => f !== 'sw.js').sort()
       // The pictures in the install window are only ever for the browser.
-      const skip = (f: string) => f.startsWith('screens/') || f === 'index.html'
+      const skip = (f: string) => f.startsWith('screens/') || f.startsWith('signin.') || f === 'index.html'
       const hash = createHash('sha256').update(code)
       for (const f of files) hash.update(f).update(readFileSync(join(dir!, f)))
       // What the page asks for by itself: its script, everything that one cannot start without, and the styles.
