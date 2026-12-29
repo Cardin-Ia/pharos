@@ -11,6 +11,7 @@ const browser = await chromium.launch()
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const problems = []
+const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) if (await f()) return true; return false }
 async function open(options, demo) {
   const c = await browser.newContext(options)
   // Nothing leaves the machine during a test.
@@ -76,8 +77,11 @@ try {
   await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('send a test signal'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
   check('a signal arrives, brought by the buddy', await d.getByText('Ship on the horizon').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
   await d.waitForTimeout(700); await shot(d, 'buddy')
-  await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('deep work'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
-  check('a macro runs its steps', await d.getByText(/^(50:00|49:5\d)$/).first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+  const quiet = d.locator('.key', { hasText: 'Quiet' }).first()
+  await quiet.hover()
+  check('a key keeps its label on top while pointed at', await quiet.locator('.key-label').evaluate((l) => { const r = l.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + 9) === l }))
+  await d.locator('.key', { hasText: 'Focus 25' }).first().click()
+  check('a button starts its timer', await until(() => d.evaluate(() => /24:\d\d/.test(document.body.innerText))))
 
   // Every look and every mode.
   const paint = () => d.evaluate(() => JSON.stringify([getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color, getComputedStyle(document.body).fontFamily]))
