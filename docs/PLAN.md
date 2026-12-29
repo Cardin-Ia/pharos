@@ -23,3 +23,17 @@
 - Atropos and the React Bits spotlight cards for the idea of cards that lean and catch light. Written from scratch here.
 - 60fps and Dark Design for how a notification should arrive and how dark surfaces should separate.
 - Lucide icons, and Google Fonts through Fontsource.
+- Magic UI and Animate UI for numbers and lists that move when they change, Hover.dev and Cult UI for the dock and the island that grows out of its pill. The ideas only, no code was copied.
+- Bklit UI for how a chart answers the pointer.
+- Poly Haven, Sketchfab and the three.js examples for how light and stone should look on the lighthouse. No model or texture was brought in.
+
+**Not opened.** These sites on the list refused an automated visit, so nothing here is based on them: Uiverse, Blender, Poly Pizza, Meshy, Tripo, Smithsonian 3D, Shadertoy, Awwwards, Land-book, Siteinspire, Lapa Ninja, Behance, Codrops, CodePen, Unsplash and Pexels.
+
+**Decisions made along the way**
+
+- Everything is saved in the browser's own database (IndexedDB), because several windows write at once and pictures are too big for local storage.
+- Buttons with more than one step run in the desktop app only, as the brief lists multi-step actions there.
+- Commands whose effect cannot be read from their text ask before running unless that is turned off for the button. Ones that look destructive always ask.
+- Prices belong to a company and a model together, so two companies can use the same model name.
+- The phone deck uses plain HTTP on the home network. A certificate for a private address would mean a browser warning on every phone.
+- Windows and Mac installers are made, installed and started by GitHub on real machines.
