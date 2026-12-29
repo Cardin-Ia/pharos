@@ -14,7 +14,8 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test
+      # One file at a time. Some tests hold the calendar to a time limit, and these machines are slow when crowded.
+      - run: npm test -- --no-file-parallelism
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
@@ -49,7 +50,8 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test
+      # One file at a time. Some tests hold the calendar to a time limit, and these machines are slow when crowded.
+      - run: npm test -- --no-file-parallelism
       - run: npm run build:desktop
       # Plays the phone in the phone deck check.
       - run: npx playwright install chromium
