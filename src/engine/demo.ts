@@ -9,6 +9,7 @@ import type { FeedName } from '../store/live'
 import { useNotifs } from '../store/notifs'
 import { settings } from '../store/settings'
 import { uid } from '../store/persist'
+import { seedThings } from './demo-things'
 
 /** Everything here is made up. It only loads in demo mode, which always shows a label. */
 const H = 3600e3
@@ -21,6 +22,7 @@ export function seedDemo() {
   const now = Date.now()
   settings().set({ welcomed: true, place: { name: 'Alexandria', lat: 31.2, lon: 29.92 }, githubUser: 'demo', quiet: { ...settings().quiet, enabled: false }, brief: false, budget: { on: true, amount: 120, period: 'month' } })
   useDeck.getState().addStarters()
+  seedThings()
   useData.setState({
     tasks: [
       { id: uid(), title: 'Finish problem set 6', done: false, createdAt: now - D, due: day0() + 17 * H + (now > day0() + 16 * H ? D : 0) },

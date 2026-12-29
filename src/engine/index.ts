@@ -19,7 +19,8 @@ import { settings, useSettings } from '../store/settings'
 import { seedDemo } from './demo'
 import { deliver, listed } from './deliver'
 import { refresh } from './feeds'
-import { dueElsewhere, eventsElsewhere, gather, loadAll, type Told } from './links'
+import { alsoDated, alsoDue, alsoOn, checkEveryday, checkTimers, watchHere } from './everyday'
+import { gather, loadAll, type Told } from './links'
 import type { News } from '../connect/types'
 import { runAction } from './run'
 import { checkRules, watchRules } from './rules'
@@ -102,7 +103,7 @@ export async function checkReminders(now: number) {
 export function checkDue(now: number) {
   const d = useData.getState()
   const steps = [[86400e3, 'normal'], [3600e3, 'high'], [0, 'urgent']] as const
-  const others = dueElsewhere()
+  const others = alsoDue()
   for (const x of [...d.deadlines, ...others]) {
     if ('doneAt' in x && x.doneAt) continue
     const other = 'from' in x ? x : null
@@ -118,7 +119,7 @@ export function checkDue(now: number) {
   }
 }
 
-const allEvents = () => [...(useLive.getState().calendar.data?.events ?? []), ...eventsElsewhere()].sort((a, b) => a.start - b.start)
+const allEvents = () => { const mine = useLive.getState().calendar.data?.events ?? []; return [...mine, ...alsoOn(mine)].sort((a, b) => a.start - b.start) }
 function checkEvents(now: number) {
   const lead = settings().eventLead * 60e3
   for (const e of allEvents()) {
@@ -153,7 +154,7 @@ export function briefText(now = new Date()): string {
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
   const ev = allEvents().filter((e) => e.start >= now.getTime() && e.start < end)
   const open = d.tasks.filter((t) => !t.done)
-  const next = [...d.deadlines.filter((x) => !x.doneAt), ...dueElsewhere()].filter((x) => x.at > now.getTime()).sort((a, b) => a.at - b.at)[0]
+  const next = [...d.deadlines.filter((x) => !x.doneAt), ...alsoDated()].filter((x) => x.at > now.getTime()).sort((a, b) => a.at - b.at)[0]
   const parts: string[] = []
   if (ev.length) parts.push(`${ev.length} event${ev.length > 1 ? 's' : ''}, first at ${clock(ev[0]!.start)}`)
   if (open.length) parts.push(`${open.length} open task${open.length > 1 ? 's' : ''}`)
@@ -202,9 +203,11 @@ function tick() {
   // One that could not be saved is still there at the next tick, and the person has been told.
   void checkTimer(now).catch(trouble)
   void checkReminders(now).catch(trouble)
+  void checkTimers(now).catch(trouble)
   void checkHeld(now).catch(trouble)
   checkDue(now)
   checkEvents(now)
+  checkEveryday(now)
   checkRules(now)
 }
 
@@ -230,7 +233,7 @@ function tellPhones() {
   const { timer, deadlines } = useData.getState()
   const now = Date.now()
   const c = findTheme(s.theme, s.customThemes).colors
-  const next = [...allEvents().filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...dueElsewhere().filter((d) => d.at > now), ...deadlines.filter((d) => !d.doneAt && d.at > now)].sort((a, b) => a.at - b.at)[0]
+  const next = [...allEvents().filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...alsoDated().filter((d) => d.at > now), ...deadlines.filter((d) => !d.doneAt && d.at > now)].sort((a, b) => a.at - b.at)[0]
   platform.phone.publish({
     buttons: allActions(useDeck.getState()).filter((a) => a.phone && isTrusted(a)).map(({ id, label, icon, color }) => ({ id, label, icon, color, phone: true })),
     time24: s.clock24, theme: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent },
@@ -291,6 +294,7 @@ export function startEngine() {
   onSaveFailed(trouble)
   if (started || platform.role !== 'main') return
   started = true
+  watchHere()
   if (isDemo) seedDemo()
   if (caps.desktop || !navigator.locks) lead()
   else void navigator.locks.request(`${PREFIX}engine`, () => { lead(); return new Promise(() => {}) })
