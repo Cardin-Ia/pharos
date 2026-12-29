@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T23:53:14Z
+Heartbeat: 2026-12-29T23:58:37Z
 Status: IN PROGRESS
 
 ## Exact next step
-wait for fix-phone2 and fix-rest, merge into phase-6, full tests, push main, check live, then version 2.0.0, proofs, release
+full test round on phase-6, then push main, live check, proofs, release v2.0.0
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -43,6 +43,7 @@ wait for fix-phone2 and fix-rest, merge into phase-6, full tests, push main, che
 - Phase 6 build on GitHub finished, see ci-p6.txt
 - main afe1f93 pushed (new README, tap fix, buddy check fix)
 - own review of the review-51 fixes so far: electron, engine, link, phone, undo, photos, logs, Today: no findings. Brief phases 0 to 6 compared with the code: nothing missing
+- fix-phone2 and fix-rest merged, version 2.0.0 set
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
