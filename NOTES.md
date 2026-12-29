@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T13:28:12Z
+Heartbeat: 2026-12-29T17:57:34Z
 Status: IN PROGRESS
 
 ## Exact next step
-Waiting for CI on main; buddies branch reviewed, fixing and merging next; then phase-3-base
+Astra reviews 3c9ca14..phase-3-base (buddies, connections, everyday widgets); fix findings, merge to main; helpers on phase 4 (pharos-a) and phase 5 (pharos-b)
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -23,6 +23,7 @@ Waiting for CI on main; buddies branch reviewed, fixing and merging next; then p
 - Second engineer's data fixes reviewed and merged
 - Phase 1 fixes pushed to main
 - Buddies branch reviewed
+- Phase 1 green on web, Windows, Mac and live; buddies, connections and everyday widgets joined on phase-3-base, 709 tests
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
