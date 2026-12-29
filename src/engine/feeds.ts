@@ -127,6 +127,8 @@ export function reload(k: FeedName): Promise<void> {
 hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settled().then(() => restart(w.reload as FeedName)) })
 
 hear((w) => {
+  // Somebody pressed a button of the pretend player in another window.
+  if ('demoPlayer' in w && isDemo && useLive.getState().media.at) void refresh('media', true)
   if ('want' in w && !w.link && caps.desktop && platform.role === 'main' && Object.hasOwn(loaders, w.want)) { const k = w.want as FeedName; void refresh(k, w.force === true).then(() => { const s = useLive.getState(); say({ have: k, feed: k === 'calendar' ? localCalendar : s[k], ...(k === 'stats' && { history: s.history }) }) }) }
   if ('have' in w && !w.link && second && Object.hasOwn(loaders, w.have)) {
     // Connected calendars come on their own, so this is only the part from a file or link.

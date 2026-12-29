@@ -34,6 +34,7 @@ import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 
 const Buddy = lazy(() => import('../buddies/Buddy'))
+const Mini = lazy(() => import('../widgets/mini'))
 const PopWindow = lazy(() => import('../popout/PopPage'))
 const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
 const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
@@ -118,6 +119,7 @@ function Main() {
   const editing = useUi((s) => s.editing)
   const cheers = useUi((s) => s.cheer)
   const buddy = useSettings((s) => s.buddy.on)
+  const mini = useSettings((s) => s.mini)
   useKeys()
   useTitle()
   useEffect(() => platform.on('mode', (m) => setMode(m)), [])
@@ -152,6 +154,7 @@ function Main() {
       <Beam />
       {/* Until the buddy has loaded, signals land in the corner instead. */}
       {view === 'island' ? null : buddy && !buddyOut && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
+      {mini && !editing && <Suspense><Mini /></Suspense>}
       <Confetti n={cheers} />
       <Strips />
       <HerePop />

@@ -23,6 +23,8 @@ import { WIDGETS } from '../widgets'
  * A floating window in a browser has to be asked for with a click, there is one at a time, and it goes with its tab.
  */
 export type Show = `w:${string}` | `p:${string}` | `m:${Place}` | `x:${string}` | 'buddy'
+/** The mini player: a song, its cover, its buttons and how far it is. */
+export const MINI = 'x:player' as const
 export const isShow = (x: unknown): x is Show => typeof x === 'string' && (x === 'buddy' || /^[wpx]:.{1,60}$/.test(x) || (x.startsWith('m:') && isPlace(x.slice(2))))
 
 /** One window that is out. `holds` are the ids of the widgets in it. */
@@ -49,6 +51,8 @@ function sizeOf(show: Show): { width: number; height: number } {
     const d = w && WIDGETS[w.type]?.size
     if (d) return { width: Math.min(640, Math.max(300, d.w * 80)), height: Math.min(640, Math.max(220, d.h * 78)) }
   }
+  // A bar. The desktop window has a strip to drag it by, and an ordinary one has to say that it cannot stay in front.
+  if (show === MINI) return { width: 380, height: platform.pop ? 134 : popKind() === 'window' ? 160 : 100 }
   const [width, height] = show === 'buddy' ? [320, 340] : show.startsWith('w:') ? px.m : px.l
   return { width, height }
 }

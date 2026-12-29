@@ -16,7 +16,9 @@ import { closeMe, heldIn, HERE, holds, Inside, popped, type Show } from './pops'
 
 const Buddy = lazy(() => import('../buddies/Buddy'))
 /** Parts of the app that are not widgets and can pop out too, by the name in `x:<name>`. */
-const EXTRAS: Record<string, { name: string; view: ComponentType }> = {}
+const EXTRAS: Record<string, { name: string; view: ComponentType }> = {
+  player: { name: 'Mini player', view: lazy(() => import('../widgets/mini').then((m) => ({ default: m.MiniOut }))) },
+}
 
 /** The widgets of a page in the order they stand in, each about as big as it is there. */
 function partsOfPage(p: Page): Part[] {

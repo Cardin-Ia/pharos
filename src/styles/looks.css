@@ -14,7 +14,9 @@
 [data-look='flag'] .stage { --flag-red: var(--support); }
 [data-look='flag'] .card:is(.w-deadlines, .w-streak) { --surface: var(--flag-red); --card: var(--flag-red); --ink: #fff; --dim: #ffe1e4; --hair: rgb(255 255 255 / 0.45); --accent: #ffd400; --accent-ink: #0a0a0a; --support: #ffd400; --bad: #fff; color: #fff; }
 [data-look='flag'] .card:is(.w-focus, .w-media, .w-stats) { --surface: var(--accent); --card: var(--accent); --ink: #fff; --dim: #cfdcff; --hair: rgb(255 255 255 / 0.4); --support: #ffd400; --bad: #ffd9d9; color: #fff; }
-[data-look='flag'] .card.w-focus, [data-look='flag'] .card.w-media { --lamp: #ffd400; }
+[data-look='flag'] .card.w-focus, [data-look='flag'] .w-media { --lamp: #ffd400; }
+[data-look='flag'] .mini { --surface: var(--accent); --ink: #fff; --dim: #cfdcff; --hair: rgb(255 255 255 / 0.4); --bad: #ffd9d9; }
+[data-look='flag'] .mini.out { background: var(--accent); }
 [data-look='flag'] .w-focus .fill { stroke: #ffd400; }
 [data-look='flag'] .w-focus .btn.main { background: #ffd400; color: #0a0a0a; }
 [data-look='flag'] .w-media .icon-btn.main { background: #ffd400; color: #0a0a0a; }

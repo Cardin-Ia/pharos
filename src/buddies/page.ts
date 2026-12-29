@@ -5,7 +5,7 @@ import type { Box } from './space'
 /** What a buddy has to know about the page it lives on. The sums are in space and heads-up, this only looks. */
 
 /** What a buddy never stands in front of. */
-export const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside, .strip'
+export const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside, .strip, .mini'
 const seen = (r: DOMRect) => r.width > 0 && r.height > 0
 export const boxes = () => [...document.querySelectorAll(IN_THE_WAY)].map((x) => x.getBoundingClientRect()).filter(seen)
 
@@ -49,7 +49,7 @@ export function pieces(area: Box): Box[] {
   const add = (r: DOMRect) => { if (r.width > 1 && r.height > 1 && near(r)) out.push(r) }
   const range = document.createRange()
   // The highest bar comes along as a whole. Whatever scrolls under it is not in sight anyway.
-  for (const el of document.querySelectorAll('.phone-bar, .edit-bar, .demo-label, .toasts p, .strip, .quiet-badge')) add(el.getBoundingClientRect())
+  for (const el of document.querySelectorAll('.phone-bar, .edit-bar, .demo-label, .toasts p, .strip, .quiet-badge, .mini')) add(el.getBoundingClientRect())
   for (const root of document.querySelectorAll<HTMLElement>('[data-item], .top')) {
     if (!near(root.getBoundingClientRect())) continue
     for (const el of root.querySelectorAll(THINGS)) add(el.getBoundingClientRect())

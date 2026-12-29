@@ -119,7 +119,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     if (pops.size >= MOST_POPS) [...pops.values()][0]?.close()
     const fit = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : d)
     const w = make('pop', {
-      ...placeOf(show, { width: fit(size?.width, 240, 1200, 380), height: fit(size?.height, 160, 1200, 420) }), minWidth: 240, minHeight: 160, frame: false, minimizable: false, maximizable: false, fullscreenable: false,
+      ...placeOf(show, { width: fit(size?.width, 240, 1200, 380), height: fit(size?.height, 110, 1200, 420) }), minWidth: 240, minHeight: 110, frame: false, minimizable: false, maximizable: false, fullscreenable: false,
       skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#04171c', ...(mac ? { type: 'panel' } : {}),
     }, `&show=${encodeURIComponent(show)}&in=app`)
     pops.set(show, w)

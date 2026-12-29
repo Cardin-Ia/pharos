@@ -524,6 +524,8 @@ async function music() {
   await card.getByRole('button', { name: 'Look up lyrics' }).click(); const now = card.locator('[data-now]'); check('they follow the song', await until(async () => (await now.count()) === 1 && (await now.innerText()) === 'Lamps on the water')); await shot(p, 'music-lyrics')
   await card.getByRole('button', { name: 'Morning ahead' }).click(); check('a line jumps to its place', await until(() => sent.includes('seek?position_ms=60000')) && await until(async () => (await now.innerText()) === 'Morning ahead'))
   await card.getByRole('button', { name: 'Next' }).click(); check('the next song has none, and that is said', await card.getByText('There are no lyrics for this one.').waitFor().then(() => true, () => false))
+  await command('show the mini player'); const bar = p.locator('.mini'); check('the mini player has the same song, from the same account', await bar.getByText('Second boat').waitFor().then(() => true, () => false)); await bar.getByRole('button', { name: 'Previous' }).click(); check('and its buttons reach it', await until(async () => sent.at(-1).startsWith('previous') || sent.at(-1).startsWith('seek')))
+  await bar.getByRole('button', { name: 'Put the mini player away' }).click()
   allowed = false; await card.getByRole('button', { name: 'Pause' }).click(); const told = await p.getByText(/Control needs Spotify Premium/).first().waitFor().then(() => true, () => false); await shot(p, 'music-no'); check('a refusal is told, and the button keeps the truth', told && await card.getByRole('button', { name: 'Pause' }).isVisible())
   await c.close()
 }
@@ -661,6 +663,51 @@ async function modes() {
   check('what is pressed there is big enough for a thumb', small === 0, `${small} too small`)
   check('on a phone nothing sticks out there', await ph.evaluate(() => { const d = document.querySelector('dialog.contents .dialog-body'); return d.scrollWidth <= d.clientWidth + 1 }))
   await ph.context().close()
+}
+const addMusic = async (p) => {
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('add a widget'); await p.waitForTimeout(400); await p.keyboard.press('Enter')
+  await p.getByLabel('Find a widget').fill('now playing'); await p.locator('.picker button').first().click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' })
+  await p.getByRole('button', { name: 'Done' }).last().click(); await p.locator('.edit-bar').waitFor({ state: 'detached' }).catch(() => {})
+}
+/** The bar with the song, its twin in a small window, and that the two and the big widget always say the same. */
+async function mini() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true); p.setDefaultTimeout(9000)
+  const c = p.context(); const bar = p.locator('.mini:not(.out)'); const card = p.locator('.card.w-media').first()
+  const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(350); await p.keyboard.press('Enter') }
+  const out = async () => { let f = null; await until(async () => { for (const w of c.pages()) if (w !== p) { f = w.frames().find((x) => x.url().includes('show=x')); if (f && await f.locator('.mini.out .p-words').count().catch(() => 0)) return true } f = null; return false }); return f }
+  const title = (x) => x.locator('.p-words b').innerText()
+  await addMusic(p)
+  check('it is off until somebody asks for it', !(await bar.count()))
+  await card.getByRole('button', { name: 'Mini player' }).click(); await bar.waitFor()
+  check('the bar has the cover, the song, its buttons and its place', await bar.locator('.sleeve').isVisible() && (await title(bar)) === (await title(card)) && await bar.getByRole('button', { name: 'Next' }).isVisible() && await bar.getByRole('slider', { name: 'Place in the song' }).isVisible())
+  await shot(p, 'mini-bar')
+  await bar.getByRole('button', { name: 'Pause' }).click(); check('pausing it pauses the big one', await card.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false))
+  await bar.getByRole('button', { name: /^Pop out/ }).click(); let f = await out(); const w = c.pages().find((x) => x !== p)
+  check('it pops out, and the bar makes room', !!f && await until(async () => !(await bar.count())))
+  check('the window is on the same song, also paused', (await title(f)) === (await title(card)) && await f.getByRole('button', { name: 'Play', exact: true }).isVisible())
+  await w.setViewportSize({ width: 380, height: 116 }); await w.waitForTimeout(300); await shot(w, 'mini-out')
+  check('nothing is cut off in it', await f.evaluate(() => { const m = document.querySelector('.mini'); return m.scrollHeight <= m.clientHeight + 1 && m.scrollWidth <= m.clientWidth + 1 }))
+  const was = await title(card); await f.getByRole('button', { name: 'Next' }).click(); check('the next song there is the next song here', await until(async () => (await title(card)) !== was && (await title(card)) === (await title(f))))
+  await card.getByRole('button', { name: 'Previous' }).click(); check('and the other way round', await until(async () => (await title(f)) === was))
+  await w.setViewportSize({ width: 300, height: 440 }); await w.waitForTimeout(300); await shot(w, 'mini-tall')
+  await card.getByRole('button', { name: 'Mini player' }).click(); check('the widget brings it back to the page', await until(async () => c.pages().length === 1) && await bar.waitFor().then(() => true, () => false))
+  await bar.getByRole('button', { name: 'Put the mini player away' }).click(); check('and it can be put away', await until(async () => !(await bar.count())))
+  await command('pop out: mini'); f = await out(); check('the command bar pops it out as well', !!f); await c.pages().find((x) => x !== p).close(); await p.waitForTimeout(300); check('closing that leaves the page as it was', !(await bar.count()))
+  await command('show the mini player'); await bar.waitFor()
+  for (const theme of ['alexandria', 'signal-flags']) { await p.evaluate(() => 0); await command(theme === 'alexandria' ? 'theme alexandria' : 'theme signal flags'); await p.waitForTimeout(600); await shot(p, `mini-${theme}`) }
+  await c.close()
+
+  const old = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }); await old.route((u) => u.hostname !== 'localhost', (r) => r.abort())
+  await old.addInitScript(() => { try { localStorage.setItem('pharos:demo', '1') } catch { /* A frame without storage. */ } delete window.documentPictureInPicture })
+  const q = await old.newPage(); q.on('pageerror', (e) => problems.push(e.message)); await q.goto(`http://localhost:${PORT}/`); await q.waitForSelector('.stage')
+  await addMusic(q); await q.locator('.card.w-media').first().getByRole('button', { name: 'Mini player' }).click(); const [n] = await Promise.all([old.waitForEvent('page'), q.locator('.mini').getByRole('button', { name: 'Pop out into a small window' }).click()])
+  check('elsewhere it is an ordinary window, and that is said', await n.getByText('cannot keep a window in front').waitFor({ timeout: 8000 }).then(() => true, () => false)); await n.setViewportSize({ width: 380, height: 170 }); await n.waitForTimeout(300); await shot(n, 'mini-window')
+  check('it fits there with the note', await n.evaluate(() => { const m = document.querySelector('.mini'); return m.scrollHeight <= m.clientHeight + 1 })); await old.close()
+
+  const ph = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true); await ph.evaluate(() => { delete window.documentPictureInPicture })
+  await ph.evaluate(() => 0); await ph.keyboard.press('Control+k'); await ph.locator('.palette input').fill('show the mini player'); await ph.waitForTimeout(400); await ph.keyboard.press('Enter'); const small = ph.locator('.mini'); await small.waitFor(); await ph.waitForTimeout(400); await shot(ph, 'mini-phone')
+  check('on a phone it stays on the page, above the bar', !(await small.getByRole('button', { name: /^Pop out/ }).count()) && await ph.evaluate(() => { const [m, b] = [document.querySelector('.mini'), document.querySelector('.phone-bar')].map((x) => x.getBoundingClientRect()); return m.bottom <= b.top && m.left >= 0 && m.right <= innerWidth }))
+  check('its buttons are big enough for a thumb', await small.locator('button').evaluateAll((l) => l.every((b) => { const r = b.getBoundingClientRect(); return !r.width || (r.width >= 40 && r.height >= 40) }))); await ph.context().close()
 }
 /** Things only the desktop app did before: a folder of logs that is read again, links into other apps, and OpenAI's own figures. */
 async function follow() {
@@ -819,7 +866,7 @@ async function calendars() {
   } finally { await c.close() }
 }
 
-const parts = { signin, music, connect, calendars, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

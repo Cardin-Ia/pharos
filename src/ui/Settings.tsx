@@ -22,6 +22,8 @@ import { HotkeyInput } from './DeckEditor'
 import { eraseAll, exportFile, importFile } from './io'
 import { install, useInstall } from '../platform/install'
 import { Links } from './Connect'
+import { LIMITS } from '../popout/Offer'
+import { popKind } from '../popout/pops'
 import { Backups } from './Backups'
 import { BuddySettings } from './BuddySettings'
 import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
@@ -86,6 +88,7 @@ function General() {
       <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
       <DepthRow />
       {s.depth === '3d' && <Row title="Tilting cards"><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>}
+      <Row title="Mini player" hint={`A small bar with what is playing, its buttons and its place in the song. ${popKind() === 'page' ? 'On a phone it stays on the page, because a phone browser cannot float things over other apps.' : `It can pop out. ${LIMITS[popKind()]}`}`}><Switch label="Mini player" on={s.mini} set={(mini) => s.set({ mini })} /></Row>
       <InstallRow />
       <Row title="Focus lengths" hint="Work and break, in minutes."><span className="btn-line"><input type="number" min={1} max={240} aria-label="Work minutes" value={s.focus.work} onChange={(e) => s.set({ focus: { ...s.focus, work: Math.max(1, +e.target.value) } })} /><input type="number" min={1} max={120} aria-label="Break minutes" value={s.focus.short} onChange={(e) => s.set({ focus: { ...s.focus, short: Math.max(1, +e.target.value) } })} /></span></Row>
       <Row title="Deck buttons across"><Slider label="Deck buttons across" min={2} max={8} step={1} value={s.deckColumns} set={(deckColumns) => s.set({ deckColumns })} /></Row>

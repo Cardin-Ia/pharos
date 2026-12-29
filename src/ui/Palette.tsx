@@ -10,6 +10,7 @@ import type { Mode } from '../core/types'
 import { useFeed } from '../engine/feeds'
 import { alsoDated, classEvents } from '../engine/everyday'
 import { eventsElsewhere } from '../engine/links'
+import { canHear, command } from '../engine/player'
 import { runAction, setMode, toggleDnd } from '../engine/run'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
@@ -18,7 +19,7 @@ import { askBuddy, hush, unhush } from '../store/buddy'
 import { hushed } from '../buddies/habits'
 import { useDeck } from '../store/deck'
 import { PLACE_INFO } from '../modes/blocks'
-import { popOut } from '../popout/pops'
+import { MINI, popKind, popOut } from '../popout/pops'
 import { PLACES } from '../store/contents'
 import { activePage, activeProfile, useLayout } from '../store/layout'
 import { notify, useNotifs } from '../store/notifs'
@@ -91,6 +92,7 @@ export function Palette() {
   const layout = useLayout()
   const custom = useSettings((s) => s.customThemes)
   const depth = useSettings((s) => s.depth)
+  const miniOn = useSettings((s) => s.mini)
   const buddyOn = useSettings((s) => s.buddy.on), hushUntil = useSettings((s) => s.hushUntil)
   useEffect(() => { if (open) { setQ(''); setAt('') } }, [open])
   /** The full name of a command or a button is what it says, never something to write down. */
@@ -144,11 +146,16 @@ export function Palette() {
           </Command.Group>
           {(!q || /\b(pop|float|window|pin)/i.test(q)) && <Command.Group heading="Pop out">
             {activePage(layout).items.flatMap((i) => i.widgets).map((w) => WIDGETS[w.type] && <Command.Item key={w.id} value={`pop out: ${WIDGETS[w.type]!.name} float window ${w.id}`} onSelect={go(() => void popOut(`w:${w.id}`))}><PictureInPicture2 size={16} />Pop out: {typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : WIDGETS[w.type]!.name}</Command.Item>)}
+            {popKind() !== 'page' && <Command.Item value="pop out: mini player music float window" onSelect={go(() => void popOut(MINI))}><PictureInPicture2 size={16} />Pop out: mini player</Command.Item>}
             <Command.Item value="pop out: this page float window" onSelect={go(() => void popOut(`p:${activePage(layout).id}`))}><PictureInPicture2 size={16} />Pop out: this page</Command.Item>
             {PLACES.map((p) => <Command.Item key={p} value={`pop out: ${PLACE_INFO[p].name} float window`} onSelect={go(() => void popOut(`m:${p}`))}><PictureInPicture2 size={16} />Pop out: {PLACE_INFO[p].name}</Command.Item>)}
             {buddyOn && <Command.Item value="pop out: your buddy float window" onSelect={go(() => void popOut('buddy'))}><PictureInPicture2 size={16} />Pop out: your buddy</Command.Item>}
           </Command.Group>}
+          {canHear() && <Command.Group heading="Music">
+            {([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => <Command.Item key={c} value={`${name} music song pause`} onSelect={go(() => void command(c).then((why) => { if (why) toast(why, 'bad') }))}><Icon name={icon} size={16} />{name}</Command.Item>)}
+          </Command.Group>}
           <Command.Group heading="Do">
+            <Command.Item value="show the mini player hide put the mini player away music bar" onSelect={go(() => useSettings.setState((s) => ({ mini: !s.mini })))}><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</Command.Item>
             <Command.Item value="what is in each mode island dock deck taskbar contents customize" onSelect={go(() => ui({ sheet: 'modes', settingsTab: 'island' }))}><Icon name="layout-grid" size={16} />What is in each mode</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'signals' }))}><Icon name="bell" size={16} />Open signals</Command.Item>
             <Command.Item value="give me the briefing my day wrap-up buddy" onSelect={go(() => askBuddy('brief'))}><Icon name="book-open" size={16} />Give me the briefing</Command.Item>

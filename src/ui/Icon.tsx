@@ -3,7 +3,7 @@ import {
   CloudSnow, CloudSun, Code, Coffee, Compass, Cpu, Database, Dumbbell, File, Flag, Flame, Folder, Gamepad2, GitBranch, Globe, GraduationCap, Headphones, Heart, House, Inbox,
   Image, Info, Key, Lamp, Landmark, Laptop, LayoutGrid, Lightbulb, Link, ListChecks, Lock, Mail, Map as MapIcon, MessageCircle, Mic, Monitor, Moon, Music, Palette, Phone,
   Crosshair, Hammer, TrainFront, Play, Plug, Power, Printer, Radar, Rocket, Rss, Send, Server, Settings, Share2, ShoppingCart, Smartphone, Sofa, Sparkles, Star, StickyNote, Sun, Target, Terminal, Timer,
-  TriangleAlert, Trophy, Video, Volume2, Wallet, Waves, Wifi, Wrench, Zap, type LucideIcon,
+  TriangleAlert, Trophy, SkipBack, SkipForward, Video, Volume2, Wallet, Waves, Wifi, Wrench, Zap, type LucideIcon,
   Clipboard, GlassWater, Goal, Hourglass, Images, NotebookPen, Repeat, School, SquareCheck, Sunrise,
 } from 'lucide-react'
 
@@ -15,7 +15,7 @@ export const ICONS: Record<string, LucideIcon> = {
   palette: Palette, 'layout-grid': LayoutGrid, lamp: Lamp, lightbulb: Lightbulb, sun: Sun, moon: Moon, sparkles: Sparkles, star: Star, heart: Heart, flame: Flame, trophy: Trophy,
   flag: Flag, compass: Compass, map: MapIcon, radar: Radar, landmark: Landmark, waves: Waves, rocket: Rocket, house: House, sofa: Sofa, coffee: Coffee, dumbbell: Dumbbell,
   'gamepad-2': Gamepad2, 'shopping-cart': ShoppingCart, wallet: Wallet, 'chart-column': ChartColumn, printer: Printer, wrench: Wrench, settings: Settings, key: Key, lock: Lock,
-  plug: Plug, power: Power, wifi: Wifi, 'share-2': Share2,
+  'skip-back': SkipBack, 'skip-forward': SkipForward, plug: Plug, power: Power, wifi: Wifi, 'share-2': Share2,
   cloud: Cloud, 'cloud-sun': CloudSun, 'cloud-fog': CloudFog, 'cloud-drizzle': CloudDrizzle, 'cloud-rain': CloudRain, 'cloud-snow': CloudSnow, 'cloud-lightning': CloudLightning,
   clipboard: Clipboard, 'glass-water': GlassWater, goal: Goal, hourglass: Hourglass, images: Images, 'notebook-pen': NotebookPen, repeat: Repeat, school: School, 'square-check': SquareCheck, sunrise: Sunrise,
   rss: Rss, crosshair: Crosshair, hammer: Hammer, train: TrainFront, info: Info, check: Check, 'triangle-alert': TriangleAlert,

@@ -1,4 +1,4 @@
-import { Mic2, Pause, Play, SkipBack, SkipForward, Volume, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Mic2, PanelBottom, Pause, Play, SkipBack, SkipForward, Volume, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { SOURCES } from '../connect'
 import { lineAt } from '../core/lyrics'
@@ -8,6 +8,7 @@ import { useLyrics } from '../engine/lyrics'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
 import type { NowPlaying, PlayerCommand } from '../platform/types'
+import { useMini } from '../popout/useMini'
 import { useSettings } from '../store/settings'
 import { ui } from '../store/ui'
 import { Button, cx, DesktopBadge, Empty, IconButton, timeOf, useNow } from '../ui/kit'
@@ -148,8 +149,14 @@ function Lyrics({ player: p }: { player: Player }) {
 }
 
 /** What there is to see when nothing can be shown: how to connect one, what went wrong, or that it is quiet. */
-export function Silence({ player: p }: { player: Player }) {
+export function Silence({ player: p, small }: { player: Player; small?: boolean }) {
   const s = SOURCES.spotify
+  if (small) {
+    const none = !p.able && !canHear()
+    return <><Sleeve track={null} record={false} /><div className="p-words"><b>{none ? 'No player yet' : p.loading ? 'One moment' : p.error ? 'No data right now' : 'Nothing playing'}</b>{none
+      ? <small className="p-where" role="note">{s && <button type="button" className="link" onClick={() => ui({ connect: { source: 'spotify' } })}>Connect Spotify</button>}{!caps.nowPlaying && ' or use the desktop app.'}</small>
+      : p.error ? <small className="p-where" role="status">{p.error} <button type="button" className="link" onClick={() => void askAgain()}>Try again</button></small> : null}</div></>
+  }
   if (!p.able && !canHear()) return <Empty title="Your music goes here" action={<span className="btn-line">{s && <Button small onClick={() => ui({ connect: { source: 'spotify' } })}>Connect Spotify</Button>}<DesktopBadge /></span>}>See what is on and control it. A browser can do that with Spotify. The desktop app also follows the other players on your computer.</Empty>
   if (p.loading) return <div className="loading" role="status" aria-label="Loading"><i /><i /><i /></div>
   if (p.error) return <Empty title="No data right now" action={<Button small onClick={() => void askAgain()}>Try again</Button>}>{p.error}</Empty>
@@ -159,6 +166,7 @@ export function Silence({ player: p }: { player: Player }) {
 export default function Media() {
   const o = useOptions('media')
   const p = usePlayer(o.from)
+  const [mini, flipMini] = useMini()
   const [panel, show] = useState<'volume' | 'lyrics' | null>(o.lyrics ? 'lyrics' : null)
   useEffect(() => show(o.lyrics ? 'lyrics' : null), [o.lyrics])
   if (!p.shown) return <Silence player={p} />
@@ -173,7 +181,7 @@ export default function Media() {
       {panel === 'volume' ? <Loud player={p} /> : <Place player={p} />}
       <div className="p-keys">
         <Keys player={p} />
-        <span className="p-more"><IconButton label="Volume" {...flip('volume')}><Loudness size={16} /></IconButton><IconButton label="Lyrics" {...flip('lyrics')}><Mic2 size={16} /></IconButton></span>
+        <span className="p-more"><IconButton label="Volume" {...flip('volume')}><Loudness size={16} /></IconButton><IconButton label="Lyrics" {...flip('lyrics')}><Mic2 size={16} /></IconButton><IconButton label="Mini player" aria-pressed={mini} onClick={flipMini}><PanelBottom size={16} /></IconButton></span>
       </div>
       {panel === 'lyrics' && <Lyrics player={p} />}
     </div>

@@ -17,6 +17,7 @@ html[data-role='pop'] { background: var(--bg); }
 .pop-bar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 640; }
 .pop-bar button { -webkit-app-region: no-drag; }
 .pop-note { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--hair); font-size: 0.78rem; }
+.pop-note .link { flex: none; }
 .pop-main { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--well-2) transparent; }
 .pop-body { height: 100%; padding: 10px; }
 .pop-body[data-kind='m'] { height: auto; }
