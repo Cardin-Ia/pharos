@@ -258,6 +258,7 @@ try {
     await site.locator('.pp-go').click()
     check('the website pairs from https, after a yes on the desktop', await site.getByText('Paired with your computer').first().waitFor({ timeout: 10000 }).then(() => true, () => false) && (await asked()) === n + 1, loud.at(-1))
     check('and that question names the site', await app.evaluate(() => globalThis.shown.at(-1).detail.includes('https://cardin-ia.github.io')))
+    check('and says all it gets, notes and music too', await app.evaluate(() => ['notes', 'reminders', 'signals with their text', 'music', 'clear signals'].every((w) => globalThis.shown.at(-1).detail.includes(w))))
     if (shots) await site.screenshot({ path: join(shots, 'site-paired.png') })
     await site.keyboard.press('Escape')
     await site.getByRole('button', { name: 'Change mode' }).click()

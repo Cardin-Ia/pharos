@@ -7,6 +7,7 @@ import { quietNow } from '../core/notify'
 import { findPlaces, type PlaceHit } from '../core/weather'
 import { dueText } from '../core/when'
 import { refresh, reload } from '../engine/feeds'
+import { MAY } from '../link/words'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
 import type { Account, DesktopSettings, PhoneInfo } from '../platform/types'
@@ -310,14 +311,15 @@ function Phone() {
   const fresh = <p className="fine">The code changes every 5 minutes and locks after 5 wrong tries. <button type="button" className="link" onClick={() => load(true)}>New code</button></p>
   return (
     <>
-      <Row title="Phone and second screen" hint="Your deck, tasks, dates and signals on a phone or tablet on the same Wi-Fi. Off unless you turn it on."><Switch label="Phone and second screen" on={!!d?.phone.enabled} set={(on) => void turn('phone', on)} /></Row>
+      <Row title="Phone and second screen" hint="The buttons you share, your tasks, dates, notes, signals and music on a phone or tablet on the same Wi-Fi. Off unless you turn it on."><Switch label="Phone and second screen" on={!!d?.phone.enabled} set={(on) => void turn('phone', on)} /></Row>
       {d?.phone.enabled && p?.url && <div className="pair"><img src={img} alt={`QR code to pair a phone at ${p.url}`} /><div><p>Point the camera of your phone at this. Nothing has to be typed.</p><p>Or open <code>{p.url}</code> there and type:</p>{code}{fresh}</div></div>}
       <Row title="The website in a browser" hint="Lets the Pharos website pair with this app, from a browser on this computer, or over the Wi-Fi when the switch above is on too. Every browser needs a yes here first."><Switch label="The website in a browser" on={!!d?.site.enabled} set={(on) => void turn('site', on)} /></Row>
       {d?.site.enabled && p?.here && <div className="pair one"><div><p>In a browser on this computer, open Settings, Phone, press Pair next to "The desktop app on this computer", and type:</p>{code}{!d.phone.enabled && fresh}</div></div>}
       {!!p?.old && <p className="warn">{p.old === 1 ? 'One device was' : `${p.old} devices were`} paired before the connection was encrypted. {p.old === 1 ? 'It has' : 'They have'} to be paired again, once.</p>}
       {p && !p.safe && <p className="warn">This computer has no safe place for keys, so a pairing lasts until Pharos is closed.</p>}
       {!!p?.devices.length && <ul className="plain">{p.devices.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.here ? 'Connected now' : `Last seen ${new Date(x.lastSeen).toLocaleString()}`}{x.kind === 'web' && ', the website in a browser'}</small></span><Button small onClick={() => void platform.phone.revoke(x.id).then(() => load())}>Remove</Button></li>)}</ul>}
-      <p className="fine">A paired device can only press buttons you saved and marked "Show on paired phones". It cannot see what a button does, change it, or add one. It can also tick and add tasks, add notes and reminders, start the timer and answer signals. Anything destructive still asks on this computer.</p>
+      <p className="fine"><b>What a paired device gets.</b> {MAY.sees} {MAY.does}</p>
+      <p className="fine">Shared buttons are the ones you saved and marked "Show on paired phones". A device cannot see what a button does, change it, or add one. Anything destructive still asks on this computer.</p>
       <p className="fine">What goes back and forth is encrypted with a key only that device has, so nobody else on the Wi-Fi can read it or send it again. The page itself comes from this computer without a certificate. Somebody who controls the network could change it on its way, so use this at home and not on a stranger's Wi-Fi.</p>
     </>
   )

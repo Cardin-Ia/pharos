@@ -6,6 +6,7 @@ import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
 import { fillHeaders } from '../src/core/secrets'
 import type { Action, Mode } from '../src/core/types'
+import { MAY } from '../src/link/words'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
 import { createDeckRegistry, type DeckSource } from './deck'
 import { jsonFile } from './files'
@@ -67,7 +68,7 @@ function start() {
       act: (v) => (v.do === 'press' ? from('press', v.id, { kind: 'phone', id: v.id }) : windows.send('main', 'verb', v)),
       joined: (name) => windows.send('main', 'joined', name),
       watching: (n) => windows.send('main', 'phones', n),
-      allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use your deck?`, detail: `It is a page or program on this computer: ${site}\n\nIt can press the buttons you share with paired devices, and see your tasks, dates and signals. You can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
+      allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use Pharos on this computer?`, detail: `It is a website or a program: ${site}\n\n${MAY.sees}\n\n${MAY.does}\n\nYou can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
     },
   })
 

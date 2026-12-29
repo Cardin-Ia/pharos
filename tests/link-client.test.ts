@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPhone } from '../electron/phone'
 import { connect, NoLink, pair, readAddress, type Line, type Status } from '../src/link/client'
-import { cleanParts, cleanVerb, type Hub, PAGES } from '../src/link/words'
+import { cleanParts, cleanVerb, type Hub, MAY, PAGES, PARTS } from '../src/link/words'
 
 const button = { id: 'desk', kind: 'button', label: 'Work', icon: 'zap', color: '#123abc' }
 const deck = { deck: { pages: ['home'], boards: [{ id: 'home', name: 'Home', keys: [button] }] } }
@@ -66,6 +66,13 @@ describe('a device and its computer', () => {
     expect(readAddress(`http://192.168.1.5:4272/#pair=${secret}`)).toEqual({ url: 'http://192.168.1.5:4272', secret })
     expect(readAddress(' 10.0.0.2:4272 ')).toEqual({ url: 'http://10.0.0.2:4272' })
     for (const bad of ['', 'hello', '192.168.1.5', 'https://192.168.1.5:4272', 'http://evil.org:4272', 'http://8.8.8.8:4272', 'http://192.168.1.5.evil.org:80', 'http://10.0.0.1@evil.org:4272', 'javascript:alert(1)']) expect(readAddress(bad), bad).toBeNull()
+  })
+
+  it('says beforehand all that a device gets to see and do', () => {
+    const words: Record<string, RegExp | null> = { look: null, pages: /pages/, deck: /buttons/, keys: /buttons/, front: /app in front/, tasks: /tasks/, dates: /dates/, reminders: /reminders/, notes: /notes/, timer: /timer/, signals: /signals/, playing: /playing/, weather: /weather/ }
+    expect(Object.keys(words).sort()).toEqual([...PARTS].sort())
+    for (const w of Object.values(words)) if (w) expect(MAY.sees + MAY.does).toMatch(w)
+    for (const w of [/press/, /tick/, /add tasks, notes and reminders/, /timer/, /clear signals/, /music/, /pages/]) expect(MAY.does).toMatch(w)
   })
 
   it('takes nothing but the words it knows', () => {

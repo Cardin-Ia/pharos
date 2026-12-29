@@ -34,6 +34,11 @@ export interface Hub {
   pages: PhonePage[]
 }
 export type Part = keyof Hub
+/** All that a paired device gets to see and do, in the words of the question on the computer and of Settings. Keep it in step with Hub and Verb. */
+export const MAY = {
+  sees: 'It sees the buttons you share, which page of them goes with the app in front, your tasks, dates, reminders, notes and signals with their text, the timer, what is playing and the weather.',
+  does: 'It can press those buttons, tick tasks and dates, add tasks, notes and reminders, run the timer, put off and clear signals, control the music, and arrange the pages that phones show.',
+}
 
 export const PAGES: PhonePage[] = [
   { id: 'today', name: 'Today', cards: ['next', 'timer', 'tasks', 'dates'] },
