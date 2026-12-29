@@ -66,7 +66,7 @@ function Found({ q, go }: { q: string; go: (fn: () => void) => () => void }) {
   const signals = useNotifs((s) => s.list)
   if (q.trim().length < 2) return null
   const group = (name: string, icon: string, rows: { key: string; title: string; small?: string; run: () => void }[]) => rows.length > 0 && (
-    <Command.Group heading={name} forceMount>{rows.map((r) => <Command.Item key={r.key} value={`found ${name} ${r.key}`} forceMount onSelect={go(r.run)}><Icon name={icon} size={16} /><span className="answer"><span>{r.title}</span>{r.small && <small>{r.small}</small>}</span></Command.Item>)}</Command.Group>
+    <Command.Group heading={name}>{rows.map((r) => <Command.Item key={r.key} value={`found ${name} ${r.key}`} onSelect={go(r.run)}><Icon name={icon} size={16} /><span className="answer"><span>{r.title}</span>{r.small && <small>{r.small}</small>}</span></Command.Item>)}</Command.Group>
   )
   return (
     <>
@@ -114,16 +114,19 @@ export function Palette() {
         <Command.Input data-first value={q} onValueChange={(v) => { chose.current = false; setQ(v) }} placeholder='Ask, add or find: "what is due", "12% of 80", "remind me to stretch every 2 hours"' />
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
-          {asked && <Answer ask={asked} go={go} />}
-          {sum && <Command.Item value="sum" onSelect={go(() => { const all = copyText(q) ?? sum.text; void navigator.clipboard?.writeText(all).then(() => toast(`Copied ${all}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
-          {place && <Command.Item value="place" onSelect={go(() => platform.openUrl(place.url))}><Icon name="globe" size={18} /><span className="answer"><b>Open {place.name}</b><small>{place.url}</small></span></Command.Item>}
+          {/* The list moves loose rows below every group, so the direct answer has a group of its own, and it is the first. */}
+          <Command.Group>
+            {asked && <Answer ask={asked} go={go} />}
+            {sum && <Command.Item value="sum" onSelect={go(() => { const all = copyText(q) ?? sum.text; void navigator.clipboard?.writeText(all).then(() => toast(`Copied ${all}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
+            {place && <Command.Item value="place" onSelect={go(() => platform.openUrl(place.url))}><Icon name="globe" size={18} /><span className="answer"><b>Open {place.name}</b><small>{place.url}</small></span></Command.Item>}
+            {cap && cap.kind !== 'before' && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}
+            {huh && <Command.Item value="before unclear" disabled><AlarmClock size={16} />{huh.why}</Command.Item>}
+          </Command.Group>
           {cap?.kind === 'before' && (() => {
             const all = datedLike(cap.words)
             if (!all.length) return <Command.Item value="before none" disabled><AlarmClock size={16} />{cap.words ? `Nothing with "${cap.words}" has a date ahead.` : 'Nothing with a date is ahead.'}</Command.Item>
             return <Command.Group heading={`Remind me ${leadText(cap.ms)}`}>{all.map((x) => <Command.Item key={x.id} value={`before ${x.id}`} onSelect={go(() => remindBefore(x, cap.ms))}><AlarmClock size={16} /><span className="answer"><span>{x.title}</span><small>Due {when(x.at)}</small></span></Command.Item>)}</Command.Group>
           })()}
-          {cap && cap.kind !== 'before' && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}
-          {huh && <Command.Item value="before unclear" disabled><AlarmClock size={16} />{huh.why}</Command.Item>}
           {huh && huh.offer.length > 0 && <Command.Group heading="Did you mean this? Nothing is set until you pick.">{huh.offer.map((o, i) => <Command.Item key={i} value={`maybe offer ${i}`} onSelect={go(() => saveCapture(o))}><AlarmClock size={16} />{describe(o)}</Command.Item>)}</Command.Group>}
           <Command.Group heading="Deck">{buttons.map((a) => {
             const off = needsDesktop(a) && !caps.commands

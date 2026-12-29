@@ -260,8 +260,10 @@ function serve() {
 /** Pages stay where they are. Links open in the normal browser, and the page gets no extra powers. */
 function guard() {
   const ok = new Set(['clipboard-sanitized-write', 'fullscreen'])
-  session.defaultSession.setPermissionRequestHandler((_, p, answer) => answer(ok.has(p)))
-  session.defaultSession.setPermissionCheckHandler((_, p) => ok.has(p))
+  // A page in the web player may fill the screen with its video, and nothing else.
+  const may = (p: string, own: boolean) => (own ? ok.has(p) : p === 'fullscreen')
+  session.defaultSession.setPermissionRequestHandler((_, p, answer, d) => answer(may(p, d.isMainFrame && d.requestingUrl.startsWith('app://pharos/'))))
+  session.defaultSession.setPermissionCheckHandler((_, p, _origin, d) => may(p, d.isMainFrame && !!d.requestingUrl?.startsWith('app://pharos/')))
   app.on('web-contents-created', (_, c) => {
     c.on('will-navigate', (e, url) => { if (!url.startsWith('app://pharos/')) e.preventDefault() })
     c.on('will-attach-webview', (e) => e.preventDefault())
