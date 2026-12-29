@@ -1,7 +1,6 @@
-import { ArrowUpRight, ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitFork, GitPullRequest, MapPin, MessageSquare, Pause, Play, Plus, SkipBack, SkipForward, Star, Tag } from 'lucide-react'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import type { Command } from '../core/playback'
-import { playback, reachTo, useFeed } from '../engine/feeds'
+import { ArrowUpRight, ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitFork, GitPullRequest, MapPin, MessageSquare, Plus, Star, Tag } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { reachTo, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
 import { useLive } from '../store/live'
@@ -128,22 +127,5 @@ export function Stats() {
         </div>
       )}
     </FeedView>
-  )
-}
-
-export function Media() {
-  const feed = useFeed('media')
-  const { pending, trouble } = useSyncExternalStore(playback.subscribe, playback.get)
-  if (!caps.nowPlaying && !isDemo) return <FeedView feed={feed} name="media" tab="" supported={false} connect={{ title: 'Now playing', text: '', button: '' }} desktopNote="The desktop app can show and control what is playing.">{() => null}</FeedView>
-  if (feed.error && !(pending && feed.data)) return <div className="empty"><b>Now playing is not available</b><p>{feed.error}</p></div>
-  const m = feed.data
-  // Until the player has answered, the buttons wait and keep showing what is really going on.
-  const key = (c: Command) => ({ onClick: () => void playback.press(c), 'aria-disabled': !!pending, 'aria-busy': pending === c, style: { opacity: pending ? 0.5 : 1, transition: 'background var(--t), color var(--t), opacity 0.15s 0.1s' } })
-  return (
-    <div className={cx('media', m?.playing && 'playing')}>
-      <div className="disc" aria-hidden><i /></div>
-      <div className="media-words"><b>{m?.title || 'Nothing playing'}</b>{trouble ? <small role="status">{trouble}</small> : <small>{m ? [m.artist, m.app].filter(Boolean).join(' · ') : 'Start something and it shows up here.'}</small>}</div>
-      {m && <div className="btn-line"><IconButton label="Previous" {...key('previous')}><SkipBack size={16} /></IconButton><IconButton label={m.playing ? 'Pause' : 'Play'} className="main" {...key('toggle')}>{m.playing ? <Pause size={18} /> : <Play size={18} />}</IconButton><IconButton label="Next" {...key('next')}><SkipForward size={16} /></IconButton></div>}
-    </div>
   )
 }

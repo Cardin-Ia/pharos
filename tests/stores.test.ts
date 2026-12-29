@@ -13,6 +13,7 @@ const openWindow = async () => {
     persist: await import('../src/store/persist'),
     live: await import('../src/store/live'),
     feeds: await import('../src/engine/feeds'),
+    player: await import('../src/engine/player'),
     engine: { ...(await import('../src/engine/index')), ...(await import('../src/engine/deliver')) },
     platform: (await import('../src/platform')).platform,
     ui: await import('../src/store/ui'),
@@ -392,7 +393,7 @@ describe('feeds', () => {
     await w.feeds.refresh('media', true)
     const old = w.feeds.refresh('media', true)
     send.mockResolvedValue(undefined)
-    await w.feeds.playback.press('toggle')
+    await w.player.controlsFor().press('toggle')
     expect(media().data?.playing).toBe(false)
     slow.ok(song(true))
     await old

@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from 'react'
 import { amount, onOff, pick, text, tint, valuesOf, type Options, type Settings, type ValuesOf } from '../core/options'
+import { heard } from '../engine/player'
 import { useDeck } from '../store/deck'
 import { useNotifs } from '../store/notifs'
 import type { BuiltIn, WidgetRef } from '../store/layout'
@@ -32,6 +33,10 @@ export const OPTIONS = {
   deck: {
     page: pick('Page', '', () => [{ id: '', name: 'The first' }, ...Object.values(useDeck.getState().boards).map((b) => ({ id: b.id, name: b.name }))]),
     columns: amount('Buttons across', 0, 0, 8, 1, (v) => (v ? String(v) : 'As in Settings')),
+  },
+  media: {
+    from: pick('Player', '', () => [{ id: '', name: 'Whichever is playing' }, ...heard().map((h) => ({ id: h.from, name: h.name }))]),
+    art: onOff('Picture', true), lyrics: onOff('Open with lyrics', false, 'They come from lrclib.net, once you allow it in the widget.'),
   },
   signals: { from: pick('Only from', '', () => [{ id: '', name: 'Everything' }, ...[...new Set(useNotifs.getState().list.map((n) => n.source))].sort().map((s) => ({ id: s, name: s }))], undefined, true) },
 } satisfies Partial<Record<BuiltIn, Options>>

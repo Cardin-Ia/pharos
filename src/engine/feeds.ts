@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { parseICal } from '../core/ical'
-import { createPlayback } from '../core/playback'
 import { fetchWeather } from '../core/weather'
 import { caps, platform } from '../platform'
 import { hear, say } from '../platform/channel'
@@ -121,15 +120,6 @@ export async function keepFeedsRight<T>(work: () => Promise<T>): Promise<T> {
   for (const k of Object.keys(is) as (keyof typeof is)[]) if (JSON.stringify(was[k]) !== JSON.stringify(is[k])) void reload(k)
   return out
 }
-
-/** The controls of whatever is playing. A forced refresh leaves out answers to anything asked before the command. */
-export const playback = createPlayback({
-  shown: () => useLive.getState().media.data,
-  age: () => Date.now() - useLive.getState().media.okAt,
-  read: () => refresh('media', true),
-  send: (c) => platform.media.send(c),
-  wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-})
 
 /** Keeps a feed fresh for as long as something on screen uses it. */
 export function useFeed<K extends FeedName>(k: K): LiveState[K] {

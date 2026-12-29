@@ -6,7 +6,6 @@ import { caps } from '../platform'
 import { useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
-import { useLive } from '../store/live'
 import { notify, onArrival } from '../store/notifs'
 import { transact } from '../store/persist'
 import { useRules } from '../store/rules'
@@ -14,7 +13,7 @@ import { settings } from '../store/settings'
 import { speak, toast } from '../store/ui'
 import { findTheme } from '../theme/themes'
 import { dueWords } from './index'
-import { refresh } from './feeds'
+import { heard, listen, nowOn, onMusic } from './player'
 import { runAction, setMode, toggleDnd } from './run'
 
 /** A rule may act this often in a minute. More than that is two things setting each other off. */
@@ -97,7 +96,7 @@ export function checkRules(now: number) {
     if (r.when.type === 'deadline') for (const x of closeTo(r as Parameters<typeof closeTo>[0], useData.getState(), now)) if (!ran[x.key]) void onceOnly(r, { title: x.title, left: dueWords(x.at, now) }, now, x.key).catch(oops)
   }
   // Nobody else may be asking what is playing, so a rule that waits for a song does.
-  if (caps.nowPlaying && now - looked > 5000 && rules.some((r) => r.on && r.when.type === 'song')) { looked = now; void refresh('media') }
+  if (now - looked > 5000 && rules.some((r) => r.on && r.when.type === 'song')) { looked = now; void listen() }
 }
 
 /** Listens for the things rules can wait for. Runs in the one window that leads. */
@@ -106,9 +105,9 @@ export function watchRules() {
   onArrival((n) => { if (!n.rule && !n.woken) happened({ type: 'signal', n }, { title: n.title, source: n.source }) })
   // What is already playing when Pharos opens did not just start.
   let song: string | null = null
-  useLive.subscribe((s) => {
-    const m = s.media.data
-    if (!s.media.okAt) return
+  onMusic(() => {
+    if (!heard().some((h) => h.okAt)) return
+    const m = nowOn()
     const id = m?.playing ? `${m.title}\n${m.artist}` : ''
     const first = song === null
     if (first) song = id
