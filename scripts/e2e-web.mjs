@@ -248,7 +248,42 @@ async function phone() {
   check('a finger scrolls the page over every widget', !still.length, still.join(', '))
   await m.context().close()
 }
-const parts = { looks, edit, buddy, start, scroll, signal, phone }
+async function days() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  d.setDefaultTimeout(6000)
+  const bar = async (text, pick) => { await d.keyboard.press('Control+k'); const box = d.getByRole('combobox'); await box.fill(text); if (pick) await d.getByRole('option', { name: pick }).first().click(); else await d.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }) }
+  // A widget gets its own title and settings, and one step back undoes the lot.
+  const clock = d.locator('[data-item]').filter({ has: d.locator('.w-clock') }).first()
+  const time = () => clock.locator('time').first().innerText()
+  await d.getByRole('button', { name: 'Edit layout' }).click()
+  await clock.scrollIntoViewIfNeeded(); await clock.getByRole('button', { name: /options|menu|more/i }).click()
+  await d.getByRole('menuitem', { name: 'Change this widget' }).click()
+  const box = d.getByRole('dialog', { name: 'Clock' })
+  await box.getByLabel('Title').fill('Home time'); await shot(d, 'widget-settings')
+  check('a widget takes a title of its own at once', await until(async () => (await clock.locator('.card-title').innerText()) === 'Home time', 3000))
+  await box.getByRole('button', { name: 'Done' }).click()
+  await d.getByRole('button', { name: 'Undo: Change Clock' }).click()
+  check('and one step back takes all of it off', await until(async () => !(await clock.locator('.card-title').count()), 3000))
+  await d.keyboard.press('Escape')
+  // What was missed is on the screen when Pharos opens again, and a rule for opening it runs.
+  await bar('remind me to water the plants in 1 minute')
+  await bar('remind me to pay rent tomorrow at 5pm')
+  await d.keyboard.press('r'); await d.getByRole('dialog', { name: 'Rules' }).waitFor(); await shot(d, 'rules')
+  await d.keyboard.press('Escape')
+  await d.keyboard.press('s'); const n = d.getByRole('dialog', { name: 'Statistics' }); await n.waitFor(); await shot(d, 'statistics')
+  check('statistics show no made up numbers', /Nothing counted yet|No data/.test(await n.innerText()))
+  await d.keyboard.press('Escape'); await d.waitForTimeout(800)
+  const c = d.context(); await d.close()
+  const e = await c.newPage(); e.on('pageerror', (x) => problems.push(x.message))
+  await e.clock.install({ time: Date.now() + 20 * 60e3 })
+  await e.goto('http://localhost:4173/')
+  check('a reminder that was missed is there when it opens', await e.getByText('water the plants').first().waitFor({ timeout: 6000 }).then(() => true, () => false))
+  check('and pops up as a card', await e.locator('.arrival').filter({ hasText: 'water the plants' }).first().waitFor({ timeout: 6000 }).then(() => true, () => false))
+  await shot(e, 'missed')
+  await c.close()
+}
+const parts = { looks, edit, buddy, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

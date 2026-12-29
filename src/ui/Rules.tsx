@@ -152,7 +152,7 @@ export function RulesSheet() {
           <Button tone="main" onClick={() => setEdit({ name: '', on: true, when: WHEN[0]!.make(), then: [{ type: 'notify', title: '', priority: 'normal' }] })}><Plus size={16} /> New rule</Button>
           <h3>Ideas to start from</h3>
           <ul className="picker ideas">{ideas.map((r) => <li key={r.name}><button type="button" onClick={() => setEdit(r)}><b>{r.name}</b><small>{whenText(r.when, clock24)}, {r.then.map((e) => thenText(e, names)).join(', then ')}.</small></button></li>)}</ul>
-          <p className="fine">Rules run while Pharos is open. A signal, a song or a date from outside can never start an app, a file, a website or a command by itself: you get the button to press.</p>
+          <p className="fine">Rules run while Pharos is open. Only the clock and opening Pharos can start an app, a file, a website or a command by themselves. Anything else might come from outside, so then you get the button to press.</p>
         </>
       )}
     </Dialog>

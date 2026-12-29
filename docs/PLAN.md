@@ -50,3 +50,14 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *Buddy.* It stands only on a stretch of floor as wide as its body with nothing on it. Without one it waits, small, in the bar at the top, where a place is kept free for it. If that place is taken too, it steps out of sight and still brings what comes in.
 - *Demo.* The label is a strip that takes its own room above the page. Connections shows the real page, switched off.
 - *Setup.* Five steps, each can be passed over, and each choice counts at once. At the end it offers to leave out widgets that have nothing to show yet.
+
+**Phase 1, decided along the way**
+
+- *Reminders* are read from plain language on the device, and can repeat or go by the date of a task or a deadline. A repeat that was missed rings once and moves to its next time ahead. More than two that were missed arrive as one signal with a list. A reminder for something that is done waits, in case it is opened again before its time.
+- *What can wake a closed website.* Nothing, without a push server. The app says so and makes a calendar file instead, with an alarm for each item. A monthly reminder on the 29th or 30th becomes two entries, because calendars skip short months.
+- *Offline.* A small worker keeps the files of the app and nothing else. The parts needed to start come first, the rest once the page is quiet. A new version is offered, never loaded by itself.
+- *Rules* run in one window at a time. Only the clock and opening Pharos can start an app, a file, a website or a command by themselves. Every other trigger might come from outside, also through a second rule, so it brings a button to press. A rule stops after six runs in a minute.
+- *Statistics* count what is on record and say "No data" for what is not. A finish date is never guessed. GitHub's public feed goes back 90 days, so nothing older is shown.
+- *Backups* stay on the device: one for each of the last seven days, one made by hand, and one from right before an import or a restore. Keys are never in them.
+- *Settings of a widget* are kept only when they differ from how it comes. Closing the panel makes one step to undo.
+- *Shortcuts* that belong to a browser or the system cannot be picked.

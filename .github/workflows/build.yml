@@ -19,6 +19,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: node scripts/check-offline.mjs
       - run: npm run build:desktop && xvfb-run -a npm run test:desktop
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
