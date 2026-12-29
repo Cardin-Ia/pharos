@@ -15,6 +15,7 @@ export function createWindows(icon: string) {
   let mode: Mode = 'dashboard'
   let look = { buddy: false, dock: 'left' as 'left' | 'right' }
   let known = false
+  let trayClosed = 0
 
   const get = (role: Role) => { const w = open.get(role); return w && !w.isDestroyed() ? w : null }
   const main = () => get('main')
@@ -91,6 +92,8 @@ export function createWindows(icon: string) {
     setMode(next: Mode, launching: boolean) {
       mode = next
       known = true
+      // On a Mac, living in the menu bar means being out of the Dock.
+      if (mac) { if (next === 'tray') app.dock?.hide(); else void app.dock?.show() }
       if (!launching) { if (APART.has(next)) main()?.hide(); else show() }
       arrange()
     },
@@ -99,13 +102,14 @@ export function createWindows(icon: string) {
     /** The little window that drops from the tray or menu bar icon. */
     tray(at: Electron.Rectangle) {
       const old = get('tray')
-      if (old) { old.destroy(); return }
+      // Clicking the icon takes the focus away first, which already closed it.
+      if (old || Date.now() - trayClosed < 250) { old?.destroy(); return }
       const { workArea: a } = screen.getDisplayMatching(at)
       const [width, height] = [390, Math.min(620, a.height)]
       const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)))
       const w = overlay('tray', { width, height, x: clamp(at.x + at.width / 2 - width / 2, a.x, a.x + a.width - width), y: clamp(at.y < a.y + a.height / 2 ? at.y + at.height : at.y - height, a.y, a.y + a.height - height) }, true)
       w.once('ready-to-show', () => { w.show(); w.focus() })
-      w.on('blur', () => { if (!w.isDestroyed()) w.destroy() })
+      w.on('blur', () => { if (!w.isDestroyed()) { trayClosed = Date.now(); w.destroy() } })
     },
     send(role: Role, event: string, data?: unknown) { get(role)?.webContents.send(`pharos:${event}`, data) },
     all: () => [...open.values()].filter((w) => !w.isDestroyed()),

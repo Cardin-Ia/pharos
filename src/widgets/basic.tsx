@@ -22,7 +22,7 @@ export function Clock() {
   const hour = d.getHours()
   const hello = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   return (
-    <button type="button" className="clock" onClick={() => set({ clock24: !clock24 })} aria-label={`${h}:${m}. Switch between 12 and 24 hour time`}>
+    <button type="button" className="clock" onClick={() => set({ clock24: !clock24 })} aria-label={`${h}:${m}${clock24 ? '' : hour < 12 ? ' AM' : ' PM'}. Switch between 12 and 24 hour time`}>
       <span className="clock-time"><Roll v={h} /><i>:</i><Roll v={m} /><small>{clock24 ? String(d.getSeconds()).padStart(2, '0') : hour < 12 ? 'AM' : 'PM'}</small></span>
       <span className="clock-date">{hello}{name && `, ${name}`}. <em>{d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</em></span>
     </button>

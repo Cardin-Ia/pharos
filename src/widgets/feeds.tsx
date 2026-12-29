@@ -45,7 +45,7 @@ export function Calendar() {
                 const line = off === 0 && now < e.start && (i === 0 || timed[i - 1]!.start <= now)
                 return (
                   <li key={e.uid} className={cx(e.end < now && 'past', live && 'live')}>
-                    {line && <span className="nowline" aria-label={`Now, ${timeOf(now, clock24)}`} />}
+                    {line && <span className="nowline" role="img" aria-label={`Now, ${timeOf(now, clock24)}`} />}
                     <time>{timeOf(e.start, clock24)}</time>
                     <span><b>{e.title}</b><small>{live ? `Until ${timeOf(e.end, clock24)}` : `${Math.round((e.end - e.start) / 60e3)} min`}{e.location && <> <MapPin size={10} aria-hidden /> {e.location}</>}</small></span>
                     {e.url && /^https?:/.test(e.url) && <IconButton label={`Open ${e.title}`} onClick={() => platform.openUrl(e.url!)}><ArrowUpRight size={14} /></IconButton>}

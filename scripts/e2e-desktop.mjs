@@ -1,5 +1,6 @@
 // Starts the built desktop app and checks it the way a person would meet it. On Linux run it with xvfb-run.
-import { cpSync, mkdtempSync, mkdirSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { cpSync, existsSync, mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, chromium } from 'playwright'
@@ -63,6 +64,24 @@ try {
   const ran = await run(button)
   check('an approved command runs and shows its output', yes && ran.ok && JSON.stringify(ran).includes('from-pharos'), JSON.stringify([yes, ran]).slice(0, 300))
   check('the question shows the exact command', await app.evaluate(() => globalThis.shown.some((b) => b.detail.includes('echo from-pharos'))))
+
+  // Opening a real app and a website.
+  const mark = join(home, 'opened')
+  const target = { win32: ['C:\\Windows\\System32\\notepad.exe', ''], darwin: ['Calculator', ''], linux: ['/usr/bin/touch', mark] }[process.platform]
+  const opener = { id: 'e2e-app', label: 'Open it', icon: 'zap', color: '#ffaa00', steps: [{ type: 'app', target: target[0], args: target[1] }] }
+  await page.evaluate((b) => window.pharos.deck.sync([b]), opener)
+  await page.evaluate((b) => window.pharos.deck.approve(b), opener)
+  const opened = await run(opener)
+  const inSight = () => new Promise((yes) => {
+    if (process.platform === 'linux') return yes(existsSync(mark))
+    const [file, args] = process.platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-Command', "if (Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 }) { 'yes' }"]] : ['/usr/bin/pgrep', ['-x', 'Calculator']]
+    execFile(file, args, (_, out) => yes(!!String(out).trim()))
+  })
+  check('a button opens an app, with its window in sight', opened.ok && await until(inSight), JSON.stringify(opened))
+  if (process.platform === 'win32') execFile('taskkill', ['/im', 'notepad.exe', '/f'], () => {}); else if (process.platform === 'darwin') execFile('/usr/bin/pkill', ['-x', 'Calculator'], () => {})
+  await app.evaluate(({ shell }) => { globalThis.sites = []; shell.openExternal = async (u) => { globalThis.sites.push(u) } })
+  await page.evaluate(() => { window.pharos.openUrl('https://example.com/'); window.pharos.openUrl('file:///etc/passwd'); window.pharos.openUrl('javascript:alert(1)') })
+  check('websites go to the normal browser, and nothing else does', await until(() => app.evaluate(() => globalThis.sites.length > 0)) && await app.evaluate(() => globalThis.sites.join()) === 'https://example.com/')
 
   // A macro, made and pressed in the real editor.
   await page.getByRole('button', { name: 'Start fresh' }).click()

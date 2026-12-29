@@ -9,6 +9,7 @@ import { WIDGETS } from '../widgets'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
 import { useCalm } from './calm'
 import { Icon } from './Icon'
+import { Guard } from './Guard'
 
 /** Moves the lamp glow on every card toward the pointer, once per frame. */
 function useLamp(box: React.RefObject<HTMLElement | null>, tilt: boolean) {
@@ -126,7 +127,9 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     <section className={cx('card', def.bare && 'bare', `w-${w.type}`)} aria-label={def.name}>
       <div className="card-in">
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: flat ? 0 : -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: flat ? 0 : 30, y: -14 }} transition={{ duration: 0.28 }}><View /></motion.div>
+          <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: flat ? 0 : -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: flat ? 0 : 30, y: -14 }} transition={{ duration: 0.28 }}>
+            <Guard instead={(again) => <p className="fine">{def.name} ran into a problem. Everything else still works. <button type="button" className="link" onClick={again}>Try again</button></p>}><View /></Guard>
+          </motion.div>
         </AnimatePresence>
       </div>
       {many && <nav className="dots" aria-label="Stacked widgets">

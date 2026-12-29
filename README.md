@@ -39,6 +39,21 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 
 Desktop features show a "Desktop app" badge in the browser.
 
+## Connect your things
+
+Everything is optional and lives in Settings, under Connections and Desktop. Nothing is shared with anyone but the service it belongs to.
+
+| | How | Web |
+| --- | --- | --- |
+| Weather | Type your town in Settings, General. No key is needed | yes |
+| Calendar | Paste your private iCal link. In Google Calendar it is under Settings, your calendar, Integrate calendar, *Secret address in iCal format*. Outlook and Apple have a similar link. Or open an .ics file | Most calendars refuse links in a browser, so open the file there |
+| GitHub | Type your user name. A classic token with `read:user` and `notifications` adds unread notifications, and `repo` adds private activity | yes |
+| Gmail replies | Needs your own free Google client. Settings walks through it in four steps, about five minutes. Pharos can only read | desktop app |
+| Claude, Codex, Gemini and Grok logs | The desktop app finds them by itself. It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` and `GROK_HOME`, and never changes a log | choose the files or their folder |
+| Official usage | An Anthropic or OpenAI **admin** key, or an xAI management key with your team ID. Personal accounts usually cannot make one | desktop app |
+| Your own scripts | The local webhook, below | desktop app |
+| Phone or tablet as a deck | Turn it on in Settings, Phone, then scan the code with a device on the same Wi-Fi. Mark each button you want there with "Show on paired phones" | desktop app |
+
 ## Tokens and cost
 
 Cost is tokens times the list price of each model. A subscription is not billed per token, so the figure is what the same use would cost through the API. A model without a price is flagged and never counted as $0. Prices can be edited, and changes over time are respected.

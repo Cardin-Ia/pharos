@@ -27,12 +27,13 @@ async function open(options, demo) {
 const shot = async (p, n) => { if (shots) await p.screenshot({ path: join(shots, `${n}.png`) }) }
 
 try {
-  const p = await open({ viewport: { width: 1360, height: 900 } })
+  // Without a graphics card a moving 3D scene leaves no time for anything else, so saving is timed with it standing still.
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await p.getByRole('button', { name: 'Start fresh' }).click()
   const task = p.getByPlaceholder(/Add a task/)
   await task.fill('Call home friday 6pm'); await task.press('Enter')
-  check('a new task shows up', await p.getByText('Call home').first().isVisible())
-  await p.waitForTimeout(800)
+  check('a new task shows up', await p.getByText('Call home').first().waitFor({ timeout: 3000 }).then(() => true, () => false))
+  await p.waitForTimeout(300)
   await p.reload(); await p.waitForSelector('.stage')
   check('it is still there after a restart', await p.getByText('Call home').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
   check('no made-up numbers when nothing is connected', !(await p.locator('.stage').innerText()).includes('$'))

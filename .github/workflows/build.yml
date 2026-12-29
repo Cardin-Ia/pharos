@@ -48,6 +48,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:desktop
+      # Plays the phone in the phone deck check.
+      - run: npx playwright install chromium
       # Starts the real app on the real system before packing it.
       - run: npm run test:desktop
       - run: npm run ${{ matrix.script }}

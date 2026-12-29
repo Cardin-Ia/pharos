@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createSecrets } from '../electron/secrets'
-import { appLaunch, launch, scriptLaunch, splitArgs } from '../electron/steps'
+import { appLaunch, launch, ownPath, scriptLaunch, splitArgs } from '../electron/steps'
 
 const flip = (b: Buffer) => Buffer.from(b.map((x) => x ^ 0x5a))
 function setup(available = true) {
@@ -61,6 +61,18 @@ describe('starting programs', () => {
     expect(appLaunch('darwin', 'Safari; rm', '--a "b c"').args).toEqual(['-a', 'Safari; rm', '--args', '--a', 'b c'])
     expect(splitArgs(`a "b c" 'd e' f`)).toEqual(['a', 'b c', 'd e', 'f'])
     expect(scriptLaunch('linux', '/x/go.py', 'a b')).toMatchObject({ args: ['/x/go.py', 'a', 'b'], cwd: '/x' })
+  })
+  it('opens a Windows app like a double click, from its own folder', () => {
+    const words = (l: { args: string[] }) => [...Buffer.from(l.args.at(-1)!, 'base64').toString('utf16le').matchAll(/FromBase64String\('([^']*)'\)/g)].map((m) => Buffer.from(m[1], 'base64').toString())
+    expect(words(appLaunch('win32', 'C:\\Games\\Fun Time\\play.lnk', '-w "a b"'))).toEqual(['C:\\Games\\Fun Time\\play.lnk', '-w "a b"', 'C:\\Games\\Fun Time'])
+    expect(words(appLaunch('win32', 'notepad'))).toEqual(['notepad'])
+    expect(words(scriptLaunch('win32', 'C:\\x\\tool.exe'))[0]).toBe('C:\\x\\tool.exe')
+  })
+  it.skipIf(process.platform === 'win32')('takes the search path from the shell of the person', async () => {
+    const before = process.env.PATH
+    const dir = mkdtempSync(join(tmpdir(), 'pharos-shell-')), shell = join(dir, 'shell')
+    writeFileSync(shell, '#!/bin/sh\necho "Welcome back"\nPATH="/my/tools:$PATH"\neval "$2"\n', { mode: 0o755 })
+    try { await ownPath(shell); expect(process.env.PATH).toBe(`/my/tools:${before}`) } finally { process.env.PATH = before; rmSync(dir, { recursive: true }) }
   })
   it('shows output, reports failures, and stops what never ends', async () => {
     const node = (code: string) => ({ file: process.execPath, args: ['-e', code] })

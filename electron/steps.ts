@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { dirname, extname, isAbsolute } from 'node:path'
+import { dirname, extname, win32 } from 'node:path'
 import type { Step } from '../src/core/types'
 import type { Result } from '../src/platform/types'
 
@@ -23,10 +23,11 @@ export const splitArgs = (text = '') => [...text.matchAll(/"([^"]*)"|'([^']*)'|(
 export function appLaunch(os: NodeJS.Platform, target: string, args?: string): Launch {
   const list = splitArgs(args)
   if (os === 'darwin') return { file: '/usr/bin/open', args: ['-a', target, ...(list.length ? ['--args', ...list] : [])] }
-  if (os === 'win32' && !isAbsolute(target)) {
-    // Start-Process also finds Start menu names like "notepad" and "ms-settings:". The values travel as base64, not as script text.
+  if (os === 'win32') {
+    // Start-Process opens it the way a double click does, so shortcuts, "notepad" and "ms-settings:" work too and the window
+    // is in sight. The values travel as base64, not as script text.
     const b64 = (s: string) => `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(s).toString('base64')}'))`
-    const script = `$ErrorActionPreference='Stop'; Start-Process -FilePath (${b64(target)})${args?.trim() ? ` -ArgumentList (${b64(args)})` : ''}`
+    const script = `$ErrorActionPreference='Stop'; Start-Process -FilePath (${b64(target)})${args?.trim() ? ` -ArgumentList (${b64(args)})` : ''}${win32.isAbsolute(target) ? ` -WorkingDirectory (${b64(win32.dirname(target))})` : ''}`
     return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] }
   }
   return { file: target, args: list }
@@ -43,7 +44,7 @@ export function scriptLaunch(os: NodeJS.Platform, path: string, args?: string): 
     case '.py': return { file: os === 'win32' ? 'py' : 'python3', args: [path, ...list], cwd }
     case '.js': case '.mjs': case '.cjs': return { file: 'node', args: [path, ...list], cwd }
     case '.scpt': case '.applescript': return { file: '/usr/bin/osascript', args: [path, ...list], cwd }
-    default: return { file: path, args: list, cwd }
+    default: return os === 'win32' ? appLaunch(os, path, args) : { file: path, args: list, cwd }
   }
 }
 
@@ -74,11 +75,24 @@ export function launch({ file, args, shell, cwd }: Launch, output: boolean, grac
   })
 }
 
+let asked: Promise<void> | undefined
+/** Mac apps start with a bare search path, so "node" or "code" would not be found. This asks the person's own shell for theirs, once. */
+export const ownPath = (shell = process.env.SHELL || '/bin/zsh') => (asked ??= new Promise((done) => {
+  execFile(shell, ['-ilc', 'printf "<path>%s</path>" "$PATH"'], { timeout: 5000 }, (_, out) => {
+    const path = /<path>(.+)<\/path>/s.exec(String(out))?.[1]
+    if (path) process.env.PATH = path
+    done()
+  }).stdin?.end()
+}))
+
 /** Runs one approved step. Only the registry calls this, with its own stored copy. */
 export function createExecutor({ os, openPath, request }: Dependencies) {
   return async (s: Step): Promise<Result<string>> => {
+    if (os === 'darwin' && (s.type === 'command' || s.type === 'script')) await ownPath()
+    // PowerShell takes a while to start, and ends by itself as soon as the app is open.
+    const grace = os === 'win32' ? 10_000 : undefined
     switch (s.type) {
-      case 'app': return launch(appLaunch(os, s.target, s.args), false)
+      case 'app': return launch(appLaunch(os, s.target, s.args), false, grace)
       case 'file': { const error = await openPath(s.path); return error ? bad(error) : good() }
       case 'command':
         if (s.cwd && !existsSync(s.cwd)) return bad(`There is no folder ${s.cwd}.`)

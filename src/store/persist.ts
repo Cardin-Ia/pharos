@@ -121,7 +121,9 @@ async function save<R>(es: Entry[], asked: number, fn?: (states: any[]) => reado
       r.onsuccess = () => {
         docs[i] = r.result
         if (--left) return
-        try { write() } catch (x) { wrong = x; tx.abort() }
+        try { write() } catch (x) { wrong = x; tx.abort(); return }
+        // Left alone, the browser only finishes this after one more turn of the page, and drops it if a busy page closes first.
+        tx.commit()
       }
     })
     tx.oncomplete = () => {
