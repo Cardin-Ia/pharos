@@ -13,6 +13,7 @@ import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
 import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
 import { Mark } from '../ui/Mark'
+import { BuddySlot } from '../buddies/Slot'
 import { QuietBadge } from '../ui/Quiet'
 import { MODES } from '../ui/modes-list'
 
@@ -72,10 +73,11 @@ function SignalButton() {
 }
 
 export function TopBar() {
+  const buddy = useSettings((s) => s.buddy.on)
   const editing = useUi((s) => s.editing)
   return (
     <header className="top">
-      <div className="top-left"><span className="brand"><Mark size={28} /><b>Pharos</b></span><ProfileMenu /></div>
+      <div className="top-left"><span className="brand"><Mark size={28} /><b>Pharos</b></span><ProfileMenu />{buddy && <BuddySlot />}</div>
       <Pages />
       <QuietBadge />
       <div className="top-do">
@@ -131,7 +133,7 @@ export function EditBar() {
 }
 
 /** Every mode other than the dashboard has one plain way back. */
-export const WayBack = () => <div className="way-back"><Button small onClick={() => setMode('dashboard')}><ArrowLeft size={14} /> Dashboard</Button></div>
+export const WayBack = () => <div className="way-back"><Button small onClick={() => setMode('dashboard')}><ArrowLeft size={14} /> Dashboard</Button><BuddySlot /></div>
 
 /** Stays on screen in every mode for as long as the data is made up. */
 export const DemoLabel = () => isDemo ? <div className="demo-label" role="note"><span><b>Demo data.</b> Nothing here is real.</span><button type="button" onClick={() => setDemo(false)}>Leave</button></div> : null

@@ -14,12 +14,20 @@ import { useArrivals } from '../ui/Beam'
 import { arrive, carry, celebrate, delivered, drop, lift, newBrain, nudge, poke, step, type Brain, type Room } from './brain'
 import { BUDDIES } from './list'
 import { feel, newPose } from './pose'
+import { BODY_IN, freeSpans, nearest } from './space'
 import Sprite from './Sprite'
 
 // The 3D engine is only fetched when it is going to be used.
 const Figure = lazy(() => import('./Figure'))
 
-/** Lives along the bottom of the screen, brings new signals in person, and can be picked up. */
+/** What a buddy never stands in front of. */
+const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside'
+const slotBox = () => { for (const el of document.querySelectorAll('[data-buddy-slot]')) { const r = el.getBoundingClientRect(); if (r.width && r.bottom > 0 && r.top < innerHeight) return r } return null }
+
+/**
+ * Lives along the bottom of the screen, brings new signals in person, and can be picked up.
+ * It only stands where nothing else is. When the floor is taken it waits, small, in the bar at the top.
+ */
 export default function Buddy() {
   const { id, size, x: home } = useSettings((s) => s.buddy)
   const { calm, low, depth } = useLook()
@@ -30,7 +38,11 @@ export default function Buddy() {
   const who = BUDDIES.find((b) => b.id === id)!
   const box = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
-  const span = () => Math.round((innerWidth < 700 ? 150 : 200) * size)
+  const own = platform.role === 'buddy'
+  const [docked, setDocked] = useState(false)
+  const dock = useRef<DOMRect | null>(null)
+  const full = useCallback(() => Math.round((innerWidth < 700 ? 150 : 200) * size), [size])
+  const span = () => (docked && dock.current ? Math.round(dock.current.height * 1.5) : full())
   const pose = useMemo(newPose, [])
   const brain = useRef<Brain>(null!)
   brain.current ??= newBrain(home, Math.max(0, innerWidth - span()))
@@ -40,36 +52,41 @@ export default function Buddy() {
   const cell = useRef(0)
 
   const look = useCallback(() => {
-    const s = span()
-    Object.assign(room.current, { width: Math.max(0, innerWidth - s), calm })
-    return s
+    Object.assign(room.current, { width: Math.max(0, innerWidth - full()), calm })
+    return span()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calm, size])
+  }, [calm, size, docked])
 
   const turn = useCallback((dt: number) => {
     const b = brain.current
     const s = look()
     step(b, dt, room.current)
-    const cx = b.x + s / 2
-    const cy = innerHeight - b.y - s * 0.55
-    feel(pose, b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - cx) / 420)), y: Math.max(-1, Math.min(1, (cy - pointer.current.y) / 420)) })
     const el = box.current
+    const seat = docked ? dock.current : null
+    // Where its picture is: on the floor, or with its feet on the bottom edge of its place in the bar.
+    const left = seat ? seat.left + seat.width / 2 - s / 2 : b.x
+    const down = seat && el ? seat.bottom + s * (1 - BODY_IN.bottom) - (el.offsetTop + s) : -b.y
+    const cx = left + s / 2
+    const cy = el ? el.offsetTop + down + s * 0.45 : innerHeight - b.y - s * 0.55
+    feel(pose, b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - cx) / 420)), y: Math.max(-1, Math.min(1, (cy - pointer.current.y) / 420)) })
     if (!el) return
     // A sprite moves in whole cells, like its picture. That is what keeps it crisp.
     const c1 = cell.current
     const snap = (v: number) => (c1 ? Math.round(v / c1) * c1 : v)
-    el.style.transform = `translate3d(${snap(b.x).toFixed(2)}px, ${(-snap(b.y)).toFixed(2)}px, 0)`
+    el.style.transform = `translate3d(${snap(left).toFixed(2)}px, ${snap(down).toFixed(2)}px, 0)`
     el.dataset.mood = b.mood
     const c = card.current
     if (c) {
       const w = c.offsetWidth
-      const left = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2))
-      c.style.left = `${left - b.x}px`
+      const at = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2))
+      c.style.left = `${at - left}px`
       // A tall card on a low screen sits lower rather than losing its top.
-      c.style.translate = `0 ${Math.max(0, Math.round(8 - (el.offsetTop + s * 0.12 - b.y - c.offsetHeight)))}px`
-      c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - left))}px`)
+      c.style.translate = seat ? '' : `0 ${Math.max(0, Math.round(8 - (el.offsetTop + s * 0.12 - b.y - c.offsetHeight)))}px`
+      c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - at))}px`)
     }
-  }, [calm, look, pose])
+  }, [calm, docked, look, pose])
+  // Changing places happens in one go and not a picture later.
+  useLayoutEffect(() => turn(0), [turn])
   const least = useCallback(() => {
     const { mood } = brain.current
     return calm ? 200 : Math.max(low ? 60 : 0, mood === 'sleep' ? 120 : mood === 'idle' ? 30 : 0)
@@ -85,6 +102,47 @@ export default function Buddy() {
     addEventListener('pointermove', move, { passive: true })
     return () => { clearInterval(timer); removeEventListener('pointermove', move) }
   }, [])
+
+  // Keeps clear of the page. Things move under it when somebody scrolls, so it is looked at then and a few times a second.
+  useEffect(() => {
+    if (own) return
+    let roomy = 0
+    let raf = 0
+    const check = () => {
+      raf = 0
+      const el = box.current
+      const b = brain.current
+      if (!el || document.hidden || b.mood === 'dragged' || b.mood === 'fall') return
+      const s = full()
+      // Where the picture's top would be when it stands on the floor, whichever size it has now.
+      const top = el.offsetTop + el.offsetHeight - s
+      const things = [...document.querySelectorAll(IN_THE_WAY)].map((x) => x.getBoundingClientRect()).filter((r) => r.width && r.height)
+      const spans = freeSpans(innerWidth, s, top, things)
+      const at = nearest(spans, docked ? b.home * room.current.width : b.x)
+      const seat = slotBox()
+      const shifted = docked && seat && dock.current && (Math.abs(seat.left - dock.current.left) > 0.5 || Math.abs(seat.bottom - dock.current.bottom) > 0.5)
+      dock.current = seat
+      // With motion turned off nothing else would move it along when its place in the bar moves.
+      if (shifted) turn(0)
+      const here = !!at && b.x >= at[0] - 1 && b.x <= at[1] + 1
+      if (!docked) {
+        if (at && (here || !seat)) { Object.assign(room.current, { from: at[0], to: at[1] }); roomy = 0; return }
+        if (seat) { roomy = 0; setDocked(true) }
+        return
+      }
+      // It only comes down once there has been room for a moment, so scrolling past a gap does not make it jump about.
+      if (!seat || (at && ++roomy > 4)) {
+        if (at) { Object.assign(room.current, { from: at[0], to: at[1] }); b.x = Math.min(at[1], Math.max(at[0], b.home * room.current.width)); b.goal = null }
+        if (at || !seat) setDocked(false)
+      } else if (!at) roomy = 0
+    }
+    const soon = () => { roomy = 0; raf ||= requestAnimationFrame(check) }
+    check()
+    const timer = setInterval(check, 220)
+    addEventListener('scroll', soon, { passive: true, capture: true })
+    addEventListener('resize', soon)
+    return () => { clearInterval(timer); cancelAnimationFrame(raf); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
+  }, [own, docked, full, turn])
 
   const shown = useRef<string | null>(null)
   useEffect(() => {
@@ -111,7 +169,11 @@ export default function Buddy() {
   const move = (e: PointerEvent) => {
     const g = grab.current
     if (!g) return
-    if (!g.up && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 6) { g.up = true; lift(brain.current); setSays(null) }
+    if (!g.up && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 6) {
+      g.up = true
+      if (docked) { const s = full(); setDocked(false); g.dx = s / 2; g.dy = s * -0.5 - (innerHeight - (box.current!.offsetTop + box.current!.offsetHeight)) }
+      lift(brain.current); setSays(null)
+    }
     if (g.up) carry(brain.current, e.clientX - g.dx, innerHeight - e.clientY - g.dy, room.current)
   }
   const up = () => {
@@ -131,7 +193,7 @@ export default function Buddy() {
   const flat = depth === '2d' || !canDraw()
   const sprite = <Sprite key={id} id={id} brain={brain} pose={pose} turn={turn} least={least} still={calm} cell={cell} />
   return (
-    <div ref={box} className="buddy" style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
+    <div ref={box} className="buddy" data-docked={docked || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
       {flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={turn} least={least} still={calm} /></Suspense></Safe>}
       <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
       <button type="button" className="buddy-touch" aria-label={`${who.name}, ${who.what}. Press to say hello, arrow keys to move.`} onPointerDown={(e) => { dragged.current = false; down(e) }} onPointerMove={(e) => { move(e); if (grab.current?.up) dragged.current = true }} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!dragged.current) hello(); dragged.current = false }} onKeyDown={key} {...solid} />

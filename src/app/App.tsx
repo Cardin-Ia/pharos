@@ -18,7 +18,7 @@ import { Beam, Confetti } from '../ui/Beam'
 import { QuietBadge } from '../ui/Quiet'
 import { Dashboard } from '../ui/Grid'
 import { SignalCenter } from '../ui/Signals'
-import { AskBox, OutputBox, TextBox, Toasts, Welcome, WidgetSheet } from '../ui/Sheets'
+import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
 import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
@@ -28,12 +28,14 @@ const Buddy = lazy(() => import('../buddies/Buddy'))
 const Palette = lazy(() => import('../ui/Palette').then((m) => ({ default: m.Palette })))
 const SettingsSheet = lazy(() => import('../ui/Settings').then((m) => ({ default: m.SettingsSheet })))
 const ThemeSheet = lazy(() => import('../ui/Themes').then((m) => ({ default: m.ThemeSheet })))
+const Welcome = lazy(() => import('../ui/Welcome'))
 const DeckEditor = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.DeckEditor })))
 const ReviewSheet = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.ReviewSheet })))
 
 /** Drawers and dialogs. The big ones are kept out of the first load. */
 function Sheets() {
   const { sheet, palette, editSlot } = useUi()
+  const welcomed = useSettings((x) => x.welcomed)
   // Fetched once the page has settled, so the first press on Settings or Looks opens at once.
   useEffect(() => {
     const get = () => { void Promise.all([import('../ui/Settings'), import('../ui/Themes'), import('../ui/Palette')]).catch(() => {}) }
@@ -47,7 +49,7 @@ function Sheets() {
         {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}
         {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense>
-      <OutputBox /><Welcome /><TextBox /><AskBox /><Toasts />
+      <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
     </>
   )
 }

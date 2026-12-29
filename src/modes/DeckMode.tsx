@@ -1,3 +1,4 @@
+import { BuddySlot } from '../buddies/Slot'
 import { ModeMenu, useUnread } from '../app/Bars'
 import { Bell } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -23,7 +24,7 @@ export function DeckMode() {
   }, [deckColumns])
   return (
     <main className="deck-mode">
-      <header><b>{timeOf(now, clock24)}</b><span>{timer ? `${timer.text} left` : list[0] ? `${list[0].title} ${list[0].when}` : ''}</span>
+      <header><BuddySlot /><b>{timeOf(now, clock24)}</b><span>{timer ? `${timer.text} left` : list[0] ? `${list[0].title} ${list[0].when}` : ''}</span>
         <IconButton label={`Signals${n ? `, ${n} unread` : ''}`} className="bell" onClick={() => ui({ sheet: 'signals' })}><Bell size={19} />{n > 0 && <span className="count">{n}</span>}</IconButton><ModeMenu /></header>
       <DeckGrid big columns={cols} />
     </main>

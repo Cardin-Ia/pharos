@@ -38,19 +38,30 @@ export function SettingsSheet() {
 const mins = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const fromTime = (s: string) => { const [h, m] = s.split(':').map(Number); return h! * 60 + m! }
 
-function General() {
+/** Finds a town by name, or uses where this device is. */
+export function PlacePicker() {
   const s = useSettings()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<PlaceHit[] | null>(null)
   const search = async () => { if (isDemo) { toast('Demo mode does not search for places.'); return } try { setHits(await findPlaces(q)) } catch (e) { toast((e as Error).message, 'bad') } }
   return (
     <>
-      <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
-      <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" data-first={s.place ? undefined : true} value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
           <IconButton label="Use where I am" onClick={() => (isDemo ? toast('Demo mode does not ask where you are.') : navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad')))}><MapPin size={15} /></IconButton></form>
         {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void reload('weather') }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
+    </>
+  )
+}
+
+function General() {
+  const s = useSettings()
+  return (
+    <>
+      <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
+      <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
+        <PlacePicker />
       </Row>
+      <Row title="Setup" hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none' }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
@@ -106,17 +117,28 @@ function Secret({ name, title, hint, placeholder, feed, badge, children }: { nam
   )
 }
 
-function Connections() {
-  const s = useSettings()
+/** A calendar's private link, or a file when there is none. */
+export function CalendarLink() {
   const { icsFile } = useBulk()
   const setFile = (f: { name: string; text: string } | null) => { useBulk.setState({ icsFile: f }); void reload('calendar') }
+  return (
+    <Secret name="ical" feed="calendar" title="Calendar link" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" hint="Google Calendar: Settings, pick your calendar, Integrate calendar, copy the secret address in iCal format. Outlook and Apple have a similar link.">
+      <p className="fine">{caps.desktop ? 'No link? Add an .ics file instead.' : 'Most calendars block browsers from reading this link. If yours does, add the .ics file by hand.'} The file is used when there is no link, or when the link does not work. {icsFile ? <>Added: <b>{icsFile.name}</b>. <button type="button" className="link" onClick={() => setFile(null)}>Remove</button></> : <button type="button" className="link" onClick={async () => { const [f] = await pickFile('.ics,text/calendar'); if (!f) return; if (f.size > 2e6) { toast('That file is over 2 MB. Export a smaller calendar.', 'bad'); return } setFile({ name: f.name, text: await f.text() }) }}>Add an .ics file</button>}</p>
+    </Secret>
+  )
+}
+export function GitHubName() {
+  const s = useSettings()
+  return (<Row title="GitHub username" hint="Enough for public activity."><input value={s.githubUser} aria-label="GitHub username" spellCheck={false} onChange={(e) => s.set({ githubUser: e.target.value.trim() })} onBlur={() => void reload('github')} /></Row>)
+}
+
+function Connections() {
+  const s = useSettings()
   const page = (
     <>
       <p className="fine">{caps.secureSecrets ? "Links, tokens and keys are encrypted with your computer's own key store. Once saved, even this page cannot read them back." : 'In the browser, tokens last until you close this tab unless you choose to remember them.'}</p>
-      <Secret name="ical" feed="calendar" title="Calendar link" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" hint="Google Calendar: Settings, pick your calendar, Integrate calendar, copy the secret address in iCal format. Outlook and Apple have a similar link.">
-        <p className="fine">{caps.desktop ? 'No link? Add an .ics file instead.' : 'Most calendars block browsers from reading this link. If yours does, add the .ics file by hand.'} The file is used when there is no link, or when the link does not work. {icsFile ? <>Added: <b>{icsFile.name}</b>. <button type="button" className="link" onClick={() => setFile(null)}>Remove</button></> : <button type="button" className="link" onClick={async () => { const [f] = await pickFile('.ics,text/calendar'); if (!f) return; if (f.size > 2e6) { toast('That file is over 2 MB. Export a smaller calendar.', 'bad'); return } setFile({ name: f.name, text: await f.text() }) }}>Add an .ics file</button>}</p>
-      </Secret>
-      <Row title="GitHub username" hint="Enough for public activity."><input value={s.githubUser} aria-label="GitHub username" spellCheck={false} onChange={(e) => s.set({ githubUser: e.target.value.trim() })} onBlur={() => void reload('github')} /></Row>
+      <CalendarLink />
+      <GitHubName />
       <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
       <Gmail />
       <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />

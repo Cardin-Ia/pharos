@@ -132,9 +132,22 @@ input[type='color']::-webkit-color-swatch { border: 0; }
   .dialog-body { padding: 2px 18px max(22px, env(safe-area-inset-bottom)); }
   @starting-style { .dialog:not(.ask):not(.palette)[open] { opacity: 1; scale: 1; translate: 0 60%; } }
 }
+.welcome { width: min(640px, calc(100vw - 24px)); }
 .welcome h2 { font-size: 2.1rem; }
-.welcome form { display: grid; gap: 14px; }
 .welcome footer { flex-wrap: wrap; }
+.welcome .dialog-body { min-height: min(400px, 48dvh); align-content: start; }
+.steps { display: flex; align-items: center; gap: 5px; margin-bottom: 14px; color: var(--dim); font-size: 0.8rem; outline: none; }
+.steps i { width: 26px; height: 4px; border-radius: 2px; background: var(--well-2); transition: background var(--t); }
+.steps i[data-on] { background: var(--accent); }
+.steps span { margin-left: 8px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.plan-grid button { display: grid; justify-items: start; gap: 4px; padding: 12px; border-radius: var(--r-in); background: var(--well); text-align: left; }
+.plan-grid button:hover { background: var(--well-2); }
+.plan-grid button[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
+.plan-grid svg { width: 100%; height: auto; margin-bottom: 4px; }
+.plan-grid rect { fill: color-mix(in oklab, var(--ink) 20%, transparent); }
+.plan-grid [aria-checked='true'] rect { fill: color-mix(in oklab, var(--accent) 60%, transparent); }
+.plan-grid small { color: var(--dim); }
 
 .toasts { inset: auto auto max(20px, env(safe-area-inset-bottom)) 50%; translate: -50% 0; margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
 .toasts:popover-open { display: grid; gap: 8px; justify-items: center; }

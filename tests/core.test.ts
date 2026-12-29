@@ -124,10 +124,11 @@ describe('deck actions', () => {
     for (const part of ['POST', 'https://x.dev/', 'X-Mode: wipe', '{"all":true}']) expect(t).toContain(part)
     expect(describeStep({ type: 'command', command: 'ls', cwd: '/srv' })).toContain('/srv')
   })
-  it('leaves anything with several steps to the desktop app', () => {
+  it('runs in a browser unless one of its steps cannot, however many there are', () => {
     const url = { type: 'url', url: 'https://x.dev' } as const
     expect(needsDesktop(act([url]))).toBe(false)
-    expect(needsDesktop(act([url, url]))).toBe(true)
+    expect(needsDesktop(act([url, url]))).toBe(false)
+    for (const type of ['app', 'file', 'command', 'script'] as const) expect(needsDesktop(act([url, { type } as never])), type).toBe(true)
     expect(needsDesktop(act([{ type: 'mode', mode: 'tray' }]))).toBe(true)
   })
 })

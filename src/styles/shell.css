@@ -12,7 +12,10 @@
 
 /* Top bar */
 .top { position: sticky; top: var(--demo); z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0 16px; grid-template-rows: 64px; padding: 0 clamp(12px, 2.4vw, 32px); }
-.top::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; pointer-events: none; background: linear-gradient(var(--bg), color-mix(in oklab, var(--bg) 66%, transparent) 45%, transparent); opacity: 0.94; }
+.top::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; pointer-events: none; background: linear-gradient(var(--bg) calc(100% - 34px), transparent); opacity: 0.97; }
+/* At the top of a page the scene shows behind the bar. Once something scrolls under it, it turns solid. */
+@supports (animation-timeline: scroll()) { .top::before { animation: top-solid linear both; animation-timeline: scroll(root); animation-range: 0 56px; } }
+@keyframes top-solid { from { opacity: 0.35; } to { opacity: 0.97; } }
 .top-left, .top-do { display: flex; align-items: center; min-width: 0; }
 .top-left { gap: 14px; }
 .top-do { gap: 2px; justify-content: flex-end; }
@@ -140,8 +143,21 @@
 @keyframes zzz { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 25% { opacity: 0.9; } 100% { transform: translate(22px, -46px) scale(1.35); opacity: 0; } }
 [data-calm='true'] .zzz b { animation: none; opacity: 0.8; } [data-calm='true'] .zzz b:nth-child(2) { translate: 10px -14px; } [data-calm='true'] .zzz b:nth-child(3) { translate: 20px -28px; }
 .stage:has(~ .buddy) .page { padding-bottom: 150px; }
-@media (max-width: 760px) { .buddy { bottom: calc(62px + env(safe-area-inset-bottom)); } .stage:not([data-mode='dashboard']) ~ .buddy { bottom: calc(env(safe-area-inset-bottom) - 8px); } }
-.stage:has(.edit-bar) ~ .buddy { visibility: hidden; }
+@media (max-width: 760px) { .stage:has(~ .buddy) .page { padding-bottom: calc(206px + env(safe-area-inset-bottom)); } .buddy { bottom: calc(62px + env(safe-area-inset-bottom)); } .stage:not([data-mode='dashboard']) ~ .buddy { bottom: calc(env(safe-area-inset-bottom) - 8px); } }
+/* Room to stand at the end of a page. */
+@media (min-width: 761px) { .stage:has(~ .buddy) .page { padding-bottom: 184px; } }
+.buddy-slot { flex: none; width: 44px; height: 44px; }
+.stage:not(:has(~ .buddy)) .buddy-slot { display: none; }
+/* Waiting in the bar at the top. What it brings hangs below it there. */
+.buddy[data-docked] { animation: buddy-dock calc(280ms * var(--motion)) var(--out); }
+.buddy:not([data-docked]) { animation: buddy-floor calc(280ms * var(--motion)) var(--out); }
+@keyframes buddy-dock { from { opacity: 0; } }
+@keyframes buddy-floor { from { opacity: 0; } }
+.buddy[data-docked] .buddy-card { bottom: auto; top: 96%; }
+.buddy[data-docked] :is(.brought, .says) { transform-origin: var(--tip) 0; }
+.buddy[data-docked] :is(.brought, .says)::after { bottom: auto; top: -7px; border-width: var(--border) 0 0 var(--border); }
+.buddy[data-docked] .buddy-touch { left: 10%; top: 8%; width: 80%; height: 90%; }
+.way-back { display: flex; align-items: center; gap: 6px; }
 
 /* Quiet hours and do not disturb, always in sight while they hold something back. */
 .quiet-badge { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 20px; background: color-mix(in oklab, var(--accent) 16%, var(--surface)); border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); color: var(--ink); font-size: 0.78rem; white-space: nowrap; }

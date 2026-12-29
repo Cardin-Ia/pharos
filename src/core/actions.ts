@@ -7,9 +7,9 @@ export const PRIVILEGED: ReadonlySet<StepType> = new Set(['app', 'file', 'comman
 export const DESKTOP_ONLY: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script'])
 
 export const isPrivileged = (s: Step) => PRIVILEGED.has(s.type)
-/** Steps for the computer itself, the tray, and anything with more than one step need the desktop app. */
+/** Steps for the computer itself and the tray need the desktop app. Everything else runs in a browser too, several in a row included. */
 export const stepNeedsDesktop = (s: Step) => DESKTOP_ONLY.has(s.type) || (s.type === 'mode' && s.mode === 'tray')
-export const needsDesktop = (a: Pick<Action, 'steps'>) => a.steps.length > 1 || a.steps.some(stepNeedsDesktop)
+export const needsDesktop = (a: Pick<Action, 'steps'>) => a.steps.some(stepNeedsDesktop)
 export const needsApproval = (a: Action) => a.steps.some(isPrivileged)
 
 const DESTRUCTIVE = [

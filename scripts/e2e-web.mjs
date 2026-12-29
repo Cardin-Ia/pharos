@@ -1,8 +1,10 @@
 // Opens the built site in a real browser and uses it: first start, saving, demo mode, every mode and a phone.
+// The parts do not depend on each other and run two at a time. Name some to run only those: node scripts/e2e-web.mjs start buddy
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
+import { under } from './check-buddy.mjs'
 
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
@@ -26,23 +28,49 @@ async function open(options, demo) {
 }
 const shot = async (p, n) => { if (shots) await p.screenshot({ path: join(shots, `${n}.png`) }) }
 
-try {
+async function start() {
   // Without a graphics card a moving 3D scene leaves no time for anything else, so saving is timed with it standing still.
   const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
-  await p.getByRole('button', { name: 'Start fresh' }).click()
+  // Through the setup one step at a time, leaving some of it empty.
+  await p.getByLabel('Your name').fill('Sam')
+  const next = p.getByRole('button', { name: 'Next' })
+  await next.click(); await p.getByLabel('GitHub username').waitFor()
+  await next.click(); await p.getByRole('radiogroup', { name: 'Buddy' }).getByRole('radio').nth(2).click()
+  await next.click(); await p.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio').nth(1).click(); await shot(p, 'setup-look')
+  await next.click(); await shot(p, 'setup-layout'); await p.getByRole('button', { name: 'Back' }).click(); await next.click()
+  await p.getByRole('radiogroup', { name: 'Layout' }).getByRole('radio', { name: /^School/ }).click()
+  await p.getByRole('button', { name: 'Done' }).click()
+  check('setup keeps what was picked', await p.getByRole('button', { name: /School/ }).first().waitFor({ timeout: 8000 }).then(() => true, () => false) && await p.locator('dialog[open]').count() === 0)
   const task = p.getByPlaceholder(/Add a task/)
+  await until(async () => (await task.count()) === 1); await p.waitForTimeout(400)
   await task.fill('Call home friday 6pm'); await task.press('Enter')
   check('a new task shows up', await p.getByText('Call home').first().waitFor({ timeout: 3000 }).then(() => true, () => false))
   await p.waitForTimeout(300)
   await p.reload(); await p.waitForSelector('.stage')
   check('it is still there after a restart', await p.getByText('Call home').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+  await shot(p, 'fresh')
+  // Questions are answered. Writing things down takes the command words off.
+  const ask = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(350) }
+  const tasks = () => p.evaluate(() => [...document.querySelectorAll('.w-tasks li')].map((l) => l.innerText))
+  const before = (await tasks()).length
+  await ask('what is due'); const due = await p.locator('.palette .answer').first().innerText().catch(() => '')
+  check('"what is due" is answered', /1 thing due/.test(due) && /Call home/.test(due), due.replace(/\n/g, ' ').slice(0, 80))
+  await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await ask('weather')
+  check('"weather" is answered', await p.locator('.palette .answer').first().isVisible()); await p.keyboard.press('Enter'); await p.keyboard.press('Escape')
+  await ask('read chapter 3'); await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await p.waitForTimeout(200)
+  check('and none of that makes a task', (await tasks()).length === before)
+  await ask('add task read chapter 3'); await p.keyboard.press('Enter'); await p.waitForTimeout(400)
+  check('"add task read chapter 3" makes "read chapter 3"', (await tasks()).some((t) => /^read chapter 3/i.test(t)))
+  await p.keyboard.press('Escape')
   check('no made-up numbers when nothing is connected', !(await p.locator('.stage').innerText()).includes('$'))
   await p.keyboard.press('Control+k')
   check('the command palette opens from the keyboard', await p.locator('.palette').waitFor({ timeout: 8000 }).then(() => true, () => false))
   await p.keyboard.press('Escape')
   await p.context().close()
 
-  const d = await open({ viewport: { width: 1360, height: 900 } }, true)
+}
+async function edit() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   check('demo data is labeled', await d.locator('.demo-label').isVisible())
   await d.waitForTimeout(1500); await shot(d, 'dashboard')
   for (const [name, find] of [['Settings', 'Settings'], ['Looks', 'Looks']]) {
@@ -54,7 +82,7 @@ try {
   await d.getByRole('button', { name: 'Edit layout' }).click()
   const card = d.locator('[data-item]').filter({ has: d.locator('.w-tasks') }).first()
   const at = () => card.boundingBox()
-  const drag = async (x, y, dx, dy) => { await d.mouse.move(x, y); await d.mouse.down(); for (let i = 1; i <= 8; i++) await d.mouse.move(x + (dx * i) / 8, y + (dy * i) / 8); await d.waitForTimeout(150); await d.mouse.up(); await d.waitForTimeout(700) }
+  const drag = async (x, y, dx, dy) => { await d.mouse.move(x, y); await d.mouse.down(); for (let i = 1; i <= 8; i++) await d.mouse.move(x + (dx * i) / 8, y + (dy * i) / 8); await d.waitForTimeout(250); await d.mouse.up(); await d.waitForTimeout(700) }
   await card.scrollIntoViewIfNeeded()
   const was = await at()
   const grip = await card.locator('.card-move').boundingBox()
@@ -68,11 +96,32 @@ try {
   check('and grows when its corner is pulled', sized.height > moved.height + 50, `${Math.round(moved.height)} to ${Math.round(sized.height)}`)
   await shot(d, 'resized')
   const count = await d.locator('[data-item]').count()
+  // Undo goes back one step at a time, and the arrow keys and tidying work too.
+  await d.getByRole('button', { name: /^Undo: Resize/ }).click(); await d.waitForTimeout(400)
+  await d.keyboard.press('Control+z'); await d.waitForTimeout(400)
+  const back = await at()
+  check('undo puts both back', Math.abs(back.x - was.x) < 3 && Math.abs(back.height - was.height) < 3, `${Math.round(back.x)}, ${Math.round(back.height)} high`)
+  const cells = () => d.evaluate(() => [...document.querySelectorAll('.react-grid-item[data-item], .react-grid-item')].filter((x) => !x.classList.contains('react-grid-placeholder')).map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }))
+  // While a card is held the rest already sits where it will be, and no two ever overlap once it is let go.
+  const g2 = await card.locator('.card-move').boundingBox()
+  await d.mouse.move(g2.x + 30, g2.y + 12); await d.mouse.down(); for (let i = 1; i <= 8; i++) await d.mouse.move(g2.x + 30 - 60 * i, g2.y + 12 - 20 * i)
+  await d.waitForTimeout(500)
+  const ghost = await d.locator('.react-grid-placeholder').boundingBox(); await shot(d, 'dragging')
+  await d.mouse.up(); await d.waitForTimeout(500)
+  const landed = await at()
+  check('the preview is where it lands', !!ghost && Math.abs(ghost.x - landed.x) < 4 && Math.abs(ghost.y - landed.y) < 4)
+  const all = await cells()
+  check('no two widgets overlap', !all.some((a, i) => all.some((b, j) => j > i && a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1)), `${all.length} widgets`)
+  await d.getByRole('button', { name: /Tidy up/ }).click()
   await card.getByRole('button', { name: /^Options for/ }).click()
   await d.getByRole('menuitem', { name: /^Stack onto/ }).first().click()
   check('widgets stack', await d.locator('[data-item]').count() === count - 1 && await d.getByRole('navigation', { name: 'Stacked widgets' }).first().isVisible())
   await d.getByRole('button', { name: 'Done editing' }).click()
 
+  await d.context().close()
+}
+async function signal() {
+  const d = await open({ viewport: { width: 1360, height: 900 } }, true)
   // A message, brought by a buddy.
   await d.evaluate(() => scrollTo(0, 0))
   await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('send a test signal'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
@@ -84,6 +133,10 @@ try {
   await d.locator('.key', { hasText: 'Focus 25' }).first().click()
   check('a button starts its timer', await until(() => d.evaluate(() => /24:\d\d/.test(document.body.innerText))))
 
+  await d.context().close()
+}
+async function looks() {
+  const d = await open({ viewport: { width: 1360, height: 900 } }, true)
   // Every look and every mode.
   const paint = () => d.evaluate(() => JSON.stringify([getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color, getComputedStyle(document.body).fontFamily]))
   const looks = new Set([await paint()])
@@ -103,16 +156,77 @@ try {
     await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('full dashboard'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
     await d.locator('.top').first().waitFor({ timeout: 8000 })
   }
-  check('desktop-only buttons say so', await d.getByText('Desktop app').first().isVisible())
+  // Every ready-made button works here. What a browser cannot do says so before anyone builds it.
+  await d.locator('.keys').first().scrollIntoViewIfNeeded()
+  check('no ready-made button is greyed out on the web', await d.locator('.key').count() > 4 && !(await d.locator('.key.locked').count()))
+  await d.locator('.deck').first().getByRole('button', { name: 'Edit', exact: true }).click()
+  await d.locator('.key.new').first().click()
+  await d.getByRole('button', { name: 'Add a step' }).click()
+  check('steps for the desktop app say so', await d.getByRole('menuitem', { name: /command/i }).first().innerText().then((t) => /Desktop app/.test(t)))
   await d.context().close()
 
+}
+async function buddy() {
+  // The buddy stands where nothing else is: never in front of text or a button, wherever the page is scrolled to.
+  for (const [w, h] of [[1360, 900], [820, 1180], [390, 844]]) {
+    const b = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: w < 900 }, true)
+    await b.locator('.buddy').waitFor({ timeout: 20000 })
+    const max = await b.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    const bad = []; const how = new Set()
+    for (const part of [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1]) {
+      await b.evaluate((y) => scrollTo(0, y), max * part); await b.waitForTimeout(700)
+      const u = await under(b)
+      how.add(u.docked ? 'in the bar' : 'on the floor'); if (u.out.length || !u.inside) bad.push(`${part}: ${u.inside ? u.out.slice(0, 2).join(', ') : `off screen ${u.at}`}`)
+    }
+    check(`the buddy covers nothing at ${w} by ${h}`, !bad.length, bad.length ? bad.join(' | ') : [...how].join(' and '))
+    await shot(b, `buddy-${w}`); await b.context().close()
+  }
+}
+async function scroll() {
+  // The page scrolls with the pointer over any widget, and a widget with more to show scrolls first.
+  const s = await open({ viewport: { width: 1100, height: 700 }, reducedMotion: 'reduce' }, true)
+  await s.waitForTimeout(800)
+  const stuck = []
+  for (const w of ['clock', 'weather', 'focus', 'deadlines', 'calendar', 'tasks', 'deck', 'tokens']) for (const [how, dy, times] of [['wheel', 120, 6], ['trackpad', 9, 70]]) {
+    const c = s.locator(`.w-${w}`).first(); await c.scrollIntoViewIfNeeded(); await s.waitForTimeout(80)
+    const r = await c.boundingBox(); const y0 = await s.evaluate(() => scrollY); const end = await s.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    const sign = y0 > end - 200 ? -1 : 1
+    await s.mouse.move(r.x + r.width / 2, Math.min(660, Math.max(90, r.y + r.height / 2)))
+    for (let i = 0; i < times; i++) await s.mouse.wheel(0, dy * sign)
+    await s.waitForTimeout(250)
+    if (Math.abs((await s.evaluate(() => scrollY)) - y0) < 40) stuck.push(`${w} ${how}`)
+  }
+  check('wheel and trackpad scroll the page over every widget', !stuck.length, stuck.join(', '))
+  await s.context().close()
+}
+async function phone() {
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, true)
   await m.waitForTimeout(1200)
   check('a phone does not scroll sideways', await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await shot(m, 'phone')
+  // A finger on a widget moves the page too.
+  const cdp = await m.context().newCDPSession(m); const still = []
+  for (const w of ['weather', 'focus', 'deadlines', 'calendar', 'tasks']) {
+    const c = m.locator(`.w-${w}`).first(); await c.scrollIntoViewIfNeeded(); await m.waitForTimeout(80)
+    const r = await c.boundingBox(); const y0 = await m.evaluate(() => scrollY)
+    const x = Math.round(r.x + r.width / 2); const y = Math.round(Math.min(640, Math.max(500, r.y + r.height / 2)))
+    // A list with more to show takes the first swipe, and the page the next.
+    for (let go = 0; go < 2 && Math.abs((await m.evaluate(() => scrollY)) - y0) < 40; go++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (let i = 1; i <= 16; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 20 }] }); await m.waitForTimeout(12) }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await m.waitForTimeout(400)
+    }
+    if (Math.abs((await m.evaluate(() => scrollY)) - y0) < 40) still.push(w)
+  }
+  check('a finger scrolls the page over every widget', !still.length, still.join(', '))
   await m.context().close()
-  check('nothing broke on the way', !problems.length, [...new Set(problems)].slice(0, 3).join(' | ').slice(0, 500))
-} catch (e) { check('the run finished', false, e.message.slice(0, 500)) }
+}
+const parts = { looks, edit, buddy, start, scroll, signal, phone }
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
+const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
+await Promise.all([run(), run()])
+check('nothing broke on the way', !problems.length, [...new Set(problems)].slice(0, 3).join(' | ').slice(0, 500))
 await browser.close()
 await server.close()
 console.log(failed ? `${failed} failed` : 'all good')
