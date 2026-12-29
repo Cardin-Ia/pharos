@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T13:06:39Z
+Heartbeat: 2026-12-29T13:14:14Z
 Status: IN PROGRESS
 
 ## Exact next step
-phase-1-wrap: taking in both reviews (scratchpad astra/review-A.md, review-B.md). Second engineer fixes data items on branch phase-1-data (pharos-a). Then CI, main, live check
+phase-1-wrap: both reviews fixed and merged, running all checks, then push to main and watch CI
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -20,6 +20,7 @@ phase-1-wrap: taking in both reviews (scratchpad astra/review-A.md, review-B.md)
 - Phase 1 merged to main (633a83f)
 - Seven more connections written and tried against the real services
 - Two reviews of phases 0-1 received
+- Second engineer's data fixes reviewed and merged
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
