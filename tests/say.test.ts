@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseCapture, parseWhen } from '../src/core/capture'
+import { parseCapture, parseWhen, unclear } from '../src/core/capture'
 import { cleanRepeat, keepClock, nextTime, parseRepeat, repeatAt, repeatText } from '../src/core/repeat'
 import { calc, convert, reckon } from '../src/core/sums'
-import { parseAsk } from '../src/core/ask'
+import { maybes, parseAsk } from '../src/core/ask'
 import { parseOpen, search, snippet } from '../src/core/find'
 import { cleanKeys, keyFrom, pressed, taken } from '../src/core/keys'
 
@@ -150,5 +150,63 @@ describe('a repeat across a clock change', () => {
     expect(keepClock({ every: 'day', n: 1 }, at)).toEqual({ every: 'day', n: 1, clock: 540 }); expect(keepClock({ every: 'day', n: 1, clock: 150 }, at)).toMatchObject({ clock: 150 }); expect(keepClock({ every: 'hour', n: 2 }, at)).toEqual({ every: 'hour', n: 2 })
     expect(cleanRepeat({ every: 'day', n: 1, clock: 150 })).toEqual({ every: 'day', n: 1, clock: 150 })
     for (const clock of [-1, 1440, 1.5, '9', null]) expect(cleanRepeat({ every: 'day', n: 1, clock })).toEqual({ every: 'day', n: 1 })
+  })
+})
+
+describe('repeats said in other ways', () => {
+  // A Tuesday, early in the afternoon.
+  const now = new Date(2026, 11, 29, 14, 0)
+  const read = (s: string) => { const c = parseCapture(`remind me ${s}`, now); return c?.kind === 'reminder' ? [c.title, new Date(c.at).toString().slice(0, 21), c.repeat ? repeatText(c.repeat) : null] : null }
+  it('knows the parts of the day', () => {
+    for (const [s, ...want] of [
+      ['every morning at 8am to stretch', 'stretch', 'Wed Dec 30 2026 08:00', 'every day'], ['every evening at 7pm to walk', 'walk', 'Tue Dec 29 2026 19:00', 'every day'], ['every night at 10pm to sleep', 'sleep', 'Tue Dec 29 2026 22:00', 'every day'],
+      ['every morning to stretch', 'stretch', 'Wed Dec 30 2026 09:00', 'every day'], ['to read every night', 'read', 'Tue Dec 29 2026 21:00', 'every day'], ['nightly to lock the door', 'lock the door', 'Tue Dec 29 2026 21:00', 'every day'], ['to pray every night at midnight', 'pray', 'Wed Dec 30 2026 00:00', 'every day'],
+      ['to run every monday morning', 'run', 'Mon Jan 04 2027 09:00', 'every Mon'], ['to read every tuesday night', 'read', 'Tue Dec 29 2026 21:00', 'every Tue'], ['every weekday morning to plan', 'plan', 'Wed Dec 30 2026 09:00', 'every weekday'], ['to water plants every other evening', 'water plants', 'Tue Dec 29 2026 19:00', 'every other day'],
+    ] as const) expect([s, read(s)]).toEqual([s, want])
+  })
+  it('leaves words alone that only describe something', () => {
+    for (const [s, ...want] of [
+      ['to submit weekly report friday 5pm', 'submit weekly report', 'Fri Jan 01 2027 17:00', null], ['to email the hourly rate at 5pm', 'email the hourly rate', 'Tue Dec 29 2026 17:00', null], ['to check weekday hours tomorrow at 9am', 'check weekday hours', 'Wed Dec 30 2026 09:00', null],
+      ['to pay monthly rent friday 9am', 'pay monthly rent', 'Fri Jan 01 2027 09:00', null], ['to renew my monthly pass jan 3', 'renew my monthly pass', 'Sun Jan 03 2027 09:00', null], ['to buy the weekly magazine in 2 hours', 'buy the weekly magazine', 'Tue Dec 29 2026 16:00', null], ['to pack the everyday bag tomorrow', 'pack the everyday bag', 'Wed Dec 30 2026 09:00', null],
+      ['to skip my weekly at 5pm', 'skip my weekly', 'Tue Dec 29 2026 17:00', null], ['to email every client on monday', 'email every client', 'Mon Jan 04 2027 09:00', null], ['to prep sunday school every day at 9am', 'prep sunday school', 'Wed Dec 30 2026 09:00', 'every day'], ['to review last week every friday', 'review last week', 'Fri Jan 01 2027 09:00', 'every Fri'], ['to do pushups 20 times every day', 'do pushups 20 times', 'Wed Dec 30 2026 09:00', 'every day'],
+      ['to take care of the plants every monday', 'take care of the plants', 'Mon Jan 04 2027 09:00', 'every Mon'], ['to work on 3 problems every day at 8am', 'work on 3 problems', 'Wed Dec 30 2026 08:00', 'every day'], ['to check the 1st floor every day at 9am', 'check the 1st floor', 'Wed Dec 30 2026 09:00', 'every day'], ['to practice for 30 minutes every day at 5pm', 'practice for 30 minutes', 'Tue Dec 29 2026 17:00', 'every day'],
+      // At the end, or right before when, they do say how often.
+      ['to take pills daily at 9am', 'take pills', 'Wed Dec 30 2026 09:00', 'every day'], ['to pay rent monthly on the 1st', 'pay rent', 'Fri Jan 01 2027 09:00', 'every month'], ['daily to stretch', 'stretch', 'Wed Dec 30 2026 09:00', 'every day'], ['to run weekdays at 7am', 'run', 'Wed Dec 30 2026 07:00', 'every weekday'], ['to stretch every day!!', 'stretch', 'Wed Dec 30 2026 09:00', 'every day'],
+    ] as const) expect([s, read(s)]).toEqual([s, want])
+  })
+  it('reads days of the month, starts and written numbers', () => {
+    for (const [s, ...want] of [
+      ['to pay rent on the last day of every month', 'pay rent', 'Thu Dec 31 2026 09:00', 'every month'], ['on the last day of every month at 9am', 'Reminder', 'Thu Dec 31 2026 09:00', 'every month'], ['to pay rent at the end of each month', 'pay rent', 'Thu Dec 31 2026 09:00', 'every month'],
+      ['to pay rent on the 1st of every month', 'pay rent', 'Fri Jan 01 2027 09:00', 'every month'], ['to pay on the 15th of each month at 8am', 'pay', 'Fri Jan 15 2027 08:00', 'every month'], ['every 15th to pay', 'pay', 'Fri Jan 15 2027 09:00', 'every month'],
+      ['to stretch every 2 hours from 9am', 'stretch', 'Tue Dec 29 2026 15:00', 'every 2 hours'], ['to go every monday and wednesday at 7am starting jan 14', 'go', 'Mon Jan 18 2027 07:00', 'every Mon and Wed'], ['every day starting tomorrow at 8am to run', 'run', 'Wed Dec 30 2026 08:00', 'every day'],
+      ['to water plants every two weeks on friday', 'water plants', 'Fri Jan 01 2027 09:00', 'every 2 weeks on Fri'], ['to call every other week on monday and thursday', 'call', 'Thu Dec 31 2026 09:00', 'every 2 weeks on Mon and Thu'], ['once a week to clean', 'clean', 'Tue Jan 05 2027 09:00', 'every Tue'], ['to stretch every 120 minutes', 'stretch', 'Tue Dec 29 2026 16:00', 'every 2 hours'],
+    ] as const) expect([s, read(s)]).toEqual([s, want])
+    expect((parseCapture('remind me to pay on the last day of every month', now) as { repeat: { day: number } }).repeat.day).toBe(31)
+  })
+  it('says what it cannot keep and never sets something else', () => {
+    for (const [s, part, ...offer] of [
+      ['every 30 minutes to stretch', '"every 30 minutes"', 'stretch every hour'], ['to stretch every 45 min', '"every 45 min"', 'stretch every hour'], ['to stretch every half hour', '"every half hour"', 'stretch every hour'], ['to stretch every 1.5 hours at 9am', '"every 1.5 hours"'], ['to stretch every hour and a half', '"every hour and a half"'],
+      ['to take pills twice a day at 9am', '"twice a day"'], ['to take pills every day at 9am and 9pm', '"9pm"'], ['to stretch every day at 9:00 and 21:00', '"21:00"'], ['to take pills every morning and evening', '"every morning and evening"'],
+      ['to call every monday until march', '"until march"', 'call every Mon'], ['to run every day at 7am for 2 weeks', '"for 2 weeks"', 'run every day'], ['to run every day at 7am except sunday', '"except sunday"'], ['to stretch every hour from 9am to 5pm', '"from 9am to 5pm"', 'stretch every hour'],
+      ['on the first monday of every month to pay', '"first monday"'], ['every second friday to clean', '"every second friday"'], ['every 2nd tuesday to clean', '"every 2nd tuesday"'], ['every monday to friday at 9am', '"every weekday"', 'Reminder every weekday'], ['every mon-fri at 9am', '"every mon-fri"', 'Reminder every weekday'], ['every couple of days', '"every couple of days"'],
+      ['every month on the 1st and 15th', '"15th"'], ['every year on the 1st of march to renew', '1st of march"'], ['every day in march to run', '"in march"'], ['to send the report biweekly', '"biweekly"'], ['in the middle of every month', '"in the middle of every month"'], ['every 0 days', '"every 0 days"'], ['every day this week to rest', '"this week"', 'rest every day'], ['to stretch every hour on the hour', '"on the hour"'], ['to swim every 3 days on friday', '"on friday"'],
+      ['every day at 9', '"at 9"', 'Reminder every day', 'Reminder every day'], ['daily at 6', '"at 6"', 'Reminder every day', 'Reminder every day'], ['at 5 to leave', '"at 5"', 'leave', 'leave'], ['tomorrow at 25:00 to eat', 'time cannot be read'], ['to buy milk', 'Say when'],
+    ] as const) {
+      const c = `remind me ${s}`
+      expect([s, parseCapture(c, now)]).toEqual([s, null])
+      const u = unclear(c, now)
+      expect(u?.why, s).toContain(part)
+      expect([s, ...u!.offer.map((o) => `${o.title}${o.repeat ? ` ${repeatText(o.repeat)}` : ''}`)]).toEqual([s, ...offer])
+    }
+    expect(unclear('remind me every day at 9', now)!.offer.map((o) => new Date(o.at).getHours())).toEqual([9, 21])
+    for (const s of ['remind me to stretch every hour', 'buy milk', 'task run every 30 minutes', 'remind me 2 hours before the essay', 'remind me']) expect([s, unclear(s, now)]).toEqual([s, null])
+  })
+  it('offers to write down what was meant, without a time it could not read', () => {
+    expect(maybes('remind me to call every monday until march', now)).toEqual([{ kind: 'task', title: 'call every monday until march' }, { kind: 'note', text: 'remind me to call every monday until march' }])
+  })
+  it('stays quick on long nonsense', () => {
+    const t0 = performance.now()
+    for (const s of ['every ' + '1'.repeat(5000), 'every ' + 'other '.repeat(3000), 'every monday ' + 'and '.repeat(4000), 'every day until ' + 'x '.repeat(4000), ' '.repeat(5000) + 'every']) { parseCapture(`remind me ${s}`, now); unclear(`remind me ${s}`, now) }
+    expect(performance.now() - t0).toBeLessThan(1000)
   })
 })

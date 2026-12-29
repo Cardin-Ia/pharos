@@ -1,5 +1,5 @@
 import type { Capture } from './capture'
-import { parseWhen } from './capture'
+import { parseWhen, unclear } from './capture'
 import { doneTasks, focusDays, streaks, type Kept } from './numbers'
 import type { CalEvent, Deadline, Task } from './types'
 import { describeWeather, type Weather } from './weather'
@@ -123,6 +123,8 @@ export function answerStreak(k: Kept, now: number): Reply {
 export function maybes(input: string, now = new Date()): Capture[] {
   const s = input.trim()
   if (s.length < 3) return []
+  // A reminder that could not be read as it was said must not come back here with half of it left out.
+  if (unclear(s, now)) return [{ kind: 'task', title: s.replace(/^.*?\b(?:remind(?:\s+me)?(?:\s+to)?|reminder)[:\s]\s*/i, '') }, { kind: 'note', text: s }]
   const w = parseWhen(s, now)
   if (isQuestion(s)) return [{ kind: 'note', text: s }]
   return [
