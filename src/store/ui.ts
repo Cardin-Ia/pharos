@@ -4,7 +4,7 @@ import { hear, say } from '../platform/channel'
 
 export type Sheet = 'none' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief'
 export interface Ask { title: string; body: string; code?: string; yes: string; danger?: boolean; done: (ok: boolean) => void }
-export interface AskText { title: string; value: string; yes: string; done: (v: string | null) => void }
+export interface AskText { title: string; value: string; yes: string; /** How long it may be, 40 letters unless it says otherwise. */ max?: number; done: (v: string | null) => void }
 export interface Toast { id: number; text: string; tone: 'info' | 'good' | 'bad' }
 
 interface Ui {

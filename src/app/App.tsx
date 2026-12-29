@@ -19,6 +19,7 @@ import { QuietBadge } from '../ui/Quiet'
 import { Dashboard } from '../ui/Grid'
 import { SignalCenter } from '../ui/Signals'
 import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
+import { Strips } from '../ui/Strips'
 import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
@@ -115,6 +116,7 @@ function Main() {
       {/* Until the buddy has loaded, signals land in the corner instead. */}
       {view === 'island' ? null : buddy && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
       <Confetti n={cheers} />
+      <Strips />
       <Sheets />
     </>
   )

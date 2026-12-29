@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -9,9 +12,44 @@ const policy: Plugin = {
   transformIndexHtml: () => [{ tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy', content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https: http:; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'" } }],
 }
 
+/**
+ * Writes the worker that keeps the website working offline, see src/offline. It lists every file of the build, and its
+ * version is made from what is in them, so it changes exactly when something else did.
+ */
+const offline: Plugin = {
+  name: 'offline', apply: 'build',
+  writeBundle: {
+    order: 'post', sequential: true,
+    handler({ dir }, bundle) {
+      const code = readFileSync('src/offline/sw.js', 'utf8')
+      const files = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(dir!.length + 1).split(sep).join('/')).filter((f) => f !== 'sw.js').sort()
+      // The pictures in the install window are only ever for the browser.
+      const skip = (f: string) => f.startsWith('screens/') || f === 'index.html'
+      const hash = createHash('sha256').update(code)
+      for (const f of files) hash.update(f).update(readFileSync(join(dir!, f)))
+      // What the page asks for by itself: its script, everything that one cannot start without, and the styles.
+      const first = new Set<string>()
+      const need = (f: string) => {
+        const c = bundle[f]
+        if (first.has(f) || c?.type !== 'chunk') return
+        first.add(f)
+        c.viteMetadata?.importedCss.forEach((x) => first.add(x))
+        c.imports.forEach(need)
+      }
+      for (const c of Object.values(bundle)) if (c.type === 'chunk' && c.isEntry) need(c.fileName)
+      for (const f of ['manifest.webmanifest', 'icon.svg', 'icon-192.png']) first.add(f)
+      const list = (x: string[]) => JSON.stringify(x)
+      writeFileSync(join(dir!, 'sw.js'), `const VERSION = '${hash.digest('hex').slice(0, 16)}'
+const FIRST = ${list(['./', ...first])}
+const REST = ${list(files.filter((f) => !first.has(f) && !skip(f)))}
+${code}`)
+    },
+  },
+}
+
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), mode !== 'desktop' && policy],
+  plugins: [react(), mode !== 'desktop' && [policy, offline]],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     outDir: mode === 'desktop' ? 'dist-desktop' : 'dist',
