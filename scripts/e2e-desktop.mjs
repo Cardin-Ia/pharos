@@ -10,7 +10,7 @@ let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 200)) } }
 
-const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env, PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
+const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], env: { ...process.env, PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
 const problems = []
 app.on('window', (w) => { w.on('pageerror', (e) => problems.push(e.message)); w.on('console', (m) => m.type() === 'error' && problems.push(m.text())) })
 const page = await app.firstWindow()
@@ -29,6 +29,32 @@ try {
   problems.length = 0
   await page.waitForTimeout(3000)
   await shot('main')
+
+  const kept = await page.evaluate(async () => { const r = await window.pharos.secrets.set('github', 'not-a-real-key'); return [r.ok, (await window.pharos.secrets.present()).github, Object.keys(window.pharos.secrets).join()] })
+  check('a key goes in and is never handed back', kept[0] && kept[1] && !kept[2].includes('get'))
+  await page.evaluate(() => window.pharos.secrets.clear('github'))
+
+  const hook = await page.evaluate(async () => { const r = await window.pharos.settings.set({ webhook: { enabled: true, port: 42717 } }); return r.ok ? window.pharos.webhookToken() : r.error })
+  const post = (token) => fetch('http://127.0.0.1:42717/notify', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Build finished', priority: 'high', action: 'calc' }) }).then((r) => r.status)
+  check('the webhook wants its token', (await post('wrong')) === 401)
+  check('a script can send a signal', (await post(hook)) === 204 && await page.getByText('Build finished').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+  await shot('signal')
+  await page.evaluate(() => window.pharos.settings.set({ webhook: { enabled: false, port: 42717 } }))
+  check('turned off, it no longer listens', await post(hook).then(() => false, () => true))
+
+  // The system dialogs are answered here, and what they would have shown is kept.
+  const answer = (n) => app.evaluate(({ dialog }, n) => { globalThis.shown ??= []; dialog.showMessageBox = async (...a) => { globalThis.shown.push(a.at(-1)); return { response: n } } }, n)
+  const button = { id: 'e2e', label: 'Say hi', icon: 'zap', color: '#ffaa00', steps: [{ type: 'command', command: 'echo from-pharos', showOutput: true }] }
+  const run = (b) => page.evaluate(async (b) => { const d = window.pharos.deck; const r = await d.begin(b.id); return r.ok ? d.runStep(r.data, 0) : r }, b)
+  await page.evaluate((b) => window.pharos.deck.sync([b]), button)
+  check('a command that was not approved cannot run', !(await run(button)).ok)
+  await answer(1)
+  check('saying no keeps it that way', !(await page.evaluate((b) => window.pharos.deck.approve(b), button)) && !(await run(button)).ok)
+  await answer(0)
+  const yes = await page.evaluate((b) => window.pharos.deck.approve(b), button)
+  const ran = await run(button)
+  check('an approved command runs and shows its output', yes && ran.ok && JSON.stringify(ran).includes('from-pharos'), JSON.stringify([yes, ran]).slice(0, 300))
+  check('the question shows the exact command', await app.evaluate(() => globalThis.shown.some((b) => b.detail.includes('echo from-pharos'))))
 
   for (const mode of ['island', 'dock']) {
     await page.evaluate((m) => window.pharos.setMode(m), mode)

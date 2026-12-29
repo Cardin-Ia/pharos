@@ -48,13 +48,13 @@ export async function startWebhook({
       res.writeHead(status, { Connection: 'close', 'Content-Length': 0 })
       res.end()
     }
+    // Web pages are turned away before counting, so one cannot use up the limit and silence real scripts.
+    const headers = req.headersDistinct
+    if (headers.origin || !localHost(headers.host)) return reply(403)
     const time = now()
     while (requests.length && time - requests[0] >= 60_000) requests.shift()
     if (requests.length >= 30) return reply(429)
     requests.push(time)
-
-    const headers = req.headersDistinct
-    if (headers.origin || !localHost(headers.host)) return reply(403)
     if (req.url !== '/notify') return reply(404)
     if (req.method !== 'POST') return reply(405)
     if (!authorized(req, token)) return reply(401)

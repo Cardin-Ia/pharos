@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, screen, session, shell, Tray } from 'electron'
+import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from 'electron'
 import { fetchGitHub } from '../src/core/github'
 import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
@@ -21,7 +21,8 @@ const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 't
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // A separate folder can be given for tests, so they never touch real data.
-if (!app.isPackaged && process.env.PHAROS_DATA) app.setPath('userData', process.env.PHAROS_DATA)
+const testing = !app.isPackaged && !!process.env.PHAROS_DATA
+if (testing) app.setPath('userData', process.env.PHAROS_DATA!)
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 app.setAppUserModelId('io.github.cardin-ia.pharos')
 
@@ -30,6 +31,7 @@ else void app.whenReady().then(start)
 
 function start() {
   const data = (name: string) => join(app.getPath('userData'), name)
+  if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
   const windows = createWindows(iconFile('icon.png'))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
   const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, nativeNotifications: true }
@@ -50,6 +52,11 @@ function start() {
 
   const parts = createParts({
     data, fetch: get,
+    vault: {
+      // Linux without a keyring only scrambles, which does not count as safe.
+      available: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text' || testing),
+      encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
+    },
     incoming: (body) => windows.send('main', 'incoming', body),
     press: (id) => from('press', id, { kind: 'phone', id }),
   })
