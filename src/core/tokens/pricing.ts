@@ -12,8 +12,9 @@ export interface Rates {
 export interface Price extends Rates {
   id: string
   provider: Provider
-  /** Prompts above this size use `long`. */
-  longOver?: 100_000 | 272_000
+  /** Grok includes the threshold. Other providers charge more above it. */
+  longOver?: 100_000 | 200_000 | 272_000
+  change?: { day: string; rates: Rates }
   long?: Rates
   /** Multiplier for fast mode, where the provider sells it. */
   fast?: number
@@ -26,6 +27,8 @@ export const PRICES_CHECKED = '2026-12-29'
 export const PRICE_SOURCES: Record<Provider, string> = {
   claude: 'https://platform.claude.com/docs/en/about-claude/pricing',
   codex: 'https://developers.openai.com/api/docs/pricing',
+  gemini: 'https://aistudio.google.com/docs/pricing',
+  grok: 'https://docs.grok.com/developers/pricing',
 }
 
 const c = (id: string, input: number, output: number, cacheRead: number, extra: Partial<Price> = {}): Price => ({
@@ -42,6 +45,17 @@ const o = (id: string, input: number, output: number, cacheRead: number, write?:
     },
   }),
   ...extra,
+})
+
+const standard = (input: number, output: number, cacheRead: number): Rates => ({
+  input, output, cacheRead, cacheWriteShort: input, cacheWriteLong: input,
+})
+const gemini = (id: string, base: Rates, extra: Partial<Price> = {}): Price => ({ id, provider: 'gemini', ...base, ...extra })
+const flash = (id: string) => gemini(id, standard(0.75, 3.75, 0.075), { change: { day: '2027-01-01', rates: standard(1.5, 7.5, 0.15) } })
+const pro = (id: string) => gemini(id, standard(2, 12, 0.2), { longOver: 200_000, long: standard(4, 18, 0.4) })
+const grok = (id: string, input: number, output: number, cacheRead: number): Price => ({
+  id, provider: 'grok', ...standard(input, output, cacheRead),
+  longOver: 200_000, long: standard(input * 2, output * 2, cacheRead * 2),
 })
 
 export const DEFAULT_PRICES: Price[] = [
@@ -90,15 +104,34 @@ export const DEFAULT_PRICES: Price[] = [
   o('gpt-5.3-codex', 1.75, 14, 0.175),
   o('gpt-5.2', 1.75, 14, 0.175),
   o('gpt-5.1', 1.25, 10, 0.125),
+
+  gemini('gemini-4-carbon', standard(4, 20, 0.2)),
+  gemini('gemini-4-neon', standard(3, 15, 0.15)),
+  gemini('gemini-helium', standard(1.5, 7.5, 0.075)),
+  gemini('gemini-4-hydrogen', standard(1.5, 7.5, 0.075)),
+  flash('gemini-3.8-flash'),
+  flash('gemini-3.6-flash'),
+  gemini('gemini-3.5-flash-lite', standard(0.3, 2.5, 0.03)),
+  gemini('gemini-3.1-flash-lite', standard(0.25, 1.5, 0.025)),
+  pro('gemini-3.1-pro-preview'),
+  pro('gemini-3.1-pro-preview-customtools'),
+
+  grok('grok-4.7', 2, 6, 0.5),
+  grok('grok-4.6', 2, 6, 0.5),
+  grok('grok-4.5', 2, 6, 0.3),
+  grok('grok-4.3', 1.25, 2.5, 0.2),
+  grok('grok-4.20-multi-agent-0309', 1.25, 2.5, 0.2),
+  grok('grok-4.20-0309-reasoning', 1.25, 2.5, 0.2),
+  grok('grok-4.20-0309-non-reasoning', 1.25, 2.5, 0.2),
 ]
 
 /** `us.anthropic.claude-opus-4-5-20251101-v1:0[1m]` and friends all mean the same model. */
 export function normalizeModel(model: string): string {
-  return model
+  return model.trim()
     .toLowerCase()
     .replace(/\[[^\]]*\]$/, '')
     .replace(/^.*\//, '')
-    .replace(/^(?:[a-z]+\.)*(?=claude|gpt)/, '')
+    .replace(/^(?:[a-z]+\.)*(?=claude|gpt|gemini|grok)/, '')
     .replace(/-v\d+(:\d+)?$/, '')
     .replace(/@\d{8}$/, '')
     .replace(/-20\d{6}$/, '')
@@ -111,11 +144,13 @@ const rates = (x: any): Rates | null => (x && RATES.every((k) => typeof x[k] ===
 /** Checks a price from a form or a file. A price is taken whole or not at all, so a cost is never worked out from half of one. */
 export function cleanPrice(x: any): Price | null {
   const base = rates(x)
-  if (!base || typeof x.id !== 'string' || !x.id.trim() || x.id.length > 80 || (x.provider !== 'claude' && x.provider !== 'codex')) return null
-  const p: Price = { id: normalizeModel(x.id.trim()), provider: x.provider, ...base }
+  if (!base || typeof x.id !== 'string' || !x.id.trim() || x.id.length > 80 || typeof x.provider !== 'string' || !Object.hasOwn(PRICE_SOURCES, x.provider)) return null
+  const id = normalizeModel(x.id)
+  if (!id) return null
+  const p: Price = { id, provider: x.provider, ...base }
   if (x.long !== undefined || x.longOver !== undefined) {
     const long = rates(x.long)
-    if (!long || (x.longOver !== 100_000 && x.longOver !== 272_000)) return null
+    if (!long || (x.longOver !== 100_000 && x.longOver !== 200_000 && x.longOver !== 272_000)) return null
     p.long = long
     p.longOver = x.longOver
   }
@@ -129,7 +164,7 @@ export function cleanPrice(x: any): Price | null {
 
 export function mergePrices(overrides: Price[]): Price[] {
   const map = new Map(DEFAULT_PRICES.map((p) => [p.id, p]))
-  for (const p of overrides) map.set(p.id, { ...p, custom: true })
+  for (const p of overrides) map.set(normalizeModel(p.id), { ...p, custom: true })
   return [...map.values()]
 }
 
@@ -142,7 +177,7 @@ const times = (r: Rates, k: number): Rates => ({ input: r.input * k, output: r.o
 export function indexPrices(prices: Price[], codexFast = false): Map<string, Price> {
   return new Map(prices.map((p) => {
     const k = codexFast && p.provider === 'codex' ? (p.fast ?? 1) : 1
-    return [p.id.toLowerCase(), k === 1 ? p : { ...p, ...times(p, k), long: p.long && times(p.long, p.fastLong === false ? 1 : k), fast: undefined }]
+    return [normalizeModel(p.id), k === 1 ? p : { ...p, ...times(p, k), long: p.long && times(p.long, p.fastLong === false ? 1 : k), fast: undefined }]
   }))
 }
 
@@ -154,13 +189,21 @@ export interface CostParts {
   total: number
 }
 
+function applies(b: UsageBucket, threshold: Price['longOver']) {
+  if (threshold === 100_000) return b.ctx !== 0
+  if (threshold === 200_000) return b.ctx === 2 || b.ctx === 4 || (b.provider === 'grok' && b.ctx === 3)
+  return threshold === 272_000 && b.ctx === 2
+}
+
+export interface ReportedCost { total: number; billed: true }
+
 /** Returns null when the model has no price, so callers must show it as unpriced rather than free. */
-export function costOf(b: UsageBucket, prices: Map<string, Price>): CostParts | null {
+export function costOf(b: UsageBucket, prices: Map<string, Price>): CostParts | ReportedCost | null {
   const p = prices.get(normalizeModel(b.model))
+  if (b.provider === 'grok' && b.billed !== undefined && !p?.custom) return { total: b.billed, billed: true }
   if (!p) return null
-  const floor = b.ctx === 2 ? 272_000 : b.ctx === 1 ? 100_000 : 0
-  const long = p.long && p.longOver && floor >= p.longOver ? p.long : null
-  const r: Rates = long ?? p
+  const long = p.long && applies(b, p.longOver) ? p.long : null
+  const r = long ?? (!p.custom && p.change && b.day >= p.change.day ? p.change.rates : p)
   const k = (b.fast && !(long && p.fastLong === false) ? (p.fast ?? 1) : 1) / 1e6
   const input = b.input * r.input * k
   const output = b.output * r.output * k

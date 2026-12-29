@@ -7,10 +7,11 @@ import { parseClaudeText } from '../src/core/tokens/claude'
 import { parseCodexText } from '../src/core/tokens/codex'
 import { UsageCollector } from '../src/core/tokens/collector'
 import { importLogs } from '../src/core/tokens/importer'
-import { cleanPrice, costOf, DEFAULT_PRICES, indexPrices, normalizeModel } from '../src/core/tokens/pricing'
-import { LogReader } from '../src/core/tokens/reader'
+import { cleanPrice, costOf, DEFAULT_PRICES, indexPrices, mergePrices, normalizeModel } from '../src/core/tokens/pricing'
+import { LogReader, rowProvider } from '../src/core/tokens/reader'
 import { budgetStart, budgetStep, filterBuckets, futureTokens, groupBy, rangeStart, series, totals, unknownModels, worth } from '../src/core/tokens/report'
-import type { UsageBucket, UsageRecord } from '../src/core/tokens/types'
+import { band, type UsageBucket, type UsageRecord } from '../src/core/tokens/types'
+import { parseXaiUsage, xaiUsageRequest } from '../src/core/tokens/xai'
 
 const home = fileURLToPath(new URL('./fixtures/home/', import.meta.url))
 const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]))
@@ -340,5 +341,217 @@ describe('adding log files by hand', () => {
     const good = jl(meta('s', 0), turn, rec('r1', 100, 5))
     const r = await importLogs([file('x.jsonl', `${good}{"type":"token_usage_record","payload":{"usa`)])
     expect([r.replies, r.broken]).toEqual([1, 1])
+  })
+})
+
+const extra = fileURLToPath(new URL('./fixtures/extra/', import.meta.url))
+const sample = (path: string) => new File([new Uint8Array(readFileSync(path))], path)
+const rowsOf = (text: string, path = 'renamed') => {
+  const r = new LogReader(path)
+  const rows: UsageRecord[] = []
+  for (let i = 0; i < text.length; i += 7) rows.push(...r.push(text.slice(i, i + 7)))
+  rows.push(...r.end())
+  return { rows, provider: r.provider, broken: r.broken }
+}
+
+describe('four providers against the hand calculation', () => {
+  it('counts migrated messages, rewinds, a checkpoint and a child even when files arrive backwards', async () => {
+    const files = walk(join(extra, 'gemini')).map(sample)
+    for (const order of [files, [...files].reverse()]) {
+      const r = await importLogs(order)
+      expect(r.rejected).toEqual([])
+      expect([r.replies, r.broken]).toEqual([3, 1])
+      const t = totals(r.buckets, prices)
+      expect(t).toMatchObject({ input: 65000, output: 4000, cacheRead: 158000, tokens: 227000, requests: 3 })
+      expect(t.cost).toBeCloseTo(0.3279, 10)
+      expect(r.buckets.reduce((s, b) => s + b.reasoning, 0)).toBe(900)
+      expect(r.buckets.find((b) => b.model.includes('pro'))!.project).toBe('atlas')
+      expect(r.buckets.find((b) => b.day === '2026-12-31')!.project).toBe('/Users/me/atlas')
+    }
+  })
+
+  it('ignores the Grok session totals, the copied turn and the folded child ledger', async () => {
+    const files = walk(join(extra, 'grok')).map(sample)
+    for (const order of [files, [...files].reverse()]) {
+      const r = await importLogs(order)
+      expect(r.rejected.map((f) => f.name)).toEqual([files.find((f) => f.name.includes('broken'))!.name])
+      expect(r.replies).toBe(3)
+      const t = totals(r.buckets, prices)
+      expect(t).toMatchObject({ input: 85000, output: 1800, cacheRead: 206000, cacheWrite: 21000, tokens: 313800, requests: 6, billed: 0.123, grokEstimated: true })
+      expect(t.cost).toBeCloseTo(0.43095, 10)
+      expect(r.buckets.every((b) => b.project === '/Users/me/atlas')).toBe(true)
+      const m = r.buckets.filter((b) => b.model === 'grok-4.7')
+      expect(m).toHaveLength(2)
+      expect(m.find((b) => b.billed)!.reasoning).toBe(300)
+      expect(costOf(m.find((b) => !b.billed)!, prices)!.total).toBeCloseTo(0.306, 10)
+      expect(groupBy(m, 'model', prices)[0]!.cost).toBeCloseTo(0.429, 10)
+    }
+  })
+
+  it('adds all four providers and keeps the unpriced tokens visible', async () => {
+    const r = await importLogs([...walk(home), ...walk(extra)].map(sample))
+    const t = totals(r.buckets, prices)
+    expect(t).toMatchObject({ tokens: 1_012_750, requests: 17, unpricedTokens: 150 })
+    expect(t.cost).toBeCloseTo(1.17565, 10)
+    expect(unknownModels(r.buckets, prices)).toEqual(['claude-nova-9'])
+    expect(worth(t)).toBe('partial')
+  })
+})
+
+describe('reading by content', () => {
+  const header = { sessionId: 's', projectHash: 'hash', startTime: iso(0) }
+  const msg = { id: 'm', type: 'gemini', timestamp: iso(1), model: 'gemini-4-neon', tokens: { input: 200, output: 70 } }
+  it('recognises metadata and reads pretty snapshots split within field names', () => {
+    expect(rowProvider(JSON.stringify(header))).toBe('gemini')
+    expect(rowProvider(JSON.stringify({ sessionId: 's', type: 'user' }))).toBe('claude')
+    expect(rowProvider(JSON.stringify(msg))).toBe('gemini')
+    for (const f of walk(extra).filter((p) => p.endsWith('.json') && !p.includes('broken'))) {
+      const data = read(f)
+      const provider = f.includes('gemini') ? 'gemini' : 'grok'
+      expect(rowProvider(data)).toBe(provider)
+      expect(rowsOf(data, 'something.txt')).toMatchObject({ provider, broken: 0 })
+    }
+    expect(rowsOf(JSON.stringify({ ...header, messages: [msg] }, null, 4)).rows[0]!.output).toBe(70)
+  })
+
+  it('recognises compressed and plain logs after renaming', async () => {
+    const packed = walk(home).find((name) => name.endsWith('.zst'))!
+    const logs = [new File([new Uint8Array(readFileSync(packed))], 'renamed'), new File([jl(header, msg)], 'plain.zst')]
+    const r = await importLogs(logs)
+    expect(r.rejected).toEqual([])
+    expect(new Set(r.buckets.map((b) => b.provider))).toEqual(new Set(['codex', 'gemini']))
+  })
+
+  it.each([null, 'claude'] as const)('keeps the good rows after a damaged first one (provider %s)', (provider) => {
+    const reply = (id: string) => JSON.stringify({ type: 'assistant', sessionId: 's', cwd: '/w', timestamp: '2026-12-01T10:00:00Z', requestId: 'r' + id, message: { id, model: 'claude-opus-5-6', usage: { input_tokens: 10, output_tokens: 5 } } })
+    const log = new LogReader('a.jsonl', provider)
+    const all = new UsageCollector()
+    all.addAll(log.push(`{"type":"user","mess\n${reply('a')}\n{"type":"assist\n${reply('b')}\n`))
+    all.addAll(log.end())
+    expect(all.size).toBe(2)
+    expect(log.provider).toBe('claude')
+    expect(log.broken).toBeGreaterThan(0)
+  })
+
+  it('does not take back a Gemini charge when a later copy has no counts', () => {
+    const m = { id: 'm', type: 'gemini', timestamp: '2026-12-01T10:00:00Z', model: 'gemini-3.8-flash' }
+    const log = new LogReader('x/chats/session-1.jsonl')
+    log.push([{ sessionId: 's', projectHash: 'h' }, { ...m, tokens: { input: 10, output: 5 } }, { ...m, content: 'edited' }].map((x) => JSON.stringify(x)).join('\n'))
+    expect(log.end().map((r) => [r.input, r.output])).toEqual([[10, 5]])
+  })
+
+  it('uses Grok summaries even when the browser supplies no folder names', async () => {
+    const parent = walk(extra).find((f) => f.endsWith(join('parent', 'usage.json')))!
+    const usage = new File([read(parent)], 'usage.json')
+    const summary = new File([JSON.stringify({ info: { id: 'parent', cwd: '/work' }, session_summary: '' })], 'summary.json')
+    expect((await importLogs([usage])).unverifiedGrokSessions).toBe(1)
+    for (const files of [[usage, summary], [summary, usage]]) {
+      const result = await importLogs(files)
+      expect(result.unverifiedGrokSessions).toBe(0)
+      expect(result.buckets.map((b) => b.project)).toEqual(['/work', '/work'])
+    }
+  })
+
+  it('keeps the last Gemini message even if smaller and ignores metadata totals and history edits', () => {
+    const data = jl(header, msg, { ...msg, tokens: { input: 100, cached: 80, tool: 10, output: 5, thoughts: 2 } },
+      { $patch: { updates: [{ id: 'm', content: '' }], removeIds: ['m'] } },
+      { $set: { messages: [], directories: ['/work/project'], tokens: { input: 9000 } } })
+    expect(rowsOf(data).rows).toMatchObject([{ input: 30, cacheRead: 80, output: 7, reasoning: 2, project: '/work/project' }])
+    expect(rowsOf(jl(header, msg, { ...msg, tokens: null })).rows).toEqual([])
+    expect(rowsOf(jl(header, { ...msg, timestamp: 'invalid' })).broken).toBe(1)
+    expect(rowsOf(jl(header, msg), 'tmp/' + 'f'.repeat(64) + '/chats/session-x.jsonl').rows[0]!.project).toBe('unknown')
+  })
+
+  it('prefers migrated Gemini counts over a larger legacy copy', async () => {
+    const a = new File([JSON.stringify({ ...header, messages: [msg] })], 'a')
+    const b = new File([jl(header, { ...msg, tokens: { input: 10, output: 1 } })], 'b')
+    for (const files of [[a, b], [b, a]]) expect((await importLogs(files)).buckets).toMatchObject([{ input: 10, output: 1 }])
+  })
+
+  it('keeps unrelated turns with equal amounts and distinguishes sub-millisecond times', async () => {
+    const modelUsage = { a: { inputTokens: 2, modelCalls: 1 }, b: { outputTokens: 5, modelCalls: 1 } }
+    const turn = { turnNumber: 1, endedAt: '2026-12-29T12:00:00.123456Z', modelUsage }
+    const file = (sessionId: string, patch: object) => new File([JSON.stringify({ sessionId, turns: [{ ...turn, ...patch }] })], 'file')
+    const r = await importLogs([file('a', {}), file('b', { modelUsage: { b: modelUsage.b, a: modelUsage.a } }),
+      file('c', { endedAt: '2026-12-29T12:00:00.123457Z' }), file('d', { turnNumber: 2 }),
+      file('e', { modelUsage: { ...modelUsage, a: { inputTokens: 3, modelCalls: 1 } } })])
+    expect(totals(r.buckets, prices)).toMatchObject({ input: 9, output: 20, requests: 8 })
+  })
+
+  it('recognises resumed children by summary or parent metadata, without discarding ordinary forks', async () => {
+    const session = { sessionId: 's', turns: [{ turnNumber: 1, endedAt: iso(1), modelUsage: { g: { inputTokens: 1, modelCalls: 1 } } }] }
+    const file = (data: object) => new File([JSON.stringify(data)], 'x')
+    for (const child of [{ info: { id: 's' }, session_kind: 'subagent_resume' }, { subagent_id: 's', child_session_id: 's', parent_session_id: 'p' }]) {
+      expect((await importLogs([file(session), file(child)])).buckets).toEqual([])
+    }
+    expect((await importLogs([file(session), file({ info: { id: 's', cwd: '/work' }, session_kind: 'fork' })])).replies).toBe(1)
+  })
+})
+
+describe('usage prices', () => {
+  const base: UsageBucket = { day: '2026-12-31', provider: 'grok', model: 'grok-4.7', project: 'p', ctx: 0, fast: false, input: 1e6, output: 0, cacheRead: 0, cacheWriteShort: 0, cacheWriteLong: 0, reasoning: 0, requests: 1 }
+  it('preserves old bands and prices the whole request at each provider’s threshold', () => {
+    expect([100000, 100001, 272001].map(band)).toEqual([0, 1, 2])
+    const rates = (provider: UsageBucket['provider'], model: string) => [199999, 200000, 200001, 272000, 272001].map((n) => costOf({ ...base, provider, model, ctx: band(n) }, prices)!.total)
+    expect(rates('grok', 'xai/grok-4.20-0309-reasoning')).toEqual([1.25, 2.5, 2.5, 2.5, 2.5])
+    expect(rates('gemini', 'google/gemini-3.1-pro-preview-customtools')).toEqual([2, 2, 4, 4, 4])
+    expect(rates('codex', 'gpt-6.2-sol')).toEqual([2, 2, 2, 2, 4])
+    expect(rates('claude', 'claude-haiku-5-5')).toEqual([0.5, 0.5, 0.5, 0.5, 0.5])
+    expect(normalizeModel('xai/grok-4.20-multi-agent-0309')).toBe('grok-4.20-multi-agent-0309')
+  })
+
+  it('uses the bucket day for both Flash models and leaves retired IDs unpriced', () => {
+    for (const model of ['gemini-3.6-flash', 'gemini-3.8-flash']) {
+      const b = { ...base, model, provider: 'gemini' as const, output: 1e6, cacheRead: 1e6 }
+      expect(costOf(b, prices)!.total).toBeCloseTo(4.575)
+      expect(costOf({ ...b, day: '2027-01-01' }, prices)!.total).toBeCloseTo(9.15)
+    }
+    for (const model of ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3-pro-preview']) expect(costOf({ ...base, provider: 'gemini', model }, prices)).toBeNull()
+  })
+
+  it('prices incomplete Grok figures normally and accepts a complete cost without a listed rate', () => {
+    const model = 'future'
+    const usage = { inputTokens: 1000, modelCalls: 1, costUsdTicks: 100 }
+    const parse = (u: object) => rowsOf(JSON.stringify({ sessionId: 's', turns: [{ turnNumber: 1, endedAt: iso(0), modelUsage: { [model]: u } }] })).rows[0]!
+    for (const change of [{ costIsPartial: true }, { usageIsIncomplete: true }, { costUsdTicks: 0 }, { costUsdTicks: -1 }]) expect(parse({ ...usage, ...change }).billed).toBeUndefined()
+    const b = { ...base, model, billed: parse(usage).billed }
+    expect(costOf(b, prices)!.total).toBe(1e-8)
+    expect(unknownModels([b], prices)).toEqual([])
+    expect(groupBy([b], 'model', prices)[0]!.priced).toBe(true)
+    expect(unknownModels([b, { ...b, billed: undefined }], prices)).toEqual(['future'])
+  })
+
+  it('gives custom prices priority over bills and date changes', () => {
+    for (const model of ['grok-4.7', 'gemini-3.8-flash']) {
+      const p = cleanPrice({ ...prices.get(model)!, input: 9 })!
+      const custom = indexPrices(mergePrices([p]))
+      expect(costOf({ ...base, provider: p.provider, model, day: '2027-02-01', billed: 3 }, custom)!.total).toBe(9)
+    }
+  })
+})
+
+describe('xAI daily costs', () => {
+  it('builds a UTC management request for a single team', () => {
+    const start = new Date('2026-12-01T01:00:00+01:00')
+    const end = new Date('2027-01-01T00:00:00Z')
+    const r = xaiUsageRequest('a/b', 'example', start, end)
+    expect(r.method).toBe('POST')
+    expect(r.url).toBe('https://management-api.x.ai/v1/billing/teams/a%2Fb/usage')
+    expect(r.headers.Authorization).toBe('Bearer example')
+    expect(JSON.parse(r.body)).toEqual({ analyticsRequest: {
+      timeRange: { startTime: '2026-12-01 00:00:00', endTime: '2027-01-01 00:00:00', timezone: 'Etc/GMT' },
+      timeUnit: 'TIME_UNIT_DAY', values: [{ name: 'usd', aggregation: 'AGGREGATION_SUM' }], groupBy: ['description'], filters: [],
+    } })
+    expect(() => xaiUsageRequest('', 'example', start, end)).toThrow()
+    expect(() => xaiUsageRequest('team', '', start, end)).toThrow()
+  })
+
+  it('sums descriptions, warns on truncation and never invents token counts', () => {
+    const series = (name: string, values: number[]) => ({ group: [name], groupLabels: ['description'], dataPoints: [{ timestamp: '2026-12-01 00:00:00', values }] })
+    const r = parseXaiUsage({ timeSeries: [series('A', [1.2]), series('B', [0.3])], limitReached: true })
+    expect(r).toMatchObject({ ok: true, data: { cost: [{ day: '2026-12-01', usd: 1.5 }], buckets: [], limitReached: true }, note: expect.stringMatching(/incomplete/) })
+    expect(parseXaiUsage({ timeSeries: [] })).toMatchObject({ ok: true, data: { cost: [], buckets: [] } })
+    expect(parseXaiUsage({ timeSeries: [series('A', [])] }).ok).toBe(false)
+    expect(parseXaiUsage({}).ok).toBe(false)
   })
 })

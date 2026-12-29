@@ -14,11 +14,15 @@ export interface Totals {
   requests: number
   /** Dollars for priced models only. */
   cost: number
+  /** Portion of cost reported by xAI. */
+  billed: number
+  /** Standard rates may understate the cost of long prompts in Grok turns. */
+  grokEstimated: boolean
   /** Tokens on models that have no price. Shown next to the cost, never hidden in it. */
   unpricedTokens: number
 }
 
-export const zero = (): Totals => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: 0, requests: 0, cost: 0, unpricedTokens: 0 })
+export const zero = (): Totals => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tokens: 0, requests: 0, cost: 0, billed: 0, grokEstimated: false, unpricedTokens: 0 })
 
 export function addTo(t: Totals, b: UsageBucket, prices: Map<string, Price>) {
   const cw = b.cacheWriteShort + b.cacheWriteLong
@@ -30,8 +34,12 @@ export function addTo(t: Totals, b: UsageBucket, prices: Map<string, Price>) {
   t.tokens += tokens
   t.requests += b.requests
   const cost = costOf(b, prices)
-  if (cost) t.cost += cost.total
-  else t.unpricedTokens += tokens
+  if (!cost) t.unpricedTokens += tokens
+  else {
+    t.cost += cost.total
+    if ('billed' in cost) t.billed += cost.total
+    else if (b.provider === 'grok') t.grokEstimated = true
+  }
 }
 
 export function rangeStart(range: Range, now = new Date()): string {
@@ -63,7 +71,7 @@ export function groupBy(buckets: UsageBucket[], dim: Dimension, prices: Map<stri
       map.set(name, t)
     }
     addTo(t, b, prices)
-    if (!prices.has(normalizeModel(b.model))) t.priced = false
+    if (t.unpricedTokens) t.priced = false
   }
   return [...map.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens)
 }
@@ -108,7 +116,7 @@ export function unknownModels(buckets: UsageBucket[], prices: Map<string, Price>
   const s = new Set<string>()
   for (const b of buckets) {
     const n = normalizeModel(b.model)
-    if (!prices.has(n)) s.add(n)
+    if (!costOf(b, prices)) s.add(n)
   }
   return [...s].sort()
 }

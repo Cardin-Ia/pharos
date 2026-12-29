@@ -54,14 +54,19 @@ export function seedDemo() {
 
 function buckets(): UsageBucket[] {
   const out: UsageBucket[] = []
-  const mix = [['claude', 'claude-opus-5-6', 'uploader', 1], ['claude', 'claude-sonnet-5-6', 'compilers', 0.7], ['codex', 'gpt-6.2-sol', 'uploader', 0.55], ['claude', 'claude-haiku-5-5', 'site', 0.4]] as const
+  const mix = [
+    ['claude', 'claude-opus-5-6', 'uploader', 1], ['claude', 'claude-sonnet-5-6', 'compilers', 0.7],
+    ['codex', 'gpt-6.2-sol', 'uploader', 0.55], ['claude', 'claude-haiku-5-5', 'site', 0.4],
+    ['gemini', 'gemini-3.8-flash', 'site', 0.6], ['grok', 'grok-4.7', 'compilers', 0.5],
+    ['claude', 'claude-nova-9', 'site', 0.15],
+  ] as const
   for (let i = 0; i < 90; i++) {
     const d = day0() - i * D
     const weekend = [0, 6].includes(new Date(d).getDay()) ? 0.35 : 1
     mix.forEach(([provider, model, project, w], m) => {
       const k = rnd(i * 7 + m * 13 + 3) * w * weekend
       if (k < 0.1) return
-      out.push({ day: localDay(d + 12 * H), provider, model, project, ctx: 0, fast: false, input: Math.round(k * 90_000), output: Math.round(k * 62_000), cacheRead: Math.round(k * 6_400_000), cacheWriteShort: Math.round(k * 310_000), cacheWriteLong: 0, reasoning: 0, requests: Math.round(k * 130) + 1 })
+      out.push({ day: localDay(d + 12 * H), provider, model, project, ctx: 0, fast: false, input: Math.round(k * 90_000), output: Math.round(k * 62_000), cacheRead: Math.round(k * 6_400_000), cacheWriteShort: provider === 'gemini' || provider === 'grok' ? 0 : Math.round(k * 310_000), cacheWriteLong: 0, reasoning: 0, requests: Math.round(k * 130) + 1 })
     })
   }
   return out

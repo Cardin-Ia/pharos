@@ -1,0 +1,3 @@
+{"sessionId":"child","projectHash":"abc","startTime":"2027-01-01T12:00:00","kind":"subagent","subagentMetadata":{"agentName":"review","parentSessionId":"main"}}
+{"type":"gemini","id":"third","timestamp":"2027-01-01T12:05:00","content":"","model":"gemini-3.1-pro-preview","tokens":{"input":200000,"output":1500,"cached":150000,"thoughts":500,"tool":1000,"total":203000}}
+{"type":"gemini","id":"cut","tokens":{"input":
