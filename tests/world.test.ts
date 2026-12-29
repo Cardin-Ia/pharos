@@ -8,7 +8,7 @@ import type { Weather } from '../src/core/weather'
 import { patchSaved } from '../src/store/persist'
 import { useSettings } from '../src/store/settings'
 import { airNow, drift, FAIR, overcast, sheetLight } from '../src/world/air'
-import { courses, echoes, PER_HOUR, raysOf, tideOf, waterLine } from '../src/world/day'
+import { courses, echoes, PER_HOUR, perHour, raysOf, tideOf, waterLine } from '../src/world/day'
 import { focusing } from '../src/world/focus'
 import { lampHue, lightOf } from '../src/world/light'
 import { moonAge, skyOf, STALE, windOf } from '../src/world/sky'
@@ -182,5 +182,18 @@ describe('its settings', () => {
   it('stay as they were picked', () => {
     const world = { lamp: false, weather: true, focus: false, day: true }
     expect(patchSaved({ settings: { rev: 'x', version: 1, state: { world } } }, useSettings, {}).settings!.state).toMatchObject({ world })
+  })
+})
+
+describe('the radar on any screen', () => {
+  it('has everything it counts in the picture, and keeps an hour as long as a ring says', () => {
+    for (const shape of [0.3, 390 / 844, 0.75, 1, 1.2, 1360 / 900, 21 / 9, 3.6]) {
+      const [a, wide] = courses(shape), hour = perHour(shape)
+      for (const e of echoes(Array.from({ length: 30 }, (_, i) => ({ id: `x${i}`, at: now + (i % 12 + 0.95) * H, due: false })), now)) for (const h of [e.hours, 11, 12]) {
+        const x = 0.76 * shape * 900 + Math.cos(a + e.from * wide) * h * hour, y = 0.66 * 900 + Math.sin(a + e.from * wide) * h * hour
+        expect(Math.min(x, shape * 900 - x, y, 900 - y), `${shape} ${h}`).toBeGreaterThan(8)
+      }
+    }
+    expect(perHour(1360 / 900)).toBe(PER_HOUR); expect(perHour(390 / 844)).toBeLessThan(PER_HOUR)
   })
 })

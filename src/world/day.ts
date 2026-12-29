@@ -25,10 +25,12 @@ export function echoes(all: Ahead[], now: number): Echo[] {
 /** Where the radar's middle is, as in its shader, and how far away an hour is. The picture is always 900 high. */
 const MIDDLE = [0.76, 0.66] as const
 export const PER_HOUR = 75
+/** How far away an hour is on a screen of this shape. A narrow one has no room for all twelve at full size, so there everything moves closer together. */
+export const perHour = (shape: number) => Math.min(PER_HOUR, (Math.hypot(MIDDLE[0] * shape * 900, MIDDLE[1] * 900) * 0.86) / REACH)
 /** The courses on which even the furthest thing is still on a screen of this shape: the first angle, and how far it is to the last. */
 export function courses(shape: number): [start: number, wide: number] {
   const w = shape * 900, x = MIDDLE[0] * w, y = MIDDLE[1] * 900
-  const far = Math.min(REACH * PER_HOUR, Math.hypot(x, y) * 0.86) + 14
+  const far = REACH * perHour(shape) + 14
   const seen = (a: number) => { const px = x + Math.cos(a) * far, py = y + Math.sin(a) * far; return px > 14 && px < w - 14 && py > 14 && py < 886 }
   // From the furthest corner outwards both ways, for as long as it is in view.
   const corner = Math.PI + Math.atan2(y, x)
