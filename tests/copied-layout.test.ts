@@ -57,3 +57,9 @@ it('settings go to the widget on the page that was named, and nowhere when it is
   l().setWidget(id, { title: 'Copy' }, copy.id); expect([set(mine.id), set(copy.id)]).toEqual([undefined, { title: 'Copy' }])
   l().setWidget(id, { title: 'None' }, 'gone'); expect([set(mine.id), set(copy.id)]).toEqual([undefined, { title: 'Copy' }])
 })
+
+it('makes an import leave the keys out and say so', async () => {
+  const { planImport } = await import('../src/ui/io')
+  const p = planImport({ app: 'pharos', version: 1, settings: { clock24: true, keys: { today: 'a+' } } })
+  expect(p.settings).toEqual({ clock24: true }); expect(p.left).toContain('1 setting')
+})

@@ -172,6 +172,21 @@ describe('keys that came later', () => {
   })
 })
 
+describe('a key that cannot be pressed', () => {
+  it('is refused, and one that was saved already does no harm', async () => {
+    const { capsOf, cleanKeys, keyFor, keyFrom, keyText, pressed } = await import('../src/core/keys')
+    for (const bad of ['a+', '+a', 'mod+', 'shift+', 'mod+mod+k', 'k+mod', 'a b', ' ', 'A long word', 'ab+c', 7, null, {}]) {
+      const mine = { today: bad } as never
+      expect(cleanKeys(mine), String(bad)).toEqual({}); expect(keyFor('today', mine)).toBe('a'); expect(keyFrom('a', mine)).toBe('today')
+    }
+    for (const k of ['a+', '', '+', 'mod+', '++', 'mod++']) expect(() => [keyText(k, true), capsOf(k)]).not.toThrow()
+    // Whatever a keyboard sends can still be chosen, in any language.
+    const hit = (key: string, o = {}) => pressed({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o })!
+    for (const k of [hit('+'), hit('?'), hit('ü'), hit('ж'), hit('+', { ctrlKey: true, altKey: true }), hit('K', { shiftKey: true }), hit('Ä', { ctrlKey: true, altKey: true, shiftKey: true })]) expect(cleanKeys({ today: k }), k).toEqual({ today: k })
+    expect(cleanKeys({ today: '' })).toEqual({ today: '' })
+  })
+})
+
 describe('the weather of a day', () => {
   const w = { now: { temp: 21, feels: 21, code: 0, wind: 1, humidity: 50, day: true }, today: { hi: 24, lo: 12, rain: 10, sunrise: 0, sunset: 0 }, hours: [], days: [{ day: '2026-06-10', hi: 24, lo: 12, code: 0, rain: 10 }, { day: '2026-06-11', hi: 15, lo: 9, code: 63, rain: 80 }] }
   it('is what it is like now for as long as that is fresh', () => {

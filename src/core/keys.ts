@@ -15,7 +15,11 @@ export function pressed(e: { key: string; ctrlKey: boolean; metaKey: boolean; al
 }
 /** These came later. Someone may have given their key to something else by then, and that stays. */
 const LATER: readonly string[] = ['today', 'shortcuts'] satisfies KeyId[]
-export const keyFor = (id: KeyId, mine: KeyMap): string => mine[id] ?? (LATER.includes(id) && Object.entries(mine).some(([o, k]) => o !== id && k === KEYS[id].key) ? '' : KEYS[id].key)
+/** Something that can be pressed: one sign or the name of a key, with the modifiers in front of it. Empty means that it has no key. */
+export const isKey = (k: unknown): k is string => typeof k === 'string' && k.length <= 24 && (k === '' || /^(mod\+)?(alt\+)?(shift\+)?([^\s]|[a-z][a-z\d]+)$/u.test(k))
+/** One that was saved and is no key at all counts as none, so the first one is back. */
+const own = (id: KeyId, mine: KeyMap) => (isKey(mine[id]) ? mine[id] : undefined)
+export const keyFor = (id: KeyId, mine: KeyMap): string => own(id, mine) ?? (LATER.includes(id) && Object.entries(mine).some(([o, k]) => o !== id && k === KEYS[id].key) ? '' : KEYS[id].key)
 export const keyFrom = (what: string, mine: KeyMap) => (Object.keys(KEYS) as KeyId[]).find((id) => keyFor(id, mine) === what)
 /** Keys that mean something else already: Escape closes, digits go to pages, Tab and Enter move and press. */
 export const taken = (k: string) => {
@@ -27,12 +31,12 @@ export const taken = (k: string) => {
   return /^alt\+(shift\+)?[defhtv]$/.test(k)
 }
 /** "mod+k" as the keys it takes. Plus is a key too. */
-export const capsOf = (k: string) => { const l = k.replace(/\+\+$|^\+$/, (x) => (x === '+' ? 'plus' : '+plus')).split('+'); return l.map((x) => (x === 'plus' ? '+' : x)) }
+export const capsOf = (k: string) => { const l = k.replace(/\+\+$|^\+$/, (x) => (x === '+' ? 'plus' : '+plus')).split('+'); return l.filter(Boolean).map((x) => (x === 'plus' ? '+' : x)) }
 export const keyText = (k: string, mac: boolean) => capsOf(k).map((x) => (x === 'mod' ? (mac ? 'Cmd' : 'Ctrl') : x.length === 1 ? x.toUpperCase() : x[0]!.toUpperCase() + x.slice(1))).join(' ')
 /** Keys from a file: only for things that exist, and never two for the same. */
 export function cleanKeys(o: unknown): KeyMap {
   const out: KeyMap = {}
-  if (o && typeof o === 'object') for (const id of Object.keys(KEYS) as KeyId[]) { const v = (o as KeyMap)[id]; if (typeof v === 'string' && v.length <= 24 && (v === '' || !taken(v))) out[id] = v }
+  if (o && typeof o === 'object') for (const id of Object.keys(KEYS) as KeyId[]) { const v = (o as KeyMap)[id]; if (isKey(v) && (v === '' || !taken(v))) out[id] = v }
   // One of its own that is already something else goes back to how it was. That can free or take another, so it looks again.
   for (let again = true; again;) {
     again = false
