@@ -8,7 +8,7 @@ import { fillHeaders } from '../src/core/secrets'
 import type { Action, Mode } from '../src/core/types'
 import { MAY } from '../src/link/words'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
-import { createDeckRegistry, type DeckSource } from './deck'
+import { createDeckRegistry, createOrigins } from './deck'
 import { jsonFile } from './files'
 import { createAsk } from './ask'
 import { createGmail } from './gmail'
@@ -46,9 +46,8 @@ function start() {
   const openUrl = (raw: unknown) => { const u = typeof raw === 'string' && safeUrl(raw); if (u) void shell.openExternal(u) }
   const get = ((url: string, init?: RequestInit) => net.fetch(url, init)) as typeof fetch
 
-  /** Where a press really came from. The page only repeats the id, so main remembers the rest for a moment. */
-  const origins = new Map<string, { source: DeckSource; until: number }>()
-  const from = (id: string, source: DeckSource) => origins.set(id, { source, until: Date.now() + 10_000 })
+  const origins = createOrigins()
+  const { from } = origins
   const errands = createErrands((x) => windows.send('main', 'verb', x))
 
   const parts = createParts({
@@ -161,10 +160,9 @@ function start() {
     'pop.open': (_, show, size) => windows.pop(show, size),
     'pop.close': (_, show) => windows.closePop(show),
     solid: (role, on) => windows.solid(role, on === true),
-    'deck.begin': (_, id: string, half?: 'off') => {
-      const o = origins.get(id)
-      origins.delete(id)
-      return deck.begin(id, o && o.until > Date.now() ? o.source : 'local', half === 'off' ? 'off' : undefined)
+    'deck.begin': (_, id: string, half?: 'off', via?: unknown) => {
+      const source = origins.take(id, via)
+      return source ? deck.begin(id, source, half === 'off' ? 'off' : undefined) : { ok: false, error: 'That press came too late. Try again.' }
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
     'media.send': (_, cmd, value) => parts.media.send(cmd, value),

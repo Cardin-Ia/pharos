@@ -5,6 +5,23 @@ import type { Action, Step } from '../src/core/types'
 import type { Platform, Result } from '../src/platform/types'
 
 /** Main supplies the actual binding that fired. Never take a source from the page. */
+/**
+ * Where a press really came from. The page only repeats the id, so main remembers the rest for a moment. A press that came
+ * from elsewhere and turns up too late is refused, so it never counts as one made here.
+ */
+export function createOrigins(now = Date.now, lasts = 10_000) {
+  const all = new Map<string, { source: DeckSource; until: number }>()
+  return {
+    from: (id: string, source: DeckSource) => void all.set(id, { source, until: now() + lasts }),
+    take(id: string, via: unknown): DeckSource | null {
+      const o = all.get(id)
+      all.delete(id)
+      if (o && o.until > now()) return o.source
+      return via === undefined || via === null ? 'local' : null
+    },
+  }
+}
+
 export type DeckSource = 'local' | { kind: 'phone'; id: string } | { kind: 'hotkey'; id: string; keys: string }
 
 interface Dependencies {

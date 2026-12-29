@@ -94,3 +94,23 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *What each mode shows* is chosen for each mode by itself. The small preview of the dashboard opens in place.
 - *Links to apps* come from a fixed list of kinds of address. Anything else is refused.
 - *Mini player.* The bar, the small window and the widget are three views of one player, so none of them can be out of step.
+
+**Phase 5, decided along the way**
+
+- *Sharing a button* also shares what it runs, because that is what the deck on a phone is for. A press from a paired device on a button with a command, a script or a file still asks at the computer first. That can be switched off for each button. Known destructive steps always ask.
+- *Where a press came from* is remembered in the desktop part and not by the page. One that turns up late is refused.
+- *A rule that presses buttons* can only be switched on from a phone when each of those buttons is shared and needs no question. Switching off always works.
+- *A website in a browser* needs its own switch on the computer, over the Wi-Fi as well. The question that comes up lists everything a device will see and may do.
+- *Added means saved.* A phone says "added" only after the computer has written it down.
+- *Removing a device* holds at once. If the disk refuses, saving is tried again and Settings says so.
+- *Old phones* have to be paired once more, because the link is encrypted now.
+
+**Phase 6, decided along the way**
+
+- *The scenes follow the day.* The lamp shows how urgent the most urgent thing is, the sky follows the weather at the saved place, and radar, aurora and sea chart show real appointments and use. Where there is nothing true to show, nothing is drawn. Each of the four has a switch.
+- *Focus* slows the scene down and dims what is around it.
+- *Codes* carry a theme or a layout. Opening one shows a preview and asks. A code can never bring a button that runs something, a key or an address.
+- *Sounds* are made on the device, without files, and are off at first.
+- *Dressing a widget.* Each one can have its own color, fade, photo, letters and corners. The ink is picked by contrast, at least 4.5 to 1 for any color. The Aesthetic theme deals out pastels by kind of widget.
+- *Three more themes* came with it: Aesthetic, Harbor Arcade and Ferry Ticket.
+- *A model for the command bar* is off until there is a key. Local answers come first, a question is only sent with its own button, and an answer is only a suggestion until it is saved. It cannot run anything.

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { findAction, halfOf, mustConfirm } from '../core/actions'
+import { asksPhone, findAction } from '../core/actions'
 import type { Slot } from '../core/types'
 import { describeWeather } from '../core/weather'
 import { dayKey } from '../core/numbers'
@@ -22,6 +22,7 @@ import { alsoDated, alsoOn } from './everyday'
 import { refresh } from './feeds'
 import { frontPage, keyNow } from './keys'
 import { command, listen, nowOn } from './player'
+import { quietly } from './recorder'
 import { runAction, slideAction } from './run'
 
 /** What became of a press from a paired device, for a moment. The device shows it on the key. */
@@ -92,7 +93,7 @@ async function press(id: string) {
   // One that is still running, or waiting for a yes, is not started a second time.
   if (!a || useDoing.getState()[id] === 'busy' || useDoing.getState()[id] === 'asks') return
   const say = (d?: Doing) => useDoing.setState((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== id)), ...(d && { [id]: d }) }), true)
-  say(mustConfirm({ ...a, steps: halfOf(a, a.off && keyNow(a)?.on ? 'off' : undefined) }) ? 'asks' : 'busy')
+  say(asksPhone(a) ? 'asks' : 'busy')
   const ok = await runAction(id, 'phone').catch(() => false)
   say(ok ? 'ok' : 'no')
   setTimeout(() => say(), 1500)
@@ -136,7 +137,11 @@ export async function obey(v: Verb, until = Infinity): Promise<string | null> {
 
 /** Runs where the engine runs. Tells paired devices what changed, and does what they ask. */
 export function servePhones() {
-  platform.on('verb', ({ verb, until }) => obey(verb, until))
+  platform.on('verb', async ({ verb, until }) => {
+    // Nobody at this computer did it, so it does not end up in what they are recording.
+    const loud = quietly()
+    try { return await obey(verb, until) } finally { loud() }
+  })
   platform.on('joined', (name) => toast(`${name} is paired. You can remove it in Settings, under Phone.`, 'good'))
   if (!caps.phone) return
   let soon: ReturnType<typeof setTimeout> | null = null

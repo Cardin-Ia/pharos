@@ -108,7 +108,7 @@ export interface Platform {
     /** The deck as it is now. An approval for a button that changed or went away ends here. */
     sync(actions: Action[]): void
     /** `half` is for a switch with steps for on and for off. */
-    begin(actionId: string, half?: 'off'): Promise<Result<string>>
+    begin(actionId: string, half?: 'off', /** When it was not pressed here. */ via?: 'phone' | 'hotkey'): Promise<Result<string>>
     runStep(run: string, index: number): Promise<Result<string>>
   }
   /** A request of a connection. The keys it names are put in on the way out. */

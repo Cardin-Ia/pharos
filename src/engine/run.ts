@@ -166,7 +166,7 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
   let run = ''
   if (native) {
     // The desktop side keeps its own copy of approved steps and asks about destructive ones itself.
-    const r = await platform.deck.begin(a.id, half)
+    const r = await platform.deck.begin(a.id, half, from === 'phone' || from === 'hotkey' ? from : undefined)
     if (!r.ok) { if (r.error) toast(r.error, 'bad'); return false }
     run = r.data
   }

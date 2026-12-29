@@ -22,7 +22,7 @@ const bridge: Platform = {
   secrets: { set: (n, v) => call('secrets.set', n, v), clear: (n) => call('secrets.clear', n), present: () => call('secrets.present') },
   deck: {
     approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
-    begin: (id, half) => call('deck.begin', id, half), runStep: (run, i) => call('deck.runStep', run, i),
+    begin: (id, half, via) => call('deck.begin', id, half, via), runStep: (run, i) => call('deck.runStep', run, i),
   },
   signIn: (link, source, client, secret) => call('signIn', link, source, client, secret),
   finishSignIn: (link, remember) => call('finishSignIn', link, remember),

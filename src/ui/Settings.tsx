@@ -322,7 +322,7 @@ function Phone() {
       {p?.unsaved && <p className="warn" role="alert">A device was removed, but that could not be saved yet. It has no access now. If Pharos is closed before this message goes away, it gets its access back at the next start. Pharos keeps trying. Is the disk full?</p>}
       {!!p?.devices.length && <ul className="plain">{p.devices.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.here ? 'Connected now' : `Last seen ${new Date(x.lastSeen).toLocaleString()}`}{x.kind === 'web' && ', the website in a browser'}</small></span><Button small onClick={() => void platform.phone.revoke(x.id).catch(() => {}).then(() => load())}>Remove</Button></li>)}</ul>}
       <p className="fine"><b>What a paired device gets.</b> {MAY.sees} {MAY.does}</p>
-      <p className="fine">Shared buttons are the ones you saved and marked "Show on paired phones". A device cannot see what a button does, change it, or add one. Anything destructive still asks on this computer.</p>
+      <p className="fine">Shared buttons are the ones you saved and marked "Show on paired phones". A device cannot see what a button does, change it, or add one. Commands, scripts and files ask on this computer first, unless you turned that off for the button. Anything destructive always asks.</p>
       <p className="fine">What goes back and forth is encrypted with a key only that device has, so nobody else on the Wi-Fi can read it or send it again. The page itself comes from this computer without a certificate. Somebody who controls the network could change it on its way, so use this at home and not on a stranger's Wi-Fi.</p>
     </>
   )

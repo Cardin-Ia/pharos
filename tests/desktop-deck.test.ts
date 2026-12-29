@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDeckRegistry, type DeckSource } from '../electron/deck'
+import { createDeckRegistry, createOrigins, type DeckSource } from '../electron/deck'
 import { fingerprint } from '../src/core/actions'
 import type { Action, Step } from '../src/core/types'
 import type { Result } from '../src/platform/types'
@@ -331,5 +331,21 @@ describe('desktop deck runs', () => {
     expect(await deck.runStep(await start(), 0)).toEqual(success)
     expect(execute).toHaveBeenLastCalledWith(first)
     expect(execute).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('where a press came from', () => {
+  it('never takes a late press from a phone or a hotkey for one made here', () => {
+    let t = 0
+    const o = createOrigins(() => t)
+    const phone: DeckSource = { kind: 'phone', id: 'a' }
+    o.from('a', phone); expect(o.take('a', 'phone')).toEqual(phone)
+    // It counts once.
+    expect(o.take('a', 'phone')).toBeNull()
+    o.from('a', phone); t = 10_001; expect(o.take('a', 'phone')).toBeNull()
+    expect(o.take('b', 'hotkey')).toBeNull(); expect(o.take('a', 'something')).toBeNull()
+    expect(o.take('a', undefined)).toBe('local')
+    // While one is under way, a click here is treated as the stricter of the two.
+    o.from('a', phone); expect(o.take('a', undefined)).toEqual(phone)
   })
 })
