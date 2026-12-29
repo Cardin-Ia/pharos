@@ -18,10 +18,10 @@ export const alone = () => performance.now() - touched
 
 /** Share of full sharpness that this device has shown it can draw. Shared, so a new scene does not have to find out again. */
 export const sharp = { now: 1 }
-const STEPS = [1, 0.75, 0.55]
+const STEPS = [1, 0.78, 0.6, 0.45]
 
 /** The most pixels per point worth drawing. */
-export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState().performance === 'high' ? 2 : 1.35) * sharp.now
+export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState().performance === 'high' ? 2 : 1.75) * sharp.now
 
 /**
  * Calls `draw` as often as is useful: up to 60 times a second while someone is there, slower when nobody has touched

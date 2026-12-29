@@ -8,7 +8,7 @@ import { daylight, hourNow } from './daylight'
 import { NOISE } from './glsl'
 import { pulse, since } from './pace'
 import { Scene } from './Scene'
-import { House, Landing, rock, Tower, useStone } from './tower'
+import { rock, Tower, useStone } from './tower'
 
 /** The lamp's height above the sea. Everything else is placed around it. */
 const LAMP = new THREE.Vector3(0, 11.35, 0)
@@ -30,8 +30,6 @@ vec3 sky(vec3 d) {
   float to = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(vec2(side * 0.7, -1.0)));
   c = mix(c, glow, warm * exp(-h * 13.0) * (0.12 + 0.88 * to * to * to));
   float cloud = smoothstep(0.52, 0.82, fbm(vec2(d.x / (h + 0.16) * 1.1 + t * 0.006, 3.0 / (h + 0.16) * 0.5)));
-  float az = atan(d.x, -d.z); float far = 0.004 + 0.03 * pow(noise(vec2(az * 5.0 + 3.0, 1.0)), 1.6) + 0.006 * noise(vec2(az * 31.0, 2.0)); float near = 0.002 + 0.024 * pow(noise(vec2(az * 8.0 + 20.0, 5.0)), 2.2);
-  c = mix(c, mix(low, top, 0.3), smoothstep(0.0012, 0.0, h - far) * 0.55); c = mix(c, mix(low, top, 0.62), smoothstep(0.0012, 0.0, h - near) * 0.75);
   c = mix(c, mix(low, glow, 0.35 * warm), cloud * smoothstep(0.02, 0.16, h) * smoothstep(0.7, 0.25, h) * (0.5 + 0.2 * (1.0 - dark)));
   return c;
 }`
@@ -44,9 +42,9 @@ function Sky({ u }: { u: U }) {
     fragmentShader: `varying vec3 d; ${SKY}
     void main() {
       vec3 n = normalize(d); vec3 c = sky(n);
-      vec2 g = vec2(atan(n.x, -n.z), asin(n.y)) * 105.0; float s = hash(floor(g)); vec2 town = vec2(atan(n.x, -n.z) * 230.0, n.y * 260.0); vec2 lot = floor(town); vec2 lamp2 = fract(town) - 0.5 - 0.5 * (vec2(hash(lot + 3.0), hash(lot + 5.0)) - 0.5); float village = smoothstep(0.52, 0.74, noise(vec2(lot.x * 0.05, 9.0))); c += stars * mix(vec3(1.0, 0.7, 0.36), vec3(0.8, 0.95, 1.0), step(0.8, hash(lot + 8.0))) * step(0.72, hash(lot + 40.0)) * village * step(n.y, 0.011 * village) * step(0.0005, n.y) * smoothstep(0.24, 0.04, length(lamp2)) * (0.42 + 0.2 * sin(t * 1.7 + hash(lot) * 60.0)); vec2 at = fract(g) - 0.5 - 0.3 * (vec2(hash(floor(g) + 7.0), hash(floor(g) + 13.0)) - 0.5);
+      vec2 g = vec2(atan(n.x, -n.z), asin(n.y)) * 105.0; float s = hash(floor(g)); vec2 at = fract(g) - 0.5 - 0.3 * (vec2(hash(floor(g) + 7.0), hash(floor(g) + 13.0)) - 0.5);
       c += stars * step(0.955, s) * smoothstep(0.16, 0.02, length(at)) * (0.55 + 0.45 * sin(t * (0.5 + 2.0 * s) + s * 400.0)) * smoothstep(0.03, 0.3, n.y) * (s - 0.94) * 16.0;
-      float o = dot(n, orb); vec3 mr = normalize(cross(orb, vec3(0.0, 1.0, 0.0))); vec3 mu = cross(mr, orb); vec2 mq = vec2(dot(n, mr), dot(n, mu)) / 0.0165; float md = length(mq); float face = 0.74 + 0.26 * smoothstep(0.35, 0.7, fbm(mq * 1.5 + 4.0)) - 0.16 * smoothstep(0.55, 0.75, noise(mq * 3.7 + 11.0)); face *= mix(1.0, 0.45 + 0.55 * smoothstep(-1.1, 0.25, dot(mq, vec2(0.75, 0.55)) + 0.2), dark); c = mix(c, mix(orbColor, orbColor * face, dark), smoothstep(1.0, 0.965, md) * orbUp) + orbColor * orbUp * (pow(max(o, 0.0), 1400.0) * 0.26 + pow(max(o, 0.0), 160.0) * 0.1);
+      float o = dot(n, orb); vec3 mr = normalize(cross(orb, vec3(0.0, 1.0, 0.0))); vec3 mu = cross(mr, orb); vec2 mq = vec2(dot(n, mr), dot(n, mu)) / 0.0165; float md = length(mq); float face = 0.86 + 0.14 * smoothstep(0.25, 0.75, noise(mq * 1.25 + 4.0)); face *= mix(1.0, 0.45 + 0.55 * smoothstep(-1.1, 0.25, dot(mq, vec2(0.75, 0.55)) + 0.2), dark); c = mix(c, mix(orbColor, orbColor * face, dark), smoothstep(1.0, 0.965, md) * orbUp) + orbColor * orbUp * (pow(max(o, 0.0), 1400.0) * 0.26 + pow(max(o, 0.0), 160.0) * 0.1);
       gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }`,
   }), [u])
@@ -73,26 +71,21 @@ function Sea({ u }: { u: U }) {
         w = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
       fragmentShader: `varying vec3 w; uniform vec3 deep, lamp; uniform vec2 turn; uniform float power; ${SKY}
-      // Waves with sharp tops and wide hollows, each smaller set turned a little from the last.
-      float crest(vec2 p) { float a = 1.0 - abs(2.0 * noise(p) - 1.0); return a * a; }
-      float swell(vec2 p) {
-        p *= vec2(0.62, 1.0); float s = 0.0, a = 0.62; vec2 q = p * 0.27; float go = t * 0.17;
-        for (int i = 0; i < 5; i++) { s += a * crest(q + vec2(go, go * 0.6)); q = mat2(1.52, 1.18, -1.18, 1.52) * q; go *= -1.42; a *= 0.47; }
-        return s;
-      }
+      // A calm sea: long, low swell with a fine ripple on top.
+      float swell(vec2 p) { p *= vec2(0.5, 1.0); return noise(p * 0.3 + vec2(t * 0.1, t * 0.2)) + 0.42 * noise(p * 0.9 + vec2(-t * 0.16, t * 0.3)) + 0.17 * noise(p * 2.6 + vec2(t * 0.24, t * 0.42)) + 0.06 * noise(p * 6.5 + vec2(-t * 0.4, t * 0.6)); }
       void main() {
         vec3 v = cameraPosition - w; float far = length(v); v /= far;
-        float e = 0.035 + far * 0.0035; float soft = 1.0 / (1.0 + far * 0.012);
-        float h = swell(w.xz); vec3 n = normalize(vec3((h - swell(w.xz + vec2(e, 0.0))) / e * 0.36 * soft, 1.0, (h - swell(w.xz + vec2(0.0, e))) / e * 0.36 * soft));
+        float e = 0.03 + far * 0.0025; float soft = 0.42 / (1.0 + far * 0.004);
+        float h = swell(w.xz); vec3 n = normalize(vec3((h - swell(w.xz + vec2(e, 0.0))) / e * 0.4 * soft, 1.0, (h - swell(w.xz + vec2(0.0, e))) / e * 0.4 * soft));
         float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 r = reflect(-v, n); r.y = abs(r.y);
-        vec3 c = mix(deep * (0.62 + 0.5 * h) + low * 0.12 * smoothstep(0.7, 1.15, h), sky(r), clamp(fres * 0.92, 0.0, 1.0));
+        vec3 c = mix(deep * (0.8 + 0.25 * h), sky(r), clamp(fres * 0.92, 0.0, 1.0));
         vec3 toLamp = normalize(vec3(0.0, ${LAMP.y.toFixed(2)}, 0.0) - w);
         float shine = pow(max(dot(r, toLamp), 0.0), 130.0); c += lamp * shine * 1.3 * power * mix(0.25, 1.0, dark);
         c += orbColor * orbUp * pow(max(dot(r, orb), 0.0), 260.0) * 0.5;
         vec2 out2 = w.xz; float d = length(out2); vec2 dir = out2 / max(d, 0.01);
         float lit = max(pow(max(dot(dir, turn), 0.0), 90.0), pow(max(dot(dir, -turn), 0.0), 90.0));
-        c += lamp * lit * (0.08 + 0.5 * smoothstep(0.6, 1.1, h)) * smoothstep(3.0, 12.0, d) * exp(-d * 0.011) * power * mix(0.3, 1.0, dark);
+        c += lamp * lit * (0.12 + 0.4 * smoothstep(0.75, 1.15, h)) * smoothstep(3.0, 12.0, d) * exp(-d * 0.011) * power * mix(0.3, 1.0, dark);
         float shore = d + 1.6 * noise(dir * 3.0 + 4.0) + 0.5 * sin(t * 0.7 + noise(w.xz * 0.5) * 5.0);
         c = mix(c, mix(low, vec3(1.0), 0.55), smoothstep(1.1, 0.0, abs(shore - 9.6)) * smoothstep(0.35, 0.75, noise(w.xz * 2.4 + t * 0.35)) * 0.5);
         c = mix(c, sky(vec3(-v.x, 0.004, -v.z)), smoothstep(120.0, 640.0, far));
@@ -116,7 +109,7 @@ function Beams({ u, holder }: { u: U; holder: React.RefObject<THREE.Group | null
         float edge = pow(abs(dot(normalize(n), normalize(v))), 3.4);
         float dust = 0.62 + 0.5 * fbm(w.xy * vec2(0.13, 0.4) + vec2(-t * 0.16, t * 0.05)) + 0.02 * hash(gl_FragCoord.xy);
         float s = edge * dust * (0.62 * exp(-a * 2.6) + 0.2 * exp(-a * 20.0)) * smoothstep(1.0, 0.55, a) * power;
-        gl_FragColor = vec4(lamp * s * mix(0.7, 0.8, dark), 1.0);
+        gl_FragColor = vec4(lamp * s * mix(0.34, 0.8, dark), 1.0);
       }`,
     })
     return [g, m]
@@ -165,15 +158,6 @@ function Gulls({ color, count }: { color: THREE.Color; count: number }) {
   return <group ref={ref}>{Array.from({ length: count }, (_, i) => <mesh key={i} geometry={g} material={m} scale={0.62} />)}</group>
 }
 
-/** Someone else is out there. Crosses the horizon in about ten minutes. */
-function Sail({ color, t }: { color: THREE.Color; t: { value: number } }) {
-  const ref = useRef<THREE.Group>(null)
-  const m = useMemo(() => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), [])
-  const g = useMemo(() => { const tri = (a: number[]) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); return [tri([0.1, 0.5, 0, 0.1, 5.4, 0, 2.6, 0.7, 0]), tri([-0.1, 0.7, 0, -0.1, 4.7, 0, -1.8, 0.7, 0]), tri([-2, 0.4, 0, 2.6, 0.4, 0, 1.8, -0.4, 0, -2, 0.4, 0, 1.8, -0.4, 0, -1.4, -0.4, 0])] }, [])
-  useFrame(() => { m.color.copy(color).multiplyScalar(0.85); ref.current?.position.set(-115 + ((t.value * 0.38 + 60) % 230), 0.4 + 0.12 * Math.sin(t.value * 0.7), -150); if (ref.current) ref.current.rotation.z = 0.04 * Math.sin(t.value * 0.6) })
-  return <group ref={ref} scale={1.5}>{g.map((x, i) => <mesh key={i} geometry={x} material={m} />)}</group>
-}
-
 /** Where the lamp and the moon should sit on the screen, so that cards and clocks do not cover them. */
 function spot(mode: string, w: number): { lamp: [number, number]; orb: [number, number] } {
   const phone = w < 700
@@ -220,7 +204,7 @@ const lampPower = (dark: boolean, night: number, mode: string) => (dark ? 0.5 + 
 function World({ still }: { still: boolean }) {
   const { theme } = useLook()
   const mode = useSettings((s) => s.mode)
-  const { camera, size, gl, scene } = useThree()
+  const { camera, size, gl } = useThree()
   const u = useMemo(shared, [])
   const flare = useMemo(() => ({ value: 0 }), [])
   const beams = useRef<THREE.Group>(null)
@@ -231,21 +215,19 @@ function World({ still }: { still: boolean }) {
   const s = useStone()
   const lens = useRef<THREE.Group>(null)
   const gull = useMemo(() => new THREE.Color(), [])
-  const rocks = useMemo(() => [rock(6.6, 1.3, 0.34, 18), rock(3.2, 4.1, 0.5), rock(2.3, 7.7, 0.62, 10), rock(1.3, 2.2, 0.7, 8), rock(0.9, 9.4, 0.7, 6)], [])
+  const rocks = useMemo(() => [rock(6.6, 1.3, 0.34, 30), rock(3.2, 4.1, 0.5, 20), rock(2.3, 7.7, 0.62, 18), rock(1.3, 2.2, 0.7, 12), rock(0.9, 9.4, 0.7, 10)], [])
 
   const paint = () => {
     const { day, night } = tint(theme, u)
     head.current.power = lampPower(theme.dark, night, mode)
     const { bg, bg2, ink } = theme.colors
     const C = (hex: string, to: string, k: number) => new THREE.Color(hex).lerp(new THREE.Color(to), k)
-    for (const m of [s.base, s.mid, s.top, s.wall]) m.color.copy(theme.dark ? C('#e3d9c2', bg2, 0.08) : C('#fff8ea', bg, 0.05))
-    s.ledge.color.copy(theme.dark ? C('#cfc6b1', bg2, 0.18) : C('#f0e4cc', bg, 0.1))
-    s.iron.color.copy(theme.dark ? C(bg2, '#6d8c8c', 0.3) : C(ink, '#54707c', 0.5))
-    s.dome.color.copy(theme.dark ? C('#4f8f84', bg2, 0.25) : C('#5fae9e', bg, 0.15))
-    s.tiles.color.copy(theme.dark ? C('#a5533b', bg2, 0.3) : C('#cf6a45', bg, 0.08))
-    s.land.color.copy(theme.dark ? C('#7d8480', bg2, 0.35) : C('#c4b08c', bg, 0.12))
-    s.grass.value.copy(theme.dark ? C('#4f7050', bg2, 0.35) : C('#7da25a', bg, 0.12))
-    s.pane.color.set(theme.dark ? '#ffcf7d' : '#6b8794').multiplyScalar(theme.dark ? 0.6 + 0.4 * night : 1)
+    s.wall.color.copy(theme.dark ? C('#ece5d3', bg2, 0.06) : C('#fffaf0', bg, 0.03))
+    s.trim.color.copy(theme.dark ? C(bg2, '#6f9a9a', 0.24) : C(ink, '#4f7d8c', 0.55))
+    s.rail.color.copy(s.trim.color)
+    s.recess.color.copy(s.trim.color).multiplyScalar(0.55)
+    s.land.color.copy(theme.dark ? C(bg2, '#5d7072', 0.5) : C('#b9ab93', bg, 0.2))
+    s.pane.color.set(theme.dark ? '#ffd58a' : '#48616d').multiplyScalar(theme.dark ? 0.62 + 0.38 * night : 1)
     gull.set(theme.dark ? bg2 : '#ffffff').lerp(new THREE.Color(theme.dark ? '#dfeeea' : bg), theme.dark ? 0.4 : 0.05)
     sky.current!.color.copy(u.low.value)
     sky.current!.groundColor.set(bg)
@@ -257,9 +239,8 @@ function World({ still }: { still: boolean }) {
   useLayoutEffect(paint)
   // Only the light turns, so the shadows on the stone are drawn once and kept.
   useLayoutEffect(() => {
-    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material instanceof THREE.MeshStandardMaterial) m.castShadow = m.receiveShadow = true })
     gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true
-  }, [gl, scene])
+  }, [gl])
 
   // Slides the picture so the lamp lands on its spot whatever the window's shape, and tells the page where that is.
   useLayoutEffect(() => {
@@ -307,15 +288,12 @@ function World({ still }: { still: boolean }) {
       <pointLight ref={light} position={[0, LAMP.y, 0.9]} distance={26} decay={1.5} />
       <Sky u={u} />
       <Sea u={u} />
-      <mesh geometry={rocks[0]} material={s.land} position={[0, -0.35, 0]} scale={[1.1, 1, 0.9]} />
-      <mesh geometry={rocks[1]} material={s.land} position={[5.4, -0.3, 1.2]} />
-      <mesh geometry={rocks[2]} material={s.land} position={[-5.9, -0.3, 1.9]} />
-      <mesh geometry={rocks[3]} material={s.land} position={[9.2, -0.25, 3]} />
-      <mesh geometry={rocks[4]} material={s.land} position={[-9, -0.2, 0.4]} />
+      <mesh geometry={rocks[0]} material={s.land} castShadow receiveShadow position={[0, -0.12, 0]} scale={[1.1, 1, 0.9]} />
+      <mesh geometry={rocks[1]} material={s.land} castShadow receiveShadow position={[5.4, -0.3, 1.2]} />
+      <mesh geometry={rocks[2]} material={s.land} castShadow receiveShadow position={[-5.9, -0.3, 1.9]} />
+      <mesh geometry={rocks[3]} material={s.land} castShadow receiveShadow position={[9.2, -0.25, 3]} />
+      <mesh geometry={rocks[4]} material={s.land} castShadow receiveShadow position={[-9, -0.2, 0.4]} />
       <Tower s={s} lens={lens} />
-      <House s={s} smoke={u} />
-      <Landing s={s} t={u.t} />
-      <Sail color={gull} t={u.t} />
       <Gulls color={gull} count={theme.dark ? 3 : 6} />
       <Beams u={u} holder={beams} />
       <Halo u={u} flare={flare} />
