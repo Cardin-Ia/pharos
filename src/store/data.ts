@@ -54,7 +54,7 @@ export interface Bulk {
 /** Big things that rarely change, saved apart so that ticking off a task does not write megabytes. */
 export const useBulk = saved<Bulk>('bulk', () => ({ icsFile: null, imported: null }))
 
-const doneTask = (t: Task): DoneEntry => ({ id: t.id, kind: 'task', title: t.title, at: t.doneAt ?? t.createdAt, ...(t.due && { due: t.due }) })
+const doneTask = (t: Task): DoneEntry => ({ id: t.id, kind: 'task', title: t.title, at: t.doneAt!, ...(t.due && { due: t.due }) })
 const kept = (s: DataState, more: DoneEntry[]) => (more.length ? { doneLog: [...(s.doneLog ?? []), ...more].slice(-5000) } : {})
 /** A reminder that goes by something that is gone has nothing to go by. */
 /** Moves the reminders along with the date they go by. One that already rang rings again when there is time for it. */
@@ -73,7 +73,7 @@ export const useData = saved<DataState>('data', (set, get) => ({
   },
   editTask: (id, patch) => { const now = Date.now(); set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)), ...('due' in patch && { reminders: follow(s.reminders, id, patch.due, now) }) })) },
   removeTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), reminders: loose(s.reminders, id), ...kept(s, s.tasks.filter((t) => t.id === id && t.done).map(doneTask)) })),
-  clearDone: () => set((s) => { const gone = s.tasks.filter((t) => t.done); return { tasks: s.tasks.filter((t) => !t.done), reminders: s.reminders.filter((r) => !gone.some((t) => t.id === r.before?.id)), ...kept(s, gone.map(doneTask)) } }),
+  clearDone: () => set((s) => { const gone = s.tasks.filter((t) => t.done); return { tasks: s.tasks.filter((t) => !t.done), reminders: s.reminders.filter((r) => !gone.some((t) => t.id === r.before?.id)), ...kept(s, gone.filter((t) => t.doneAt).map(doneTask)) } }),
   addDeadline: (d) => { const x = { ...d, id: uid(), createdAt: Date.now() }; set((s) => ({ deadlines: [...s.deadlines, x].sort((a, b) => a.at - b.at) })); return x.id },
   editDeadline: (id, patch) => { const now = Date.now(); set((s) => ({ deadlines: s.deadlines.map((d) => (d.id === id ? { ...d, ...patch } : d)).sort((a, b) => a.at - b.at), ...('at' in patch && { reminders: follow(s.reminders, id, patch.at, now) }) })) },
   removeDeadline: (id) => set((s) => ({ deadlines: s.deadlines.filter((d) => d.id !== id), reminders: loose(s.reminders, id), ...kept(s, s.deadlines.filter((d) => d.id === id && d.doneAt).map((d) => ({ id: d.id, kind: 'deadline', title: d.title, at: d.doneAt!, due: d.at }))) })),

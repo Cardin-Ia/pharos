@@ -20,7 +20,11 @@ import { repeatAt } from '../core/repeat'
 import { leadText } from './remind'
 import { HotkeyInput } from './DeckEditor'
 import { eraseAll, exportFile, importFile } from './io'
+import { install, useInstall } from '../platform/install'
+import { Backups } from './Backups'
 import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
+import { SystemAlerts } from './SystemAlerts'
+import { toCalendar } from './toCalendar'
 import { testSignal } from './Palette'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
@@ -58,6 +62,13 @@ export function PlacePicker() {
   )
 }
 
+/** Only there when this browser can do it and has not done it yet. */
+function InstallRow() {
+  const { canInstall, installed, how } = useInstall()
+  if (installed || (!canInstall && !how)) return null
+  return <Row title="Install Pharos" hint={canInstall ? 'It gets its own window and icon, and works without a connection.' : `It gets its own icon and works without a connection. ${how}`}>{canInstall && <Button small tone="main" onClick={() => void install()}>Install</Button>}</Row>
+}
+
 function General() {
   const s = useSettings()
   return (
@@ -66,13 +77,14 @@ function General() {
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <PlacePicker />
       </Row>
-      <Row title="Setup" hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none' }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
+      <Row title="Setup" hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none', again: true }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
       <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
       <DepthRow />
       {s.depth === '3d' && <Row title="Tilting cards"><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>}
+      <InstallRow />
       <Row title="Focus lengths" hint="Work and break, in minutes."><span className="btn-line"><input type="number" min={1} max={240} aria-label="Work minutes" value={s.focus.work} onChange={(e) => s.set({ focus: { ...s.focus, work: Math.max(1, +e.target.value) } })} /><input type="number" min={1} max={120} aria-label="Break minutes" value={s.focus.short} onChange={(e) => s.set({ focus: { ...s.focus, short: Math.max(1, +e.target.value) } })} /></span></Row>
       <Row title="Deck buttons across"><Slider label="Deck buttons across" min={2} max={8} step={1} value={s.deckColumns} set={(deckColumns) => s.set({ deckColumns })} /></Row>
     </>
@@ -142,9 +154,11 @@ function Alerts() {
       <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
       <Row title="Sound for reminders and timers" hint="Rings even when other sounds are off. A browser only allows sound after you have clicked on the page once."><Switch label="Sound for reminders and timers" on={s.ring} set={(ring) => { s.set({ ring }); if (ring) playSound('bell', s.sound.volume) }} /></Row>
       <Sources />
+      <SystemAlerts />
       <Row title="Warn me before events" hint="Minutes ahead of each calendar event."><Slider label="Minutes before events" min={0} max={60} step={5} value={s.eventLead} show={(v) => `${v} min`} set={(eventLead) => s.set({ eventLead })} /></Row>
       <Row title="First light" hint="One quiet summary of your day each morning."><Switch label="First light" on={s.brief} set={(brief) => s.set({ brief })} /></Row>
       <Row title="Try it" wide><span className="chips">{(['low', 'normal', 'high', 'urgent'] as const).map((p) => <Button small key={p} onClick={() => { ui({ sheet: 'none' }); testSignal(p) }}>{p[0]!.toUpperCase() + p.slice(1)}</Button>)}</span></Row>
+      <Row title="In your own calendar" hint="A file with your reminders, deadlines and dated tasks. Your calendar rings a day and an hour before each one, also when Pharos is closed. Bring in a new one after changes, it updates what is there."><Button small onClick={() => void toCalendar()}>Make a file</Button></Row>
       <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{dueText(r.at, Date.now(), { h24: s.clock24 })}{r.repeat ? `, ${repeatAt(r.repeat, r.at, s.clock24)}` : r.before ? `, ${leadText(r.before.ms)}` : ''}{quietNow(s, new Date(r.at)) && '. During quiet hours, and it will still ring'}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>
     </>
   )
@@ -262,7 +276,6 @@ function Desktop() {
       {off && <p className="fine">These need the Pharos app for Windows or Mac. They are listed here so you can see what it adds.</p>}
       <Row title="Open when I sign in" badge={off}><Switch label="Open when I sign in" disabled={off} on={!!d?.launchAtLogin} set={(launchAtLogin) => void put({ launchAtLogin })} /></Row>
       <Row title="Start hidden in the tray" badge={off}><Switch label="Start hidden" disabled={off} on={!!d?.startHidden} set={(startHidden) => void put({ startHidden })} /></Row>
-      <Row title="System notifications" badge={off} hint="Also show signals as Windows or Mac notifications when Pharos is out of sight."><Switch label="System notifications" disabled={off} on={!!d?.nativeNotifications} set={(nativeNotifications) => void put({ nativeNotifications })} /></Row>
       <Row title="Command palette hotkey" badge={off}><HotkeyInput disabled={off} value={s.paletteKey} set={(paletteKey) => s.set({ paletteKey })} /></Row>
       <Row title="Show or hide hotkey" badge={off}><HotkeyInput disabled={off} value={s.showKey} set={(showKey) => s.set({ showKey })} /></Row>
       <Row title="Dock side" badge={off}><Segmented label="Dock side" value={s.dockSide} set={(dockSide) => s.set({ dockSide })} options={[{ id: 'left', name: 'Left' }, { id: 'right', name: 'Right' }]} /></Row>
@@ -299,6 +312,7 @@ function YourData() {
       <p className="fine">Everything is kept on this {caps.desktop ? 'computer' : 'browser'}. There is no account and no server.</p>
       <Row title="Save a copy" wide hint="Layouts, themes, prices, deck and settings. Connected accounts and private header values are never in it. Anything else in a button that looks like a key is blanked, but read through the file before you give it to someone."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks, notes, deadlines, reminders and focus history too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
       <Row title="Bring in a copy" hint="Shows what is in the file before anything changes. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
+      <Backups />
       <Row title="Review buttons" hint="See any buttons that are waiting for your approval."><Button small onClick={() => ui({ sheet: 'review' })}>Open</Button></Row>
       <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => void settled().then(() => setDemo(!isDemo))}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>
       <Row title="Start over" hint="Erases every layout, note, task and setting here."><Button small tone="danger" onClick={async () => { if (await confirmBox({ title: 'Erase everything?', body: 'Layouts, notes, tasks and settings on this device will be gone for good.', yes: 'Erase', danger: true })) await eraseAll() }}>Erase</Button></Row>

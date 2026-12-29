@@ -4,12 +4,13 @@ import { playSound } from '../core/sound'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
-import { nextTime } from '../core/repeat'
+import { keepClock, nextTime } from '../core/repeat'
 import type { NewNotif, Notif, Reminder } from '../core/types'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
 import { dueWordsAt } from '../core/when'
-import { useBulk, useData, type Timer } from '../store/data'
+import { keepBackups } from '../store/backup'
+import { useBulk, useData, type Timer, type DataState } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { onSaveFailed, transact } from '../store/persist'
 import { useLive } from '../store/live'
@@ -48,6 +49,7 @@ const listed = (x: { title: string }[]) => x.slice(0, 4).map((i) => i.title).joi
 /** "is in 2 minutes", "is in 5 hours", "is tomorrow". Always the real time left. */
 export function dueWords(at: number, now: number): string {
   const min = Math.round((at - now) / 60e3)
+  if (min < -5) return `was due ${dueWordsAt(at, now, { h24: settings().clock24 })}`
   if (min < 1) return 'is due now'
   if (min < 90) return `is in ${min} minute${min === 1 ? '' : 's'}`
   const a = new Date(at)
@@ -71,7 +73,7 @@ export async function checkTimer(now: number) {
     const say: NewNotif = work
       ? { title: 'Focus block done', body: `${minutes} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.`, source: 'Focus', kind: 'focus', priority: 'high', own: true }
       : { title: t.kind === 'break' ? 'Break is over' : (t.label ?? 'Timer finished'), body: t.kind === 'break' ? 'Ready when you are.' : undefined, source: 'Focus', kind: 'focus', priority: 'high', own: true }
-    return [[{ timer: null, ...(work && { focusLog: [...d.focusLog, { at: t.endsAt, minutes, label: t.label }].slice(-2000) }) }, land(n, fresh(say, now), now)], t.kind]
+    return [[{ timer: null, ...(work && { focusLog: [...d.focusLog, { at: t.endsAt, minutes, label: t.label }].slice(-10_000) }) }, land(n, fresh(say, now), now)], t.kind]
   })
   if (done === 'work') cheer()
 }
@@ -79,16 +81,25 @@ export async function checkTimer(now: number) {
 /** Later than this, a reminder came due while nothing was open to ring it. */
 const MISSED = 5 * 60e3
 const FEW = 2
+/** When reminders were last looked at. What came due before that did not come due behind anybody's back. */
+let lastLook = 0
 /** Rings what is due and moves repeats on. After a long absence many can be due at once: those become one signal, with each of them on the list. */
 export async function checkReminders(now: number) {
-  const due = (r: Reminder) => !r.firedAt && r.at <= now
-  if (!useData.getState().reminders.some(due)) return
+  const before = lastLook
+  lastLook = now
+  type Lists = Pick<DataState, 'reminders' | 'tasks' | 'deadlines'>
+  const thing = (r: Reminder, d: Lists) => (r.before?.kind === 'task' ? d.tasks.find((t) => t.id === r.before!.id) : d.deadlines.find((x) => x.id === r.before?.id))
+  /** Nothing to remind of while the thing itself is done. It may still be opened again, until its own time has passed. */
+  const waits = (r: Reminder, d: Lists) => { const x = r.before && thing(r, d); return !!x && ('done' in x ? x.done && (x.due ?? 0) > now : !!x.doneAt && x.at > now) }
+  const over = (r: Reminder, d: Lists) => { const x = r.before && thing(r, d); return !!r.before && (!x || ('done' in x ? x.done : !!x.doneAt)) }
+  const isDue = (r: Reminder, d: Lists) => !r.firedAt && r.at <= now && !waits(r, d)
+  const here = useData.getState()
+  if (!here.reminders.some((r) => isDue(r, here))) return
   await transact([useData, useNotifs], (d, n) => {
-    const of = (r: Reminder) => (r.before?.kind === 'task' ? d.tasks.find((t) => t.id === r.before!.id) : d.deadlines.find((x) => x.id === r.before?.id))
-    // Nothing to remind of once the thing itself is done.
-    const over = (r: Reminder) => { const x = r.before && of(r); return !!r.before && (!x || ('done' in x ? x.done : !!x.doneAt)) }
-    const ring = d.reminders.filter((r) => due(r) && !over(r))
-    const missed = ring.filter((r) => now - r.at > MISSED)
+    const of = (r: Reminder) => thing(r, d)
+    const due = (r: Reminder) => isDue(r, d)
+    const ring = d.reminders.filter((r) => due(r) && !over(r, d))
+    const missed = ring.filter((r) => now - r.at > MISSED && r.at > before)
     const many = missed.length > FEW
     let next: Pick<typeof n, 'list' | 'sent'> = n
     for (const r of ring) {
@@ -100,7 +111,7 @@ export async function checkReminders(now: number) {
     }
     if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed or asleep`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
     // What rang long ago has served its purpose. A repeat goes to its next time ahead, however many were missed.
-    const reminders = d.reminders.filter((r) => !r.firedAt || now - r.firedAt < 30 * 86400e3).map((r) => (!due(r) ? r : r.repeat ? { ...r, at: nextTime(r.at, r.repeat, now) } : { ...r, firedAt: now }))
+    const reminders = d.reminders.filter((r) => !r.firedAt || now - r.firedAt < 30 * 86400e3).map((r) => (!due(r) ? r : r.repeat ? { ...r, repeat: keepClock(r.repeat, r.at), at: nextTime(r.at, r.repeat, now) } : { ...r, firedAt: now }))
     return [[{ reminders: reminders.sort((a, b) => a.at - b.at) }, { list: next.list, sent: next.sent }], null]
   })
 }
@@ -179,7 +190,7 @@ async function checkHeld(now: number) {
   if (quietNow(settings(), new Date(now)) || !heldBack(useNotifs.getState().list).length) return
   await transact([useNotifs], (n) => {
     const held = heldBack(n.list)
-    const say = quietSummary(held.filter((x) => now - x.ts < 36 * 3600e3))
+    const say = quietSummary(held.filter((x) => now - x.ts < 7 * 86400e3))
     const list = n.list.map((x) => (held.includes(x) ? { ...x, told: true } : x))
     return [[say ? land({ list, sent: n.sent }, fresh(say, now), now) : { list }], null]
   })
@@ -244,6 +255,7 @@ export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
   onArrival(announce)
   watchRules()
+  keepBackups()
   tick()
   void slow().catch(trouble)
   setInterval(tick, 1000)

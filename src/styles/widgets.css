@@ -288,3 +288,7 @@
 }
 @container card (max-height: 215px) and (min-height: 171px) and (max-width: 399px) { .focus { min-height: 0; gap: 8px; } .lens { flex: 1; min-height: 0; } }
 @container card (max-width: 280px) { .media { grid-template-columns: 1fr; justify-items: center; text-align: center; } .disc { grid-row: auto; width: min(52cqw, 34cqh); } }
+.notes[data-size="small"] { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows: minmax(74px, auto); }
+.notes[data-size="large"] { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); grid-auto-rows: minmax(130px, auto); font-size: 1.08rem; }
+.note-edit[data-size="small"] textarea { font-size: 0.84rem; }
+.note-edit[data-size="large"] textarea { font-size: 1.14rem; }

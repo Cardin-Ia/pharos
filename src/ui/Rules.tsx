@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { allActions, findAction, needsDesktop } from '../core/actions'
 import { fromOutside, mayRun, thenText, whenText } from '../core/rules'
 import type { Effect, Rule, Trigger } from '../core/types'
-import { carryOut } from '../engine/rules'
+import { tryOut } from '../engine/rules'
 import { caps } from '../platform'
 import { useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
@@ -81,8 +81,8 @@ function ThenEdit({ e, when, set, drop }: { e: Effect; when: Trigger; set: (e: E
         {buttons.length > 0 && <Pickbox label="Button on it" value={e.button ?? ''} set={(v) => set({ ...e, button: v || undefined })}><option value="">No button on it</option>{buttons.map((a) => <option key={a.id} value={a.id}>With "{a.label}"</option>)}</Pickbox>}</div></>}
       {e.type === 'say' && <input aria-label="What the buddy says" placeholder="What the buddy says" maxLength={200} value={e.text} onChange={(x) => set({ ...e, text: x.target.value })} />}
       {(e.type === 'say' || e.type === 'notify') && fromOutside(when) && <p className="fine">{'{title}'} becomes {when.type === 'song' ? 'the song, {artist} who it is by' : when.type === 'deadline' ? 'what is due, {left} how long is left' : 'the title of the signal, {source} where it came from'}.</p>}
-      {e.type === 'profile' && <Pickbox label="Layout" value={e.profile} set={(v) => set({ ...e, profile: v })}>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Pickbox>}
-      {e.type === 'theme' && <Pickbox label="Look" value={e.theme} set={(v) => set({ ...e, theme: v })}>{[...THEMES, ...custom].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Pickbox>}
+      {e.type === 'profile' && <Pickbox label="Layout" value={e.profile} set={(v) => set({ ...e, profile: v })}>{!profiles.some((p) => p.id === e.profile) && <option value={e.profile}>(gone)</option>}{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Pickbox>}
+      {e.type === 'theme' && <Pickbox label="Look" value={e.theme} set={(v) => set({ ...e, theme: v })}>{![...THEMES, ...custom].some((t) => t.id === e.theme) && <option value={e.theme}>(gone)</option>}{[...THEMES, ...custom].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Pickbox>}
       {e.type === 'mode' && <Pickbox label="Mode" value={e.mode} set={(v) => set({ ...e, mode: v as typeof e.mode })}>{MODES.filter((m) => m.id !== 'tray' || caps.tray).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Pickbox>}
       {e.type === 'dnd' && <Pickbox label="Do not disturb" value={e.value} set={(v) => set({ ...e, value: v as 'on' | 'off' })}><option value="on">Turn it on</option><option value="off">Turn it off</option></Pickbox>}
       {e.type === 'button' && <><Pickbox label="Button" value={e.id} set={(v) => set({ ...e, id: v })}>{!picked && <option value={e.id}>Pick a button</option>}{buttons.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Pickbox>
@@ -145,14 +145,14 @@ export function RulesSheet() {
           {rules.length ? <ul className="rules">{rules.map((r) => (
             <li key={r.id}>
               <button type="button" className="rule-words" onClick={() => setEdit(r)}><b>{r.name}</b><small>{whenText(r.when, clock24)}, {r.then.map((e) => thenText(e, names)).join(', then ')}.</small><small>{ran[r.id] && ran[r.id]! > 0 ? `Last ran ${ago(ran[r.id]!, now)}` : 'Has not run yet'}</small></button>
-              <Button small onClick={() => void carryOut(r, { title: 'Example', source: 'Test', artist: 'Someone', left: 'is in 3 hours' })}>Try it</Button>
+              <Button small onClick={() => void tryOut(r, { title: 'Example', source: 'Test', artist: 'Someone', left: 'is in 3 hours' })}>Try it</Button>
               <Switch label={`${r.name} on`} on={r.on} set={(on) => { turn(r.id, on) }} />
             </li>
           ))}</ul> : <Empty title="No rules yet">When something happens, have Pharos do something about it: switch the layout at nine, warn you when a build fails, let the buddy speak up.</Empty>}
           <Button tone="main" onClick={() => setEdit({ name: '', on: true, when: WHEN[0]!.make(), then: [{ type: 'notify', title: '', priority: 'normal' }] })}><Plus size={16} /> New rule</Button>
           <h3>Ideas to start from</h3>
           <ul className="picker ideas">{ideas.map((r) => <li key={r.name}><button type="button" onClick={() => setEdit(r)}><b>{r.name}</b><small>{whenText(r.when, clock24)}, {r.then.map((e) => thenText(e, names)).join(', then ')}.</small></button></li>)}</ul>
-          <p className="fine">Rules run while Pharos is open. A signal, a song or a date from outside can never start an app, a file, a website or a command by itself: you get the button to press.</p>
+          <p className="fine">Rules run while Pharos is open. Only the clock and opening Pharos can start an app, a file, a website or a command by themselves. Anything else might come from outside, so then you get the button to press.</p>
         </>
       )}
     </Dialog>

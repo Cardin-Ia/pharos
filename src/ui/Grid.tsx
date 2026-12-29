@@ -1,13 +1,16 @@
-import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, Plus, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
+import { valuesOf } from '../core/options'
 import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
-import { ui, useUi } from '../store/ui'
+import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
+import { inkOn } from '../theme/contrast'
 import { WIDGETS } from '../widgets'
+import { COMMON, ThisWidget } from '../widgets/options'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
 import { useCalm } from './calm'
 import { Icon } from './Icon'
@@ -63,7 +66,13 @@ export function Dashboard() {
     if (all[bp]) setLayouts(page.id, { [bp]: all[bp].map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) })
   }, [page.id, bp, setLayouts])
   /** The card in the hand, and how the page was when it was picked up. */
-  const held = useRef<{ id: string; start: LayoutItem[]; page: Page } | null>(null)
+  const held = useRef<{ id: string; start: LayoutItem[]; page: Page; off?: boolean } | null>(null)
+  // Escape in the middle of a drag puts the card back and stays in the editor.
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { const h = held.current; if (e.key !== 'Escape' || !h) return; e.stopImmediatePropagation(); e.preventDefault(); h.off = true; last.current = null; toast('It goes back where it was when you let go.') }
+    addEventListener('keydown', esc, true)
+    return () => removeEventListener('keydown', esc, true)
+  }, [])
   const last = useRef<{ key: string; out: Layout } | null>(null)
   /** The grid asks this for every new position, so what shows while dragging is what you get when you let go. */
   const compactor = useMemo<Compactor>(() => ({
@@ -72,6 +81,7 @@ export function Dashboard() {
       const h = held.current
       const me = h && all.find((c) => c.i === h.id)
       if (!h || !me) return verticalCompactor.compact(all, cols)
+      if (h.off) { const was = new Map(h.start.map((c) => [c.i, c])); return all.map((c) => ({ ...c, ...(({ x, y, w, h }) => ({ x, y, w, h }))(was.get(c.i) ?? c) })) }
       const key = [me.x, me.y, me.w, me.h].join()
       if (last.current?.key !== key) {
         const next = new Map(reflow(h.start, h.id, me, cols).map((c) => [c.i, c]))
@@ -84,6 +94,7 @@ export function Dashboard() {
   const letGo = (what: string) => (l: Layout) => {
     const h = held.current
     held.current = null
+    if (h?.off) { setLayouts(page.id, h.page.layouts); return }
     if (h) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), h.page)
   }
   return (
@@ -114,8 +125,13 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
   const def = WIDGETS[w.type as WidgetType]
   const many = item.widgets.length > 1
   const flat = useSettings((s) => s.depth === '2d')
+  const [told, setTold] = useState('')
   if (!def) return null
   const View = def.view
+  const look = valuesOf(COMMON, w.set)
+  const title = look.title.trim()
+  const bare = look.look === 'auto' ? !!def.bare : look.look === 'bare'
+  const label = title || def.name
   const name = (i: Item) => WIDGETS[(i.widgets[i.active] ?? i.widgets[0]!).type as WidgetType]?.name ?? 'Widget'
   /** Drag this handle onto another card to stack the two. */
   const startStack = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -146,16 +162,18 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     btn.addEventListener('pointercancel', up)
   }
   const menu: (MenuItem | 'line')[] = [
+    { label: 'Change this widget', icon: <SlidersHorizontal size={14} />, run: () => ui({ editWidget: { page: activePage(useLayout.getState()).id, id: w.id } }) }, 'line',
     ...others.filter((o) => o.id !== item.id).map((o) => ({ label: `Stack onto ${name(o)}`, icon: <Layers size={14} />, run: () => change('Stack', () => stack(item.id, o.id)) })),
     ...(many ? (['line', { label: `Take ${def.name} out of the stack`, run: () => change('Take out of the stack', () => unstack(item.id, w.id)) }] as const) : []),
-    'line', { label: `Remove ${def.name}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },
+    'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },
   ]
   return (
-    <section className={cx('card', def.bare && 'bare', `w-${w.type}`)} aria-label={def.name}>
+    <section className={cx('card', bare && 'bare', bare && !def.bare && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} style={look.accent ? { '--accent': look.accent, '--accent-ink': inkOn(look.accent) } as CSSProperties : undefined}>
       <div className="card-in">
+        {title && <h2 className="card-title">{title}</h2>}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: flat ? 0 : -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: flat ? 0 : 30, y: -14 }} transition={{ duration: 0.28 }}>
-            <Guard instead={(again) => <p className="fine">{def.name} ran into a problem. Everything else still works. <button type="button" className="link" onClick={again}>Try again</button></p>}><View /></Guard>
+            <Guard instead={(again) => <p className="fine">{def.name} ran into a problem. Everything else still works. <button type="button" className="link" onClick={again}>Try again</button></p>}><ThisWidget value={w}><View /></ThisWidget></Guard>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -165,15 +183,18 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
         <IconButton label="Next in stack" onClick={() => flip(item.id, item.active + 1)}><ChevronRight size={13} /></IconButton>
       </nav>}
       {editing && <div className="card-edit">
-        <button type="button" className="card-move" aria-label={`Move ${def.name}. Arrow keys move, Shift and arrow keys resize.`} onKeyDown={(e) => {
+        <button type="button" className="card-move" aria-label={`Move ${label}. Arrow keys move, Shift and arrow keys resize.`} onKeyDown={(e) => {
           const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
           if (!d) return
           e.preventDefault()
           change(e.shiftKey ? 'Resize' : 'Move', () => nudge(item.id, bp, e.shiftKey ? { w: d[0], h: d[1] } : { x: d[0], y: d[1] }))
-        }}><GripVertical size={15} /><Icon name={def.icon} size={14} /> {def.name}</button>
+          const c = activePage(useLayout.getState()).layouts[bp]?.find((q) => q.i === item.id)
+          if (c) setTold(`${label}: column ${c.x + 1}, row ${c.y + 1}, ${c.w} wide, ${c.h} tall`)
+        }}><GripVertical size={15} /><Icon name={def.icon} size={14} /> {label}</button>
+        <span className="sr" aria-live="polite">{told}</span>
         <span className="grow" />
-        <button type="button" className="icon-btn stack-handle" aria-label={`Drag onto another widget to stack ${def.name}`} title="Drag onto another widget to stack them" onPointerDown={startStack}><Layers size={15} /></button>
-        <Menu label={`Options for ${def.name}`} trigger={<Ellipsis size={16} />} items={menu} />
+        <button type="button" className="icon-btn stack-handle" aria-label={`Drag onto another widget to stack ${label}`} title="Drag onto another widget to stack them" onPointerDown={startStack}><Layers size={15} /></button>
+        <Menu label={`Options for ${label}`} trigger={<Ellipsis size={16} />} items={menu} />
       </div>}
     </section>
   )

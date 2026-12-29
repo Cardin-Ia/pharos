@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useSettings, type BuddyId } from '../store/settings'
 import { cheer, toast, ui, useUi } from '../store/ui'
 import { uid } from '../store/persist'
+import { ratio } from '../theme/contrast'
 import { findTheme, FONTS, LOOKS, THEMES, type BackgroundId, type LookId, type Theme } from '../theme/themes'
 import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
@@ -55,8 +56,6 @@ export function Pick({ edit }: { edit: () => void }) {
 }
 
 const NAMES: [keyof Theme['colors'], string][] = [['bg', 'Background'], ['bg2', 'Background, second'], ['surface', 'Cards'], ['ink', 'Text'], ['dim', 'Quiet text'], ['line', 'Lines'], ['accent', 'Lamp'], ['accentInk', 'Text on lamp'], ['support', 'Second color']]
-const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b }
-const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number]; return (x + 0.05) / (y + 0.05) }
 
 function Edit() {
   const { theme, customThemes, saveTheme } = useSettings()

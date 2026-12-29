@@ -40,7 +40,7 @@ function TextIn() {
   const ask = useUi((s) => s.askText)!
   const [v, setV] = useState(ask.value)
   return <Dialog open onClose={() => ask.done(null)} title={ask.title} className="ask" footer={<><span className="grow" /><Button onClick={() => ask.done(null)}>Cancel</Button><Button tone="main" disabled={!v.trim()} onClick={() => ask.done(v)}>{ask.yes}</Button></>}>
-    <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) ask.done(v) }}><input data-first aria-label={ask.title} value={v} maxLength={40} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></form></Dialog>
+    <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) ask.done(v) }}><input data-first aria-label={ask.title} value={v} maxLength={ask.max ?? 40} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></form></Dialog>
 }
 
 export function OutputBox() {

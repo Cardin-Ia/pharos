@@ -28,6 +28,8 @@ export interface Notif {
   about?: About
   /** A saved button to offer, by its id. Only a rule the person made sets this. */
   button?: string
+  /** Was put off and has come back. */
+  woken?: boolean
   /** Sent by a rule. Rules never react to these, so two of them cannot set each other off forever. */
   rule?: boolean
 }
@@ -135,6 +137,8 @@ export interface Repeat {
   days?: number[]
   /** For months and years: the day of the month that was meant, which short months cannot always keep. */
   day?: number
+  /** Minutes after midnight that were meant. A clock change can make one ring at another hour, and the next goes back to this. */
+  clock?: number
 }
 
 export interface Reminder {

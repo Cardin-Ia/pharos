@@ -77,7 +77,8 @@ interface Actions {
 
 export const useSettings = saved<Settings & Actions>('settings', (set) => ({
   ...defaults,
-  set: (patch) => set(patch),
+  // New quiet hours count from now on, also when the last ones were ended early.
+  set: (patch) => set('quiet' in patch ? { quietSkip: undefined, ...patch } : patch),
   saveTheme: (t) => set((s) => ({ customThemes: [...s.customThemes.filter((x) => x.id !== t.id), { ...t, custom: true }], theme: t.id })),
   removeTheme: (id) => set((s) => ({ customThemes: s.customThemes.filter((x) => x.id !== id), theme: s.theme === id ? DEFAULT_THEME : s.theme })),
 }))

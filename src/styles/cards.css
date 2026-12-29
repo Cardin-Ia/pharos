@@ -43,6 +43,11 @@
 
 /* Editing */
 .board.editing .card { transform: none; }
+.card-title { margin: 0; padding: calc(var(--pad) * 0.8) var(--pad) 0; font-size: 0.86rem; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.bare .card-title { padding: 0 0 6px; }
+.card.named .card-in { display: flex; flex-direction: column; }
+.card.named .card-body { flex: 1; min-height: 0; height: auto; }
+.card.loose .card-body { overflow: hidden auto; }
 .board.editing .card.bare { border: 2px dashed color-mix(in oklab, var(--dim) 60%, transparent); }
 .board.editing .card-in { pointer-events: none; opacity: 0.42; }
 .board.editing { background-image: radial-gradient(color-mix(in oklab, var(--ink) 24%, transparent) 1px, transparent 1.5px); background-size: 26px 26px; border-radius: var(--r); padding-bottom: 120px; }

@@ -29,7 +29,12 @@ export function toggleDnd(value: 'on' | 'off' | 'toggle', until?: number) {
 /** Starts a focus block, or stops the one that is running. */
 export function toggleFocus() {
   const d = useData.getState()
-  if (d.timer) { d.stopTimer(); toast('Timer stopped'); return }
+  const old = d.timer
+  if (old) {
+    d.stopTimer()
+    toast('Timer stopped', 'info', { label: 'Undo', run: () => { if (!useData.getState().timer && (!old.endsAt || old.endsAt > Date.now())) useData.setState({ timer: old }) } })
+    return
+  }
   const m = settings().focus.work
   d.startTimer(m, 'work'); toast(`${m} minutes of focus`, 'good')
 }
@@ -45,14 +50,14 @@ export function endQuiet() {
 }
 
 /** Steps the app can do by itself. */
-async function local(s: Step): Promise<void> {
+async function local(s: Step, own: boolean): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
     case 'sound': playSound(s.sound, settings().sound.volume); return
     case 'theme': settings().set({ theme: s.theme, background: null }); return
     case 'mode': if (!setMode(s.mode)) throw new Error('This step needs the desktop app.'); return
     case 'timer': useData.getState().startTimer(s.minutes, 'work', s.label); toast(`${s.minutes} minute timer started`); return
-    case 'notify': notify({ title: s.title, body: s.body, source: 'Deck', own: true }); return
+    case 'notify': notify({ title: s.title, body: s.body, source: 'Deck', ...(own && { own: true }) }); return
     case 'dnd': toggleDnd(s.value); return
     case 'profile': {
       const l = useLayout.getState()
@@ -106,7 +111,7 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
         if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
       } else {
         if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
-        await local(s)
+        await local(s, from !== 'phone')
       }
     } catch (e) {
       toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')

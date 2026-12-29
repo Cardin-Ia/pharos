@@ -1,4 +1,5 @@
 import type { LayoutItem } from 'react-grid-layout'
+import { cleanSettings, type Settings, type Value } from '../core/options'
 import { firstFit, reflow, rise, step, tidy } from '../core/grid'
 import { saved, uid } from './persist'
 
@@ -6,7 +7,7 @@ export type Bp = 'lg' | 'md' | 'sm' | 'xs'
 export const BREAKPOINTS: Record<Bp, number> = { lg: 1180, md: 820, sm: 540, xs: 0 }
 export const COLS: Record<Bp, number> = { lg: 12, md: 8, sm: 6, xs: 4 }
 
-export interface WidgetRef { id: string; type: string }
+export interface WidgetRef { id: string; type: string; /** What the person set for this one. See widgets/options.ts. */ set?: Settings }
 export interface Item { id: string; widgets: WidgetRef[]; active: number }
 export type Layouts = Partial<Record<Bp, LayoutItem[]>>
 export interface Page { id: string; name: string; items: Item[]; layouts: Layouts }
@@ -91,6 +92,8 @@ interface LayoutState {
   setLayouts: (page: string, layouts: Layouts) => void
   addWidget: (type: string, size: { w: number; h: number }) => string
   removeWidget: (item: string, widget: string) => void
+  /** Settings of one widget. An empty value for one takes it back to how it was at first. */
+  setWidget: (widget: string, patch: Record<string, Value | undefined>) => void
   stack: (from: string, onto: string) => void
   unstack: (item: string, widget: string, id?: string) => void
   flip: (item: string, to: number) => void
@@ -99,7 +102,7 @@ interface LayoutState {
   tidy: (bp: Bp) => void
   /** Takes these kinds of widgets off every page and closes the gaps. A page keeps at least one. */
   leaveOut: (types: ReadonlySet<string>) => void
-  /** Puts a page back as it was. */
+  /** Puts a page back as it was, in whichever layout it is. */
   putPage: (p: Page) => void
 }
 
@@ -173,6 +176,12 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       editPage((p) => ({ ...p, items: [...p.items, { id, active: 0, widgets: [w] }], layouts: place(p, id, size) }))
       return id
     },
+    setWidget: (widget, patch) => editPage((p) => ({ ...p, items: p.items.map((x) => (x.widgets.some((w) => w.id === widget) ? { ...x, widgets: x.widgets.map((w) => {
+      if (w.id !== widget) return w
+      const { set, ...rest } = w
+      const next = Object.fromEntries(Object.entries({ ...set, ...patch }).filter((e): e is [string, Value] => e[1] !== undefined))
+      return Object.keys(next).length ? { ...rest, set: next } : rest
+    }) } : x)) })),
     removeWidget: (item, widget) => editPage((p) => {
       const it = p.items.find((x) => x.id === item)
       // Another window may have taken this one out already. What is left in the stack stays.
@@ -221,7 +230,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
         }),
       })),
     })),
-    putPage: (old) => editPage(() => old, old.id),
+    putPage: (old) => set((s) => ({ profiles: s.profiles.map((p) => ({ ...p, pages: p.pages.map((x) => (x.id === old.id ? old : x)) })) })),
   }
 })
 
@@ -248,7 +257,7 @@ export function cleanProfiles(x: unknown): Profile[] | null {
       if (!g || !Array.isArray(g.items)) continue
       const items: Item[] = []
       for (const it of g.items.slice(0, 60)) {
-        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => WIDGET_TYPES.includes(w?.type)).slice(0, 8).map((w: any) => ({ id: once(w.id), type: w.type as string }))
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => WIDGET_TYPES.includes(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id), type: w.type as string, ...(set && { set }) } })
         if (widgets.length) items.push({ id: once(it.id), widgets, active: int(it.active, 0, widgets.length - 1, 0) })
       }
       const layouts: Layouts = {}

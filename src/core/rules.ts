@@ -11,11 +11,12 @@ export type Happening =
   | { type: 'open' }
 
 /**
- * Triggers that something outside the app can set off: a webhook can send a signal, a website can change the song,
- * and dates can come from a feed or a file. Such a rule never runs a button that starts apps, files or commands.
- * It offers the button on a signal instead, and the person presses it.
+ * Only the clock and opening Pharos are sure to come from the person. A webhook can send a signal, a website can change
+ * the song, dates and finished tasks can come from a file, and a phone or another rule can start the timer. A rule that
+ * waits for one of those never runs a button that starts apps, files or commands. It offers the button on a signal
+ * instead, and the person presses it. This goes by what is safe, so a new kind of trigger starts out as not.
  */
-export const fromOutside = (t: Trigger) => t.type === 'signal' || t.type === 'song' || t.type === 'deadline'
+export const fromOutside = (t: Trigger) => t.type !== 'time' && t.type !== 'open'
 export const mayRun = (t: Trigger, a: Pick<Action, 'steps'>) => !fromOutside(t) || !a.steps.some((s) => isPrivileged(s) || s.type === 'request' || s.type === 'url')
 
 const has = (text: string, words?: string) => {
@@ -34,12 +35,16 @@ export function fits(t: Trigger, h: Happening): boolean {
 
 /** A rule by the clock runs up to this long after its time, for when the computer was asleep right then. */
 const LATE = 10 * 60e3
-/** The moment today this rule should have run, if that is now and it has not run for it yet. */
+/** Whether the moment this rule should run is now, or was a few minutes ago without it having run. */
 export function onTime(t: Extract<Trigger, { type: 'time' }>, now: number, ran = 0): boolean {
-  const d = new Date(now)
-  if (t.days.length && !t.days.includes(d.getDay())) return false
-  const at = d.setHours(0, t.at, 0, 0)
-  return now >= at && now - at < LATE && ran < at
+  // Just after midnight, yesterday's can still be the one that was missed.
+  return [0, 1].some((back) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() - back)
+    if (t.days.length && !t.days.includes(d.getDay())) return false
+    const at = d.setHours(0, t.at, 0, 0)
+    return now >= at && now - at < LATE && ran < at
+  })
 }
 
 /** Things due within the hours the rule asks for. The key says which of them were dealt with before. */

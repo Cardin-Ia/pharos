@@ -68,15 +68,19 @@ export const useNotifs = saved<NotifState>('notifs', (set, get) => ({
     // The person picked the moment it comes back, so quiet hours do not hold it.
     set((s) => {
       const due = (n: Notif) => !!n.snoozedUntil && n.snoozedUntil <= now
-      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: undefined, own: true })), ...s.list.filter((n) => !due(n))] }
+      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: undefined, own: true, woken: true })), ...s.list.filter((n) => !due(n))] }
     })
   },
   read: (ids) => { if (ids.length) set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)) })) },
   clearHistory: () => set((s) => ({ list: s.list.filter((n) => !n.dismissedAt) })),
 }))
 
-/** Calls back once for each notification that lands from now on, in any window. */
-export function onArrival(cb: (n: Notif) => void) {
+/**
+ * Calls back once for each notification that lands from now on, in any window. With `catchUp` also for those of the last
+ * moments, for a part of the page that was not there yet when they came in, as right after opening Pharos.
+ */
+export function onArrival(cb: (n: Notif) => void, catchUp = false) {
+  if (catchUp) for (const n of useNotifs.getState().list.filter((x) => !x.dismissedAt && !x.snoozedUntil && !x.read && Date.now() - x.ts < 8000).reverse()) cb(n)
   const seen = new Set(useNotifs.getState().list.map((n) => n.id))
   return useNotifs.subscribe((s) => {
     for (const n of s.list) {

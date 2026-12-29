@@ -5,8 +5,12 @@ import { SignalList } from '../ui/Signals'
 import { caps } from '../platform'
 import { Clock, Deadlines, Focus, Notes, Streak, Tasks, Weather } from './basic'
 import { Calendar, GitHub, Inbox, Media, Stats } from './feeds'
+import { useOptions } from './options'
 import { Reminders } from './reminders'
 import { Tokens } from './tokens'
+
+const Deck = () => { const { page, columns } = useOptions('deck'); return createElement(DeckGrid, { key: page, page: page || undefined, columns: columns || undefined }) }
+const Signals = () => { const { from } = useOptions('signals'); return createElement(SignalList, { filter: from ? (n) => n.source === from : undefined }) }
 
 export interface WidgetDef {
   name: string
@@ -37,8 +41,8 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
   tokens: { name: 'Token tracker', icon: 'chart-column', about: 'Claude, Codex, Gemini and Grok use, with estimated value', size: { w: 7, h: 4 }, view: Tokens },
   stats: { name: 'System', icon: 'cpu', about: 'Processor, memory and disk', size: { w: 4, h: 4 }, desktop: true, view: Stats },
   media: { name: 'Now playing', icon: 'music', about: 'See and control your music', size: { w: 4, h: 3 }, desktop: true, view: Media },
-  deck: { name: 'Shortcuts deck', icon: 'layout-grid', about: 'Your buttons and macros', size: { w: 4, h: 4 }, view: () => createElement(DeckGrid) },
-  signals: { name: 'Signals', icon: 'bell', about: 'The notification list, always open', size: { w: 4, h: 6 }, view: () => createElement(SignalList) },
+  deck: { name: 'Shortcuts deck', icon: 'layout-grid', about: 'Your buttons and macros', size: { w: 4, h: 4 }, view: Deck },
+  signals: { name: 'Signals', icon: 'bell', about: 'The notification list, always open', size: { w: 4, h: 6 }, view: Signals },
   reminders: { name: 'Reminders', icon: 'alarm-clock', about: 'What is going to ring, once or again and again', size: { w: 4, h: 4 }, view: Reminders },
   streak: { name: 'Focus streak', icon: 'flame', about: 'Five weeks of focus at a glance', size: { w: 3, h: 3 }, view: Streak },
 }

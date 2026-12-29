@@ -5,7 +5,9 @@ import './styles/index.css'
 import { platform } from './platform'
 import { ready } from './store/persist'
 import { startEngine } from './engine'
+import { followAddress } from './app/address'
 import { App } from './app/App'
+import { startOffline } from './offline'
 import { Guard } from './ui/Guard'
 import { exportFile } from './ui/io'
 
@@ -14,6 +16,8 @@ document.documentElement.dataset.os = platform.os
 // Nothing is drawn or started before the saved state is in, so no default ever flashes by or gets acted on.
 void ready().then(() => {
   startEngine()
+  followAddress()
+  void startOffline()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <Guard instead={() => (

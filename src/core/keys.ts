@@ -16,11 +16,24 @@ export function pressed(e: { key: string; ctrlKey: boolean; metaKey: boolean; al
 export const keyFor = (id: KeyId, mine: KeyMap) => mine[id] ?? KEYS[id].key
 export const keyFrom = (what: string, mine: KeyMap) => (Object.keys(KEYS) as KeyId[]).find((id) => keyFor(id, mine) === what)
 /** Keys that mean something else already: Escape closes, digits go to pages, Tab and Enter move and press. */
-export const taken = (k: string) => /^(shift\+)?(escape|tab|enter|space|backspace|delete|arrow\w+|home|end|page\w+|\d)$/.test(k) || /^mod\+(shift\+)?[acvxzytwnrlpfs]$/.test(k)
+export const taken = (k: string) => {
+  const bare = k.replace(/^(mod\+)?(alt\+)?(shift\+)?/, '')
+  // These belong to the browser or the system with every modifier: F5, Ctrl 1, Alt Left, Ctrl plus and so on.
+  if (/^(escape|tab|enter|space|backspace|delete|insert|arrow\w+|home|end|page\w+|f\d{1,2}|browser\w+|audio\w+|media\w+|\d)$/.test(bare)) return true
+  if (k.startsWith('mod+alt+')) return false
+  if (k.startsWith('mod+')) return !/^mod\+(k|b|e|;|'|\.|\/|\\|\[|\]|shift\+[aegklfxyz])$/.test(k)
+  return /^alt\+(shift\+)?[defhtv]$/.test(k)
+}
 export const keyText = (k: string, mac: boolean) => k.split('+').map((x) => (x === 'mod' ? (mac ? 'Cmd' : 'Ctrl') : x.length === 1 ? x.toUpperCase() : x[0]!.toUpperCase() + x.slice(1))).join(' ')
 /** Keys from a file: only for things that exist, and never two for the same. */
 export function cleanKeys(o: unknown): KeyMap {
   const out: KeyMap = {}
   if (o && typeof o === 'object') for (const id of Object.keys(KEYS) as KeyId[]) { const v = (o as KeyMap)[id]; if (typeof v === 'string' && v.length <= 24 && (v === '' || !taken(v))) out[id] = v }
+  // One of its own that is already something else goes back to how it was. That can free or take another, so it looks again.
+  for (let again = true; again;) {
+    again = false
+    const all = Object.keys(KEYS) as KeyId[]
+    for (const id of all) { const k = keyFor(id, out); if (id in out && k && all.some((o) => o !== id && keyFor(o, out) === k)) { delete out[id]; again = true; break } }
+  }
   return out
 }

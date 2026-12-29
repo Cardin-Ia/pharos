@@ -3,19 +3,21 @@ import { AlarmClock, Flag, ListChecks, StickyNote, Timer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { allActions, needsDesktop } from '../core/actions'
 import { answerAgenda, answerDone, answerDue, answerFocus, answerStreak, answerWeather, isQuestion, maybes, parseAsk, type Ask, type Reply } from '../core/ask'
-import { parseCapture } from '../core/capture'
+import { parseCapture, unclear } from '../core/capture'
 import { parseOpen, search, snippet } from '../core/find'
-import { reckon } from '../core/sums'
+import { copyText, reckon } from '../core/sums'
 import type { Mode } from '../core/types'
 import { useFeed } from '../engine/feeds'
 import { runAction, setMode, toggleDnd } from '../engine/run'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
+import { backupNow } from '../store/backup'
 import { useDeck } from '../store/deck'
 import { activeProfile, useLayout } from '../store/layout'
 import { notify, useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { openSettings, toast, ui, useUi } from '../store/ui'
+import { toCalendar } from './toCalendar'
 import { THEMES } from '../theme/themes'
 import { Icon } from './Icon'
 import { DesktopBadge, Dialog } from './kit'
@@ -36,11 +38,11 @@ function Answer({ ask, go }: { ask: Ask; go: (fn: () => void) => () => void }) {
   const now = Date.now()
   let r: Reply | null = null
   if (ask.kind === 'weather') {
-    if (feed.data) r = answerWeather(ask, feed.data as Parameters<typeof answerWeather>[1], { place: place?.name ?? '', celsius })
+    if (feed.data) r = answerWeather(ask, feed.data as Parameters<typeof answerWeather>[1], { place: place?.name ?? '', celsius, h24: clock24 })
     else if (!place) return <Command.Item value="answer place" onSelect={go(() => openSettings('general'))}><Icon name="cloud-sun" size={18} /><span className="answer"><b>Which town?</b><small>Pick your town in Settings and this answers right here.</small></span></Command.Item>
   } else {
     const f = { tasks, deadlines, focusLog, h24: clock24, events: (feed.data as { events: Parameters<typeof answerAgenda>[1]['events'] } | null)?.events ?? null }
-    r = ask.kind === 'due' ? answerDue(ask, f, now) : ask.kind === 'agenda' ? answerAgenda(ask, f, now) : ask.kind === 'done' ? answerDone(ask, kept) : ask.kind === 'streak' ? answerStreak(kept, now) : answerFocus(ask, f)
+    r = ask.kind === 'due' ? answerDue(ask, f, now) : ask.kind === 'agenda' ? answerAgenda(ask, f, now, feed) : ask.kind === 'done' ? answerDone(ask, kept) : ask.kind === 'streak' ? answerStreak(kept, now) : answerFocus(ask, f)
   }
   const icon = { weather: 'cloud-sun', due: 'flag', agenda: 'calendar', focus: 'timer', done: 'list-checks', streak: 'flame' }[ask.kind]
   return (
@@ -84,6 +86,7 @@ export function Palette() {
   const sum = useMemo(() => (asked ? null : reckon(q)), [q, asked])
   const place = useMemo(() => (asked ? null : parseOpen(q)), [q, asked])
   const cap = useMemo(() => (asked || sum ? null : parseCapture(q)), [q, asked, sum])
+  const huh = useMemo(() => (asked || cap || sum || place ? null : unclear(q)), [q, asked, cap, sum, place])
   const maybe = useMemo(() => (asked || cap || sum || place ? [] : maybes(q)), [q, asked, cap, sum, place])
   const [at, setAt] = useState('')
   /** True once the person moved the highlight themselves. Until then a guess is never the thing Enter would do. */
@@ -104,7 +107,7 @@ export function Palette() {
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
           {asked && <Answer ask={asked} go={go} />}
-          {sum && <Command.Item value="sum" onSelect={go(() => { void navigator.clipboard?.writeText(sum.text).then(() => toast(`Copied ${sum.text}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
+          {sum && <Command.Item value="sum" onSelect={go(() => { const all = copyText(q) ?? sum.text; void navigator.clipboard?.writeText(all).then(() => toast(`Copied ${all}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
           {place && <Command.Item value="place" onSelect={go(() => platform.openUrl(place.url))}><Icon name="globe" size={18} /><span className="answer"><b>Open {place.name}</b><small>{place.url}</small></span></Command.Item>}
           {cap?.kind === 'before' && (() => {
             const all = datedLike(cap.words)
@@ -112,6 +115,8 @@ export function Palette() {
             return <Command.Group heading={`Remind me ${leadText(cap.ms)}`}>{all.map((x) => <Command.Item key={x.id} value={`before ${x.id}`} onSelect={go(() => remindBefore(x, cap.ms))}><AlarmClock size={16} /><span className="answer"><span>{x.title}</span><small>Due {when(x.at)}</small></span></Command.Item>)}</Command.Group>
           })()}
           {cap && cap.kind !== 'before' && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}
+          {huh && <Command.Item value="before unclear" disabled><AlarmClock size={16} />{huh.why}</Command.Item>}
+          {huh && huh.offer.length > 0 && <Command.Group heading="Did you mean this? Nothing is set until you pick.">{huh.offer.map((o, i) => <Command.Item key={i} value={`maybe offer ${i}`} onSelect={go(() => saveCapture(o))}><AlarmClock size={16} />{describe(o)}</Command.Item>)}</Command.Group>}
           <Command.Group heading="Deck">{buttons.map((a) => {
             const off = needsDesktop(a) && !caps.commands
             return <Command.Item key={a.id} value={`${a.label} deck ${a.id}`} disabled={off} onSelect={go(() => void runAction(a.id, 'palette'))}><Icon name={a.icon} size={16} />{a.label}{off && <DesktopBadge />}</Command.Item>
@@ -130,12 +135,14 @@ export function Palette() {
             <Command.Item value="statistics numbers review streak" onSelect={go(() => ui({ sheet: 'numbers' }))}><Icon name="chart-column" size={16} />Statistics and weekly review</Command.Item>
             <Command.Item value="rules automation when then" onSelect={go(() => ui({ sheet: 'rules' }))}><Icon name="zap" size={16} />Rules</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'tokens' }))}><Icon name="chart-column" size={16} />Token log and costs</Command.Item>
+            <Command.Item value="make a calendar file export ics reminders deadlines" onSelect={go(() => void toCalendar())}><Icon name="calendar" size={16} />Make a file for my calendar</Command.Item>
+            <Command.Item value="back up now backup" onSelect={go(() => void backupNow('hand').then((b) => toast(b ? 'Backup made. It is in Settings, Your data.' : 'Nothing has been saved yet.', 'good'), () => toast('There is no room for a backup here.', 'bad')))}><Icon name="archive" size={16} />Back up now</Command.Item>
             <Command.Item onSelect={go(() => testSignal())}><Icon name="send" size={16} />Send a test signal</Command.Item>
             <Command.Item onSelect={go(() => openSettings('general'))}><Icon name="settings" size={16} />Settings</Command.Item>
           </Command.Group>
-          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No answer for that yet. Keep it?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
           <Command.Group heading="Themes">{[...THEMES, ...custom].map((t) => <Command.Item key={t.id} value={`theme ${t.name}`} onSelect={go(() => useSettings.getState().set({ theme: t.id, background: null }))}><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</Command.Item>)}</Command.Group>
           <Found q={q} go={go} />
+          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No answer for that yet. Keep it?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
         </Command.List>
       </Command>
     </Dialog>
