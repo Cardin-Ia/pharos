@@ -959,7 +959,41 @@ async function share() {
   await q.context().close(); await p.context().close()
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days, today, share }
+async function keys() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  // Counts what is made to sound, as nothing can be heard here.
+  await p.addInitScript(() => { window.__tones = 0; const s = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__tones++; return s.apply(this, a) } }); await p.reload(); await p.waitForSelector('.stage')
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  const sheet = p.locator('dialog.shortcuts'), tones = () => p.evaluate(() => window.__tones)
+  await p.keyboard.press('?'); await sheet.waitFor()
+  check('? shows all keys', await sheet.getByText('Your day', { exact: true }).isVisible())
+  await p.keyboard.down('n')
+  check('a key that is pressed lights up and says what it does', await sheet.locator('li.now', { hasText: 'Signals' }).locator('.cap.lit').isVisible() && /Signals/.test(await sheet.getByRole('status').first().innerText())); await shot(p, 'keys')
+  await p.keyboard.up('n')
+  check('and does nothing else', !(await p.locator('dialog[open]').count() > 1))
+  await sheet.getByLabel('Find a key').fill('focus'); check('the search leaves what fits', await sheet.locator('li').count() === 1)
+  await sheet.getByRole('button', { name: 'Change keys' }).click()
+  // Changed in Settings, and then the sheet shows the new one.
+  const set = p.getByRole('dialog', { name: 'Settings' }); await set.waitFor()
+  await set.locator('.row', { hasText: 'Statistics' }).getByRole('button').click(); await p.keyboard.press('w'); await p.keyboard.press('Escape'); await set.waitFor({ state: 'detached' })
+  await p.keyboard.press('?'); check('it shows keys as they are set now', /W/.test(await sheet.locator('li', { hasText: 'Statistics' }).innerText()))
+  await p.setViewportSize({ width: 390, height: 844 }); await shot(p, 'keys-phone'); await p.setViewportSize({ width: 1360, height: 900 })
+  await p.keyboard.press('?'); await sheet.waitFor({ state: 'detached' })
+  check('nothing makes a sound at first', await tones() === 0)
+  await p.keyboard.press(','); await set.waitFor(); await set.getByRole('tab', { name: 'Alerts' }).or(set.getByRole('button', { name: 'Alerts', exact: true })).first().click()
+  await set.getByRole('switch', { name: 'Sounds', exact: true }).click(); await set.getByRole('switch', { name: 'Quiet sea while you focus' }).click()
+  await set.getByRole('group', { name: 'What makes a sound' }).scrollIntoViewIfNeeded(); await shot(p, 'sounds')
+  // Quiet hours would keep everything still when this runs at night.
+  await set.getByRole('switch', { name: /quiet hours/i }).first().evaluate((e) => { if (e.getAttribute('aria-checked') === 'true') e.click() })
+  await set.getByRole('group', { name: 'What makes a sound' }).getByRole('button', { name: 'Opening and closing' }).click()
+  await p.keyboard.press('Escape'); await set.waitFor({ state: 'detached' }); const t = await tones()
+  await p.keyboard.press('n'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(200)
+  check('a group that is off stays silent', await tones() === t)
+  await p.keyboard.press('f'); check('a focus block starts with a sound and the sea', await until(async () => await tones() >= t + 5), `${await tones() - t} tones`)
+  await p.context().close()
+}
+
+const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days, today, share, keys }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

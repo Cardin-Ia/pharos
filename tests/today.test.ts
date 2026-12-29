@@ -153,3 +153,13 @@ describe('adding from the day', () => {
     expect(add('note: buy milk')).toMatchObject({ kind: 'note' })
   })
 })
+
+describe('keys that came later', () => {
+  it('leave a key alone that somebody already uses for something else', async () => {
+    const { capsOf, cleanKeys, keyFor, keyFrom } = await import('../src/core/keys')
+    expect([keyFrom('a', {}), keyFrom('?', {})]).toEqual(['today', 'shortcuts'])
+    const mine = { numbers: 'a' }
+    expect([keyFrom('a', mine), keyFor('today', mine), cleanKeys(mine)]).toEqual(['numbers', '', mine])
+    expect([capsOf('mod+shift+k'), capsOf('?'), capsOf('+'), capsOf('mod++')]).toEqual([['mod', 'shift', 'k'], ['?'], ['+'], ['mod', '+']])
+  })
+})
