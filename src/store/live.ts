@@ -30,14 +30,15 @@ export interface LiveState {
   officialClaude: Feed<OfficialUsage>
   officialCodex: Feed<OfficialUsage>
   officialGrok: Feed<OfficialUsage>
-  history: { cpu: number[]; mem: number[] }
+  /** The last two minutes. Network is in bytes a second. */
+  history: { cpu: number[]; mem: number[]; down: number[]; up: number[] }
 }
 export type FeedName = Exclude<keyof LiveState, 'history'>
 
 /** Fetched data. Never saved to disk, so an old copy can never pass for a fresh one. */
 export const useLive = create<LiveState>(() => ({
   calendar: empty(), github: empty(), mail: empty(), weather: empty(), tokens: empty(), stats: empty(), media: empty(),
-  officialClaude: empty(), officialCodex: empty(), officialGrok: empty(), history: { cpu: [], mem: [] },
+  officialClaude: empty(), officialCodex: empty(), officialGrok: empty(), history: { cpu: [], mem: [], down: [], up: [] },
 }))
 export const clearFeed = (k: FeedName) => useLive.setState({ [k]: empty() } as Partial<LiveState>)
 export const setFeed = <K extends FeedName>(k: K, patch: Partial<LiveState[K]>) => useLive.setState((s) => ({ [k]: { ...s[k], ...patch } }) as Partial<LiveState>)

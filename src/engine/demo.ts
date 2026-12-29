@@ -109,7 +109,7 @@ export async function demoFeed(k: FeedName): Promise<Result<any>> {
         .map(([from, subject, snippet, h, unread], i) => ({ id: String(i), from, subject, snippet, at: now - (h as number) * H, unread, url: 'https://mail.google.com/' })),
     }
     case 'tokens': return { ok: true, data: { buckets: buckets(), files: 0, duplicates: 0, roots: [], scannedAt: now, errors: [] } }
-    case 'stats': return { ok: true, data: { cpu: wave(0, 0.08, 0.52), memUsed: wave(2, 9.5, 11) * 1e9, memTotal: 16e9, diskUsed: 311e9, diskTotal: 512e9, uptime: 187_000, self: { cpu: 0.012, mem: 240e6 } } }
+    case 'stats': return { ok: true, data: { cpu: wave(0, 0.08, 0.52), memUsed: wave(2, 9.5, 11) * 1e9, memTotal: 16e9, diskUsed: 311e9, diskTotal: 512e9, uptime: 187_000, cores: Array.from({ length: 8 }, (_, i) => wave(i * 1.7, 0.04, 0.8)), net: { down: wave(1, 2e5, 4.2e6), up: wave(4, 4e4, 6e5) }, self: { cpu: 0.012, mem: 240e6 } } }
     case 'media': return { ok: true, data: demoTrack() }
     default: return { ok: false, error: '' }
   }

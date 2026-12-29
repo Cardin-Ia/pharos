@@ -3,9 +3,8 @@ import { useState, type ReactNode } from 'react'
 import { reachTo, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
-import { useLive } from '../store/live'
 import { useSettings } from '../store/settings'
-import { ago, bytes, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
+import { ago, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
 import { useOptions } from './options'
 import { FeedView } from './parts'
 
@@ -110,22 +109,3 @@ export function Inbox() {
   )
 }
 
-const line = (v: number[], h: number) => v.map((y, i) => `${i ? 'L' : 'M'}${((60 - v.length + i) / 59) * 100},${h - Math.min(1, y) * h}`).join('')
-export function Stats() {
-  const feed = useFeed('stats')
-  const hist = useLive((s) => s.history)
-  return (
-    <FeedView feed={feed} name="stats" tab="connections" supported={caps.stats || isDemo} connect={{ title: 'System stats', text: '', button: '' }} desktopNote="A browser cannot see your computer's processor or memory.">
-      {(s) => (
-        <div className="stats">
-          {([['Processor', s.cpu, `${Math.round(s.cpu * 100)}%`, hist.cpu], ['Memory', s.memUsed / s.memTotal, `${bytes(s.memUsed)} of ${bytes(s.memTotal)}`, hist.mem]] as const).map(([name, v, text, h]) => (
-            <div key={name} className="stat"><span><small>{name}</small><b>{text}</b></span>
-              <svg viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={`${name} over the last two minutes, now ${Math.round(v * 100)}%`}><path d={`${line(h, 28)}L100,30L${((60 - h.length) / 59) * 100},30Z`} className="area" /><path d={line(h, 28)} className="line" vectorEffect="non-scaling-stroke" /></svg></div>
-          ))}
-          <div className="stat disk"><span><small>Disk</small><b>{bytes(s.diskTotal - s.diskUsed)} free</b></span><i className="meter"><i style={{ width: `${(s.diskUsed / s.diskTotal) * 100}%` }} /></i></div>
-          <small className="quiet">Up {Math.floor(s.uptime / 86400) > 0 && `${Math.floor(s.uptime / 86400)}d `}{Math.floor((s.uptime % 86400) / 3600)}h. Pharos itself: {(s.self.cpu * 100).toFixed(1)}% and {bytes(s.self.mem)}</small>
-        </div>
-      )}
-    </FeedView>
-  )
-}

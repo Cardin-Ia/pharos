@@ -34,6 +34,10 @@ export const OPTIONS = {
     page: pick('Page', '', () => [{ id: '', name: 'The first' }, ...Object.values(useDeck.getState().boards).map((b) => ({ id: b.id, name: b.name }))]),
     columns: amount('Buttons across', 0, 0, 8, 1, (v) => (v ? String(v) : 'As in Settings')),
   },
+  stats: {
+    first: pick('Shows first', 'cpu', [{ id: 'cpu', name: 'Processor' }, { id: 'mem', name: 'Memory' }, { id: 'net', name: 'Network' }, { id: 'disk', name: 'Disk' }, { id: 'battery', name: 'Battery' }]),
+    programs: onOff('Open with the programs', false, 'What uses the most, under processor and memory.'),
+  },
   media: {
     from: pick('Player', '', () => [{ id: '', name: 'Whichever is playing' }, ...heard().map((h) => ({ id: h.from, name: h.name }))]),
     art: onOff('Picture', true), lyrics: onOff('Open with lyrics', false, 'They come from lrclib.net, once you allow it in the widget.'),

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { cpus } from 'node:os'
 import type { DesktopSettings } from '../src/platform/types'
 import { jsonFile } from './files'
 import { createLogs } from './logs'
@@ -6,6 +7,7 @@ import { createPhone, lanAddress } from './phone'
 import { phonePage } from './phone-page'
 import { createSecrets } from './secrets'
 import { createMedia, createStats, type Self } from './stats'
+import { createRunning } from './system'
 import { createUsage } from './usage'
 import { startWebhook } from './webhook'
 
@@ -27,6 +29,7 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
   const logs = createLogs()
   const media = createMedia({ platform: process.platform })
   const stats = createStats({ self, folder: data('.') })
+  const running = createRunning(cpus().length)
   const devices = jsonFile<Parameters<Parameters<typeof createPhone>[0]['store']['save']>[0]>(data('phones.json'), [])
   const phone = createPhone({ page: phonePage, press, host: phoneHost, store: { load: devices.load, save: devices.save } })
   let phoneServer: Server | null = null
@@ -71,7 +74,7 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
 
   return {
     secrets,
-    media, stats,
+    media, stats, running,
     phone: {
       ...phone,
       async info(fresh: boolean) {
