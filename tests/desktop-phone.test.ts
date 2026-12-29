@@ -371,7 +371,7 @@ describe('phone deck', () => {
 
   it('lets the Pharos website in by name and no other one', async () => {
     const site = 'https://pharos.example'
-    const { request, send, tryPair, phone } = await setup({ sites: [site] })
+    const { request, send, phone } = await setup({ sites: [site] })
     const ask = (from: string, more: string[] = []) => send(request('/link/open', {}, ['Origin: ' + from, 'Access-Control-Request-Method: POST', ...more]).replace('POST ', 'OPTIONS '))
     const yes = await ask(site, ['Access-Control-Request-Private-Network: true'])
     expect(yes).toMatch(/^HTTP\/1.1 204/)
@@ -384,8 +384,27 @@ describe('phone deck', () => {
       expect(no).toMatch(/^HTTP\/1.1 403/)
       expect(no).not.toMatch(/access-control/i)
     }
-    expect(typeof await tryPair(undefined, 'code', 'Web app', ['Origin: ' + site])).toBe('object')
-    expect((await phone.info())!.devices).toHaveLength(1)
+    expect((await phone.info())!.devices).toHaveLength(0)
+  })
+
+  it('asks for a website that comes over the Wi-Fi too, and turns it away while websites are off', async () => {
+    const site = 'https://pharos.example'
+    const allow = vi.fn(async (_name: string, _site: string) => false)
+    const { phone, tryPair } = await setup({ sites: [site], allow })
+    const go = () => tryPair(undefined, 'code', 'Web app', ['Origin: ' + site])
+    expect(await go()).toBe(423)
+    expect(allow).not.toHaveBeenCalled()
+    const here = await phone.start(0, true)
+    stop.push(here.close)
+    expect(await go()).toBe(403)
+    expect(allow).toHaveBeenCalledExactlyOnceWith('Web app', site)
+    expect((await phone.info())!.devices).toEqual([])
+    allow.mockResolvedValue(true)
+    expect(typeof await go()).toBe('object')
+    expect((await phone.info())!.devices).toMatchObject([{ name: 'Web app', kind: 'web' }])
+    // The page this computer gives to a phone itself needs no question. The code is on the screen.
+    expect(typeof await tryPair()).toBe('object')
+    expect(allow).toHaveBeenCalledTimes(2)
   })
 
   it('asks the person before a website on this computer is let in', async () => {

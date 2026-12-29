@@ -17,7 +17,7 @@ interface Options {
   act(verb: Verb, device: { id: string; name: string }): void | Promise<void>
   store: { load(): unknown; save(devices: SavedDevice[]): void }
   vault: { available(): boolean; encrypt(text: string): Buffer; decrypt(data: Buffer): string }
-  /** Asks the person here before a website on this computer is let in. */
+  /** Asks the person here before a website, or a program on this computer, is let in. */
   allow?(name: string, origin: string): Promise<boolean>
   /** Tells the person here that something was paired. */
   joined?(name: string): void
@@ -139,7 +139,10 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
 
   type Reply = (status: number, data?: unknown) => void
 
-  function pair(body: Record<string, unknown>, reply: Reply) {
+  /** The website asks over the Wi-Fi too. While websites are switched off here it gets nowhere, whatever code it has. */
+  const barred = (site: string | null) => !!site && !near
+  function pair(body: Record<string, unknown>, reply: Reply, site: string | null) {
+    if (barred(site)) return reply(423)
     refresh()
     const by = body.by
     if (by !== 'code' && by !== 'scan') return reply(400)
@@ -155,6 +158,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
   }
 
   async function paired(body: Record<string, unknown>, reply: Reply, site: string | null) {
+    if (barred(site)) return reply(423)
     refresh()
     const p = typeof body.sid === 'string' ? pairing.get(body.sid) : undefined
     // One try for each start.
@@ -323,9 +327,10 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
         try {
           body = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))))
         } catch { return reply(400) }
-        if (link === 'pair') return pair(body, reply)
+        const who = site ?? (here ? origin.origin : null)
+        if (link === 'pair') return pair(body, reply, who)
         // The person may take a while to answer, and nothing of theirs is kept waiting for it.
-        if (link === 'paired') { clearTimeout(deadlines.get(req.socket)); return void paired(body, reply, here ? site ?? origin.origin : null) }
+        if (link === 'paired') { clearTimeout(deadlines.get(req.socket)); return void paired(body, reply, who) }
         if (link === 'open') return open(body, reply)
         if (link === 'say') return void say(body, reply)
         const got = read(body, 'hear', reply)
