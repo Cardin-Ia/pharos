@@ -4,10 +4,12 @@ export type Span = [from: number, to: number]
 
 /** The part of a buddy's square picture that is really buddy, as shares of its size. */
 export const BODY_IN = { left: 0.16, right: 0.84, top: 0.1, bottom: 0.96 }
+/** Where its feet are in that picture. What is below it is water, shadow and toes. */
+export const FEET = 62 / 72
 
 /** Every stretch along the floor where the left edge of the picture can be, with the body clear of all that is in the way. */
-export function freeSpans(width: number, size: number, top: number, inTheWay: Box[], air = 6): Span[] {
-  const body = { left: size * BODY_IN.left - air, right: size * BODY_IN.right + air, top: top + size * BODY_IN.top - air, bottom: top + size * BODY_IN.bottom }
+export function freeSpans(width: number, size: number, top: number, inTheWay: Box[], air = 6, shape: Box = BODY_IN): Span[] {
+  const body = { left: size * shape.left - air, right: size * shape.right + air, top: top + size * shape.top - air, bottom: top + size * shape.bottom }
   let spans: Span[] = [[-size * BODY_IN.left + air, width - size * BODY_IN.right - air]]
   for (const o of inTheWay) {
     if (o.bottom <= body.top || o.top >= body.bottom) continue
