@@ -7,14 +7,14 @@ void main() {
   float wake = exp(-hitAge * 1.1) * hit;
   // One tall ray for each thing that was finished today. They stand in the curtains and sway with them.
   vec3 tall[3] = vec3[3](vec3(0.0), vec3(0.0), vec3(0.0));
-  for (int i = 0; i < 12; i++) if (ray[i].z > 0.0) { float x = (p.x - ray[i].x + 0.02 * sin(t * 0.13 + ray[i].x * 5.0 + uv.y * 2.0)) * 30.0; tall[i % 3] += mix(accent, support, ray[i].y) * ray[i].z * exp(-x * x); }
+  bool any = ray[0].z > 0.0;
+  if (any) for (int i = 0; i < 12; i++) { if (ray[i].z <= 0.0) break; float x = (p.x - ray[i].x + 0.02 * sin(t * 0.13 + ray[i].x * 5.0 + uv.y * 2.0)) * 30.0; tall[i % 3] += mix(accent, support, ray[i].y) * ray[i].z * exp(-x * x); }
   for (int i = 0; i < 3; i++) {
     float k = float(i); float base = 0.46 + 0.15 * k + 0.4 * ribbon(vec2(p.x + (point.x - 0.5) * 0.06 * (k + 1.0), 0.0), k);
     float h = p.y - base; float ray = 0.42 + 0.58 * noise(vec2(p.x * (17.0 + 6.0 * k) + 3.0 * sin(p.x * 2.0 + k), t * 0.32 + k * 9.0));
     float body = smoothstep(-0.03, 0.035, h) * exp(-max(h, 0.0) * (3.6 + 1.1 * k)) * ray;
     vec3 hue = mix(accent, support, smoothstep(0.02, 0.42, h + 0.12 * k)); 
-    vec3 up = tall[i] * smoothstep(-0.03, 0.05, h) * exp(-max(h, 0.0) * 1.7);
-    c = mix(c + up * 0.12, c + up * 0.5, dark);
+    if (any) { vec3 up = tall[i] * smoothstep(-0.03, 0.05, h) * exp(-max(h, 0.0) * 1.7); c = mix(c + up * 0.12, c + up * 0.5, dark); }
     c = mix(mix(c, hue, body * 0.24 * (1.0 + wake)), c + hue * body * (0.56 - 0.12 * k) * (1.0 + 1.4 * wake), dark);
   }
   vec2 s = gl_FragCoord.xy / (size.y / 900.0) / 7.0; float st = hash(floor(s));

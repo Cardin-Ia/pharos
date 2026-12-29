@@ -100,7 +100,7 @@ function Sea({ u }: { u: U }) {
         float shine = pow(max(dot(r, toLamp), 0.0), 130.0); c += lamp * shine * 1.3 * power * mix(0.25, 1.0, dark);
         c += orbColor * orbUp * pow(max(dot(r, orb), 0.0), 260.0) * 0.5;
         // White horses, only when it really blows.
-        c = mix(c, mix(low, vec3(1.0), 0.5), smoothstep(0.4, 0.9, wind) * smoothstep(1.0, 1.35, h + 0.18 * wind) * smoothstep(0.56, 0.8, noise(w.xz * vec2(1.5, 4.2) + vec2(sea * 0.5, sea * 0.3)) * 0.6 + noise(w.xz * vec2(5.0, 11.0) - sea * 0.4) * 0.45) * exp(-far * 0.012) * mix(0.75, 0.42, dark));
+        if (wind > 0.4 && far < 260.0) c = mix(c, mix(low, vec3(1.0), 0.5), smoothstep(0.4, 0.9, wind) * smoothstep(1.0, 1.35, h + 0.18 * wind) * smoothstep(0.56, 0.8, noise(w.xz * vec2(1.5, 4.2) + vec2(sea * 0.5, sea * 0.3)) * 0.6 + noise(w.xz * vec2(5.0, 11.0) - sea * 0.4) * 0.45) * exp(-far * 0.012) * mix(0.75, 0.42, dark));
         vec2 out2 = w.xz; float d = length(out2); vec2 dir = out2 / max(d, 0.01);
         float lit = max(pow(max(dot(dir, turn), 0.0), 90.0), pow(max(dot(dir, -turn), 0.0), 90.0));
         c += lamp * lit * (0.12 + 0.4 * smoothstep(0.75, 1.15, h)) * smoothstep(3.0, 12.0, d) * exp(-d * 0.011) * power * mix(0.3, 1.0, dark);
