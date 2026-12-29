@@ -16,9 +16,10 @@ let server = await serve()
 const down = async () => { server.httpServer.closeAllConnections?.(); await server.close() }
 
 let failed = 0
-const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
+const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${process.uptime().toFixed(0).padStart(3)}s ${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) if (await f().catch(() => false)) return true; return false }
-const browser = await chromium.launch()
+// The whole browser without a window. The smaller one that Playwright picks by itself never allows notifications.
+const browser = await chromium.launch({ channel: 'chromium' })
 const problems = []
 const open = async (context, url = at) => {
   const p = await context.newPage()
@@ -33,7 +34,6 @@ const cached = (p) => p.evaluate(async () => { const all = []; for (const k of a
 
 try {
   const p = await open(context)
-  await p.getByRole('button', { name: /skip/i }).first().click({ timeout: 2500 }).catch(() => {})
   await p.evaluate(() => navigator.serviceWorker.ready)
   check('the worker is in charge after the first visit', await until(() => p.evaluate(() => !!navigator.serviceWorker.controller)))
   await p.evaluate(() => new Promise((ok, no) => {
@@ -78,6 +78,11 @@ try {
   if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'new-version.png') })
   await p.getByRole('button', { name: 'Load it' }).click()
   check('Load it loads it, and the old copy goes', await until(async () => { const names = await p.evaluate(() => window.stillHere ? [] : caches.keys()); return names.length === 1 && names[0].endsWith(':newer') }, 10_000), (await p.evaluate(() => caches.keys())).join(' '))
+  // A page that came fresh over the network can already be the new version. Then there is nothing to say.
+  await p.waitForSelector('.stage')
+  writeFileSync(join(dist, 'sw.js'), files.replace(/VERSION = '\w+'/, "VERSION = 'newest'"))
+  await p.evaluate(async () => { (await navigator.serviceWorker.getRegistration()).update() })
+  check('a page that is already new takes over without a word', await until(async () => (await p.evaluate(() => caches.keys())).join().endsWith(':newest'), 8000) && !(await strip.isVisible()))
   await p.close()
 
   // Notifications. Without a screen there is nothing to look at, so the worker is asked what it is showing.
