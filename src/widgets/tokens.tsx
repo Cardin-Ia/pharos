@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { localDay } from '../core/tokens/collector'
 import type { FromWorker } from '../core/tokens/import.worker'
 import type { ImportResult } from '../core/tokens/importer'
-import { cleanPrice, DEFAULT_PRICES, indexPrices, mergePrices, PRICE_SOURCES, PRICES_CHECKED, type Price, type Rates } from '../core/tokens/pricing'
+import { cleanPrice, DEFAULT_PRICES, indexPrices, mergePrices, priceKey, PRICE_SOURCES, PRICES_CHECKED, withoutPrice, type ModelId, type Price, type Rates } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, futureTokens, groupBy, rangeStart, series, totals, unknownModels, worth, type Range, type SeriesPoint, type Totals } from '../core/tokens/report'
 import type { Provider, UsageBucket } from '../core/tokens/types'
 import { refresh, useFeed } from '../engine/feeds'
@@ -19,6 +19,7 @@ export const PROVIDERS: { id: Provider; name: string; company: string; swatch: s
   { id: 'claude', name: 'Claude', company: 'Claude', swatch: 's1' }, { id: 'codex', name: 'Codex', company: 'OpenAI', swatch: 's2' },
   { id: 'gemini', name: 'Gemini', company: 'Gemini', swatch: 's3' }, { id: 'grok', name: 'Grok', company: 'Grok', swatch: 's4' },
 ]
+const modelLabel = (m: ModelId) => `${PROVIDERS.find((p) => p.id === m.provider)!.name} · ${m.id}`
 const swatchOf = (p: Provider) => PROVIDERS.find((x) => x.id === p)!.swatch
 type Split = Record<Provider, Totals>
 const seen = (buckets: UsageBucket[]) => PROVIDERS.filter((p) => buckets.some((b) => b.provider === p.id))
@@ -212,7 +213,7 @@ function TokenLog() {
               )
             })}
           </ul>
-          {missing.length > 0 && (who === 'all' || t.unpricedTokens > 0) && <p className="warn"><b>No price for {missing.join(', ')}.</b> {t.unpricedTokens ? `${compact(t.unpricedTokens)} tokens in this range are not counted in the dollar figure.` : 'None of that use falls in this range.'} <button type="button" className="link" onClick={() => setTab('prices')}>Add a price</button></p>}
+          {missing.length > 0 && (who === 'all' || t.unpricedTokens > 0) && <p className="warn"><b>No price for {missing.filter((m) => who === 'all' || m.provider === who).map(modelLabel).join(', ')}.</b> {t.unpricedTokens ? `${compact(t.unpricedTokens)} tokens in this range are not counted in the dollar figure.` : 'None of that use falls in this range.'} <button type="button" className="link" onClick={() => setTab('prices')}>Add a price</button></p>}
           {later > 0 && <p className="warn">{compact(later)} tokens are dated after today and left out. A clock was probably wrong when they were logged.</p>}
           <div className="chart-head"><h3>Over time</h3><Segmented label="Group by" value={unit} set={setUnit} options={[{ id: 'day', name: 'Days' }, { id: 'week', name: 'Weeks' }, { id: 'month', name: 'Months' }]} /></div>
           <Bars points={points} byProvider={by} height={180} axis />
@@ -226,7 +227,7 @@ function TokenLog() {
               return (
                 <table key={dim} className="data by">
                   <thead><tr><th>{dim === 'model' ? 'Model' : 'Project'}</th><th>In</th><th>Out</th><th>Cached</th><th>Total</th><th>Value</th></tr></thead>
-                  <tbody>{rows.slice(0, every ? undefined : 30).map((g) => <tr key={g.name}><td title={g.name}>{dim === 'model' && <i className={cx('dot', swatchOf(g.provider))} title={PROVIDERS.find((p) => p.id === g.provider)!.name} />}{g.name}<small className="both">{compact(g.input)} in, {compact(g.output)} out</small></td><td>{compact(g.input)}</td><td>{compact(g.output)}</td><td>{compact(g.cacheRead + g.cacheWrite)}</td><td>{compact(g.tokens)}</td><td><Cost t={g} /></td></tr>)}
+                  <tbody>{rows.slice(0, every ? undefined : 30).map((g) => <tr key={g.key}><td title={g.name}>{dim === 'model' && <i className={cx('dot', swatchOf(g.provider))} title={PROVIDERS.find((p) => p.id === g.provider)!.name} />}{g.name}<small className="both">{compact(g.input)} in, {compact(g.output)} out</small></td><td>{compact(g.input)}</td><td>{compact(g.output)}</td><td>{compact(g.cacheRead + g.cacheWrite)}</td><td>{compact(g.tokens)}</td><td><Cost t={g} /></td></tr>)}
                     {rows.length > 30 && <tr><td colSpan={6} className="quiet"><button type="button" className="link" onClick={() => setEvery(!every)}>{every ? 'Show fewer' : `Show ${rows.length - 30} more`}</button></td></tr>}
                     {!inRange.length && <tr><td colSpan={6} className="quiet">Nothing in this range.</td></tr>}</tbody>
                 </table>
@@ -260,17 +261,17 @@ const RATES: [keyof Rates, string, string][] = [['input', 'Input', 'Input'], ['o
 const ratesOf = (who: Provider) => (who === 'gemini' || who === 'grok' ? RATES.slice(0, 3) : RATES)
 
 /** Every rate has to be there before a price is saved. Until then the model stays marked as having none. */
-function NewPrice({ id, done }: { id: string; done: () => void }) {
+function NewPrice({ id, provider, done }: ModelId & { done: () => void }) {
   const { prices, set } = useSettings()
   const [name, setName] = useState(id)
-  const [who, setWho] = useState<Provider>(id.startsWith('gemini') ? 'gemini' : id.startsWith('grok') ? 'grok' : id && !id.startsWith('claude') ? 'codex' : 'claude')
+  const [who, setWho] = useState<Provider>(provider)
   const [v, setV] = useState<Partial<Record<keyof Rates, string>>>({})
   const needs = ratesOf(who)
   const num = (k: keyof Rates) => (v[k]?.trim() ? Number(v[k]) : NaN)
   // Gemini and Grok do not charge for writing to the cache by the token, so those follow the input price.
   const p = cleanPrice({ id: name, provider: who, ...Object.fromEntries(RATES.map(([k]) => [k, num(needs.some(([x]) => x === k) ? k : 'input')])) })
   return (
-    <form className="new-price" onSubmit={(e) => { e.preventDefault(); if (!p) return; set({ prices: [...prices.filter((x) => x.id !== p.id), p] }); toast(`${p.id} now has a price.`, 'good'); done() }}>
+    <form className="new-price" onSubmit={(e) => { e.preventDefault(); if (!p) return; set({ prices: [...withoutPrice(prices, p), p] }); toast(`${p.id} now has a price.`, 'good'); done() }}>
       <label className="f"><span>Model, as it is named in the log</span><input autoFocus={!id} value={name} maxLength={80} spellCheck={false} onChange={(e) => setName(e.target.value)} /></label>
       <Segmented label="Provider" value={who} set={setWho} options={PROVIDERS.map((q) => ({ id: q.id, name: q.company }))} />
       <div className="rate-line">{needs.map(([k, a, b], i) => <label key={k} className="f"><span>{who === 'claude' ? a : b}</span><input type="number" min={0} step="any" inputMode="decimal" autoFocus={!!id && i === 0} value={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)}</div>
@@ -279,13 +280,13 @@ function NewPrice({ id, done }: { id: string; done: () => void }) {
   )
 }
 
-function Prices({ missing }: { missing: string[] }) {
+function Prices({ missing }: { missing: ModelId[] }) {
   const { prices: custom, set } = useSettings()
   const [adding, setAdding] = useState<string | null>(null)
   const today = localDay(useNow(30e3))
   const [show, setShow] = useState<Provider>('claude')
   const all = mergePrices(custom)
-  const put = (p: Price) => { const c = cleanPrice(p); if (c) set({ prices: [...custom.filter((x) => x.id !== c.id), c] }); return !!c }
+  const put = (p: Price) => { const c = cleanPrice(p); if (c) set({ prices: [...withoutPrice(custom, c), c] }); return !!c }
   const cell = (p: Price, k: keyof Rates, name: string, long?: boolean) => {
     const now = long ? p.long![k] : p[k]
     return (
@@ -299,15 +300,18 @@ function Prices({ missing }: { missing: string[] }) {
   return (
     <>
       <p className="fine">US dollars per million tokens. Checked {new Date(`${PRICES_CHECKED}T12:00`).toLocaleDateString(undefined, { dateStyle: 'long' })} against the price pages of {PROVIDERS.map((q, i) => <span key={q.id}>{i === 3 ? ' and ' : i ? ', ' : ''}<a href={PRICE_SOURCES[q.id]} target="_blank" rel="noreferrer">{q.company}</a></span>)}. Some models charge more once a prompt is long, and those have a second line.</p>
-      {missing.map((m) => adding === m ? <NewPrice key={m} id={m} done={() => setAdding(null)} /> : <p className="warn" key={m}><b>{m}</b> has no price. <Button small onClick={() => setAdding(m)}>Add its price</Button></p>)}
-      {adding === '' ? <NewPrice id="" done={() => setAdding(null)} /> : <div className="filters"><Segmented label="Whose prices" value={show} set={setShow} options={PROVIDERS.map((q) => ({ id: q.id, name: q.company }))} /><Button small onClick={() => setAdding('')}>Add a model</Button></div>}
+      {missing.map((m) => {
+        const key = priceKey(m)
+        return adding === key ? <NewPrice key={key} {...m} done={() => setAdding(null)} /> : <p className="warn" key={key}><b>{modelLabel(m)}</b> has no price. <Button small onClick={() => setAdding(key)}>Add its price</Button></p>
+      })}
+      {adding === '' ? <NewPrice id="" provider={show} done={() => setAdding(null)} /> : <div className="filters"><Segmented label="Whose prices" value={show} set={setShow} options={PROVIDERS.map((q) => ({ id: q.id, name: q.company }))} /><Button small onClick={() => setAdding('')}>Add a model</Button></div>}
       {PROVIDERS.filter((q) => q.id === show).map(({ id: who, company }) => (
         <div className="scroll-x" key={who}><table className="data prices">
           <caption className="sr">{company}</caption>
           <thead><tr><th>Model</th>{ratesOf(who).map(([k, a, b]) => <th key={k}>{who === 'claude' ? a : b}</th>)}<th /></tr></thead>
           <tbody>{all.filter((p) => p.provider === who).sort((a, b) => Number(!!b.custom) - Number(!!a.custom)).flatMap((p) => [
-            <tr key={p.id} className={cx(p.custom && 'custom')}><td>{p.id}{p.change && !p.custom && <small className="quiet"> {today < p.change.day ? `changes to ${p.change.rates.input} in, ${p.change.rates.output} out` : `now ${p.change.rates.input} in, ${p.change.rates.output} out`} {today < p.change.day ? 'on' : 'since'} {new Date(`${p.change.day}T12:00`).toLocaleDateString()}</small>}</td>{ratesOf(who).map(([k, a, b]) => cell(p, k, who === 'claude' ? a : b))}<td>{p.custom && <button type="button" className="link" onClick={() => set({ prices: custom.filter((x) => x.id !== p.id) })}>{DEFAULT_PRICES.some((d) => d.id === p.id) ? 'Reset' : 'Remove'}</button>}</td></tr>,
-            ...(p.long ? [<tr key={`${p.id} long`} className={cx('long', p.custom && 'custom')}><td>{who === 'grok' ? '' : 'over '}{p.longOver! / 1000}K{who === 'grok' ? ' and up' : ''}</td>{ratesOf(who).map(([k, a, b]) => cell(p, k, who === 'claude' ? a : b, true))}<td /></tr>] : []),
+            <tr key={priceKey(p)} className={cx(p.custom && 'custom')}><td>{p.id}{p.change && !p.custom && <small className="quiet"> {today < p.change.day ? `changes to ${p.change.rates.input} in, ${p.change.rates.output} out` : `now ${p.change.rates.input} in, ${p.change.rates.output} out`} {today < p.change.day ? 'on' : 'since'} {new Date(`${p.change.day}T12:00`).toLocaleDateString()}</small>}</td>{ratesOf(who).map(([k, a, b]) => cell(p, k, who === 'claude' ? a : b))}<td>{p.custom && <button type="button" className="link" onClick={() => set({ prices: withoutPrice(custom, p) })}>{DEFAULT_PRICES.some((d) => priceKey(d) === priceKey(p)) ? 'Reset' : 'Remove'}</button>}</td></tr>,
+            ...(p.long ? [<tr key={`long:${priceKey(p)}`} className={cx('long', p.custom && 'custom')}><td>{who === 'grok' ? '' : 'over '}{p.longOver! / 1000}K{who === 'grok' ? ' and up' : ''}</td>{ratesOf(who).map(([k, a, b]) => cell(p, k, who === 'claude' ? a : b, true))}<td /></tr>] : []),
           ])}</tbody>
         </table></div>
       ))}

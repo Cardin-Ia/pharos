@@ -49,6 +49,8 @@ export class LogReader {
   }
 
   get broken() { return this.lost + this.codex.bad + this.gemini.bad }
+  /** Pass these to UsageCollector.addAll after the file has been read successfully. */
+  get removedGemini(): ReadonlySet<string> { return this.gemini.removed }
 
   push(chunk: string): UsageRecord[] {
     const parts = (this.tail + chunk).split('\n')
@@ -60,12 +62,15 @@ export class LogReader {
     let last = this.tail ? this.line(this.tail) : []
     this.tail = ''
     if (this.whole) {
-      const text = this.whole.join('')
+      const lines = this.whole
+      const text = lines.join('\n')
       const row = parse(text)
       this.whole = undefined
-      if (!row) return this.perLine(text.split('\n'))
-      this.provider ??= providerOf(row)
-      if (this.provider) last = this.read(text, row)
+      if (!row) last = this.perLine(lines)
+      else {
+        this.provider ??= providerOf(row)
+        if (this.provider) last = this.read(text, row)
+      }
     }
     return [...last, ...this.codex.end(), ...this.gemini.end()]
   }
@@ -83,16 +88,20 @@ export class LogReader {
 
   private line(l: string): UsageRecord[] {
     if (this.whole) {
-      // Lines inside a spread-out object are indented, so a full object at the very start of a line is a row.
-      if (l.startsWith('{') && parse(l) !== undefined) return this.perLine([...this.whole.join('').split('\n').slice(0, -1), l])
-      this.whole.push(l, '\n')
+      const trimmed = l.trimStart()
+      if (!trimmed) return []
+      const previous = this.whole.at(-1)!
+      this.whole.push(l)
+      // A nested object may start at any column, but only after an array opener,
+      // separator or property name and colon. Otherwise resume streaming JSONL.
+      if (trimmed.startsWith('{') && !['[', ',', ':'].includes(previous.trimEnd().slice(-1))) return this.perLine(this.whole)
       return []
     }
     if (this.provider && this.n) return this.read(l)
     if (!l.trim()) return []
     const row = parse(l)
     if (!this.rows && l.trimStart().startsWith('{') && row === undefined) {
-      this.whole = [l, '\n']
+      this.whole = [l]
       return []
     }
     this.provider ??= providerOf(row)

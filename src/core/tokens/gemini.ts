@@ -1,6 +1,7 @@
 import { band, type UsageRecord } from './types'
 
 const num = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0
+const fields = ['input', 'output', 'cached', 'tool', 'thoughts']
 
 function projectName(file: string) {
   const folder = /(?:^|[\\/])([^\\/]+)[\\/]chats[\\/]/.exec(file)?.[1]
@@ -12,6 +13,8 @@ export class GeminiParser {
   bad = 0
   private project: string
   private messages = new Map<string, UsageRecord>()
+  /** Explicit corrections in the migrated log also supersede older snapshots. */
+  readonly removed = new Set<string>()
 
   constructor(file: string) {
     this.project = projectName(file)
@@ -35,7 +38,18 @@ export class GeminiParser {
     const u = m.tokens
     // A copy that says nothing about counts does not take back what was billed.
     if (u === undefined) return
-    if (!u) { this.messages.delete(m.id); return }
+    const key = 'gemini:' + m.id
+    if (u !== null && (typeof u !== 'object' || !fields.some((k) => k in u)
+      || fields.some((k) => k in u && (!Number.isSafeInteger(u[k]) || u[k] < 0))
+      || num(u.cached) > num(u.input))) {
+      this.bad++
+      return
+    }
+    if (u === null || fields.every((k) => !u[k])) {
+      this.messages.delete(m.id)
+      if (!legacy) this.removed.add(key)
+      return
+    }
     const ts = typeof m.timestamp === 'string' ? Date.parse(m.timestamp) : NaN
     if (!Number.isFinite(ts)) { this.bad++; return }
     const prompt = num(u.input)
@@ -43,9 +57,9 @@ export class GeminiParser {
     const input = prompt - cacheRead + num(u.tool)
     const reasoning = num(u.thoughts)
     const output = num(u.output) + reasoning
-    if (!input && !cacheRead && !output) { this.messages.delete(m.id); return }
+    if (!legacy) this.removed.delete(key)
     this.messages.set(m.id, {
-      key: 'gemini:' + m.id, provider: 'gemini', ts, legacy, project: this.project,
+      key, provider: 'gemini', ts, legacy, project: this.project,
       model: typeof m.model === 'string' && m.model.trim() ? m.model : 'unknown',
       input, cacheRead, output, reasoning, cacheWriteShort: 0, cacheWriteLong: 0,
       ctx: band(input + cacheRead), fast: false,

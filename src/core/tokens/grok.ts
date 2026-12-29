@@ -1,6 +1,13 @@
-import type { UsageRecord } from './types'
+import { band, type UsageRecord } from './types'
 
 const num = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0
+const counts = ['inputTokens', 'outputTokens', 'cachedReadTokens', 'cacheCreationTokens', 'reasoningTokens', 'modelCalls']
+
+// Bound work on a single untrusted turn before sorting or serializing any fields.
+function validModel(id: string, usage: any) {
+  return id.length <= 256 && usage && typeof usage === 'object' && !Array.isArray(usage)
+    && counts.every((k) => usage[k] == null || (Number.isSafeInteger(usage[k]) && usage[k] >= 0))
+}
 
 function projectName(file: string) {
   const cwd = file.split(/[\\/]/).at(-3)
@@ -29,6 +36,7 @@ export function grokSession(row: any): GrokSession | undefined {
 export function grokRecords(row: any, file: string, bad: () => void): UsageRecord[] {
   const out: UsageRecord[] = []
   if (!Array.isArray(row?.turns) || typeof row.sessionId !== 'string') return out
+  if (row.sessionId.length > 256) { bad(); return out }
   const project = projectName(file)
   for (const turn of row.turns) {
     const models = turn?.modelUsage
@@ -36,14 +44,15 @@ export function grokRecords(row: any, file: string, bad: () => void): UsageRecor
       if (turn?.inputTokens || turn?.outputTokens) bad()
       continue
     }
-    const ts = typeof turn.endedAt === 'string' ? Date.parse(turn.endedAt) : NaN
+    const ts = typeof turn.endedAt === 'string' && turn.endedAt.length <= 128 ? Date.parse(turn.endedAt) : NaN
     if (!Number.isFinite(ts) || !Number.isSafeInteger(turn.turnNumber)) { bad(); continue }
     // Copies keep the turn number, full timestamp and per-model counts, even in a new workspace.
-    const entries = Object.entries<any>(models).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-    const signature = entries.map(([id, u]) => [id, u?.inputTokens, u?.outputTokens, u?.cachedReadTokens, u?.cacheCreationTokens, u?.reasoningTokens, u?.modelCalls])
+    const ids = Object.keys(models)
+    if (ids.length > 256 || ids.some((id) => !validModel(id, models[id]))) { bad(); continue }
+    const signature = ids.sort().map((id) => [id, ...counts.map((k) => models[id][k])])
     const key = 'grok:' + JSON.stringify([turn.turnNumber, turn.endedAt, signature])
-    for (const [model, u] of entries) {
-      if (!u || typeof u !== 'object') { bad(); continue }
+    for (const model of ids) {
+      const u = models[model]
       const prompt = num(u.inputTokens)
       const output = num(u.outputTokens)
       if (!prompt && !output) continue
@@ -51,13 +60,14 @@ export function grokRecords(row: any, file: string, bad: () => void): UsageRecor
       const cacheWriteShort = Math.min(prompt - cacheRead, num(u.cacheCreationTokens))
       const ticks = num(u.costUsdTicks)
       // A partial turn can still have a complete charge for one of its models.
-      const complete = !u.costIsPartial && !u.usageIsIncomplete && !turn.usageIsIncomplete && !(entries.length === 1 && turn.costIsPartial)
+      const knownUsage = !u.usageIsIncomplete && !turn.usageIsIncomplete
+      const complete = knownUsage && !u.costIsPartial && !(ids.length === 1 && turn.costIsPartial)
       out.push({
-        key: key + ':' + model, provider: 'grok', grokSession: row.sessionId, ts, model: model || 'unknown', project,
+        key, provider: 'grok', grokSession: row.sessionId, ts, model, project,
         input: prompt - cacheRead - cacheWriteShort, output, cacheRead, cacheWriteShort, cacheWriteLong: 0,
         reasoning: num(u.reasoningTokens), calls: num(u.modelCalls),
-        // A turn gives no individual prompt sizes.
-        ctx: 0, fast: false,
+        // Only a single call identifies the prompt size, including cache reads and writes.
+        ctx: knownUsage && u.modelCalls === 1 ? band(prompt) : 0, fast: false,
         ...(ticks > 0 && complete && { billed: ticks / 1e10 }),
       })
     }

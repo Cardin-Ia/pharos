@@ -8,10 +8,13 @@ export interface Rates {
   cacheWriteLong: number
 }
 
-/** US dollars per million tokens. */
-export interface Price extends Rates {
+export interface ModelId {
   id: string
   provider: Provider
+}
+
+/** US dollars per million tokens. */
+export interface Price extends ModelId, Rates {
   /** Grok includes the threshold. Other providers charge more above it. */
   longOver?: 100_000 | 200_000 | 272_000
   change?: { day: string; rates: Rates }
@@ -138,16 +141,26 @@ export function normalizeModel(model: string): string {
     .replace(/-20\d\d-\d\d-\d\d$/, '')
 }
 
+export const priceKey = ({ provider, id }: ModelId) => provider + ':' + normalizeModel(id)
+
+function legacyProvider(id: string): Provider | undefined {
+  if (id.startsWith('claude-')) return 'claude'
+  if (id.startsWith('gpt-') || id.startsWith('codex-')) return 'codex'
+  if (id.startsWith('gemini-')) return 'gemini'
+  if (id.startsWith('grok-')) return 'grok'
+}
+
 const RATES = ['input', 'output', 'cacheRead', 'cacheWriteShort', 'cacheWriteLong'] as const
 const rates = (x: any): Rates | null => (x && RATES.every((k) => typeof x[k] === 'number' && Number.isFinite(x[k]) && x[k] >= 0 && x[k] <= 100_000) ? (Object.fromEntries(RATES.map((k) => [k, x[k]])) as unknown as Rates) : null)
 
 /** Checks a price from a form or a file. A price is taken whole or not at all, so a cost is never worked out from half of one. */
 export function cleanPrice(x: any): Price | null {
   const base = rates(x)
-  if (!base || typeof x.id !== 'string' || !x.id.trim() || x.id.length > 80 || typeof x.provider !== 'string' || !Object.hasOwn(PRICE_SOURCES, x.provider)) return null
+  if (!base || typeof x.id !== 'string' || !x.id.trim() || x.id.length > 80) return null
   const id = normalizeModel(x.id)
-  if (!id) return null
-  const p: Price = { id, provider: x.provider, ...base }
+  const provider = x.provider === undefined ? legacyProvider(id) : x.provider
+  if (!id || typeof provider !== 'string' || !Object.hasOwn(PRICE_SOURCES, provider)) return null
+  const p: Price = { id, provider: provider as Provider, ...base }
   if (x.long !== undefined || x.longOver !== undefined) {
     const long = rates(x.long)
     if (!long || (x.longOver !== 100_000 && x.longOver !== 200_000 && x.longOver !== 272_000)) return null
@@ -162,9 +175,34 @@ export function cleanPrice(x: any): Price | null {
   return p
 }
 
-export function mergePrices(overrides: Price[]): Price[] {
-  const map = new Map(DEFAULT_PRICES.map((p) => [p.id, p]))
-  for (const p of overrides) map.set(normalizeModel(p.id), { ...p, custom: true })
+type SavedPrice = Price | (Omit<Price, 'provider'> & { provider?: undefined })
+
+/** Older, unqualified names matched every provider. Keep that fallback only for
+ * ambiguous names and apply explicit overrides last, regardless of save order. */
+function restored(prices: SavedPrice[]): Price[] {
+  const legacy: Price[] = []
+  const named: Price[] = []
+  for (const p of prices) {
+    if (p.provider !== undefined) named.push(p)
+    else {
+      const inferred = legacyProvider(normalizeModel(p.id))
+      for (const provider of inferred ? [inferred] : Object.keys(PRICE_SOURCES)) {
+        const price = cleanPrice({ ...p, provider })
+        if (price) legacy.push(price)
+      }
+    }
+  }
+  return legacy.concat(named)
+}
+
+export function withoutPrice(overrides: SavedPrice[], model: ModelId) {
+  const key = priceKey(model)
+  return restored(overrides).filter((p) => priceKey(p) !== key)
+}
+
+export function mergePrices(overrides: SavedPrice[]): Price[] {
+  const map = new Map(DEFAULT_PRICES.map((p) => [priceKey(p), p]))
+  for (const p of restored(overrides)) map.set(priceKey(p), { ...p, custom: true })
   return [...map.values()]
 }
 
@@ -174,10 +212,10 @@ const times = (r: Rates, k: number): Rates => ({ input: r.input * k, output: r.o
  * Codex logs do not say which speed a request ran at. `codexFast` is the person saying theirs run in the fast tier,
  * and prices every Codex request that way.
  */
-export function indexPrices(prices: Price[], codexFast = false): Map<string, Price> {
-  return new Map(prices.map((p) => {
+export function indexPrices(prices: SavedPrice[], codexFast = false): Map<string, Price> {
+  return new Map(restored(prices).map((p) => {
     const k = codexFast && p.provider === 'codex' ? (p.fast ?? 1) : 1
-    return [normalizeModel(p.id), k === 1 ? p : { ...p, ...times(p, k), long: p.long && times(p.long, p.fastLong === false ? 1 : k), fast: undefined }]
+    return [priceKey(p), k === 1 ? p : { ...p, ...times(p, k), long: p.long && times(p.long, p.fastLong === false ? 1 : k), fast: undefined }]
   }))
 }
 
@@ -199,7 +237,7 @@ export interface ReportedCost { total: number; billed: true }
 
 /** Returns null when the model has no price, so callers must show it as unpriced rather than free. */
 export function costOf(b: UsageBucket, prices: Map<string, Price>): CostParts | ReportedCost | null {
-  const p = prices.get(normalizeModel(b.model))
+  const p = prices.get(priceKey({ provider: b.provider, id: b.model }))
   if (b.provider === 'grok' && b.billed !== undefined && !p?.custom) return { total: b.billed, billed: true }
   if (!p) return null
   const long = p.long && applies(b, p.longOver) ? p.long : null

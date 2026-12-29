@@ -18,7 +18,11 @@ function better(a: UsageRecord, b: UsageRecord): UsageRecord {
     const old = a.legacy ? a : b
     return current.project === 'unknown' ? { ...current, project: old.project } : current
   }
-  if (a.provider === 'grok' && (a.billed === undefined) !== (b.billed === undefined)) return a.billed === undefined ? b : a
+  if (a.provider === 'grok') {
+    // Prefer complete charges. If copies disagree, keep the higher one once for budgeting.
+    if (a.billed !== b.billed) return (a.billed ?? -1) > (b.billed ?? -1) ? a : b
+    if (a.ctx !== b.ctx) return a.ctx ? a : b
+  }
   const gap = b.output - a.output || tokensOf(b) - tokensOf(a) || (text(b) < text(a) ? 1 : -1)
   const first = b.ts < a.ts || (b.ts === a.ts && b.project < a.project) ? b : a
   const also = [...new Set([...(a.also ?? []), ...(b.also ?? [])])]
@@ -43,6 +47,8 @@ export class UsageCollector {
   private forks = new Map<string, UsageRecord>()
   private grokSessions = new Map<string, GrokSession>()
   private grokIds = new Set<string>()
+  private grokTurns = new Map<string, number>()
+  private removedGemini = new Set<string>()
   private rows = 0
   private done: UsageRecord[] | null = null
 
@@ -64,16 +70,29 @@ export class UsageCollector {
       this.forks.set(k, prev ? { ...better(prev, r), fork: { ...r.fork, burst: r.fork.burst || prev.fork!.burst } } : r)
       return
     }
+    if (r.grokSession !== undefined) {
+      // Keep the full signature once. Appending each model to it would copy the whole turn per model.
+      let turn = this.grokTurns.get(r.key)
+      if (turn === undefined) {
+        turn = this.grokTurns.size
+        this.grokTurns.set(r.key, turn)
+      }
+      // A child summary may arrive after both the child and its parent.
+      this.grokIds.add(r.grokSession)
+      r = { ...r, key: `grok:${turn}:${r.model}`, model: r.model || 'unknown' }
+    }
     let g = this.replies.get(r.key)
     if (!g) this.replies.set(r.key, (g = new Map()))
-    // A child summary may arrive after both the child and its parent.
-    if (r.grokSession) this.grokIds.add(r.grokSession)
     const id = r.grokSession ?? r.req ?? ''
     const prev = g.get(id)
     g.set(id, prev ? better(prev, r) : r)
   }
 
-  addAll(rs: Iterable<UsageRecord>) {
+  addAll(rs: Iterable<UsageRecord>, removedGemini?: Iterable<string>) {
+    if (removedGemini) for (const key of removedGemini) {
+      this.removedGemini.add(key)
+      this.done = null
+    }
     for (const r of rs) this.add(r)
   }
 
@@ -94,6 +113,7 @@ export class UsageCollector {
       }
       const named = [...g.values()].filter((r) => r.req).sort((a, b) => a.output - b.output || (a.req! < b.req! ? -1 : 1))
       const stray = g.get('')
+      if (stray?.legacy && this.removedGemini.has(key)) continue
       if (stray && named.length) {
         // The request id got lost in this copy. Copies of a reply share its prompt and can only be shorter, so it belongs to
         // the shortest reply with that prompt that holds it, or else the longest. With no such prompt it adds nothing.

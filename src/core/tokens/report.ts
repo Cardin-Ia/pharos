@@ -1,5 +1,5 @@
 import { localDay } from './collector'
-import { costOf, normalizeModel, type Price } from './pricing'
+import { costOf, normalizeModel, priceKey, type ModelId, type Price } from './pricing'
 import type { Provider, UsageBucket } from './types'
 
 export type Range = 'day' | 'week' | 'month' | 'all'
@@ -62,13 +62,14 @@ export function totals(buckets: UsageBucket[], prices: Map<string, Price>): Tota
 }
 
 export function groupBy(buckets: UsageBucket[], dim: Dimension, prices: Map<string, Price>) {
-  const map = new Map<string, Totals & { name: string; provider: Provider; priced: boolean }>()
+  const map = new Map<string, Totals & { key: string; name: string; provider: Provider; priced: boolean }>()
   for (const b of buckets) {
-    const name = dim === 'model' ? normalizeModel(b.model) : b.project
-    let t = map.get(name)
+    const key = dim === 'model' ? priceKey({ provider: b.provider, id: b.model }) : b.project
+    let t = map.get(key)
     if (!t) {
-      t = { ...zero(), name, provider: b.provider, priced: true }
-      map.set(name, t)
+      const name = dim === 'model' ? normalizeModel(b.model) : b.project
+      t = { ...zero(), key, name, provider: b.provider, priced: true }
+      map.set(key, t)
     }
     addTo(t, b, prices)
     if (t.unpricedTokens) t.priced = false
@@ -112,13 +113,14 @@ export function series(buckets: UsageBucket[], unit: 'day' | 'week' | 'month', c
   return points
 }
 
-export function unknownModels(buckets: UsageBucket[], prices: Map<string, Price>): string[] {
-  const s = new Set<string>()
+export function unknownModels(buckets: UsageBucket[], prices: Map<string, Price>): ModelId[] {
+  const missing = new Map<string, ModelId>()
   for (const b of buckets) {
-    const n = normalizeModel(b.model)
-    if (!costOf(b, prices)) s.add(n)
+    if (costOf(b, prices)) continue
+    const key = priceKey({ provider: b.provider, id: b.model })
+    if (!missing.has(key)) missing.set(key, { provider: b.provider, id: normalizeModel(b.model) })
   }
-  return [...s].sort()
+  return [...missing.values()].sort((a, b) => a.id.localeCompare(b.id) || a.provider.localeCompare(b.provider))
 }
 
 /** What a set of totals is worth, in words when a number would mislead. */
