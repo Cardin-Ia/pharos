@@ -61,6 +61,11 @@ export async function pair(url: string, secret: string, by: By, name: string, ki
 interface Session { s: string; up: Uint8Array; down: Uint8Array; n: number }
 export interface Line { say(v: Verb): Promise<Said>; /** Tries again now, instead of waiting for the next time. */ wake(): void; stop(): void }
 
+/** How long asking for the same thing again counts as asking about the one that nobody knows the outcome of. */
+const AGAIN = 2 * 60_000
+/** What may be asked again by itself. A press or a song that comes later than it was wanted is worse than none. */
+const PATIENT = new Set<Verb['do']>(['task', 'note', 'remind', 'page', 'tick'])
+
 /** Stays connected for as long as the page is in sight, and says what changed. */
 export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: number): void; status(s: Status): void }): Line {
   const key = toBytes(p.key, 32)
@@ -72,6 +77,8 @@ export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: numbe
   /** This page, and how often it moved a slider. The last place wins, in whatever order the messages arrive. */
   const run = toText(random(9))
   let turn = 0
+  /** What the computer did not say the outcome of, and the name it was asked under. Under the same name it is never done twice. */
+  const unsure = new Map<string, { once: string; at: number }>()
 
   const open = () => (session ??= (async () => {
     const me = openStart(p.id, key)
@@ -139,12 +146,25 @@ export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: numbe
     stop: () => { stopped = true; stream?.abort(); nap?.end(); clearTimeout(bed); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', seen); removeEventListener('online', wake) } },
     async say(v) {
       const place = v.do === 'slide' ? { run, turn: ++turn } : {}
+      const what = JSON.stringify(v)
+      const old = v.do === 'slide' ? undefined : unsure.get(what)
+      const once = old && Date.now() - old.at < AGAIN ? old.once : toText(random(12))
+      unsure.delete(what)
+      const open = () => { if (v.do !== 'slide') unsure.set(what, { once, at: Date.now() }) }
       try {
         // The same thing arriving twice, after a hiccup, happens once.
-        const { r, s, n } = await send('/link/say', 'say', { ...v, ...place, once: toText(random(12)) })
-        const a = unseal(s.down, n, 'say', ((await r.json()) as { d: string }).d) as { ok?: unknown; error?: unknown }
-        return a.ok === true ? { ok: true } : { ok: false, error: typeof a.error === 'string' ? a.error.slice(0, 200) : 'That did not work.' }
+        for (let left = PATIENT.has(v.do) ? 2 : 0; ; left--) {
+          const { r, s, n } = await send('/link/say', 'say', { ...v, ...place, once })
+          const a = unseal(s.down, n, 'say', ((await r.json()) as { d: string }).d) as { ok?: unknown; error?: unknown; unsure?: unknown }
+          if (a.ok === true) return { ok: true }
+          if (a.unsure === true && left > 0 && !stopped) continue
+          if (a.unsure === true) open()
+          return { ok: false, error: typeof a.error === 'string' ? a.error.slice(0, 200) : 'That did not work.' }
+        }
       } catch (e) {
+        // Without an answer, or with half of one, it may have been done all the same.
+        if (!(e instanceof NoLink) || e.status === 0 || old) open()
+        if (e instanceof NoLink && e.status === 423) return { ok: false, error: 'This is switched off on your computer, in Settings, under Phone.' }
         if (e instanceof NoLink && e.status === 429) return { ok: false, error: 'That was a lot at once. Wait a moment.' }
         if (e instanceof NoLink && e.status === 401) { on.status('removed'); return { ok: false, error: 'This device was removed.' } }
         return { ok: false, error: 'Your computer did not answer.' }

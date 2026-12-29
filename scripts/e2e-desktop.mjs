@@ -178,6 +178,7 @@ try {
     const n = await asked()
     await key.click()
     check('a press on the phone runs it on the computer, which still asks', await until(async () => (await asked()) > n))
+    check('and it knows that it came from a device', await app.evaluate(() => globalThis.shown.at(-1).detail.includes('Pressed on a paired device.')))
     const { devices } = await page.evaluate(() => window.pharos.phone.info())
     await page.evaluate((id) => window.pharos.phone.revoke(id), devices[0].id)
     check('a removed phone is locked out', await phone.getByText('This device was removed').waitFor({ timeout: 8000 }).then(() => true, () => false))
@@ -296,6 +297,14 @@ try {
     if (shots) await site.screenshot({ path: join(shots, 'site-view.png') })
     await site.getByRole('button', { name: 'Back to Pharos on this device' }).click()
     check('and goes back to its own page', await site.locator('.pp').count() === 0)
+    // Switched off and on again on the computer. It stays paired.
+    const link = (on) => page.evaluate((on) => window.pharos.settings.set({ site: { enabled: on, port: 4273 } }), on)
+    await link(false)
+    await site.getByRole('button', { name: 'Settings' }).first().click()
+    await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
+    check('switched off here, the website is cut off at once', await site.getByText('It does not answer right now.').waitFor({ timeout: 8000 }).then(() => true, () => false))
+    await link(true)
+    check('and switched on it is back without pairing again', await site.getByText(/^Connected to 127/).waitFor({ timeout: 20000 }).then(() => true, () => false))
     // Another website gets nowhere, with the same permission.
     const evil = await browser.newContext()
     await evil.route('https://evil.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>hello' }))

@@ -24,7 +24,7 @@ export interface Hub {
   keys: Record<string, KeyNow>
   tasks: { id: string; title: string; done: boolean; due?: number; dueDay?: boolean; /** The day itself, for one without a time. */ day?: string }[]
   /** A date without a time has its day, like 2026-12-29, which is the same in every time zone. `at` stays with it for older pages. `from` says where a date comes from that cannot be ticked here. */
-  dates: { id: string; title: string; at: number; day?: string; from?: string; end?: number; allDay?: boolean; kind: 'deadline' | 'event'; done?: boolean; where?: string }[]
+  dates: { id: string; title: string; at: number; day?: string; /** The last day it takes, for a phone to know by its own day whether it is over. */ last?: string; from?: string; end?: number; allDay?: boolean; kind: 'deadline' | 'event'; done?: boolean; where?: string }[]
   reminders: { id: string; title: string; at: number }[]
   notes: { id: string; text: string }[]
   timer: { label: string; total: number; endsAt?: number; left?: number } | null
@@ -98,7 +98,7 @@ const CLEAN: { [K in Part]: (v: unknown) => Hub[K] } = {
     return id(k) && k !== '__proto__' ? [[k, { ...(typeof r.on === 'boolean' && { on: r.on }), ...(r.soft === true && { soft: true as const }), ...(share(r.value) && { value: r.value }), ...(r.mins === true && { mins: true as const }), ...(typeof r.text === 'string' && { text: r.text.slice(0, 80) }), ...(when(r.until) && { until: r.until }), ...(r.off === true && { off: true as const }), ...(DOING.includes(r.doing as string) && { doing: r.doing as Doing }) }]] : []
   })),
   tasks: (v) => rows(v, 200, (r) => named<Hub['tasks'][number]>(r, { done: r.done === true, ...(when(r.due) && { due: r.due }), ...(r.dueDay === true && { dueDay: true }), ...(day(r.day) && { day: r.day }) })),
-  dates: (v) => rows(v, 100, (r) => (when(r.at) ? named<Hub['dates'][number]>(r, { at: r.at, kind: r.kind === 'event' ? 'event' : 'deadline', ...(when(r.end) && { end: r.end }), ...(r.allDay === true && { allDay: true }), ...(day(r.day) && { day: r.day }), ...(typeof r.from === 'string' && r.from && { from: r.from.slice(0, 40) }), ...(r.done === true && { done: true }), ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 120) }) }) : null)),
+  dates: (v) => rows(v, 100, (r) => (when(r.at) ? named<Hub['dates'][number]>(r, { at: r.at, kind: r.kind === 'event' ? 'event' : 'deadline', ...(when(r.end) && { end: r.end }), ...(r.allDay === true && { allDay: true }), ...(day(r.day) && { day: r.day }), ...(day(r.last) && { last: r.last }), ...(typeof r.from === 'string' && r.from && { from: r.from.slice(0, 40) }), ...(r.done === true && { done: true }), ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 120) }) }) : null)),
   reminders: (v) => rows(v, 60, (r) => (when(r.at) ? named<Hub['reminders'][number]>(r, { at: r.at }) : null)),
   notes: (v) => rows(v, 40, (r) => (id(r.id) && typeof r.text === 'string' ? { id: r.id as string, text: r.text.slice(0, 4000) } : null)),
   timer: (v) => { const t = rec(v); return num(t.total) && t.total > 0 && (when(t.endsAt) || when(t.left)) ? { label: str(t.label, 80), total: t.total, ...(when(t.endsAt) ? { endsAt: t.endsAt } : { left: t.left as number }) } : null },

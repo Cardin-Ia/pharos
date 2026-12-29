@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { Server } from 'node:http'
 import { connect, type Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createErrands, createPhone, type SavedDevice } from '../electron/phone'
+import { createErrands, createPhone, type Errand, type SavedDevice, UNSURE } from '../electron/phone'
 import { phonePage } from '../electron/phone-page'
 import { openStart, pairStart, seal, streamKey, toBytes, unseal, type By } from '../src/link/crypto'
 import type { Hub } from '../src/link/words'
@@ -126,9 +126,9 @@ async function setup(options: Partial<Options> = {}, initial?: unknown) {
     if (typeof d === 'number') throw new Error('Not paired: ' + d)
     return d
   }
-  async function session(d: Device): Promise<Session> {
+  async function session(d: Device, headers: string[] = []): Promise<Session> {
     const me = openStart(d.id, d.key)
-    return { ...me.finish(await json(request('/link/open', me.ask))), n: 0 }
+    return { ...me.finish(await json(request('/link/open', me.ask, headers))), n: 0 }
   }
   const closed = (s: Session, about: string, data: unknown) => { const n = s.n++; return { s: s.s, n, d: seal(s.up, n, about, data) } }
   /** One thing said over a session. Gives what the computer answered, or the status when it is refused. */
@@ -384,6 +384,39 @@ describe('phone deck', () => {
     errands.done(sent[0]!.n, null)
   })
 
+  it('does not call something lost that may still be saved, and knows the outcome when it is asked again', async () => {
+    const sent: Errand[] = []
+    const errands = createErrands((x) => sent.push(x), 20)
+    const task = { do: 'task', text: 'Milk' } as const
+    expect(await errands.ask(task, 'd a', { by: 'd' })).toBe(UNSURE)
+    // Asked again while nobody knows: it goes out under the same number, so the window can tell.
+    const again = errands.ask(task, 'd a', { by: 'd' })
+    expect(sent.map((x) => [x.n, x.by])).toEqual([[1, 'd'], [1, 'd']])
+    expect(sent[1]!.until).toBeGreaterThanOrEqual(sent[0]!.until)
+    expect(await again).toBe(UNSURE)
+    // It was saved after all, just too late for the answer.
+    errands.done(1, null)
+    expect(await errands.ask(task, 'd a')).toBeNull()
+    expect(sent).toHaveLength(2)
+    // It was refused after all, so asking again really tries again.
+    expect(await errands.ask(task, 'd b')).toBe(UNSURE)
+    errands.done(2, 'It could not be saved.')
+    const third = errands.ask(task, 'd b')
+    expect(sent.at(-1)!.n).toBe(3)
+    errands.done(3, null)
+    expect(await third).toBeNull()
+  })
+
+  it('tells the phone that something is not certain, and passes the same name on when it asks again', async () => {
+    const act = vi.fn(async (_v: unknown, _d: unknown, _once?: string): Promise<string | null> => UNSURE)
+    const { pair, session, say } = await setup({ act })
+    const d = await pair(), ask = async () => say(await session(d), { do: 'task', text: 'Milk', once: 'x' })
+    expect(await ask()).toEqual({ ok: false, error: UNSURE, unsure: true })
+    act.mockResolvedValue(null)
+    expect(await ask()).toEqual({ ok: true }); expect(await ask()).toEqual({ ok: true })
+    expect(act.mock.calls.map(([, , once]) => once)).toEqual(['x', 'x'])
+  })
+
   it('lets only the newest place of a slider through, for each device', async () => {
     const { phone, pair, session, closed, say, status, request, act } = await setup()
     phone.publish(deck({ ...button, id: 'vol', kind: 'slider' }, { ...button, id: 'dim', kind: 'slider' }))
@@ -458,6 +491,64 @@ describe('phone deck', () => {
     // The page this computer gives to a phone itself needs no question. The code is on the screen.
     expect(typeof await tryPair()).toBe('object')
     expect(allow).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends what the website has open when websites are switched off, also over the Wi-Fi, and needs no new code later', async () => {
+    const site = 'https://pharos.example', from = ['Origin: ' + site]
+    const gone = vi.fn()
+    const { phone, store, tryPair, pair, session, say, hear, status, request, act } = await setup({ sites: [site], allow: async () => true, gone })
+    const here = await phone.start(0, true)
+    stop.push(here.close)
+    const web = await tryPair(undefined, 'code', 'Web app', from) as Device, tablet = await pair()
+    const [w, t] = [await session(web, from), await session(tablet)]
+    const [seen, other] = [hear(w), hear(t)]
+    await vi.waitFor(() => { expect(seen.parts()).toHaveLength(1); expect(other.parts()).toHaveLength(1) })
+    await here.close(); phone.off('web')
+    await seen.done
+    expect(gone.mock.calls).toEqual([[[web.id]]])
+    expect(await say(w, { do: 'read' })).toBe(410)
+    // Its key is known and gets nowhere, whether it says that it is the website or not.
+    for (const h of [from, []]) expect(await status(request('/link/open', openStart(web.id, web.key).ask, h))).toBe(423)
+    expect(act).not.toHaveBeenCalled()
+    expect(await say(t, { do: 'read' })).toEqual({ ok: true })
+    phone.publish(deck(button))
+    await vi.waitFor(() => expect(other.parts()).toHaveLength(2))
+    expect(seen.parts()).toHaveLength(1)
+    // One saved without the mark goes by where its request comes from.
+    const plain = memory()
+    plain.save((store.load() as SavedDevice[]).map(({ kind: _, ...d }) => d))
+    const b = await setup({ sites: [site], store: plain })
+    expect(await b.status(b.request('/link/open', openStart(web.id, web.key).ask, from))).toBe(423)
+    expect(await b.status(b.request('/link/open', openStart(web.id, web.key).ask))).toBe(423)
+    expect(await b.say(await b.session(tablet), { do: 'read' })).toEqual({ ok: true })
+    // Switched on again it is back by itself.
+    stop.push((await phone.start(0, true)).close)
+    expect(await say(await session(web, from), { do: 'read' })).toEqual({ ok: true })
+  })
+
+  it('turns phone pages away while only the website on this computer is let in', async () => {
+    const lan = await setup()
+    const here = await lan.phone.start(0, true)
+    stop.push(here.close)
+    const tablet = await lan.pair()
+    const s = await lan.session(tablet)
+    const ask = (path: string, body: unknown) => fetch(`http://127.0.0.1:${here.port}/link/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status)
+    expect(await ask('open', openStart(tablet.id, tablet.key).ask)).toBe(200)
+    await stop.shift()!(); lan.phone.off('phone')
+    expect(await ask('open', openStart(tablet.id, tablet.key).ask)).toBe(423)
+    expect(await ask('say', lan.closed(s, 'say', { do: 'read' }))).toBe(410)
+    expect(lan.act).not.toHaveBeenCalled()
+    expect((await lan.phone.info())!.devices).toHaveLength(1)
+  })
+
+  it('says who lost access when a device is removed, also when that cannot be saved', async () => {
+    const gone = vi.fn(), store = memory()
+    const { phone, pair } = await setup({ gone, store })
+    const [one, two] = [await pair(), await pair()]
+    vi.spyOn(store, 'save').mockImplementationOnce(() => { throw new Error('disk full') })
+    await expect(phone.revoke(one.id)).rejects.toThrow()
+    phone.erase()
+    expect(gone.mock.calls).toEqual([[[one.id]], [[two.id]]])
   })
 
   it('asks the person before a website on this computer is let in', async () => {

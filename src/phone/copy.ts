@@ -29,10 +29,12 @@ const through = async (data: BlobPart, how: ReadableWritablePair<Uint8Array, Buf
 
 /** The address, and by name what did not fit and what was cut short. The nearest dates go first, and notes last. Reminders that repeat stay behind. */
 export async function makeCopy(c: Copy, now = Date.now(), place = PLACE): Promise<{ url: string; sent: number; left: number; out: string[]; cut: string[]; repeats: number }> {
+  const things = [...c.deadlines.filter((d) => !d.doneAt && d.at > now).map((d) => d.id), ...c.tasks.filter((t) => !t.done).map((t) => t.id)].filter((id) => ID.test(id))
   const all = [
     ...c.deadlines.filter((d) => !d.doneAt && d.at > now).sort((a, b) => a.at - b.at).map((d) => ['d', d.id, d.title, d.at]),
     ...c.tasks.filter((t) => !t.done).map((t) => ['t', t.id, t.title, ...(t.due ? [t.due, ...(t.dueDay ? [1, dayKey(t.due)] : [])] : [])]),
-    ...c.reminders.filter((r) => !r.firedAt && !r.repeat && r.at > now).map((r) => ['r', r.id, r.title, r.at]),
+    // One that goes by a task or a date goes along with it, and stays behind when that does. They come after both, so whatever is cut off, what they go by is in.
+    ...c.reminders.filter((r) => !r.firedAt && !r.repeat && r.at > now && (!r.before || things.includes(r.before.id))).map((r) => ['r', r.id, r.title, r.at, ...(r.before ? [r.before.kind, r.before.id, r.before.ms] : [])]),
     ...c.notes.filter((n) => n.text.trim()).map((n) => ['n', n.id, n.text]),
   ] as [string, string, string, ...unknown[]][]
   const rows = all.filter(([, id]) => ID.test(id)).slice(0, MOST.rows)
@@ -60,24 +62,37 @@ export async function readCopy(hash: string, now = Date.now()): Promise<Copy | n
     const c: Copy = { tasks: [], deadlines: [], reminders: [], notes: [] }
     for (const r of rows.slice(0, MOST.rows)) {
       if (!Array.isArray(r)) continue
-      const [kind, id, title, at, whole, day] = r as unknown[]
+      const [kind, id, title, at, whole, day, ms] = r as unknown[]
       if (typeof id !== 'string' || !ID.test(id) || typeof title !== 'string' || !title.trim()) continue
       const time = typeof at === 'number' && Number.isFinite(at) && at > 0 && at < 1e14 ? at : undefined
       // A day is the same day in every time zone. Older copies hold only the moment.
       const due = time && whole === 1 && typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && day !== dayKey(time) ? atOf(time, day) || time : time
       if (kind === 't') c.tasks.push({ id, title: title.slice(0, MOST.title), done: false, createdAt: now, ...(due && { due }), ...(due && whole === 1 && { dueDay: true }) })
       if (kind === 'd' && time) c.deadlines.push({ id, title: title.slice(0, MOST.title), at: time, createdAt: now })
-      if (kind === 'r' && time) c.reminders.push({ id, title: title.slice(0, MOST.title), at: time, priority: 'high' })
+      if (kind === 'r' && time) {
+        const mine = { id, title: title.slice(0, MOST.title), at: time, priority: 'high' as const }
+        if (whole === undefined) c.reminders.push(mine)
+        else if ((whole === 'task' || whole === 'deadline') && typeof day === 'string' && typeof ms === 'number' && ms >= 0 && ms < 1e11) c.reminders.push(...along({ ...mine, before: { kind: whole, id: day, ms } }, c))
+      }
       if (kind === 'n') c.notes.push({ id, text: title.slice(0, MOST.note), updatedAt: now, tint: 0 })
     }
     return c
   } catch { return null }
 }
 
-/** What of a copy is not there yet. */
-export function freshOf(d: Copy, c: Copy): Copy {
+/** A reminder that goes by something, at the time that follows from it. None when that is done or not there. */
+function along(r: Reminder, all: Pick<Copy, 'tasks' | 'deadlines'>): Reminder[] {
+  if (!r.before) return [r]
+  const { kind, id, ms } = r.before
+  const t = kind === 'task' ? all.tasks.find((x) => x.id === id && !x.done)?.due : all.deadlines.find((x) => x.id === id && !x.doneAt)?.at
+  return t ? [{ ...r, at: t - ms }] : []
+}
+/** What of a copy is not there yet. A reminder goes by the task or date as it is here, which may have moved since. */
+export function freshOf(d: Copy, c: Copy, now = Date.now()): Copy {
   const not = <X extends { id: string }>(have: X[], more: X[]) => more.filter((m, i) => !have.some((h) => h.id === m.id) && more.findIndex((x) => x.id === m.id) === i)
-  return { tasks: not(d.tasks, c.tasks), deadlines: not(d.deadlines, c.deadlines), reminders: not(d.reminders, c.reminders), notes: not(d.notes, c.notes) }
+  const tasks = not(d.tasks, c.tasks), deadlines = not(d.deadlines, c.deadlines)
+  const here = { tasks: [...d.tasks, ...tasks], deadlines: [...d.deadlines, ...deadlines] }
+  return { tasks, deadlines, reminders: not(d.reminders, c.reminders).flatMap((r) => along(r, here)).filter((r) => !r.before || r.at > now), notes: not(d.notes, c.notes) }
 }
 /** Adds what is not there yet. Nothing that is there is changed or taken away. */
 export function withCopy<T extends Copy>(d: T, c: Copy): Partial<Copy> {

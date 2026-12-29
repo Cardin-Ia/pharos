@@ -142,7 +142,7 @@ function Main() {
     sessionStorage.removeItem(OPEN_NEXT)
     if (tab && settings().welcomed) openSettings(tab)
   }, [])
-  useEffect(() => platform.on('hotkey', (id) => { if (id === '@palette') ui({ palette: true }) }), [])
+  useEffect(() => platform.on('hotkey', ({ id }) => { if (id === '@palette') ui({ palette: true }) }), [])
   // The desktop app shows the island and the dock in windows of their own, so there this window keeps the dashboard.
   const view = caps.desktop && (mode === 'island' || mode === 'dock' || mode === 'tray') ? 'dashboard' : mode
   return (

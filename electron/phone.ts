@@ -8,19 +8,21 @@ import { cleanHub, cleanVerb, PARTS, type Hub, type Part, type Verb } from '../s
 import type { Platform } from '../src/platform/types'
 
 type Kind = 'phone' | 'web'
-interface Device { id: string; name: string; kind: Kind; lastSeen: number; key: Uint8Array }
+interface Device { id: string; name: string; /** Whether it is the website or a page this computer gave to a phone. Not known for one saved before that was written down. */ kind?: Kind; lastSeen: number; key: Uint8Array }
 /** What is written down. The key only ever encrypted, by the computer's own key store. */
-export interface SavedDevice { id: string; name: string; kind: Kind; lastSeen: number; key: string }
+export interface SavedDevice { id: string; name: string; kind?: Kind; lastSeen: number; key: string }
 interface Options {
   page: string
   /** What a device asked for, already checked. Resolves once it is done, with what went wrong if something did. */
-  act(verb: Verb, device: { id: string; name: string }): void | Promise<string | null | void>
+  act(verb: Verb, device: { id: string; name: string }, /** The same for the same thing asked again. */ once?: string): void | Promise<string | null | void>
   store: { load(): unknown; save(devices: SavedDevice[]): void }
   vault: { available(): boolean; encrypt(text: string): Buffer; decrypt(data: Buffer): string }
   /** Asks the person here before a website, or a program on this computer, is let in. */
   allow?(name: string, origin: string): Promise<boolean>
   /** Tells the person here that something was paired. */
   joined?(name: string): void
+  /** Devices that lost their access just now, because they were removed or their kind was switched off. What they started has to end. */
+  gone?(ids: string[]): void
   /** How many are connected, each time that changes. */
   watching?(n: number): void
   /** The websites that are Pharos. No other page may ask anything. */
@@ -71,24 +73,45 @@ function deviceName(name: unknown) {
 /** How often each thing may happen in a minute. Strangers share one small allowance and cannot use up a paired device's. */
 const LIMITS = { strangers: 30, open: 40, say: 600 }
 
-/** Passes on what devices ask for and waits until the main window says it is done. A window that is still loading hears nothing, so silence means no. Shorter than a request may take, so that the phone hears of it. */
-export function createErrands(send: (x: { n: number; until: number; verb: Verb }) => void, patience = 4000) {
-  const waiting = new Map<number, (error: string | null) => void>()
+/** Said when the main window did not answer in time. Nobody can know then whether it still will be done. */
+export const UNSURE = 'Pharos on your computer did not answer in time, so it may be that it did not arrive. Try again.'
+export interface Errand { n: number; until: number; verb: Verb; /** Who asked, and the number of a press. The window hands them back. */ by?: string; press?: number }
+/**
+ * Passes on what devices ask for and waits until the main window says it is done. A window that is still loading hears
+ * nothing, so silence means that it is not certain. Then the errand is kept under its key: asked for again, it goes out under
+ * the same number, and the window does not do that one twice. Shorter than a request may take, so that the phone hears of it.
+ */
+export function createErrands(send: (x: Errand) => void, patience = 4000) {
+  interface Open { n: number; key?: string; result?: string | null; tell?: (error: string | null) => void }
+  const all = new Map<number, Open>()
+  const byKey = new Map<string, Open>()
   let last = 0
+  const forget = (o: Open) => { all.delete(o.n); if (o.key !== undefined && byKey.get(o.key) === o) byKey.delete(o.key) }
   return {
-    ask: (verb: Verb) => new Promise<string | null>((yes) => {
-      const n = ++last
-      const stop = setTimeout(() => { waiting.delete(n); yes('It did not arrive. Pharos on your computer is still starting, or busy. Try again.') }, patience)
-      waiting.set(n, (error) => { clearTimeout(stop); waiting.delete(n); yes(error) })
-      // After that moment the window leaves it alone, so what was reported as lost does not turn up later. It gets a little less time than is waited here, to save it.
-      send({ n, until: Date.now() + patience * 0.9, verb })
+    ask: (verb: Verb, key?: string, more: Pick<Errand, 'by' | 'press'> = {}) => new Promise<string | null>((yes) => {
+      const old = key === undefined ? undefined : byKey.get(key)
+      // The answer came after all, when nobody was waiting for it any more. If it said that nothing was done, it may be tried now.
+      if (old && old.result !== undefined) { forget(old); if (old.result === null) return yes(null) }
+      const o: Open = old && old.result === undefined ? old : { n: ++last, key }
+      all.set(o.n, o)
+      if (key !== undefined) byKey.set(key, o)
+      if (all.size > 500) forget(all.values().next().value!)
+      const stop = setTimeout(() => { o.tell = undefined; if (key === undefined) forget(o); yes(UNSURE) }, patience)
+      o.tell = (error) => { clearTimeout(stop); forget(o); yes(error) }
+      // After that moment the window does not begin with it any more. It gets a little less time than is waited here, to save it.
+      send({ n: o.n, until: Date.now() + patience * 0.9, verb, ...more })
     }),
-    done(n: unknown, error: unknown) { waiting.get(n as number)?.(typeof error === 'string' ? error.slice(0, 200) : null) },
+    done(n: unknown, error: unknown) {
+      const o = all.get(n as number)
+      const result = typeof error === 'string' ? error.slice(0, 200) : null
+      if (o?.tell) o.tell(result)
+      else if (o) o.result = result
+    },
   }
 }
 
 /** One registry survives disabling or changing ports. Nothing listens until main calls start. */
-export function createPhone({ page, act, store, vault, allow, joined, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000, retryMs = 5000 }: Options) {
+export function createPhone({ page, act, store, vault, allow, joined, gone, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000, retryMs = 5000 }: Options) {
   const policy = pagePolicy(page)
   let old = 0
   let devices = restore(store.load())
@@ -110,7 +133,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
       const { id, name, kind, lastSeen, key, hash } = record(item)
       if (typeof id !== 'string' || !id || !count(lastSeen)) continue
       if (typeof hash === 'string') { old++; continue }
-      try { out.push({ id, name: deviceName(name), kind: kind === 'web' ? 'web' : 'phone', lastSeen, key: toBytes(vault.decrypt(Buffer.from(String(key), 'base64')), 32) }) } catch { /* Its key cannot be read here, so it has to pair again. */ }
+      try { out.push({ id, name: deviceName(name), kind: kind === 'web' || kind === 'phone' ? kind : undefined, lastSeen, key: toBytes(vault.decrypt(Buffer.from(String(key), 'base64')), 32) }) } catch { /* Its key cannot be read here, so it has to pair again. */ }
     }
     return out
   }
@@ -173,10 +196,20 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
 
   type Reply = (status: number, data?: unknown) => void
 
-  /** The website asks over the Wi-Fi too. While websites are switched off here it gets nowhere, whatever code it has. */
-  const barred = (site: string | null) => !!site && !near
+  /**
+   * The website asks over the Wi-Fi too. While websites are switched off here it gets nowhere, whatever code or key it has
+   * and whichever address it uses. The same goes for phone pages while only the website is let in.
+   */
+  const barred = (kind?: Kind) => (kind === 'web' ? !near : !url)
+  /** Ends all that devices have open right now, and tells what they started. */
+  function cut(which: (d: Device) => boolean) {
+    for (const [k, s] of sessions) if (which(s.device)) sessions.delete(k)
+    for (const [res, s] of streams) if (which(s.device)) res.end()
+    const ids = devices.filter(which).map((d) => d.id)
+    if (ids.length) gone?.(ids)
+  }
   function pair(body: Record<string, unknown>, reply: Reply, site: string | null) {
-    if (barred(site)) return reply(423)
+    if (barred(site ? 'web' : 'phone')) return reply(423)
     refresh()
     const by = body.by
     if (by !== 'code' && by !== 'scan') return reply(400)
@@ -192,7 +225,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
   }
 
   async function paired(body: Record<string, unknown>, reply: Reply, site: string | null) {
-    if (barred(site)) return reply(423)
+    if (barred(site ? 'web' : 'phone')) return reply(423)
     refresh()
     const p = typeof body.sid === 'string' ? pairing.get(body.sid) : undefined
     // One try for each start.
@@ -204,6 +237,8 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     refresh(true)
     const device: Device = { id: randomUUID(), name: deviceName(hello.name), kind: site ? 'web' : 'phone', lastSeen: now(), key: p.keys.device }
     if (site && !(await allow?.(device.name, site).catch(() => false))) return reply(403)
+    // It may have been switched off while the question was open.
+    if (barred(device.kind)) return reply(423)
     // New credentials only work after a durable save.
     try { save([...devices, device]) } catch { return reply(500) }
     devices.push(device)
@@ -211,13 +246,16 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     reply(200, { d: seal(p.keys.down, 0, 'pair', { id: device.id }) })
   }
 
-  function open(body: Record<string, unknown>, reply: Reply) {
+  function open(body: Record<string, unknown>, reply: Reply, site: string | null) {
     const device = devices.find(d => d.id === body.id)
     if (!device || !openAsked(device.key, body as { id: string })) return often('strangers', LIMITS.strangers) ? reply(429) : reply(401)
     // An opening that was sent before is somebody repeating what they heard.
     const used = seenOf(opened, device)
     if (used.has(body.e as string)) return often('strangers', LIMITS.strangers) ? reply(429) : reply(409)
     if (often(`open ${device.id}`, LIMITS.open)) return reply(429)
+    device.kind ??= site ? 'web' : 'phone'
+    // It stays paired. When its kind is switched on again it is back by itself.
+    if (barred(device.kind) || (site && !near)) return reply(423)
     remember(used, body.e as string, 2000)
     let got: ReturnType<typeof openAnswer>
     try { got = openAnswer(device.key, device.id, body.e) } catch { return reply(400) }
@@ -269,20 +307,20 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     const once = typeof data.once === 'string' ? data.once.slice(0, 40) : null
     let job = once === null ? undefined : did.get(once)
     if (!job) {
-      job = (async () => (await act(verb, { id: s.device.id, name: s.device.name })) ?? null)().catch(() => 'That did not work.')
+      job = (async () => (await act(verb, { id: s.device.id, name: s.device.name }, once ?? undefined)) ?? null)().catch(() => 'That did not work.')
       if (once !== null) put(did, once, job, 200)
     }
     const error = await job
     if (error && once !== null && did.get(once) === job) did.delete(once)
-    answer(error ? { ok: false, error } : { ok: true })
+    // Not certain is not the same as failed. The page asks again under the same name and hears what really came of it.
+    answer(error ? { ok: false, error, ...(error === UNSURE && { unsure: true }) } : { ok: true })
   }
   function remove(id: string | null) {
     // Stop access immediately even if the disk write fails. Then it is tried again, and the caller hears of it.
-    const gone = (d: Device) => id === null || d.id === id
-    devices = devices.filter(d => !gone(d))
-    for (const [k, s] of sessions) if (gone(s.device)) sessions.delete(k)
+    const left = (d: Device) => id === null || d.id === id
+    cut(left)
+    devices = devices.filter(d => !left(d))
     for (const k of hits.keys()) if (id === null || k.endsWith(` ${id}`)) hits.delete(k)
-    for (const [res, s] of streams) if (gone(s.device)) res.end()
     try { save(devices) } catch (e) { saveLater(); throw e }
   }
 
@@ -291,7 +329,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
       if (!url && !near) return null
       refresh(fresh)
       const connected = new Set([...streams.values()].map(s => s.device.id))
-      return { url, here: near, code, codeExpires, scan: url && `${url}/#pair=${secret}`, old, safe: vault.available(), unsaved: !!retry, devices: devices.map(({ id, name, kind, lastSeen }) => ({ id, name, kind, lastSeen, here: connected.has(id) })) }
+      return { url, here: near, code, codeExpires, scan: url && `${url}/#pair=${secret}`, old, safe: vault.available(), unsaved: !!retry, devices: devices.map(({ id, name, kind = 'phone', lastSeen }) => ({ id, name, kind, lastSeen, here: connected.has(id) })) }
     },
     async revoke(id) { if (typeof id === 'string') remove(id) },
     publish(input) {
@@ -381,7 +419,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
         if (link === 'pair') return pair(body, reply, who)
         // The person may take a while to answer, and nothing of theirs is kept waiting for it.
         if (link === 'paired') { clearTimeout(deadlines.get(req.socket)); return void paired(body, reply, who) }
-        if (link === 'open') return open(body, reply)
+        if (link === 'open') return open(body, reply, who)
         if (link === 'say') return void say(body, reply)
         const got = read(body, 'hear', reply)
         if (!got) return
@@ -433,5 +471,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     old = 0
     try { remove(null) } finally { phone.publish(null) }
   }
-  return { ...phone, start, erase }
+  /** The person switched this kind off, after its listener was closed. Moving to another network is not that, and what runs may go on then. */
+  const off = (kind: Kind) => cut(d => (d.kind ?? 'phone') === kind)
+  return { ...phone, start, off, erase }
 }

@@ -334,18 +334,83 @@ describe('desktop deck runs', () => {
   })
 })
 
+describe('a device that loses its access', () => {
+  const by = (device: string) => ({ kind: 'phone', id: 'work', device }) as const
+  it('takes the rest of what it started with it, and leaves the others alone', async () => {
+    const { deck, start, execute } = setup()
+    await deck.approve(button({ phone: true, phoneFree: true, steps: [first, { type: 'wait', ms: 60_000 }, second] }))
+    const [one, two, here] = [await start('work', by('one')), await start('work', by('two')), await start()]
+    for (const run of [one, two, here]) expect(await deck.runStep(run, 0)).toEqual(success)
+    deck.drop(['one'])
+    expect((await deck.runStep(one, 2)).ok).toBe(false)
+    for (const run of [two, here]) expect(await deck.runStep(run, 2)).toEqual(success)
+    expect(execute).toHaveBeenCalledTimes(5)
+    // It may come back, as when its kind is switched on again.
+    await start('work', by('one'))
+  })
+  it('does not get the yes to a question that was still open', async () => {
+    const { deck, dialog } = setup()
+    await deck.approve(button({ phone: true }))
+    const answer = deferred<boolean>()
+    dialog.mockReturnValueOnce(answer.promise)
+    const asking = deck.begin('work', by('one'))
+    deck.drop(['one'])
+    answer.finish(true)
+    expect((await asking).ok).toBe(false)
+  })
+})
+
+describe('a rule in the question of the desktop app', () => {
+  it('goes by what it is called and does now, and says when it is gone', async () => {
+    const { deck, dialog } = setup()
+    const a = button({ confirm: true, steps: [first, { type: 'rule', rule: 'r', name: 'Lights off', value: 'on' }] })
+    await deck.approve(a, { r: '"Lights off". At 22:00 every day, change the look to Fog.' })
+    expect(dialog.mock.lastCall![1]).toContain('2. Switch on a rule: "Lights off". At 22:00 every day, change the look to Fog.')
+    // Renamed and changed since. The approval stays, and the next question tells the truth.
+    deck.sync([a])
+    expect((await deck.begin('work', 'local', undefined, { r: '"Deploy". At 22:00 every day,\n press "Ship it".' })).ok).toBe(true)
+    expect(dialog.mock.lastCall![1]).toContain('2. Switch on a rule: "Deploy". At 22:00 every day, press "Ship it".')
+    expect(dialog.mock.lastCall![1]).not.toContain('Lights off')
+    for (const none of [{}, undefined, { other: 'x' }, { r: 5 }] as never[]) {
+      await deck.begin('work', 'local', undefined, none)
+      expect(dialog.mock.lastCall![1]).toContain('2. Switch on a rule: one that is gone'); expect(dialog.mock.lastCall![1]).not.toContain('Lights off')
+    }
+  })
+})
+
 describe('where a press came from', () => {
   it('never takes a late press from a phone or a hotkey for one made here', () => {
     let t = 0
     const o = createOrigins(() => t)
-    const phone: DeckSource = { kind: 'phone', id: 'a' }
-    o.from('a', phone); expect(o.take('a', 'phone')).toEqual(phone)
+    const phone = { kind: 'phone', id: 'a' } as const
+    const claim = (press: unknown) => ({ kind: 'phone', press })
+    const n = o.from(phone); expect(o.take('a', claim(n))).toEqual(phone)
     // It counts once.
-    expect(o.take('a', 'phone')).toBeNull()
-    o.from('a', phone); t = 10_001; expect(o.take('a', 'phone')).toBeNull()
-    expect(o.take('b', 'hotkey')).toBeNull(); expect(o.take('a', 'something')).toBeNull()
+    expect(o.take('a', claim(n))).toBeNull()
+    const late = o.from(phone); t = 10_001; expect(o.take('a', claim(late))).toBeNull()
+    for (const bad of [{ kind: 'hotkey', press: 1 }, 'phone', 'something', {}, claim(undefined), claim(99)]) expect(o.take('a', bad)).toBeNull()
     expect(o.take('a', undefined)).toBe('local')
     // While one is under way, a click here is treated as the stricter of the two.
-    o.from('a', phone); expect(o.take('a', undefined)).toEqual(phone)
+    o.from(phone); expect(o.take('a', undefined)).toEqual(phone)
+  })
+  it('keeps a press from a phone and a hotkey of the same button apart, in whatever order they arrive', () => {
+    const o = createOrigins(() => 0)
+    const phone = { kind: 'phone', id: 'a', device: 'd1' } as const, other = { ...phone, device: 'd2' }, key = { kind: 'hotkey', id: 'a', keys: 'F6' } as const
+    const [p, q, k] = [o.from(phone), o.from(other), o.from(key)]
+    // Neither may stand in for the other, not even with its number.
+    expect(o.take('a', { kind: 'phone', press: k })).toBeNull()
+    expect(o.take('a', { kind: 'hotkey', press: p })).toBeNull()
+    expect(o.take('b', { kind: 'phone', press: p })).toBeNull()
+    // A click here takes nothing away from the phone, and counts as the stricter one until that has begun.
+    expect(o.take('a', undefined)).toEqual(phone)
+    expect(o.take('a', { kind: 'phone', press: q })).toEqual(other)
+    expect(o.take('a', { kind: 'phone', press: p })).toEqual(phone)
+    expect(o.take('a', { kind: 'hotkey', press: k })).toEqual(key)
+    expect(o.take('a', undefined)).toBe('local')
+    // What a removed device pressed counts no more.
+    const [r, s] = [o.from(phone), o.from(other)]
+    o.drop(['d1'])
+    expect(o.take('a', { kind: 'phone', press: r })).toBeNull()
+    expect(o.take('a', { kind: 'phone', press: s })).toEqual(other)
   })
 })

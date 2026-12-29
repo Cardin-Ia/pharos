@@ -196,7 +196,7 @@ export type Effect =
   | { type: 'dnd'; value: 'on' | 'off' }
   | { type: 'button'; id: string }
   | { type: 'say'; text: string }
-export interface Rule { id: string; name: string; on: boolean; when: Trigger; then: Effect[] }
+export interface Rule { id: string; name: string; on: boolean; when: Trigger; then: Effect[]; /** A paired device switched it on, so it only presses what that device may press by itself. */ away?: true }
 
 export interface CalEvent {
   uid: string

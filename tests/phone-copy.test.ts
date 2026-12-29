@@ -57,6 +57,26 @@ it('counts only what was not there yet', async () => {
   const after = { ...mine(1), ...withCopy(mine(1), got) }
   expect(Object.values(freshOf(after, got)).flat()).toEqual([])
 })
+it('takes a reminder that goes by something along with it, and leaves it out when that is done or stays behind', async () => {
+  const by = (id: string, kind: 'task' | 'deadline', of: string) => ({ id, title: 'Before', at: now + 1000, priority: 'high' as const, before: { kind, id: of, ms: day - 1000 } })
+  const c: Copy = {
+    tasks: [{ id: 'open', title: 'Essay', done: false, createdAt: 1, due: now + day }, { id: 'done', title: 'Bins', done: true, createdAt: 1, due: now + day }], notes: [],
+    deadlines: [{ id: 'exam', title: 'Exam', at: now + day, createdAt: 1 }, { id: 'in', title: 'Handed in', at: now + day, doneAt: 5, createdAt: 1 }],
+    reminders: [by('a', 'task', 'open'), by('b', 'task', 'done'), by('c', 'deadline', 'exam'), by('d', 'deadline', 'in'), by('e', 'task', 'gone')],
+  }
+  const got = (await readCopy(hash((await makeCopy(c, now)).url), now))!
+  expect(got.reminders).toEqual([c.reminders[0], c.reminders[2]])
+  // On the phone the exam has moved and the essay is done, so its reminder goes by that.
+  const here = { tasks: [{ ...c.tasks[0]!, done: true }], deadlines: [{ ...c.deadlines[0]!, at: now + 3 * day }], reminders: [], notes: [] }
+  expect(freshOf(here, got, now).reminders).toEqual([{ ...c.reminders[2], at: now + 2 * day + 1000 }])
+  // Nothing that would ring at once, for something that has been brought forward.
+  expect(freshOf({ ...here, deadlines: [{ ...c.deadlines[0]!, at: now + 1000 }] }, got, now).reminders).toEqual([])
+  // Each cut still holds what its reminders go by.
+  const many = await makeCopy({ ...c, tasks: Array.from({ length: 200 }, (_, i) => ({ id: `t${i}-${(i * 7919).toString(36)}`, title: `Number ${(i * 104729).toString(36)}`, done: false, createdAt: 1, due: now + day })), reminders: Array.from({ length: 200 }, (_, i) => by(`r${i}`, 'task', `t${i}-${(i * 7919).toString(36)}`)) }, now)
+  expect(many.left).toBeGreaterThan(0)
+  const part = (await readCopy(hash(many.url), now))!
+  expect(part.tasks.length + part.deadlines.length + part.reminders.length).toBe(many.sent)
+})
 it('takes a day along as a day', async () => {
   const zone = process.env.TZ
   try {

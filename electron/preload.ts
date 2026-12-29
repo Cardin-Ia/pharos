@@ -5,7 +5,7 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'joined', 'phones', 'front']
+const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front']
 const mac = process.platform === 'darwin'
 
 const bridge: Platform = {
@@ -21,8 +21,8 @@ const bridge: Platform = {
   floating: (s) => tell('floating', s),
   secrets: { set: (n, v) => call('secrets.set', n, v), clear: (n) => call('secrets.clear', n), present: () => call('secrets.present') },
   deck: {
-    approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
-    begin: (id, half, via) => call('deck.begin', id, half, via), runStep: (run, i) => call('deck.runStep', run, i),
+    approve: (a, rules) => call('deck.approve', a, rules), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
+    begin: (id, half, via, rules) => call('deck.begin', id, half, via, rules), runStep: (run, i) => call('deck.runStep', run, i),
   },
   signIn: (link, source, client, secret) => call('signIn', link, source, client, secret),
   finishSignIn: (link, remember) => call('finishSignIn', link, remember),

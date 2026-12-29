@@ -6,23 +6,34 @@ import type { Platform, Result } from '../src/platform/types'
 
 /** Main supplies the actual binding that fired. Never take a source from the page. */
 /**
- * Where a press really came from. The page only repeats the id, so main remembers the rest for a moment. A press that came
- * from elsewhere and turns up too late is refused, so it never counts as one made here.
+ * Where a press really came from. Every press from elsewhere gets a number, and the page only hands that back, so main knows
+ * the rest: the button, whether a phone or a hotkey, and which phone. A number counts once and for its own kind. One that
+ * turns up too late is refused, so it never counts as a press made here.
  */
 export function createOrigins(now = Date.now, lasts = 10_000) {
-  const all = new Map<string, { source: DeckSource; until: number }>()
+  const all = new Map<number, { source: Exclude<DeckSource, 'local'>; until: number }>()
+  let last = 0
+  const tidy = () => { for (const [n, o] of all) if (o.until <= now()) all.delete(n) }
   return {
-    from: (id: string, source: DeckSource) => void all.set(id, { source, until: now() + lasts }),
+    from(source: Exclude<DeckSource, 'local'>) { tidy(); all.set(++last, { source, until: now() + lasts }); return last },
     take(id: string, via: unknown): DeckSource | null {
-      const o = all.get(id)
-      all.delete(id)
-      if (o && o.until > now()) return o.source
-      return via === undefined || via === null ? 'local' : null
+      tidy()
+      if (via === undefined || via === null) {
+        // While a press from a phone is under way, a click here on the same button counts as the stricter of the two.
+        return [...all.values()].find((o) => o.source.kind === 'phone' && o.source.id === id)?.source ?? 'local'
+      }
+      const { kind, press } = via as Record<string, unknown>
+      const o = all.get(press as number)
+      if (!o || o.source.id !== id || o.source.kind !== kind) return null
+      all.delete(press as number)
+      return o.source
     },
+    /** What these devices pressed counts no more. */
+    drop(devices: readonly string[]) { for (const [n, { source: s }] of all) if (s.kind === 'phone' && s.device && devices.includes(s.device)) all.delete(n) },
   }
 }
 
-export type DeckSource = 'local' | { kind: 'phone'; id: string } | { kind: 'hotkey'; id: string; keys: string }
+export type DeckSource = 'local' | { kind: 'phone'; id: string; /** The device that pressed it. */ device?: string } | { kind: 'hotkey'; id: string; keys: string }
 
 interface Dependencies {
   dialog(kind: 'approve' | 'run', detail: string): Promise<boolean>
@@ -34,6 +45,8 @@ interface Dependencies {
 
 interface Run {
   action: Action
+  /** Set when a paired device pressed it. */
+  device?: string
   steps: Step[]
   next: number
   busy: boolean
@@ -73,9 +86,17 @@ function allowed(a: Action, source: DeckSource) {
   return source.kind === 'hotkey' && !!a.hotkey && source.keys === a.hotkey
 }
 
+/** What the rules in a button are called and do right now, by id. The page reads that from what is saved, right before it asks. */
+export type RuleWords = Readonly<Record<string, string>>
+/** A button only holds the id of a rule and what it was once called, which says nothing about what it does by now. */
+function sayRule(s: Extract<Step, { type: 'rule' }>, rules: unknown) {
+  const now = rules && typeof rules === 'object' && Object.hasOwn(rules, s.rule) ? (rules as RuleWords)[s.rule] : null
+  return describeStep({ ...s, name: typeof now === 'string' && now.trim() ? now.replace(/\s+/g, ' ').slice(0, 1000) : 'one that is gone, so this step will not work' })
+}
+
 /** The whole button when it is allowed, or only the half that is about to run. */
-function details(a: Action, half?: 'on' | 'off', away = false) {
-  const list = (steps: Step[]) => steps.map((s, i) => `${i + 1}. ${describeStep(s)}`)
+function details(a: Action, rules: unknown, half?: 'on' | 'off', away = false) {
+  const list = (steps: Step[]) => steps.map((s, i) => `${i + 1}. ${s.type === 'rule' ? sayRule(s, rules) : describeStep(s)}`)
   const both = a.off && !half
   return [
     JSON.stringify(a.label),
@@ -94,6 +115,8 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
   const approved = new Map<string, Action>()
   const pending = new Map<string, Action>()
   const runs = new Map<string, Run>()
+  /** How often each device lost its access. A question that was open meanwhile sees that by it. */
+  const cuts = new Map<string, number>()
   for (const [id, action] of unique(store?.load() ?? [])) if (action) approved.set(id, action)
   // An edit, deletion or failed save might have happened just before shutdown.
   let ready = approved.size === 0
@@ -120,11 +143,11 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     ready = true
   }
 
-  async function ask(kind: 'approve' | 'run', a: Action, half?: 'on' | 'off', away?: boolean) {
-    try { return (await dialog(kind, details(a, half, away))) === true } catch { return false }
+  async function ask(kind: 'approve' | 'run', a: Action, rules: unknown, half?: 'on' | 'off', away?: boolean) {
+    try { return (await dialog(kind, details(a, rules, half, away))) === true } catch { return false }
   }
 
-  async function approve(input: Action): Promise<boolean> {
+  async function approve(input: Action, rules?: RuleWords): Promise<boolean> {
     if (!ready) return false
     const a = snapshot(input)
     const id = input?.id
@@ -137,7 +160,7 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     }
     if (!a) return false
     pending.set(id, a)
-    const yes = await ask('approve', a)
+    const yes = await ask('approve', a, rules)
     if (pending.get(id) !== a) return false
     pending.delete(id)
     if (!yes) return false
@@ -154,7 +177,7 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     return Object.fromEntries([...approved].map(([id, a]) => [id, fingerprint(a)]))
   }
 
-  async function begin(id: string, source: DeckSource = 'local', half?: 'off'): Promise<Result<string>> {
+  async function begin(id: string, source: DeckSource = 'local', half?: 'off', rules?: RuleWords): Promise<Result<string>> {
     if (!ready) return denied('The saved deck is still loading.')
     const a = approved.get(id)
     if (!a || !allowed(a, source)) return denied('This button needs approval.')
@@ -162,14 +185,18 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     const steps = halfOf(a, half)
     if (!steps.some(isPrivileged)) return denied('Nothing here is for the desktop side.')
     const away = source !== 'local' && source.kind === 'phone'
-    if ((away ? asksPhone(a) : mustConfirm(a)) && !await ask('run', a, half ?? 'on', away)) return denied('')
+    const device = away ? source.device : undefined
+    const cut = () => cuts.get(device ?? '') ?? 0
+    const before = cut()
+    if ((away ? asksPhone(a) : mustConfirm(a)) && !await ask('run', a, rules, half ?? 'on', away)) return denied('')
     if (approved.get(id) !== a) return denied('This button changed.')
+    if (cut() !== before) return denied('The device that pressed this has no access any more.')
 
     const time = now()
     for (const [token, run] of runs) if (!run.busy && run.expires <= time) runs.delete(token)
     if (runs.size >= 256) return denied('Too many buttons are running.')
     const token = randomUUID()
-    runs.set(token, { action: a, steps, next: steps.findIndex(isPrivileged), busy: false, expires: time + lifetime + waits(steps) })
+    runs.set(token, { action: a, device, steps, next: steps.findIndex(isPrivileged), busy: false, expires: time + lifetime + waits(steps) })
     return { ok: true, data: token }
   }
 
@@ -203,6 +230,12 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     }
   }
 
+  /** These devices were removed or switched off here. What they started ends, also in the middle. */
+  function drop(devices: readonly string[]) {
+    for (const d of devices) cuts.set(d, (cuts.get(d) ?? 0) + 1)
+    for (const [token, run] of runs) if (run.device !== undefined && devices.includes(run.device)) runs.delete(token)
+  }
+
   function erase() {
     pending.clear()
     approved.clear()
@@ -211,5 +244,5 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     ready = true
   }
 
-  return { approve, approvals, begin, runStep, sync, erase } satisfies Omit<Platform['deck'], 'begin'> & { begin: typeof begin; sync: typeof sync; erase: typeof erase }
+  return { approve, approvals, begin, runStep, sync, drop, erase } satisfies Omit<Platform['deck'], 'begin'> & { begin: typeof begin; sync: typeof sync; drop: typeof drop; erase: typeof erase }
 }

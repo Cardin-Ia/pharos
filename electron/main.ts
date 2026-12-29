@@ -8,7 +8,7 @@ import { fillHeaders } from '../src/core/secrets'
 import type { Action, Mode } from '../src/core/types'
 import { MAY } from '../src/link/words'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
-import { createDeckRegistry, createOrigins } from './deck'
+import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
 import { createAsk } from './ask'
 import { createGmail } from './gmail'
@@ -63,7 +63,9 @@ function start() {
     link: {
       // Only the website itself. A test may bring its own address.
       sites: ['https://cardin-ia.github.io', ...(testing && process.env.PHAROS_SITE ? [process.env.PHAROS_SITE] : [])],
-      act: (v) => { if (v.do === 'press') from(v.id, { kind: 'phone', id: v.id }); return errands.ask(v) },
+      act: (v, d, once) => errands.ask(v, once === undefined ? undefined : `${d.id} ${once}`, { by: d.id, ...(v.do === 'press' && { press: from({ kind: 'phone', id: v.id, device: d.id }) }) }),
+      // Whatever it had under way ends here and in the page.
+      gone: (ids) => { origins.drop(ids); deck.drop(ids); windows.send('main', 'gone', ids) },
       joined: (name) => windows.send('main', 'joined', name),
       watching: (n) => windows.send('main', 'phones', n),
       allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use Pharos on this computer?`, detail: `It is a website or a program: ${site}\n\n${MAY.sees}\n\n${MAY.does}\n\nYou can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
@@ -104,8 +106,8 @@ function start() {
       if (!known || !k.keys) continue
       const run = () => {
         if (k.id === '@show') windows.toggle()
-        else if (k.id === '@palette') { windows.show(); windows.send('main', 'hotkey', k.id) }
-        else { from(k.id, { kind: 'hotkey', id: k.id, keys: k.keys }); windows.send('main', 'hotkey', k.id) }
+        else if (k.id === '@palette') { windows.show(); windows.send('main', 'hotkey', { id: k.id }) }
+        else windows.send('main', 'hotkey', { id: k.id, press: from({ kind: 'hotkey', id: k.id, keys: k.keys }) })
       }
       let ok = false
       try { ok = globalShortcut.register(k.keys, run) } catch { /* Not a key combination this system knows. */ }
@@ -160,9 +162,9 @@ function start() {
     'pop.open': (_, show, size) => windows.pop(show, size),
     'pop.close': (_, show) => windows.closePop(show),
     solid: (role, on) => windows.solid(role, on === true),
-    'deck.begin': (_, id: string, half?: 'off', via?: unknown) => {
+    'deck.begin': (_, id: string, half?: 'off', via?: unknown, rules?: RuleWords) => {
       const source = origins.take(id, via)
-      return source ? deck.begin(id, source, half === 'off' ? 'off' : undefined) : { ok: false, error: 'That press came too late. Try again.' }
+      return source ? deck.begin(id, source, half === 'off' ? 'off' : undefined, rules) : { ok: false, error: 'That press came too late. Try again.' }
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
     'media.send': (_, cmd, value) => parts.media.send(cmd, value),
@@ -183,7 +185,7 @@ function start() {
     keep: (_, name, value, hosts) => links.keep(name, value, hosts),
     'secrets.clear': (_, name) => { if (name === 'gmail') gmail.forget(); return parts.secrets.clear(name) },
     'secrets.present': () => parts.secrets.present(),
-    'deck.approve': (_, a) => deck.approve(a),
+    'deck.approve': (_, a, rules) => deck.approve(a, rules),
     'deck.approvals': () => deck.approvals(),
     'deck.sync': (_, next) => { if (Array.isArray(next)) { list = next; deck.sync(next) } },
     calendar: async (_, a: number, b: number) => {

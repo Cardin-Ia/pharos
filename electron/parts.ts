@@ -20,7 +20,7 @@ interface Dependencies {
   fetch: typeof fetch
   incoming(body: unknown): void
   /** What paired devices ask for, and what the person should hear about them. */
-  link: Pick<Parameters<typeof createPhone>[0], 'act' | 'allow' | 'joined' | 'watching' | 'sites'>
+  link: Pick<Parameters<typeof createPhone>[0], 'act' | 'allow' | 'joined' | 'gone' | 'watching' | 'sites'>
   front(app: string): void
   /** The picture a phone puts on its home screen. */
   icon: string
@@ -101,7 +101,10 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, i
         if (s.webhook.enabled && !token()) throw new Error('This computer has no safe place for the webhook token.')
         webhook = await match(webhook, s.webhook, (port) => startWebhook({ port, token: () => secrets.own.get('webhook'), incoming }))
         phoneServer = await match(phoneServer, s.phone, openPhone)
+        if (!s.phone.enabled) phone.off('phone')
         site = await match(site, s.site, (port) => phone.start(port, true))
+        // Its devices may have come over the Wi-Fi, where the listener for phones is still open.
+        if (!s.site.enabled) phone.off('web')
       })
       busy = run.catch(() => {})
       return run
