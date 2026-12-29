@@ -338,7 +338,8 @@ async function talk() {
   await bar(s, 'switch to 2d'); await s.waitForTimeout(600); await s.clock.install({ time: new Date().setHours(15, 10, 0, 0) }); await s.reload(); await s.locator('.buddy').waitFor({ timeout: 20000 })
   await until(async () => !(await s.locator('.brought').count())); await s.waitForTimeout(4500)
   let sat = false
-  for (let i = 0; i < 4 && !sat; i++) { await s.mouse.move(500 + i, 300); await s.clock.fastForward(80_000); sat = await until(async () => !!(await s.locator('.buddy[data-up]:not([data-mood=leap])').count()), 4000) }
+  // It may have something to say first, and a slow computer takes its time over a jump.
+  for (let i = 0; i < 6 && !sat; i++) { await s.mouse.move(500 + i, 300); await s.clock.fastForward(80_000); if (await until(async () => !!(await s.locator('.buddy[data-up]').count()), 4000)) sat = await until(async () => !!(await s.locator('.buddy[data-up]:not([data-mood=leap])').count()), 15000) }
   await s.waitForTimeout(900); const u = await under(s); await shot(s, 'talk-sits')
   check('it sits on a widget now and then, and covers nothing', sat && !u.out.length, u.out.slice(0, 3).join(', '))
   await s.context().close()
