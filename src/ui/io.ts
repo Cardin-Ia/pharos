@@ -1,6 +1,6 @@
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
 import { deckForExport } from '../core/secrets'
-import { cleanPrice, type Price } from '../core/tokens/pricing'
+import { cleanPrice, priceKey, type Price } from '../core/tokens/pricing'
 import type { Deadline, Deck, Note, Reminder, Task } from '../core/types'
 import { caps, platform } from '../platform'
 import { say } from '../platform/channel'
@@ -112,10 +112,10 @@ export function planImport(j: any): Plan {
   if (KEYS.some((k) => k in patch)) { has.push('settings'); replaces.push('settings') }
   lose(badSettings, 'setting')
   const prices = new Map<string, Price>()
-  for (const p of list(j.prices).slice(0, 1000)) { const c = cleanPrice(p); if (c) prices.set(c.id, c) }
+  for (const p of list(j.prices).slice(0, 1000)) { const c = cleanPrice(p); if (c) prices.set(priceKey(c), c) }
   lose(list(j.prices).length - prices.size, 'price')
   if (prices.size) {
-    const kept = mine.prices.filter((p) => !prices.has(p.id))
+    const kept = mine.prices.filter((p) => !prices.has(priceKey(p)))
     has.push(count(prices.size, 'price'))
     if (kept.length < mine.prices.length) replaces.push(count(mine.prices.length - kept.length, 'price'))
   }
@@ -175,7 +175,7 @@ export async function commitImport(p: Plan): Promise<void> {
       {
         ...p.settings,
         ...(p.themes.length && { customThemes: [...s.customThemes.filter((x) => !p.themes.some((t) => t.id === x.id)), ...p.themes] }),
-        ...(p.prices.length && { prices: [...s.prices.filter((x) => !p.prices.some((t) => t.id === x.id)), ...p.prices] }),
+        ...(p.prices.length && { prices: [...s.prices.filter((x) => !p.prices.some((t) => priceKey(t) === priceKey(x))), ...p.prices] }),
       },
       p.layouts,
       p.content,

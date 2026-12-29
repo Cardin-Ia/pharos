@@ -2,13 +2,14 @@ import { randomBytes } from 'node:crypto'
 import type { DesktopSettings, Platform, Result } from '../src/platform/types'
 import { createSecrets } from './secrets'
 import { createMedia, createStats, type Self } from './stats'
+import { createUsage } from './usage'
 import { startWebhook } from './webhook'
 
 interface Dependencies {
   data(name: string): string
   vault: Parameters<typeof createSecrets>[0]['vault']
   self(): Self
-  fetch(url: string, init?: RequestInit): Promise<Response>
+  fetch: typeof fetch
   incoming(body: unknown): void
   press(id: string): void
 }
@@ -16,7 +17,7 @@ const later = async (): Promise<Result<never>> => ({ ok: false, error: 'Not buil
 interface Server { port: number; close(): Promise<void> }
 
 /** The modules behind the desktop features, put together in one place. */
-export function createParts({ data, vault, self, incoming }: Dependencies) {
+export function createParts({ data, vault, self, fetch, incoming }: Dependencies) {
   const secrets = createSecrets({ path: data('keys.json'), vault })
   const media = createMedia({ platform: process.platform })
   const stats = createStats({ self, folder: data('.') })
@@ -42,7 +43,7 @@ export function createParts({ data, vault, self, incoming }: Dependencies) {
     secrets,
     media, stats,
     phone: { info: async (_f: boolean) => null, revoke: async (_id: string) => {}, publish: (_s: unknown) => {} },
-    tokens: later as Platform['tokens'], officialUsage: later as Platform['officialUsage'],
+    tokens: later as Platform['tokens'], officialUsage: createUsage({ fetch, key: secrets.get }),
     webhookToken: async (rotate: boolean) => (webhook ? token(rotate) : null),
     /** One change at a time, so two quick clicks cannot leave a server behind. */
     serve(s: DesktopSettings) {
