@@ -12,7 +12,7 @@ Two builders: A leads (architecture, integration, merges, design). B builds self
 - A feature that needs a private key or account: build it with its paste-in setup, test against fixtures, mark it "not tried with a real account".
 - A blocked route: take another allowed one, or ship the rest and write down the gap.
 - Read README.md and docs/PLAN.md first. Check current docs for every API and library. Extend what exists.
-- At most two helpers at once while B is away: one builds, one reviews. B returns 2026-12-29 13:00 UTC and first reviews what was built meanwhile.
+- At most two of A's helpers at once, always, also after B is back: they keep running. B returns 2026-12-29 13:00 UTC: first reviews everything built meanwhile, then builds its own modules per the split, and also reviews the helpers' work. Handing over before a limit stays as below.
 - Shared contracts first (types, platform interface, connectors, notifications, actions). Then split by module, each builder on its own branch or worktree with a written list of files.
 - Everything gets a real review by the other builder: run it, try to break it. A disagreement is settled by a test. No review after 30 minutes: do a strict second pass, merge, queue the review.
 - Check B's limit before each task and every 20 minutes (app-server method account/rateLimits/read). At 80% of the short window or 90% of the week B finishes its small step, commits and writes a handoff; A takes over.

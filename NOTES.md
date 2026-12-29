@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:10:29Z
+Heartbeat: 2026-12-29T12:12:40Z
 Status: IN PROGRESS
 
 ## Exact next step
-12:12 UTC limit reset, both helpers resumed. Checking pictures of the Phase 1 screens; second engineer comes in at about 13:00 UTC, first job: review everything built meanwhile
+Reviewer (phase-0) and builder (offline/backups) running. A fixes Phase 1 screens. B starts at 13:00 UTC with the review queue
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
