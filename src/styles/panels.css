@@ -19,6 +19,10 @@ details > summary { font-weight: 600; padding: 4px 0; }
 details[open] > summary { margin-bottom: 10px; }
 .guide { display: grid; gap: 7px; padding-left: 20px; margin-bottom: 14px; list-style: decimal; }
 .pair { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; }
+.pair.one { grid-template-columns: minmax(0, 1fr); }
+.pair-form { display: grid; gap: 12px; }
+.copy-qr { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.copy-qr img { width: min(440px, 100%); border-radius: var(--r-in); background: #fff; }
 .pair img { width: 168px; border-radius: var(--r-in); background: #fff; }
 .pair-code { display: block; margin: 8px 0; font: 700 2.5rem/1 var(--font-display); letter-spacing: 0.06em; font-variant-numeric: var(--nums); }
 @media (max-width: 520px) { .pair { grid-template-columns: minmax(0, 1fr); } }

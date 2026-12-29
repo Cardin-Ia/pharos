@@ -121,6 +121,20 @@ try {
   check('a macro asks, then runs a command and a timer', await until(async () => (await asked()) > before) && await until(() => page.evaluate(() => document.body.innerText.match(/2[45]:\d\d/))))
   await shot('macro')
 
+  /** Makes a switch in the editor, the way a person does. */
+  const shareQuiet = async () => {
+    await deck.getByRole('button', { name: 'Edit' }).click()
+    await deck.getByText('Add button').click()
+    await edit.getByRole('radio', { name: 'Switch' }).or(edit.getByRole('button', { name: 'Switch', exact: true })).first().click()
+    await edit.getByLabel('Label', { exact: true }).fill('Quiet')
+    await edit.getByLabel('It is on when this is').selectOption('dnd')
+    await edit.getByRole('switch', { name: 'Show on paired phones' }).click()
+    await page.waitForTimeout(300); await shot('editor-switch')
+    await edit.getByRole('button', { name: /^Save/ }).click()
+    await edit.waitFor({ state: 'detached' })
+    await deck.getByRole('button', { name: 'Done' }).click()
+  }
+
   // The phone deck, in a second browser with a phone's screen.
   const on = await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: true, port: 42727 } }))
   const info = await page.evaluate(() => window.pharos.phone.info())
@@ -134,18 +148,56 @@ try {
     await phone.getByRole('button', { name: 'Pair' }).click()
     check('a wrong code does not pair', await phone.getByText('That code is not right').waitFor({ timeout: 5000 }).then(() => true, () => false))
     if (shots) await phone.screenshot({ path: join(shots, 'phone-pair.png') })
+    const [old] = await page.evaluate(() => window.pharos.phone.info()).then((i) => [i.devices.length])
+    check('and the computer knows of no device yet', old === 0)
     await phone.getByLabel('Code').fill(info.code)
     await phone.getByRole('button', { name: 'Pair' }).click()
     const key = phone.getByRole('button', { name: 'Start work' })
     check('the right one shows only the shared button', await key.waitFor({ timeout: 8000 }).then(() => true, () => false) && await phone.locator('.key').count() === 1)
     check('and the running timer', await ticking(phone))
     if (shots) await phone.screenshot({ path: join(shots, 'phone.png') })
+    await phone.getByRole('navigation').getByRole('button', { name: 'Deck' }).click()
+    if (shots) { await phone.waitForTimeout(600); await phone.screenshot({ path: join(shots, 'phone-deck.png') }) }
     const n = await asked()
     await key.click()
     check('a press on the phone runs it on the computer, which still asks', await until(async () => (await asked()) > n))
     const { devices } = await page.evaluate(() => window.pharos.phone.info())
     await page.evaluate((id) => window.pharos.phone.revoke(id), devices[0].id)
     check('a removed phone is locked out', await phone.getByText('This device was removed').waitFor({ timeout: 8000 }).then(() => true, () => false))
+
+    // A second phone, this time by what the QR code holds. It presses a harmless switch and sees it change.
+    const wire = []
+    const two = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage()
+    two.on('pageerror', (e) => problems.push(e.message))
+    two.on('request', (r) => { if (r.url().includes('/link/')) wire.push([r.url(), r.postData() ?? '']) })
+    two.on('response', (r) => { if (/link\/(say|open|pair)/.test(r.url())) void r.text().then((t) => wire.push([r.url(), t])).catch(() => {}) })
+    await shareQuiet()
+    await two.goto((await page.evaluate(() => window.pharos.phone.info(true))).scan)
+    const deckTab = two.getByRole('navigation').getByRole('button', { name: 'Deck' })
+    check('a scanned code pairs without typing', await deckTab.waitFor({ timeout: 8000 }).then(() => true, () => false))
+    check('and is gone from the address', !two.url().includes('#'))
+    await deckTab.click()
+    const sw = two.getByRole('button', { name: 'Quiet' })
+    await sw.waitFor({ timeout: 8000 })
+    check('a switch says how things are', await sw.getAttribute('aria-pressed') === 'false')
+    await sw.click()
+    check('pressing it changes the computer, and the phone shows it', await until(async () => await sw.getAttribute('aria-pressed') === 'true'))
+    if (shots) { await two.waitForTimeout(600); await two.screenshot({ path: join(shots, 'phone-switch.png') }) }
+    await sw.click()
+    check('and pressing it again does the other half', await until(async () => await sw.getAttribute('aria-pressed') === 'false'))
+    await two.getByRole('navigation').getByRole('button', { name: 'Today' }).click()
+    await two.getByRole('textbox', { name: 'Add a task' }).fill('Bring the umbrella')
+    await two.keyboard.press('Enter')
+    check('a task added on the phone comes back from the computer', await two.getByRole('checkbox', { name: 'Bring the umbrella' }).waitFor({ timeout: 6000 }).then(() => true, () => false))
+    check('nothing of it can be read on the wire', wire.length > 5 && !wire.some(([, t]) => /umbrella|Quiet|press|dnd/.test(t)), wire.length)
+    // Somebody who recorded a press and sends it again.
+    const said = wire.filter(([u, t]) => u.endsWith('/link/say') && t.includes('"n"')).at(-1)
+    const again = await fetch(said[0], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: said[1] })
+    check('a recorded message sent again is refused', again.status === 409, again.status)
+    check('and so is a page of somebody else', (await fetch(said[0], { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: said[1] })).status === 403)
+    const left = (await page.evaluate(() => window.pharos.phone.info())).devices
+    await page.evaluate((id) => window.pharos.phone.revoke(id), left[0].id)
+    check('taking its access away works at once', await two.getByText('This device was removed').waitFor({ timeout: 8000 }).then(() => true, () => false))
     await browser.close()
     await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
   }

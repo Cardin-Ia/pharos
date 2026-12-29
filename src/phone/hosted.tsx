@@ -4,7 +4,7 @@ import './companion.css'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { type Paired } from '../link/client'
-import { Companion } from './Companion'
+import { Companion, useHub } from './Companion'
 import { PairForm } from './PairForm'
 
 /** The page the desktop app gives to a phone on the same Wi-Fi. It holds everything it needs, and asks nobody else for anything. */
@@ -30,10 +30,11 @@ function HomeScreen() {
   )
 }
 
+const On = ({ paired, gone }: { paired: Paired; gone: () => void }) => <Companion url={paired.url} link={useHub(paired)} gone={gone} extra={<HomeScreen />} />
 function Hosted() {
   const [paired, setPaired] = useState(known)
   const [old] = useState(() => { const had = !!get(OLD); put(OLD, null); return had })
-  if (paired) return <Companion paired={paired} gone={() => { put(KEY, null); setPaired(null) }} extra={<HomeScreen />} />
+  if (paired) return <On key={paired.key} paired={paired} gone={() => { put(KEY, null); setPaired(null) }} />
   return (
     <div className="pp"><div className="pp-start">
       <h1>{old ? 'Pair this device again' : 'Your computer, in your hand'}</h1>

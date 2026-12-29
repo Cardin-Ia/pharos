@@ -3,7 +3,7 @@
 .deck-bar { display: flex; align-items: center; gap: 4px; min-height: 28px; font-size: 0.82rem; }
 .deck-bar .icon-btn { width: 28px; height: 28px; }
 .deck-bar .link { color: var(--dim); padding: 4px; }
-.tab { height: 28px; padding: 0 11px; border-radius: 20px; color: var(--dim); font-weight: 600; white-space: nowrap; }
+.tab { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 20px; color: var(--dim); font-weight: 600; white-space: nowrap; }
 .tab:hover { color: var(--ink); }
 .tab[aria-pressed='true'] { background: var(--well-2); color: var(--ink); }
 .keys { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(84px, 1fr); gap: 9px; }

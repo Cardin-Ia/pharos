@@ -1,13 +1,27 @@
 import { parseWhen } from '../core/capture'
+import { readCopy, withCopy } from '../phone/copy'
 import { useData } from '../store/data'
 import { settings } from '../store/settings'
-import { toast, ui } from '../store/ui'
+import { confirmBox, toast, ui } from '../store/ui'
+
+async function takeCopy(hash: string) {
+  history.replaceState(history.state, '', location.pathname + location.search)
+  const c = await readCopy(hash)
+  const n = c ? c.tasks.length + c.deadlines.length + c.reminders.length + c.notes.length : 0
+  if (!c || !n) { toast('That copy could not be read.', 'bad'); return }
+  const titles = [...c.deadlines, ...c.tasks, ...c.reminders].map((x) => x.title).concat(c.notes.map((x) => x.text.split('\n')[0]!))
+  if (!(await confirmBox({ title: `Add ${n === 1 ? 'this' : `these ${n}`} to Pharos on this device?`, body: 'They came with the address you opened. What you have here stays as it is.', code: titles.join('\n'), yes: 'Add' }))) return
+  useData.setState((d) => withCopy(d, c))
+  toast(`Added ${n}.`, 'good')
+}
 
 /**
  * What the shortcuts of the installed app and a pressed notification ask for: ?open=signals and ?add=task. An address
- * can only ever open something. It never fills anything in or saves anything, because anyone can make a link.
+ * can only ever open something. It never fills anything in or saves anything, because anyone can make a link. The one
+ * exception is a copy from another device, which shows what is in it and waits for a yes.
  */
 export function followAddress() {
+  if (location.hash.startsWith('#copy=')) void takeCopy(location.hash)
   const u = new URL(location.href)
   const open = u.searchParams.get('open')
   const add = u.searchParams.get('add')

@@ -12,6 +12,7 @@ import { caps, platform } from '../platform'
 import { hear, say } from '../platform/channel'
 import { OPEN_NEXT } from '../platform/storage'
 import { activeProfile, useLayout } from '../store/layout'
+import { useLinked } from '../store/linked'
 import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { openSettings, ui, useUi, type Sheet } from '../store/ui'
@@ -32,6 +33,7 @@ import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 
+const LinkedView = part(() => import('../phone/Linked').then((m) => m.LinkedView))
 const Buddy = lazy(() => import('../buddies/Buddy'))
 const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
 const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
@@ -52,6 +54,7 @@ const Missing = ({ close, again }: { close: () => void; again: () => void }) => 
 /** Drawers and dialogs. The big ones are kept out of the first load. */
 function Sheets() {
   const { sheet, palette, editSlot } = useUi()
+  const linked = useLinked((s) => s.open)
   const welcomed = useSettings((x) => x.welcomed)
   // Fetched once the page has settled, so the first press on Settings or Looks opens at once.
   useEffect(() => {
@@ -64,7 +67,7 @@ function Sheets() {
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
         {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}
-        {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
+        {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
     </>

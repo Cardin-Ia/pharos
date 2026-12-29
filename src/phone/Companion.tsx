@@ -25,8 +25,15 @@ export function useHub(paired: Paired) {
   return { hub, ahead, status, say: (v: Verb): Promise<Said> => line.current!.say(v), wake: () => line.current?.wake() }
 }
 
-export function Companion({ paired, gone, extra }: { paired: Paired; /** Forgets the computer on this device. */ gone: () => void; extra?: ReactNode }) {
-  const { hub, ahead, status, say: ask, wake } = useHub(paired)
+type Link = Pick<ReturnType<typeof useHub>, 'hub' | 'ahead' | 'status' | 'say'> & { wake: () => void }
+/** The deck of the computer by itself, for a place that has its own page around it. */
+export function HubDeck({ link: { hub, ahead, status, say: ask }, failed }: { link: Link; failed: (text: string) => void }) {
+  const say = async (v: Verb) => { buzz(); const r = await ask(v); if (!r.ok) { buzz('bad'); failed(r.error) } return r.ok }
+  return <Ctx value={{ hub, ahead, on: status === 'on', say }}><Deck /></Ctx>
+}
+
+export function Companion({ url, link, gone, extra, close }: { url: string; link: Link; /** Forgets the computer on this device. */ gone: () => void; extra?: ReactNode; /** Set when there is a page of its own underneath. */ close?: () => void }) {
+  const { hub, ahead, status, say: ask, wake } = link
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const [sheet, setSheet] = useState<'add' | 'edit' | 'more' | null>(null)
   const pages = hub.pages ?? PAGES
@@ -65,7 +72,8 @@ export function Companion({ paired, gone, extra }: { paired: Paired; /** Forgets
       <div className="pp" style={look} data-off={on ? undefined : true}>
         <header className="pp-top">
           <Now />
-          <button type="button" className="pp-round" aria-label="More" onClick={() => setSheet('more')}><Ellipsis size={20} aria-hidden /></button>
+          <span className="pp-line">{close && <button type="button" className="pp-round" aria-label="Back to Pharos on this device" onClick={close}><X size={20} aria-hidden /></button>}
+          <button type="button" className="pp-round" aria-label="More" onClick={() => setSheet('more')}><Ellipsis size={20} aria-hidden /></button></span>
         </header>
         {!on && <p className="pp-looking" role="status"><i aria-hidden /><span>{hub.look ? 'Looking for your computer. This is how things were a moment ago.' : 'Looking for your computer.'}</span><button type="button" onClick={wake}>Try now</button></p>}
         <main className="pp-rail" ref={rail} onScroll={moved}>
@@ -82,7 +90,7 @@ export function Companion({ paired, gone, extra }: { paired: Paired; /** Forgets
         {sheet === 'more' && <Sheet title="More" close={() => setSheet(null)}>
           <button type="button" className="pp-row" onClick={() => setSheet('edit')}><Pencil size={18} aria-hidden /><span><b>Arrange</b><small>Pages and cards on this phone</small></span></button>
           {extra}
-          <button type="button" className="pp-row" onClick={() => { if (confirm('Forget this computer? You can pair again any time. To take away its access for good, remove it in Settings on the computer too.')) gone() }}><Trash2 size={18} aria-hidden /><span><b>Forget this computer</b><small>{paired.url.replace('http://', '')}</small></span></button>
+          <button type="button" className="pp-row" onClick={() => { if (confirm('Forget this computer? You can pair again any time. To take away its access for good, remove it in Settings on the computer too.')) gone() }}><Trash2 size={18} aria-hidden /><span><b>Forget this computer</b><small>{url.replace('http://', '')}</small></span></button>
           <p className="pp-fine">What goes over the Wi-Fi between this phone and your computer is encrypted. It only works while both are on the same network and Pharos is open there.</p>
         </Sheet>}
       </div>
