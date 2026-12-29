@@ -121,7 +121,7 @@ export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; 
   return start.map((c) => ({ ...c, ...best!.all.find((o) => o.i === c.i)! }))
 }
 
-/** Closes gaps: cards move up into free space, and grow a little where a row has room left. Never worse than it was. */
+/** Closes gaps: cards move up into free space, and grow, to twice their width at most, where a row has room left. Never worse than it was. */
 export function tidy<T extends Cell>(all: T[], cols: number): T[] {
   const pack = (order: Cell[]) => {
     const done: Cell[] = []
@@ -131,7 +131,8 @@ export function tidy<T extends Cell>(all: T[], cols: number): T[] {
   const grow = (out: Cell[]) => {
     for (const c of [...out].sort(reading)) {
       const me = out.find((o) => o.i === c.i)!
-      while (me.x + me.w < cols && me.w < c.w * 1.5 && clear({ ...me, w: me.w + 1 }, out)) me.w++
+      const most = c.w * 2
+      while (me.x + me.w < cols && me.w < most && clear({ ...me, w: me.w + 1 }, out)) me.w++
     }
     return out
   }

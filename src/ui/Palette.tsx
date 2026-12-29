@@ -124,5 +124,6 @@ export function Palette() {
 
 export function testSignal(priority: 'low' | 'normal' | 'high' | 'urgent' = 'high') {
   const words = { low: 'A quiet one', normal: 'Test signal', high: 'Ship on the horizon', urgent: 'All hands on deck' }
-  notify({ title: words[priority], body: 'This is a test. Real signals look just like it.', source: 'Test', kind: priority === 'urgent' ? 'warning' : 'info', priority })
+  // Asked for just now, so it shows even while other things are held.
+  notify({ title: words[priority], body: 'This is a test. Real signals look just like it.', source: 'Test', kind: priority === 'urgent' ? 'warning' : 'info', priority, own: true })
 }

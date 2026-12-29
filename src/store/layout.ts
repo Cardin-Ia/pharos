@@ -97,6 +97,8 @@ interface LayoutState {
   nudge: (item: string, bp: Bp, d: { x?: number; y?: number; w?: number; h?: number }) => void
   /** Closes the gaps on this page at the size on screen. */
   tidy: (bp: Bp) => void
+  /** Takes these kinds of widgets off every page and closes the gaps. A page keeps at least one. */
+  leaveOut: (types: ReadonlySet<string>) => void
   /** Puts a page back as it was. */
   putPage: (p: Page) => void
 }
@@ -208,6 +210,17 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       return { ...p, layouts: { ...p.layouts, [bp]: next } }
     }),
     tidy: (bp) => editPage((p) => ({ ...p, layouts: { ...p.layouts, [bp]: tidy(p.layouts[bp] ?? [], COLS[bp]) } })),
+    leaveOut: (types) => set((s) => ({
+      profiles: s.profiles.map((p) => ({
+        ...p,
+        pages: p.pages.map((g) => {
+          const items = g.items.map((it) => ({ ...it, widgets: it.widgets.filter((w) => !types.has(w.type)), active: 0 })).filter((it) => it.widgets.length)
+          if (!items.length || (items.length === g.items.length && items.every((it, i) => it.widgets.length === g.items[i]!.widgets.length))) return g
+          const stay = new Set(items.map((it) => it.id))
+          return { ...g, items, layouts: Object.fromEntries((Object.entries(g.layouts) as [Bp, LayoutItem[]][]).map(([bp, l]) => [bp, tidy(l.filter((c) => stay.has(c.i)), COLS[bp])])) }
+        }),
+      })),
+    })),
     putPage: (old) => editPage(() => old, old.id),
   }
 })

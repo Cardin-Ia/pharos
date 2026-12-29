@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bottomOf, firstFit, gaps, reflow, rise, step, tidy, type Cell } from '../src/core/grid'
-import { COLS, defaultProfiles, type Bp } from '../src/store/layout'
+import { COLS, defaultProfiles, useLayout, type Bp } from '../src/store/layout'
 
 const overlaps = (all: Cell[]) => all.some((a, i) => all.some((b, j) => j > i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h))
 const plain = (all: Cell[]) => all.map(({ i, x, y, w, h }) => `${i}:${x},${y},${w},${h}`)
@@ -89,10 +89,32 @@ describe('resizing, arrow keys and tidying', () => {
       const next = tidy(start, 12)
       expect(overlaps(next)).toBe(false)
       expect(gaps(next, 12)).toBeLessThanOrEqual(gaps(start, 12))
-      expect(next.every((c, i) => c.w >= start[i]!.w && c.h === start[i]!.h)).toBe(true)
+      expect(next.every((c, i) => c.w >= start[i]!.w && c.w <= start[i]!.w * 2 && c.h === start[i]!.h)).toBe(true)
     }
   })
   it('new installs start without gaps on every screen size', () => {
     for (const p of defaultProfiles()) for (const g of p.pages) for (const bp of Object.keys(COLS) as Bp[]) expect(gaps(rise(g.layouts[bp]!), COLS[bp]), `${p.name} ${g.name} ${bp}`).toBeLessThanOrEqual(bp === 'lg' ? 12 : 60)
+  })
+})
+
+describe('leaving widgets out', () => {
+  it('drops the kinds that were named everywhere, keeps the rest of a stack, closes the gaps and never empties a page', () => {
+    const before = useLayout.getState().profiles
+    useLayout.getState().leaveOut(new Set(['calendar', 'media', 'tokens', 'github', 'inbox']))
+    const after = useLayout.getState().profiles
+    const types = after.flatMap((p) => p.pages.flatMap((g) => g.items.flatMap((i) => i.widgets.map((w) => w.type))))
+    expect(types).not.toContain('calendar'); expect(types).not.toContain('media'); expect(types).toContain('streak'); expect(types).toContain('stats')
+    for (const p of after) for (const g of p.pages) {
+      expect(g.items.length).toBeGreaterThan(0)
+      for (const bp of Object.keys(COLS) as Bp[]) {
+        expect(g.layouts[bp]!.map((c) => c.i).sort()).toEqual(g.items.map((i) => i.id).sort())
+        expect(overlaps(g.layouts[bp]!)).toBe(false)
+      }
+    }
+    useLayout.setState({ profiles: before })
+    const all = new Set(before.flatMap((p) => p.pages.flatMap((g) => g.items.flatMap((i) => i.widgets.map((w) => w.type)))))
+    useLayout.getState().leaveOut(all)
+    expect(useLayout.getState().profiles).toEqual(before)
+    useLayout.setState({ profiles: before })
   })
 })

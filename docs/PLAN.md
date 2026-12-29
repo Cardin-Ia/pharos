@@ -29,8 +29,23 @@
 **Decisions made along the way**
 
 - Everything is saved in the browser's own database (IndexedDB), because several windows write at once and pictures are too big for local storage.
-- Buttons with more than one step run in the desktop app only, as the brief lists multi-step actions there.
+- Buttons with several steps run on the web too. Only a step a browser cannot do, such as opening an app or running a command, needs the desktop app.
 - Commands whose effect cannot be read from their text ask before running unless that is turned off for the button. Ones that look destructive always ask.
 - Prices belong to a company and a model together, so two companies can use the same model name.
 - The phone deck uses plain HTTP on the home network. A certificate for a private address would mean a browser warning on every phone.
 - Windows and Mac installers are made, installed and started by GitHub on real machines.
+
+## Version 2
+
+It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is tagged or released before every phase is done and both installers are built from the final commit.
+
+**Phase 0, decided while fixing what was broken**
+
+- *Quiet hours.* What the person set themselves (reminders, timers, dated tasks, a snoozed signal, a test) carries a mark that only the app can give, and nothing holds it. Everything else waits and comes back as one summary. Ending quiet hours early lasts until the next time they start.
+- *Sounds.* Reminders and timers make a sound even when other sounds are off, with a switch of its own.
+- *Command bar.* It looks for a question first, then for a clear command. For anything else it offers choices, and Enter does nothing until one is picked.
+- *Dragging widgets.* The page is always worked out from how it was when the card was picked up. Several places near the pointer are tried, and the one that moves the fewest others and leaves the fewest holes wins. What shows while dragging is what stays.
+- *Undo* lasts until the app closes. It is kept in memory, not saved.
+- *Buddy.* It stands only on a stretch of floor as wide as its body with nothing on it. Without one it waits, small, in the bar at the top, where a place is kept free for it.
+- *Demo.* The label is a strip that takes its own room above the page. Connections shows the real page, switched off.
+- *Setup.* Five steps, each can be passed over, and each choice counts at once. At the end it offers to leave out widgets that have nothing to show yet.

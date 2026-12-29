@@ -79,7 +79,6 @@ export function TopBar() {
     <header className="top">
       <div className="top-left"><span className="brand"><Mark size={28} /><b>Pharos</b></span><ProfileMenu />{buddy && <BuddySlot />}</div>
       <Pages />
-      <QuietBadge />
       <div className="top-do">
         <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
         <IconButton label={editing ? 'Done editing' : 'Edit layout'} aria-pressed={editing} className="wide-only" onClick={() => ui({ editing: !editing })}>{editing ? <Check size={18} /> : <Pencil size={17} />}</IconButton>
@@ -88,6 +87,7 @@ export function TopBar() {
         <span className="wide-only"><SignalButton /></span>
         <IconButton label="Settings" onClick={() => openSettings('general')}><Settings size={18} /></IconButton>
       </div>
+      <QuietBadge />
     </header>
   )
 }

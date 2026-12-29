@@ -136,12 +136,12 @@ input[type='color']::-webkit-color-swatch { border: 0; }
 .welcome h2 { font-size: 2.1rem; }
 .welcome footer { flex-wrap: wrap; }
 .welcome .dialog-body { min-height: min(400px, 48dvh); align-content: start; }
-.steps { display: flex; align-items: center; gap: 5px; margin-bottom: 14px; color: var(--dim); font-size: 0.8rem; outline: none; }
-.steps i { width: 26px; height: 4px; border-radius: 2px; background: var(--well-2); transition: background var(--t); }
-.steps i[data-on] { background: var(--accent); }
-.steps span { margin-left: 8px; }
+.setup-steps { display: flex; align-items: center; gap: 5px; margin-bottom: 14px; color: var(--dim); font-size: 0.8rem; outline: none; }
+.setup-steps i { width: 26px; height: 4px; border-radius: 2px; background: var(--well-2); transition: background var(--t); }
+.setup-steps i[data-on] { background: var(--accent); }
+.setup-steps span { margin-left: 8px; }
 .plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.plan-grid button { display: grid; justify-items: start; gap: 4px; padding: 12px; border-radius: var(--r-in); background: var(--well); text-align: left; }
+.plan-grid button { display: grid; justify-items: start; align-content: start; gap: 4px; padding: 12px; border-radius: var(--r-in); background: var(--well); text-align: left; }
 .plan-grid button:hover { background: var(--well-2); }
 .plan-grid button[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
 .plan-grid svg { width: 100%; height: auto; margin-bottom: 4px; }
@@ -154,4 +154,5 @@ input[type='color']::-webkit-color-swatch { border: 0; }
 .toasts p { padding: 10px 18px; border-radius: 30px; background: var(--ink); color: var(--surface); font-weight: 600; box-shadow: var(--drop); max-width: min(520px, calc(100vw - 32px)); animation: toast calc(340ms * var(--motion)) var(--bounce); }
 .toasts .bad { background: light-dark(#a3190e, #ffb3a7); color: light-dark(#fff, #350a04); }
 @keyframes toast { from { opacity: 0; translate: 0 24px; scale: 0.9; } }
+body:has(.edit-bar) .toasts { bottom: calc(88px + env(safe-area-inset-bottom)); }
 @media (max-width: 760px) { .toasts { bottom: calc(92px + env(safe-area-inset-bottom)); } }
