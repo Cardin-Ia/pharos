@@ -1,11 +1,11 @@
 import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, PictureInPicture2, Plus, SlidersHorizontal, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
 import { valuesOf } from '../core/options'
 import { popOut } from '../popout/pops'
-import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
+import { activePage, activeProfile, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
@@ -49,8 +49,20 @@ function useLamp(box: React.RefObject<HTMLElement | null>, tilt: boolean) {
   }, [box, tilt])
 }
 
+/** Pages lie next to each other: the next one comes in from the side it is on. Together this is well under 400 ms. */
+const PASS: Variants = {
+  from: (way: number) => ({ opacity: 0, x: 26 * way }),
+  here: { opacity: 1, x: 0, transition: { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] } },
+  gone: (way: number) => ({ opacity: 0, x: -16 * way, transition: { duration: 0.09, ease: 'easeIn' } }),
+}
+const HELD: Variants = { from: { opacity: 1 }, here: { opacity: 1 }, gone: { opacity: 1, transition: { duration: 0 } } }
+
 export function Dashboard() {
   const page = useLayout(activePage)
+  const place = useLayout((s) => activeProfile(s).pages.findIndex((p) => p.id === page.id))
+  const [step, setStep] = useState({ id: page.id, place, way: 1 })
+  if (step.id !== page.id) setStep({ id: page.id, place, way: place < step.place ? -1 : 1 })
+  const way = step.way
   const setLayouts = useLayout((s) => s.setLayouts)
   const editing = useUi((s) => s.editing)
   const tilt = useSettings((s) => s.tilt && s.depth === '3d')
@@ -101,9 +113,9 @@ export function Dashboard() {
   return (
     <div ref={wrap} className={cx('board', editing && 'editing')}>
       <div ref={containerRef}>
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="wait" initial={false} custom={way}>
           {mounted && (
-            <motion.div key={page.id} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}>
+            <motion.div key={page.id} custom={way} variants={calm ? HELD : PASS} initial="from" animate="here" exit="gone">
               {page.items.length ? (
                 <Responsive
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}

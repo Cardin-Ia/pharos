@@ -99,7 +99,7 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
       const lx = Math.round((fx * innerWidth) / cell), ly = Math.round((fy * innerHeight) / cell)
       const hy = ly + HORIZON, sy = ly + SHORE
       const ox = Math.round((orb[0] * innerWidth) / cell), oy = Math.round((orb[1] * innerHeight) / cell)
-      root.setProperty('--lamp-x', `${lx * cell}px`); root.setProperty('--lamp-y', `${ly * cell}px`)
+      root.setProperty('--lamp-x', `${(lx * cell * 100) / innerWidth}%`); root.setProperty('--lamp-y', `${(ly * cell * 100) / innerHeight}%`)
 
       if (still) Object.assign(air, airNow(useWorld.getState().sky))
       const back = layer(w, h), land = layer(w, h)

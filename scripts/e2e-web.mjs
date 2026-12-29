@@ -819,7 +819,113 @@ async function calendars() {
   } finally { await c.close() }
 }
 
-const parts = { signin, music, connect, calendars, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+/** The scene goes by what is true: what is waiting, the weather, a focus block and the day. */
+async function world() {
+  const H = 3600e3, now = Date.now()
+  const c = await browser.newContext({ viewport: { width: 1360, height: 900 } })
+  const asked = []
+  const midnight = new Date().setHours(0, 0, 0, 0)
+  await c.route((u) => u.hostname !== 'localhost', (r) => {
+    const url = r.request().url()
+    if (!url.includes('api.open-meteo.com/v1/forecast')) return r.abort()
+    asked.push(url)
+    const s = Math.round(now / 1000)
+    return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { utc_offset_seconds: 0, current: { temperature_2m: 6, apparent_temperature: 3, weather_code: 63, wind_speed_10m: 55, relative_humidity_2m: 80, is_day: 1 }, hourly: { time: [s], temperature_2m: [6], weather_code: [63], precipitation_probability: [90] }, daily: { time: [midnight / 1000], temperature_2m_max: [8], temperature_2m_min: [2], weather_code: [63], precipitation_probability_max: [90], sunrise: [midnight / 1000 + 7 * 3600], sunset: [midnight / 1000 + 19 * 3600] } } })
+  })
+  const p = await c.newPage()
+  p.on('pageerror', (e) => problems.push(e.message))
+  p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
+  p.setDefaultTimeout(20_000)
+  /** Starts again with this saved. What is not given is empty. */
+  const from = async (stores) => {
+    await p.goto(`http://localhost:${PORT}/icon.svg`)
+    await p.evaluate((all) => new Promise((ok, no) => {
+      const r = indexedDB.open('pharos:state', 1)
+      r.onupgradeneeded = () => r.result.createObjectStore('stores')
+      r.onsuccess = () => { const t = r.result.transaction('stores', 'readwrite'); t.objectStore('stores').clear(); for (const [k, state] of Object.entries(all)) t.objectStore('stores').put({ rev: 'seed', version: 1, state }, k); t.oncomplete = () => { r.result.close(); ok() }; t.onerror = no }
+    }), stores)
+    await p.goto(`http://localhost:${PORT}/`)
+    await p.waitForSelector('.stage')
+  }
+  // The pixel look, so that a machine without a graphics card has time left for the rest.
+  const base = { welcomed: true, brief: false, quiet: { enabled: false, from: 60, to: 420 }, depth: '2d', buddy: { on: false, id: 'wick', size: 0.6, x: 0.86 } }
+  const root = (k) => p.evaluate((k) => document.documentElement.dataset[k], k)
+  const lampOf = (list) => ({ list, sent: {}, seen: {} })
+  const signal = (id, priority) => ({ id, title: `Signal ${id}`, source: 'Test', kind: 'info', priority, ts: now - H, read: false })
+  const mark = p.locator('button.brand')
+
+  await from({ settings: base })
+  check('the lamp has its own color while nothing is waiting', /nothing/i.test(await mark.getAttribute('aria-label') ?? '') && !(await root('lamp')), await mark.getAttribute('aria-label') ?? '')
+  check('without a place no weather is asked for', !asked.length)
+
+  await from({ settings: base, notifs: lampOf([signal('a', 'low'), signal('b', 'urgent')]) })
+  check('the most urgent thing colors the lamp', await until(async () => await root('lamp') === 'urgent'))
+  check('and it is said in words', /Red: 1 urgent signal/.test(await mark.getAttribute('aria-label') ?? ''), await mark.getAttribute('aria-label') ?? '')
+  await mark.focus(); await mark.hover()
+  check('pointing at the lamp says what it means', await until(() => mark.locator('.lamp-tip').evaluate((e) => getComputedStyle(e).opacity === '1')))
+  await shot(p, 'world-lamp')
+  await mark.click()
+  const signals = p.locator('dialog[open]').filter({ hasText: 'Signal b' })
+  check('a click on it opens the signals', await signals.waitFor().then(() => true, () => false))
+  await p.keyboard.press('Escape'); await signals.waitFor({ state: 'detached' }).catch(() => {})
+
+  // The switches, and what they say.
+  await p.getByRole('button', { name: 'Looks', exact: true }).click()
+  await p.getByRole('radiogroup', { name: 'Section' }).getByRole('radio', { name: 'Background' }).click()
+  const set = p.locator('.world-set')
+  await set.scrollIntoViewIfNeeded()
+  check('the settings say what each scene shows', /Radar sweep[^]*Aurora[^]*Depth lines/.test(await set.innerText()))
+  check('and that the sky needs a place', /Set your town/.test(await set.innerText()))
+  await shot(p, 'world-settings')
+  await set.getByRole('switch', { name: 'The lamp shows what is waiting' }).click()
+  check('switched off, the lamp is only a lamp', await until(async () => !(await root('lamp')) && !(await mark.count())))
+
+  // Real weather, from the request the weather widget makes anyway.
+  await from({ settings: { ...base, theme: 'night-watch', place: { name: 'Bergen', lat: 60.4, lon: 5.3 } } })
+  check('the weather widget still asks once, and the scene not at all', await until(() => asked.length > 0) && asked.length === 1, `${asked.length} asked`)
+  await p.waitForTimeout(3000)
+  await shot(p, 'world-rain')
+
+  // A focus block closes the world in, and its end opens it again.
+  const timer = (ms) => ({ id: 'f', kind: 'work', label: 'Write', total: 25 * 60e3, endsAt: Date.now() + ms })
+  const data = { tasks: [], deadlines: [], notes: [], reminders: [], focusLog: [], doneLog: [] }
+  const iris = () => p.locator('.iris').evaluate((e) => +getComputedStyle(e).opacity)
+  await from({ settings: base, data: { ...data, timer: timer(12_000) } })
+  check('a focus block closes the world in', await until(async () => await root('focus') === 'on' && await iris() > 0.8))
+  await shot(p, 'world-focus')
+  check('and its end opens it up again', await until(async () => !(await root('focus')) && await iris() < 0.05, 20_000))
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await from({ settings: base, data: { ...data, timer: timer(600_000) } })
+  check('with reduced motion it only fades', await until(async () => await iris() > 0.8) && await p.locator('.iris').evaluate((e) => getComputedStyle(e).transform === 'none' && getComputedStyle(e).transitionProperty === 'opacity'))
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+
+  // Going from one theme to the next never holds anybody up.
+  await from({ settings: { ...base, theme: 'radar' } })
+  await p.getByRole('button', { name: 'Looks', exact: true }).click()
+  await p.evaluate(() => { const real = document.startViewTransition.bind(document); document.startViewTransition = (f) => { const t = real(f); t.ready.then(() => { const a = document.getAnimations().find((x) => x.animationName === 'sweep'); a?.pause(); window.swept = a?.effect.getComputedTiming().duration }, () => {}); t.finished.then(() => { window.over = true }, () => {}); return t } })
+  await p.locator('dialog[open]').getByRole('radio', { name: /Aurora/ }).first().click()
+  check('a theme sweeps in within 400 ms', await until(() => p.evaluate(() => window.swept > 0 && window.swept < 400)), `${await p.evaluate(() => window.swept)} ms`)
+  await p.keyboard.press('Shift')
+  check('and the first key ends the sweep', await until(() => p.evaluate(() => window.over === true), 3000))
+  await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {})
+  const pageAt = () => p.locator('.pages [aria-current]').innerText()
+  const was = await pageAt()
+  await p.keyboard.press('2')
+  check('the next page is there', await until(async () => await pageAt() !== was && await p.locator('.board [data-item]').count() > 0))
+  await p.keyboard.press('1'); await p.keyboard.press('2'); await p.keyboard.press('1')
+  check('changing pages quickly ends on the last one asked for', await until(async () => await pageAt() === was) && await until(() => p.locator('.board > div > div').evaluateAll((all) => all.length === 1 && getComputedStyle(all[0]).opacity === '1')))
+
+  await p.setViewportSize({ width: 390, height: 844 })
+  await from({ settings: { ...base, theme: 'night-watch', mode: 'minimal' }, notifs: lampOf([signal('b', 'urgent')]) })
+  const spot = p.locator('.lamp-spot')
+  const box = await spot.boundingBox()
+  check('on a phone the lamp itself can be tapped', !!box && box.width >= 44 && box.x >= 0 && box.x + box.width <= 390 && /Red/.test(await spot.getAttribute('aria-label') ?? ''))
+  check('and nothing scrolls sideways', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await shot(p, 'world-phone')
+  await c.close()
+}
+
+const parts = { signin, music, connect, calendars, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days, world }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])
