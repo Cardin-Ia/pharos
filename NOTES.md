@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T18:18:39Z
+Heartbeat: 2026-12-29T18:25:15Z
 Status: IN PROGRESS
 
 ## Exact next step
-Merge phase-3-base to main (phase 2 + most of 3), then music player
+Now-playing upgrade in pharos-0 (uncommitted: src/core/player.ts, lyrics.ts, engine/player.ts, widgets/player.tsx); merge phase-3-signin when Astra ends
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -26,6 +26,7 @@ Merge phase-3-base to main (phase 2 + most of 3), then music player
 - Phase 1 green on web, Windows, Mac and live; buddies, connections and everyday widgets joined on phase-3-base, 709 tests
 - Connections review fixed, 720 tests
 - Review 32 fixed (rejected: second half of 21, see below), 739 tests, all browser parts and offline good
+- main = 6540f6c, CI 52584211861 running
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
