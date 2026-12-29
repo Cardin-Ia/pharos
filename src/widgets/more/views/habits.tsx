@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { daysText } from '../../../core/classes'
 import { habitRate, habitStreak, isDone, wanted, type Habit } from '../../../core/habits'
 import { dayKey, plusDays } from '../../../core/numbers'
-import { keep, reorder, takeOut, tickHabit, uid, useThings } from '../../../store/things'
+import { change, reorder, takeOut, tickHabit, uid, useThings } from '../../../store/things'
 import { cheer } from '../../../store/ui'
 import { Button, cx, Empty, IconButton, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
@@ -62,7 +62,7 @@ function Form({ first, old, close }: { first: Habit; old: boolean; close: () => 
   const s = habitStreak(h, now)
   const r = habitRate(h, now, 30)
   return (
-    <Edit title={old ? first.title : 'Add a habit'} onClose={close} can={!!h.title.trim()} onSave={() => keep('habits', { ...(useThings.getState().habits.find((x) => x.id === h.id) ?? h), title: h.title.trim(), days: h.days })} onDelete={old ? () => takeOut('habits', h.id, first.title) : undefined}>
+    <Edit title={old ? first.title : 'Add a habit'} onClose={close} can={!!h.title.trim()} onSave={() => change('habits', first, { ...h, title: h.title.trim() }, old, first.title)} onDelete={old ? () => takeOut('habits', h.id, first.title) : undefined}>
       <F name="What" wide><input data-first value={h.title} maxLength={120} placeholder="Read for ten minutes" onChange={(e) => set({ ...h, title: e.target.value })} /></F>
       <div className="f all"><span>{daysText(h.days)}{!h.days.length && ', or only on these'}</span><Days label="Days" value={h.days} set={(d) => set({ ...h, days: d.length > 6 ? [] : d })} /></div>
       {old && <p className="quiet all">{s.now} in a row now, {s.best} at best. {r.of > 0 && `Done ${r.done} of ${r.of} times in the last 30 days.`}</p>}

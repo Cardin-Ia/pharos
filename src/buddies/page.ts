@@ -41,7 +41,7 @@ export function widgetInSight(type: WidgetType): HTMLElement | null {
   return best
 }
 
-const THINGS = 'button, a, input, textarea, select, summary, img, svg, canvas, video, progress, meter, [role=button], [role=img], [contenteditable]'
+const THINGS = 'button, a, input, textarea, select, summary, img, svg, canvas, video, iframe, progress, meter, [role=button], [role=img], [contenteditable]'
 /** Everything in this part of the page that somebody may want to read or press, piece by piece. What is left between them is really empty. */
 export function pieces(area: Box): Box[] {
   const near = (r: Box) => r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom

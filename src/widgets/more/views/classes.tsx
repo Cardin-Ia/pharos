@@ -4,7 +4,7 @@ import { clockOn, dayName, lanes, meets, nowAndNext, onDay, toClock, toMinutes, 
 import { plusDays, weekStartOf } from '../../../core/numbers'
 import { clockText, daysTo } from '../../../core/when'
 import { useSettings } from '../../../store/settings'
-import { keep, takeOut, uid, useThings } from '../../../store/things'
+import { change, takeOut, uid, useThings } from '../../../store/things'
 import { Button, cx, Empty, IconButton, timeOf, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../classes'
@@ -112,7 +112,7 @@ function Form({ first, close, old }: { first: Course; close: () => void; old?: b
   const patch = (p: Partial<Course>) => set((x) => ({ ...x, ...p }))
   const bad = c.to <= c.from ? 'It ends before it begins.' : c.start && c.end && c.end < c.start ? 'The last day comes before the first.' : null
   return (
-    <Edit title={old ? 'Change this class' : 'Add a class'} onClose={close} can={!!c.title.trim() && c.days.length > 0 && !bad} onSave={() => keep('classes', { ...c, title: c.title.trim(), room: c.room?.trim() || undefined })} onDelete={old ? () => takeOut('classes', c.id, c.title) : undefined}>
+    <Edit title={old ? 'Change this class' : 'Add a class'} onClose={close} can={!!c.title.trim() && c.days.length > 0 && !bad} onSave={() => change('classes', first, { ...c, title: c.title.trim(), room: c.room?.trim() || undefined }, !!old, first.title)} onDelete={old ? () => takeOut('classes', c.id, c.title) : undefined}>
       <F name="Class" wide><input data-first value={c.title} maxLength={120} placeholder="Linear algebra" onChange={(e) => patch({ title: e.target.value })} /></F>
       <F name="Room" wide><input value={c.room ?? ''} maxLength={120} placeholder="Hall 4" onChange={(e) => patch({ room: e.target.value })} /></F>
       <div className="f all"><span>Days</span><Days label="Days" value={c.days} set={(days) => patch({ days })} /></div>

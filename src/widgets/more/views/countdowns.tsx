@@ -4,7 +4,7 @@ import { countAt, gap, inOrder, partDone, type CountTo } from '../../../core/cou
 import { dayKey } from '../../../core/numbers'
 import { dueText } from '../../../core/when'
 import { useSettings } from '../../../store/settings'
-import { keep, takeOut, uid, useThings } from '../../../store/things'
+import { change, takeOut, uid, useThings } from '../../../store/things'
 import { Button, cx, Digits, Empty, localInput, Switch, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../countdowns'
@@ -24,7 +24,7 @@ export default function Countdowns() {
   // Only what counts seconds is drawn every second.
   const near = all[0] && !all[0].allDay && Math.abs(all[0].to - rough) < 3600e3
   const now = useNow(o.look === 'clock' || near ? 1000 : 60e3)
-  const add = () => setForm({ id: uid(), title: '', at: new Date(new Date().setHours(0, 0, 0, 0)).getTime(), allDay: true, createdAt: Date.now() })
+  const add = () => setForm({ id: uid(), title: '', at: new Date(new Date().setHours(0, 0, 0, 0)).getTime(), day: dayKey(Date.now()), allDay: true, createdAt: Date.now() })
   const sheet = form && <Form key={form.id} first={form} old={counts.some((c) => c.id === form.id)} close={() => setForm(null)} />
   const c = all[0]
   if (!c) return <><Empty title="What are you waiting for?" action={<Button small onClick={add}><Plus size={14} /> Add a date</Button>}>A trip, a birthday, the last exam. Dates behind you count up.</Empty>{sheet}</>
@@ -51,8 +51,10 @@ export default function Countdowns() {
 function Rest({ look, g, c, now, today }: { look: string; g: ReturnType<typeof gap>; c: CountTo; now: number; today: boolean }) {
   // On the day itself the hours matter, unless it goes by the day.
   const close = today && !c.allDay && !g.past
-  const big = today && !close ? 'Today' : close ? (g.h ? `${g.h}:${two(g.m)}` : `${g.m}:${two(g.s)}`) : g.days.toLocaleString()
-  const unit = today && !close ? '' : close ? (g.h ? 'hours' : 'minutes') : g.past ? `day${g.days === 1 ? '' : 's'} ago` : g.days === 1 ? 'day' : 'days'
+  // When the clock is set back, a day has more than 24 of them.
+  const hours = g.d * 24 + g.h
+  const big = today && !close ? 'Today' : close ? (hours ? `${hours}:${two(g.m)}` : `${g.m}:${two(g.s)}`) : g.days.toLocaleString()
+  const unit = today && !close ? '' : close ? (hours ? 'hours' : 'minutes') : g.past ? `day${g.days === 1 ? '' : 's'} ago` : g.days === 1 ? 'day' : 'days'
   if (look === 'ring') return (
     <span className="count-ring"><svg viewBox="0 0 100 100" aria-hidden><circle className="track" cx="50" cy="50" r="45" /><circle className="fill" cx="50" cy="50" r="45" pathLength={100} strokeDasharray={`${partDone(c, now) * 100} 100`} transform="rotate(-90 50 50)" /></svg><span><b style={{ '--l': big.length } as CSSProperties}>{big}</b>{unit && <small>{unit}</small>}</span></span>
   )
@@ -67,12 +69,12 @@ function Rest({ look, g, c, now, today }: { look: string; g: ReturnType<typeof g
 
 function Form({ first, old, close }: { first: CountTo; old: boolean; close: () => void }) {
   const [c, set] = useState(first)
-  const [day, clock] = [dayKey(c.at), localInput(c.at)]
+  const [day, clock] = [(c.allDay && c.day) || dayKey(c.at), localInput(c.at)]
   return (
-    <Edit title={old ? first.title : 'Add a date'} onClose={close} can={!!c.title.trim()} onSave={() => keep('counts', { ...c, title: c.title.trim() })} onDelete={old ? () => takeOut('counts', c.id, first.title) : undefined}>
+    <Edit title={old ? first.title : 'Add a date'} onClose={close} can={!!c.title.trim()} onSave={() => change('counts', first, { ...c, title: c.title.trim() }, old, first.title)} onDelete={old ? () => takeOut('counts', c.id, first.title) : undefined}>
       <F name="What" wide><input data-first value={c.title} maxLength={120} placeholder="Flight home" onChange={(e) => set({ ...c, title: e.target.value })} /></F>
-      <F name="When" wide>{c.allDay ? <DayInput required value={day} set={(v) => { if (v) set({ ...c, at: new Date(`${v}T00:00`).getTime() }) }} /> : <input type="datetime-local" required value={clock} onChange={(e) => { const at = new Date(e.target.value).getTime(); if (!Number.isNaN(at)) set({ ...c, at }) }} />}</F>
-      <div className="check-line all"><span>At a time of day</span><Switch label="At a time of day" on={!c.allDay} set={(v) => set({ ...c, allDay: !v, at: v ? c.at : new Date(`${day}T00:00`).getTime() })} /></div>
+      <F name="When" wide>{c.allDay ? <DayInput required value={day} set={(v) => { if (v) set({ ...c, day: v, at: new Date(`${v}T00:00`).getTime() }) }} /> : <input type="datetime-local" required value={clock} onChange={(e) => { const at = new Date(e.target.value).getTime(); if (!Number.isNaN(at)) set({ ...c, at }) }} />}</F>
+      <div className="check-line all"><span>At a time of day</span><Switch label="At a time of day" on={!c.allDay} set={(v) => { const { day: _, ...rest } = c; const at = new Date(`${day}T00:00`).getTime(); set(v ? { ...rest, allDay: false, at } : { ...rest, allDay: true, day, at }) }} /></div>
       <div className="check-line all"><span>Comes back every year</span><Switch label="Comes back every year" on={!!c.yearly} set={(v) => { const { yearly: _, ...rest } = c; set(v ? { ...rest, yearly: true } : rest) }} /></div>
     </Edit>
   )

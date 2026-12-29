@@ -1,5 +1,6 @@
 import { dayKey } from '../core/numbers'
 import { quietNow } from '../core/notify'
+import { alsoDated, alsoOn } from '../engine/everyday'
 import { refresh } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
@@ -11,7 +12,7 @@ import { settings } from '../store/settings'
 import type { Memory } from './habits'
 import type { Facts } from './mind'
 
-type Live = Pick<Facts, 'calendar' | 'weather' | 'mail' | 'github' | 'media'>
+type Live = Pick<Facts, 'calendar' | 'weather' | 'mail' | 'github' | 'media' | 'also'>
 const own = platform.role === 'buddy'
 
 /** What is loaded right now. Something this device can never have is left out, so nobody is told to connect it. */
@@ -22,6 +23,8 @@ function loaded(): Live {
     calendar: of(l.calendar), weather: of(l.weather), github: of(l.github),
     ...((isDemo || caps.gmail) && { mail: { ...of(l.mail), data: l.mail.data?.map((m) => ({ unread: m.unread })) ?? null } }),
     ...((isDemo || caps.nowPlaying) && { media: of(l.media) }),
+    // The same things the briefing widget lists next to the calendar and the person's own lists.
+    also: { events: alsoOn(l.calendar.data?.events ?? []), due: alsoDated().map((d) => ({ title: d.title, at: d.at, day: 'day' in d, widget: d.from === 'Applications' ? 'jobs' as const : 'assignments' as const })) },
   }
 }
 /** Each of these only asks again when its last answer has become old, however often this is called. */

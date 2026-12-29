@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { GOAL_FROM, GOAL_SPAN, standing, unitOf, type Goal, type GoalFrom, type GoalSpan } from '../../../core/goals'
 import { hoursText } from '../../../core/numbers'
 import { useData } from '../../../store/data'
-import { addGoal, keep, takeOut, uid, useThings } from '../../../store/things'
+import { addGoal, change, takeOut, uid, useThings } from '../../../store/things'
 import { cheer } from '../../../store/ui'
 import { Button, cx, Empty, IconButton, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
@@ -22,7 +22,7 @@ export default function Goals() {
   const [ref, box] = useBox<HTMLDivElement>()
   const [form, setForm] = useState<Goal | null>(null)
   const list = goals.filter((g) => !o.which || g.id === o.which)
-  const sheet = form && <Form key={form.id} first={form} n={standing(form, kept, now).n} old={goals.some((g) => g.id === form.id)} close={() => setForm(null)} />
+  const sheet = form && <Form key={form.id} first={form} count={(g) => standing(g, kept, now).n} old={goals.some((g) => g.id === form.id)} close={() => setForm(null)} />
   if (!list.length) return <><Empty title="What are you working toward?" action={<Button small onClick={() => setForm(blank())}><Plus size={14} /> Add a goal</Button>}>A number to reach. Add to it yourself, or let your focus minutes and finished tasks count.</Empty>{sheet}</>
   const one = list.length === 1
   const say = (g: Goal) => {
@@ -60,9 +60,12 @@ export default function Goals() {
   )
 }
 
-function Form({ first, n, old, close }: { first: Goal; n: number; old: boolean; close: () => void }) {
+function Form({ first, count, old, close }: { first: Goal; count: (g: Goal) => number; old: boolean; close: () => void }) {
   const [g, set] = useState(first)
-  const [have, setHave] = useState(String(n))
+  /** How much it has in the stretch that is picked now. What is typed here is counted from that. */
+  const n = count(g)
+  const [typed, setTyped] = useState<string | null>(null)
+  const have = typed ?? String(n)
   const [target, setTarget] = useState(String(first.target))
   const [step, setStep] = useState(String(first.step))
   const [t, st, h] = [Number(target), Number(step), Number(have)]
@@ -70,8 +73,7 @@ function Form({ first, n, old, close }: { first: Goal; n: number; old: boolean; 
   const hand = g.from === 'hand'
   const save = () => {
     // What was added meanwhile, here or in another window, stays.
-    const days = useThings.getState().goals.find((x) => x.id === g.id)?.days ?? g.days
-    keep('goals', { ...g, days, title: g.title.trim(), target: t, step: good(st) ? st : 1, unit: g.unit?.trim() || undefined, by: g.span === 'ever' ? g.by : undefined })
+    change('goals', first, { ...g, title: g.title.trim(), target: t, step: good(st) ? st : 1, unit: g.unit?.trim() || undefined, by: g.span === 'ever' ? g.by : undefined }, old, first.title)
     if (hand && Number.isFinite(h) && h >= 0 && h !== n) addGoal(g.id, h - n)
   }
   return (
@@ -81,7 +83,7 @@ function Form({ first, n, old, close }: { first: Goal; n: number; old: boolean; 
       <F name="How often"><select value={g.span} onChange={(e) => set({ ...g, span: e.target.value as GoalSpan })}>{Object.entries(GOAL_SPAN).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></F>
       <F name={g.from === 'focus' ? 'Minutes to reach' : g.from === 'tasks' ? 'Tasks to finish' : 'Number to reach'}><input type="number" min="0" step="any" value={target} onChange={(e) => setTarget(e.target.value)} /></F>
       {hand && <F name="Of what"><input value={g.unit ?? ''} maxLength={20} placeholder="pages" onChange={(e) => set({ ...g, unit: e.target.value })} /></F>}
-      {hand && <F name={`So far${SPAN[g.span] && ` ${SPAN[g.span]}`}`}><input type="number" min="0" step="any" value={have} onChange={(e) => setHave(e.target.value)} /></F>}
+      {hand && <F name={`So far${SPAN[g.span] && ` ${SPAN[g.span]}`}`}><input type="number" min="0" step="any" value={have} onChange={(e) => setTyped(e.target.value)} /></F>}
       {hand && <F name="One press adds"><input type="number" min="0" step="any" value={step} onChange={(e) => setStep(e.target.value)} /></F>}
       {g.span === 'ever' && <F name="By, if there is a day"><DayInput value={g.by} set={(by) => set({ ...g, by })} /></F>}
       {!hand && g.span === 'ever' && <p className="quiet all">Counts from {new Date(g.since).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} on.</p>}

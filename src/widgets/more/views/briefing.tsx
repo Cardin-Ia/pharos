@@ -37,9 +37,9 @@ export default function Briefing() {
   const events = o.events ? [...mine, ...alsoOn(mine)].filter((e) => e.start < end && (e.end > now || (e.allDay && e.end > plusDays(now, 0)))).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start) : []
   const last = plusDays(now, o.ahead)
   const due = o.due ? [
-    ...tasks.filter((t) => !t.done && t.due && t.due < last).map((t) => ({ id: t.id, title: t.title, at: t.due!, day: !!t.dueDay, of: '', url: undefined as string | undefined, task: true })),
-    ...deadlines.filter((d) => !d.doneAt && d.at < last && d.at > now - 86400e3).map((d) => ({ id: d.id, title: d.title, at: d.at, day: false, of: '', url: undefined, task: false })),
-    ...alsoDated().filter((d) => d.at < last && d.at > now - 7 * 86400e3).map((d) => ({ id: d.id, title: d.title, at: d.at, day: 'day' in d, of: d.of ?? d.from, url: d.url, task: false })),
+    ...tasks.filter((t) => !t.done && t.due && t.due < last).map((t) => ({ key: `t:${t.id}`, id: t.id, title: t.title, at: t.due!, day: !!t.dueDay, of: '', url: undefined as string | undefined, task: true })),
+    ...deadlines.filter((d) => !d.doneAt && d.at < last && d.at > now - 86400e3).map((d) => ({ key: `d:${d.id}`, id: d.id, title: d.title, at: d.at, day: false, of: '', url: undefined, task: false })),
+    ...alsoDated().filter((d) => d.at < last && d.at > now - 7 * 86400e3).map((d) => ({ key: `o:${d.id}`, id: d.id, title: d.title, at: d.at, day: 'day' in d, of: d.of ?? d.from, url: d.url, task: false })),
   ].sort((a, b) => a.at - b.at) : []
   const news = o.facts ? facts(now).slice(0, o.facts) : []
   const left = habits.filter((h) => wanted(h, now) && !isDone(h, now))
@@ -60,7 +60,7 @@ export default function Briefing() {
       {nothing && <p className="quiet">Nothing is planned and nothing is due. The rest of the day is yours.</p>}
       {events.length > 0 && <Part name="Still to come" more={events.length - MOST}><ul>{events.slice(0, MOST).map(row)}</ul></Part>}
       {due.length > 0 && <Part name="Due" more={due.length - MOST}><ul>{due.slice(0, MOST).map((d) => (
-        <li key={d.id}>
+        <li key={d.key}>
           {d.task ? <button type="button" className="tick" role="checkbox" aria-checked={false} aria-label={d.title} onClick={() => { if (toggleTask(d.id)) cheer() }}><Check size={13} strokeWidth={3} /></button> : <i className="tick flat" aria-hidden />}
           <span><b>{d.title}</b><small className={cx((d.day ? daysTo(d.at, now) < 0 : d.at < now) && 'late')}>{[dueText(d.at, now, { h24, allDay: d.day }), d.of].filter(Boolean).join(', ')}</small></span>
           {d.url && <IconButton label={`Open ${d.title}`} onClick={() => platform.openUrl(d.url!)}><ArrowUpRight size={14} /></IconButton>}

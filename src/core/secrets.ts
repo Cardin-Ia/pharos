@@ -176,13 +176,15 @@ export function deckForExport(d: Deck): { deck: Deck; removed: number } {
   return { deck: { pages: d.pages, boards }, removed }
 }
 
-const PLAIN = /^(channel_id|playlist_id|user|format|type|output|page|limit|per_page|lang|hl|gl|ceid|q|query|search|category|cat|tag|sort|feed|rss|units|lat|lon|latitude|longitude|symbol|topic|section)$/i
+const PLAIN = /^(channel_id|playlist_id|user|format|type|output|page|limit|per_page|lang|hl|gl|ceid|q|query|search|category|cat|tag|sort|feed|rss|units|lat|lon|latitude|longitude|symbol|topic|section|v|list|index|start|t)$/i
 /** An address that may open something for whoever has it, like the private feed of a podcast. Better one too many than one too few. */
 export function looksPrivate(address: string): boolean {
   let u: URL
   try { u = new URL(address) } catch { return false }
   if (u.username || u.password) return true
   if ([...u.searchParams].some(([k, v]) => v.length > 5 && !PLAIN.test(k))) return true
+  // These give every public thing a long name. What makes one of them private is behind the question mark.
+  if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be|spotify\.com|soundcloud\.com|vimeo\.com|twitch\.tv)$/.test(u.hostname)) return false
   // A name or a title is made of words and numbers. A key is one long run, or pieces that are neither.
   return u.pathname.split('/').some((s) => {
     const parts = s.replace(/\.\w{2,5}$/, '').split(/[-_.]/)

@@ -50,7 +50,9 @@ export default function Shelf() {
     const paste = (e: ClipboardEvent) => {
       const el = box.current
       const at = e.target as HTMLElement | null
-      if (!el || !e.clipboardData || at?.closest?.('input, textarea, [contenteditable]') || !(el.contains(document.activeElement) || el.closest('.card')?.matches(':hover'))) return
+      // With two shelves, the one that has the focus takes it, and only one does.
+      const focused = document.activeElement?.closest('.clips')
+      if (!el || e.defaultPrevented || (focused && focused !== el) || !e.clipboardData || at?.closest?.('input, textarea, [contenteditable]') || !(focused || el.closest('.card')?.matches(':hover'))) return
       if (latest.current(e.clipboardData)) e.preventDefault()
     }
     addEventListener('paste', paste)

@@ -27,9 +27,9 @@ export function classEvents(now = Date.now(), known: CalEvent[] = [], days = 2):
 /** Events next to the ones in the calendar: from connections, and classes. */
 export const alsoOn = (known: CalEvent[] = []) => { const theirs = eventsElsewhere(); return [...theirs, ...classEvents(Date.now(), [...known, ...theirs])] }
 /** What is due next to the person's own deadlines. */
-export const alsoDue = () => [...dueElsewhere(), ...applyBy(useThings.getState().jobs).map((x) => ({ ...x, createdAt: 0, from: 'Applications' }))]
+export const alsoDue = () => [...dueElsewhere(), ...applyBy(useThings.getState().jobs).map((x) => ({ ...x, id: `apply:${x.id}`, createdAt: 0, from: 'Applications' }))]
 /** The same with the days to write to somebody again. */
-export const alsoDated = () => [...alsoDue(), ...followUps(useThings.getState().jobs).map((x) => ({ ...x, createdAt: 0, from: 'Applications' }))]
+export const alsoDated = () => [...alsoDue(), ...followUps(useThings.getState().jobs).map((x) => ({ ...x, id: `follow:${x.id}`, createdAt: 0, from: 'Applications' }))]
 
 /** Takes timers off that are done, and says so once. */
 export async function checkTimers(now: number) {
@@ -66,15 +66,15 @@ export function watchHere() {
 
 const SAY: Record<keyof Cup, { source: string; title: string }> = { water: { source: 'Water', title: 'Time for some water' }, breaks: { source: 'Breaks', title: 'Time to look up for a bit' } }
 function checkNudges(now: number) {
-  const w = activeProfile(useLayout.getState()).pages.flatMap((p) => p.items).flatMap((i) => i.widgets).find((x) => x.type === 'nudges')
-  if (!w) return
-  const o = valuesOf(nudges, w.set)
-  if ((!o.water && !o.breaks) || quietNow(settings(), new Date(now))) return
+  const w = activeProfile(useLayout.getState()).pages.flatMap((p) => p.items).flatMap((i) => i.widgets).filter((x) => x.type === 'nudges').map((x) => valuesOf(nudges, x.set))
+  if (!w.some((o) => o.water || o.breaks) || quietNow(settings(), new Date(now))) return
   // Somebody in the middle of a focus block, or on a break, is left alone.
   if (useData.getState().timer?.endsAt) return
   const s = useThings.getState()
   for (const what of ['water', 'breaks'] as const) {
-    if (o.what !== 'both' && o.what !== what) continue
+    // One widget may be for water and another for breaks.
+    const o = w.find((x) => x[what] && (x.what === 'both' || x.what === what))
+    if (!o) continue
     const n = s.cups[dayKey(now)]?.[what] ?? 0
     if (what === 'water' && n >= o.goal) continue
     const due = nudgeDue({ here: here(), now, every: o[what], had: s.cupAt[what], said: s.nudged[what] })
