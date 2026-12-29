@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:57:22Z
+Heartbeat: 2026-12-29T13:02:32Z
 Status: IN PROGRESS
 
 ## Exact next step
-phase-3-base: sources (markets, sports, transit, builds, discord, any API); check live after CI; take in both review-*.md from the scratchpad
+phase-3-base (uncommitted in pharos-0): markets/sports/valorant/bart/discord/builds/service sources + widgets; then styles check, tests
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -18,6 +18,7 @@ phase-3-base: sources (markets, sports, transit, builds, discord, any API); chec
 - Phase 1: wording and sums fixes merged (522 tests)
 - Connection system with setup screen, News, Canvas, 15 tests
 - Phase 1 merged to main (633a83f)
+- Seven more connections written and tried against the real services
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
