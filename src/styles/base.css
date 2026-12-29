@@ -67,6 +67,7 @@ summary { cursor: pointer; }
 .plain > li:last-child { border: 0; }
 .plain span > b, .plain span > small { display: block; }
 .plain small { color: var(--dim); }
+.plain > li > .btn-line { flex: none; flex-wrap: nowrap; }
 .code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px 14px; border-radius: var(--r-in); background: var(--well); font-size: 0.76rem; line-height: 1.6; max-height: 40dvh; overflow: auto; user-select: text; }
 .code.tall { max-height: 60dvh; }
 .big { font: var(--display-weight) 2.3rem/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
