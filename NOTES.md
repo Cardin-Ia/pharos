@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T23:48:45Z
+Heartbeat: 2026-12-29T23:52:17Z
 Status: IN PROGRESS
 
 ## Exact next step
-two helpers fix review 51; then merge, push, Astra re-review after 04:01 UTC
+helpers fix review 51 (fix-phone2, fix-rest); user said: do my own review if B is slow, so review the diffs myself, merge, push, then proofs and release
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -41,6 +41,7 @@ two helpers fix review 51; then merge, push, Astra re-review after 04:01 UTC
 - phase 6, themes, widget colors, model key and the review 41 fixes merged and pushed to main
 - Astra review 51 done (25 findings, list in scratchpad/astra/review-51.md); README for version 2 written
 - Phase 6 build on GitHub finished, see ci-p6.txt
+- main afe1f93 pushed (new README, tap fix, buddy check fix)
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
