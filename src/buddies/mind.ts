@@ -356,6 +356,9 @@ export function briefing(f: Facts): Line[] {
   return [...out, ...missing(f, ['calendar', 'weather', 'mail', 'github'])]
 }
 
+/** Whether there is a day to read out without being asked. That there is nothing on lists nobody has written on yet is not worth a morning. */
+export const worthReading = (f: Facts) => !!(f.tasks.length || f.deadlines.length || f.reminders.length || f.focusLog.length || f.doneLog?.length) || briefing(f).some((l) => !/^(Nothing due|Not connected|Could not|Still loading)/.test(l.text))
+
 /** The day behind and the first thing tomorrow, by the same rules. */
 export function wrapUp(f: Facts): Line[] {
   const { now } = f

@@ -17,7 +17,7 @@ import { arriveHere, gather, lookAround, markSeen, remembered, touch } from './f
 import { hushed } from './habits'
 import { pick, type Situation, type Values } from './lines'
 import { dayKey } from '../core/numbers'
-import { anything, briefing, dayPart, PLAY, think, told, wrapUp, type Facts, type Line, type Thought } from './mind'
+import { anything, briefing, dayPart, PLAY, think, told, worthReading, wrapUp, type Facts, type Line, type Thought } from './mind'
 import { taken, widgetInSight } from './page'
 import { theVoice } from './voice'
 
@@ -132,7 +132,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
     const speaking = !!words || !!script.current || taken()
     const { memory } = useBuddy.getState()
-    const t = speaking ? null : think(f, remembered(memory, useNotifs.getState().sent, f.now), { ...s.talk, hushUntil: s.hushUntil })
+    const t = speaking ? null : think(f, remembered(memory, useNotifs.getState().sent, f.now), { ...s.talk, brief: s.talk.brief && worthReading(f), hushUntil: s.hushUntil })
     body.live(f, speaking || !!top || !!t)
     if (!t) return
     // While a signal is up it only says what belongs to that one.

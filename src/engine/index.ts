@@ -17,6 +17,8 @@ import { useLive } from '../store/live'
 import { fresh, land, notify, onArrival, useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { buddyHasMorning } from '../store/buddy'
+// Answers a buddy that lives in a window of its own, also when no buddy was ever shown in this one.
+import '../buddies/facts'
 import { seedDemo } from './demo'
 import { refresh } from './feeds'
 import { runAction } from './run'

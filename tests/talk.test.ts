@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { whileSeen } from '../src/buddies/awake'
-import { airOf, anything, newMemory, told, type Facts } from '../src/buddies/mind'
+import { airOf, anything, newMemory, told, worthReading, type Facts } from '../src/buddies/mind'
 
 const at = (h: number, m = 0, d = 29) => new Date(2026, 11, d, h, m)
 async function app() {
@@ -120,6 +120,12 @@ describe('talk to me', () => {
     const b = anything(f, told(newMemory(), a, now))!
     expect(b.values.title).toBe('Lab')
     expect(anything(facts(), newMemory())).toBeNull()
+  })
+  it('has no day to read out while nothing was written down and nothing is connected', () => {
+    const off = { data: null, error: '' }
+    expect(worthReading(facts({ calendar: off, weather: off }))).toBe(false)
+    expect(worthReading(facts({ deadlines: [dl('Essay', 400)] }))).toBe(true)
+    expect(worthReading(facts({ calendar: { data: { events: [], from: now - 86400e3, to: now + 9 * 86400e3 }, error: null, okAt: now } }))).toBe(true)
   })
   it('feels only weather that is really known', () => {
     const w = (code: number, feels: number, okAt = now) => ({ now, weather: { data: { now: { temp: feels, feels, code, wind: 0, humidity: 0, day: true } } as never, error: null, okAt } })
