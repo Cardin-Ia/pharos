@@ -4,6 +4,7 @@ import { dueWordsAt } from '../core/when'
 import { ringsAnyway } from '../core/notify'
 import { useData } from '../store/data'
 import { settings } from '../store/settings'
+import { calendarFile } from './toCalendar'
 import { toast } from '../store/ui'
 import { Menu, type MenuItem } from './kit'
 
@@ -32,5 +33,7 @@ export function RemindMenu({ of, size = 14 }: { of: { kind: 'task' | 'deadline';
     const set = mine.find((r) => r.before!.ms === ms)
     return { label: name, checked: !!set, disabled: !set && of.at - ms <= now, run: () => { if (set) { useData.getState().removeReminder(set.id); toast('Reminder taken away.') } else remindBefore(of, ms) } }
   })
+  // Pharos cannot ring once it is closed. A calendar can.
+  items.push('line', { label: 'Put it in my calendar', run: () => { const d = useData.getState(); void calendarFile({ reminders: mine, tasks: d.tasks.filter((t) => t.id === of.id), deadlines: d.deadlines.filter((t) => t.id === of.id) }, { leads: [1440, 60] }) } })
   return <Menu label={mine.length ? `Reminders for ${of.title}: ${mine.map((r) => leadText(r.before!.ms)).join(', ')}` : `Remind me about ${of.title}`} className={mine.length ? 'has-reminder' : undefined} trigger={mine.length ? <AlarmClock size={size} /> : <Bell size={size} />} items={items} />
 }

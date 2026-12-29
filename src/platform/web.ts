@@ -2,6 +2,7 @@ import { fetchGitHub } from '../core/github'
 import { safeUrl } from '../core/notify'
 import { fillHeaders } from '../core/secrets'
 import { parseICal } from '../core/ical'
+import { alertAway } from './alerts'
 import { PREFIX } from './storage'
 import type { Account, Caps, Platform, Result, Role } from './types'
 
@@ -63,7 +64,7 @@ export function webPlatform(role: Role = 'main'): Platform {
     hotkeys: async () => [],
     webhookToken: async () => null,
     phone: { info: async () => null, revoke: async () => {}, publish: () => {} },
-    notify: () => {},
+    notify: alertAway,
     win: () => {},
     solid: () => {},
     on: () => () => {},

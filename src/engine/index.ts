@@ -9,6 +9,7 @@ import type { NewNotif, Notif, Reminder } from '../core/types'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
 import { dueWordsAt } from '../core/when'
+import { keepBackups } from '../store/backup'
 import { useBulk, useData, type Timer } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { onSaveFailed, transact } from '../store/persist'
@@ -244,6 +245,7 @@ export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
   onArrival(announce)
   watchRules()
+  keepBackups()
   tick()
   void slow().catch(trouble)
   setInterval(tick, 1000)

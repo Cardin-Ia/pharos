@@ -1,14 +1,27 @@
 {
+  "id": "/pharos/",
   "name": "Pharos",
   "short_name": "Pharos",
   "description": "A lookout for your day. Notifications, widgets, shortcuts and token costs in one place.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#04171c",
   "theme_color": "#04171c",
+  "categories": ["productivity", "utilities"],
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "./icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "./screens/regatta-2d.jpg", "sizes": "1440x900", "type": "image/jpeg", "form_factor": "wide", "label": "The dashboard in the Regatta look" },
+    { "src": "./screens/phone.jpg", "sizes": "390x844", "type": "image/jpeg", "form_factor": "narrow", "label": "The dashboard on a phone" }
+  ],
+  "shortcuts": [
+    { "name": "New task", "url": "./?add=task", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Signals", "url": "./?open=signals", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

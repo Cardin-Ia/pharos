@@ -13,7 +13,7 @@ export async function setDemo(on: boolean, then?: string) {
   else {
     localStorage.removeItem(FLAG)
     for (const k of Object.keys(localStorage)) if (k.startsWith('pharos-demo:')) localStorage.removeItem(k)
-    await Promise.all(['pharos-demo:state', 'pharos-demo:media'].map((name) => new Promise<void>((done) => {
+    await Promise.all(['pharos-demo:state', 'pharos-demo:media', 'pharos-demo:backups'].map((name) => new Promise<void>((done) => {
       const r = indexedDB.deleteDatabase(name)
       // Another tab still showing the demo holds it open. It goes as soon as that tab closes.
       r.onsuccess = r.onerror = r.onblocked = () => done()

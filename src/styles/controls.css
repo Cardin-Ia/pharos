@@ -161,3 +161,12 @@ body:has(.edit-bar) .toasts { bottom: calc(88px + env(safe-area-inset-bottom)); 
 .toasts p.has-do { display: flex; align-items: center; gap: 14px; padding-right: 8px; }
 .toasts p button { min-height: 30px; padding: 0 13px; border-radius: 20px; background: color-mix(in oklab, currentcolor 16%, transparent); font-weight: 700; }
 .toasts p button:hover { background: color-mix(in oklab, currentcolor 28%, transparent); }
+
+/* Small offers that wait at the edge of the page */
+.strips { position: fixed; z-index: 45; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); display: grid; gap: 8px; width: min(430px, calc(100vw - 28px)); }
+.strips:empty { display: none; }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 11px 12px 11px 15px; border-radius: min(var(--r), 18px); border: 1px solid var(--hair); background: var(--surface); color: var(--ink); box-shadow: var(--drop); animation: toast calc(340ms * var(--motion)) var(--out); }
+.strip p { flex: 1 1 190px; min-width: 0; line-height: 1.3; }
+.strip small { display: block; margin-top: 2px; color: var(--dim); }
+body:has(.edit-bar) .strips { display: none; }
+@media (max-width: 760px) { .strips { left: 14px; bottom: calc(88px + env(safe-area-inset-bottom)); } }

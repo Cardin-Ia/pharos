@@ -11,11 +11,13 @@ import { useFeed } from '../engine/feeds'
 import { runAction, setMode, toggleDnd } from '../engine/run'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
+import { backupNow } from '../store/backup'
 import { useDeck } from '../store/deck'
 import { activeProfile, useLayout } from '../store/layout'
 import { notify, useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { openSettings, toast, ui, useUi } from '../store/ui'
+import { toCalendar } from './toCalendar'
 import { THEMES } from '../theme/themes'
 import { Icon } from './Icon'
 import { DesktopBadge, Dialog } from './kit'
@@ -130,6 +132,8 @@ export function Palette() {
             <Command.Item value="statistics numbers review streak" onSelect={go(() => ui({ sheet: 'numbers' }))}><Icon name="chart-column" size={16} />Statistics and weekly review</Command.Item>
             <Command.Item value="rules automation when then" onSelect={go(() => ui({ sheet: 'rules' }))}><Icon name="zap" size={16} />Rules</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'tokens' }))}><Icon name="chart-column" size={16} />Token log and costs</Command.Item>
+            <Command.Item value="make a calendar file export ics reminders deadlines" onSelect={go(() => void toCalendar())}><Icon name="calendar" size={16} />Make a file for my calendar</Command.Item>
+            <Command.Item value="back up now backup" onSelect={go(() => void backupNow('hand').then((b) => toast(b ? 'Backup made. It is in Settings, Your data.' : 'Nothing has been saved yet.', 'good'), () => toast('There is no room for a backup here.', 'bad')))}><Icon name="archive" size={16} />Back up now</Command.Item>
             <Command.Item onSelect={go(() => testSignal())}><Icon name="send" size={16} />Send a test signal</Command.Item>
             <Command.Item onSelect={go(() => openSettings('general'))}><Icon name="settings" size={16} />Settings</Command.Item>
           </Command.Group>
