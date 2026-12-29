@@ -1,3 +1,4 @@
+import type { NowPlaying, PlayerCommand } from '../platform/types'
 import type { Options, Settings } from '../core/options'
 import type { CalEvent, NotifKind, Priority } from '../core/types'
 
@@ -13,6 +14,23 @@ export class Trouble extends Error {
 
 /** For an answer that came, but does not look the way it should. The last good copy stays up. */
 export const odd = (name: string) => new Trouble(`${name} answered in a way Pharos does not understand.`)
+
+/** Signing in with the browser, without a secret of our own. In a request, `{{signin}}` stands for the access token. */
+export interface SignIn {
+  authorize: string
+  token: string
+  scopes: string[]
+  /** The setting that holds the person's own client ID. */
+  client: string
+  /** The only hosts the access token may go to. */
+  hosts: string[]
+  /** Extra values for the sign-in address. */
+  more?: Record<string, string>
+  /** How a web page may do it: with a code, with a token that lasts an hour, or not at all. */
+  web: 'code' | 'token' | null
+  /** Fixed requests for what it may do besides reading. */
+  controls?: Partial<Record<PlayerCommand, (value: number, now: NowPlaying | null) => { url: string; method: 'PUT' | 'POST' }>>
+}
 
 export interface Io {
   now: number
@@ -65,6 +83,7 @@ export interface Source<D = any> {
   keys?: Record<string, { name: string; placeholder?: string; hint?: string; optional?: true }>
   /** Fields with an address that can be a key by itself, like a private feed. One that looks like it stays out of files. */
   own?: string[]
+  signIn?: SignIn
   /** The hosts a key may be sent to, each with its port if it has one. Fixed when the key is saved, so nothing that changes later can send it elsewhere. */
   hosts?(set: Settings, keys: Record<string, string>): string[]
   /** How long a copy stays fresh, in milliseconds. */
