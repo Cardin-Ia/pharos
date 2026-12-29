@@ -1,3 +1,4 @@
+import { canHear } from '../engine/player'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { allActions, findAction, needsDesktop } from '../core/actions'
@@ -58,7 +59,7 @@ function WhenEdit({ t, set }: { t: Trigger; set: (t: Trigger) => void }) {
     )
     case 'deadline': return <><label className="rule-line">Hours before<input type="number" min={0.25} max={720} step="any" value={t.hours} onChange={(e) => { const h = +e.target.value; if (h > 0 && h <= 720) set({ ...t, hours: h }) }} /></label>{words(t, 'Only when the title has')}</>
     case 'signal': return <><label className="rule-line">From<Pickbox label="From" value={t.source ?? ''} set={(v) => set({ ...t, source: v || undefined })}><option value="">Anywhere</option>{sources.map((s) => <option key={s}>{s}</option>)}</Pickbox></label>{words(t, 'Only when it says')}</>
-    case 'song': return <>{words(t, 'Only when the title or artist has')}{!caps.nowPlaying && <p className="fine">This needs a connected music player. In a browser Pharos cannot see what other apps play.</p>}</>
+    case 'song': return <>{words(t, 'Only when the title or artist has')}{!canHear() && <p className="fine">This needs a player Pharos can hear. In a browser that is Spotify, under Connections. The desktop app also follows the other players on your computer.</p>}</>
     case 'focus': return <label className="rule-line">When it<Pickbox label="Starts or ends" value={t.what} set={(v) => set({ ...t, what: v as 'start' | 'end' })}><option value="start">starts</option><option value="end">ends</option></Pickbox></label>
     default: return null
   }

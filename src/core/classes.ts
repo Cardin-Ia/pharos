@@ -17,8 +17,8 @@ export function daysText(days: number[]): string {
 export const clockOn = (day: number, minutes: number) => { const d = new Date(day); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minutes).getTime() }
 
 export const meets = (c: Course, day: number) => { const k = dayKey(day); return c.days.includes(new Date(day).getDay()) && (!c.start || k >= c.start) && (!c.end || k <= c.end) }
-/** What is on that day, first one first. */
-export const onDay = (all: Course[], day: number): Sitting[] => all.filter((c) => meets(c, day)).map((course) => ({ course, start: clockOn(day, course.from), end: clockOn(day, course.to) })).sort((a, b) => a.start - b.start || a.end - b.end)
+/** What is on that day, first one first. A start in the hour that is left out in spring moves on, and the end moves with it. */
+export const onDay = (all: Course[], day: number): Sitting[] => all.filter((c) => meets(c, day)).map((course) => { const start = clockOn(day, course.from), end = clockOn(day, course.to); return { course, start, end: end > start ? end : start + (course.to - course.from) * 60e3 } }).sort((a, b) => a.start - b.start || a.end - b.end)
 
 /** What is on right now, and what comes after it. A term that only starts in some months counts too. */
 export function nowAndNext(all: Course[], now: number): { on: Sitting[]; next: Sitting | null } {

@@ -12,7 +12,7 @@ export default function Sticky() {
   const lost = p?.text ? [] : papers.flatMap((x) => (x.kind === 'sticky' && x.text.trim() && !here.has(x.id) ? [{ id: x.id, name: x.text.trim().slice(0, 80) }] : []))
   return (
     <div className="sticky" data-tint={p?.tint ?? 0} data-size={o.size}>
-      <Writing text={p?.text ?? ''} label="Note" hint="Write it down" save={(text) => write(id, 'sticky', () => ({ text }))} />
+      <Writing of={id} text={p?.text ?? ''} label="Note" hint="Write it down" save={(text) => write(id, 'sticky', () => ({ text }))} />
       <LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'sticky'); if (old) { write(id, 'sticky', () => ({ text: old.text, tint: old.tint })); drop('papers', [from]) } }} bin={(x) => drop('papers', [x])} />
       <Tints label="Color of the note" value={p?.tint ?? 0} set={(tint) => write(id, 'sticky', () => ({ tint }))} />
     </div>

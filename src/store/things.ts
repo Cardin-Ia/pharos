@@ -1,6 +1,6 @@
 import { addTo } from '../core/goals'
 import { dayKey, plusDays } from '../core/numbers'
-import { EMPTY, moveTo, type Cup, type Paper, type Stage, type ThingsData } from '../core/things'
+import { EMPTY, moveTo, type Cup, type Job, type Paper, type Stage, type ThingsData } from '../core/things'
 import { timeLeft, watchTime } from '../core/timers'
 import { saved, uid } from './persist'
 import { toast } from './ui'
@@ -18,6 +18,26 @@ const of = <K extends ListName>(s: ThingsData, k: K) => s[k] as Row<K>[]
 export const keep = <K extends ListName>(k: K, x: Row<K>, first = false) => set((s) => { const l = of(s, k); return { [k]: l.some((o) => o.id === x.id) ? l.map((o) => (o.id === x.id ? x : o)) : first ? [x, ...l] : [...l, x] } })
 export const edit = <K extends ListName>(k: K, id: string, fn: (x: Row<K>) => Row<K>) => set((s) => ({ [k]: of(s, k).map((o) => (o.id === id ? fn(o) : o)) }))
 export const drop = <K extends ListName>(k: K, ids: string[]) => set((s) => ({ [k]: of(s, k).filter((o) => !ids.includes(o.id)) }))
+/** Saves a form that was open for a while. Only what was changed in it goes in, so what happened to the row meanwhile stays. */
+export function change<K extends ListName>(k: K, first: Row<K>, next: Row<K>, old: boolean, name: string) {
+  if (!old) { keep(k, next, true); return }
+  let gone = false
+  const parts = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+  const merge = (was: Record<string, unknown>, will: Record<string, unknown>, now: Record<string, unknown>) => {
+    const out = { ...now }
+    for (const f of new Set([...Object.keys(was), ...Object.keys(will)])) {
+      if (JSON.stringify(was[f]) === JSON.stringify(will[f])) continue
+      const v = parts(was[f]) && parts(will[f]) && parts(now[f]) ? merge(was[f], will[f], now[f]) : will[f]
+      if (v === undefined) delete out[f]; else out[f] = v
+    }
+    return out
+  }
+  set((s) => {
+    gone = !of(s, k).some((o) => o.id === next.id)
+    return gone ? {} : { [k]: of(s, k).map((o) => (o.id === next.id ? (merge(first as never, next as never, o as never) as unknown as Row<K>) : o)) }
+  })
+  if (gone) toast(`"${name}" was deleted in the meantime, so there was nothing to change.`, 'bad')
+}
 /** Moves one to the place of another. */
 export const reorder = <K extends ListName>(k: K, id: string, onto: string) => set((s) => ({ [k]: moved(of(s, k), id, onto) }))
 export function moved<T extends { id: string }>(list: T[], id: string, onto: string): T[] {
@@ -42,6 +62,8 @@ export function takeOut<K extends ListName>(k: K, id: string, name: string) {
 
 export const tickHabit = (id: string, day: string, on: boolean) => edit('habits', id, (h) => ({ ...h, done: on ? [...new Set([...h.done, day])].sort() : h.done.filter((d) => d !== day) }))
 export const addGoal = (id: string, n: number) => { const now = Date.now(); edit('goals', id, (g) => addTo(g, n, now)) }
+/** Takes a move back, unless it has been moved on since. */
+export const unmoveJob = (was: Job, to: Stage) => edit('jobs', was.id, (j) => { if (j.stage !== to) return j; const { [to]: _, ...dates } = j.dates; return { ...j, stage: was.stage, dates: was.dates[to] ? { ...dates, [to]: was.dates[to] } : dates } })
 export const moveJob = (id: string, stage: Stage) => { const now = Date.now(); edit('jobs', id, (j) => moveTo(j, stage, now)) }
 
 type Kind = Paper['kind']
@@ -70,10 +92,10 @@ export const pour = (what: keyof Cup, by: number, exact?: number) => {
   })
 }
 
-export const startTimer = (id: string) => { const now = Date.now(); edit('timers', id, (t) => ({ id: t.id, label: t.label, total: t.total, endsAt: now + (t.rang ? t.total : timeLeft(t, now)) })) }
+export const startTimer = (id: string) => { const now = Date.now(); edit('timers', id, (t) => ({ id: t.id, label: t.label, total: t.total, endsAt: now + (t.rang || (t.endsAt && t.endsAt <= now) ? t.total : timeLeft(t, now)) })) }
 export const pauseTimer = (id: string) => { const now = Date.now(); edit('timers', id, (t) => (t.endsAt ? { id: t.id, label: t.label, total: t.total, left: timeLeft(t, now) } : t)) }
 export const resetTimer = (id: string) => edit('timers', id, (t) => ({ id: t.id, label: t.label, total: t.total }))
-export const longer = (id: string, ms: number) => { const now = Date.now(); edit('timers', id, (t) => (t.endsAt ? { ...t, endsAt: t.endsAt + ms, total: Math.max(t.total, timeLeft(t, now) + ms) } : t.rang ? { id: t.id, label: t.label, total: t.total, endsAt: now + ms } : { ...t, left: timeLeft(t, now) + ms, total: Math.max(t.total, timeLeft(t, now) + ms) })) }
+export const longer = (id: string, ms: number) => { const now = Date.now(); edit('timers', id, (t) => (t.endsAt ? { ...t, endsAt: Math.max(t.endsAt, now) + ms, total: Math.max(t.total, timeLeft(t, now) + ms) } : t.rang ? { id: t.id, label: t.label, total: t.total, endsAt: now + ms } : { ...t, left: timeLeft(t, now) + ms, total: Math.max(t.total, timeLeft(t, now) + ms) })) }
 
 export const watchGo = () => { const now = Date.now(); set((s) => (s.watch.since ? {} : { watch: { ...s.watch, since: now } })) }
 export const watchStop = () => { const now = Date.now(); set((s) => ({ watch: { had: watchTime(s.watch, now), laps: s.watch.laps } })) }

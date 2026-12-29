@@ -1,12 +1,13 @@
 import { dayKey } from './numbers'
 import { daysTo } from './when'
 
-export interface CountTo { id: string; title: string; at: number; /** Without a time it goes by the day. */ allDay: boolean; /** Comes back on the same date. */ yearly?: true; createdAt: number }
+export interface CountTo { id: string; title: string; at: number; /** The day itself, like 2026-12-29, when it goes by the day. It is the same day in every time zone. */ day?: string; /** Without a time it goes by the day. */ allDay: boolean; /** Comes back on the same date. */ yearly?: true; createdAt: number }
 
 /** The moment it counts to. One that comes back every year moves on the day after. */
-export function countAt(c: Pick<CountTo, 'at' | 'yearly' | 'allDay'>, now: number): number {
-  if (!c.yearly) return c.at
-  const d = new Date(c.at)
+export function countAt(c: Pick<CountTo, 'at' | 'day' | 'yearly' | 'allDay'>, now: number): number {
+  const at = c.allDay && c.day ? new Date(`${c.day}T00:00`).getTime() : c.at
+  if (!c.yearly) return at
+  const d = new Date(at)
   const n = new Date(now)
   for (let y = n.getFullYear(); ; y++) {
     const leap = d.getMonth() === 1 && d.getDate() === 29 && new Date(y, 1, 29).getMonth() !== 1

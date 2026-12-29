@@ -1,3 +1,4 @@
+import './signin.css'
 import { ArrowUpRight, Plus, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { SOURCES } from '../connect'
@@ -6,6 +7,7 @@ import { fit, valuesOf } from '../core/options'
 import { trial } from '../connect/gate'
 import { connect, disconnect, dropKeys, keepKeys, loadLink, tryLink } from '../engine/links'
 import { caps, platform } from '../platform'
+import { redirectFor } from '../platform/popup'
 import { isDemo } from '../platform/storage'
 import { linkSet, nameOf, NOTHING, useBrought, useLinks } from '../store/links'
 import { uid } from '../store/persist'
@@ -24,11 +26,11 @@ function Mine({ l, now }: { l: Link; now: number }) {
   const put = useLinks((x) => x.put)
   useEffect(() => { if (l.on) void loadLink(l.id) }, [l.id, l.on])
   if (!s) return null
-  const state = !l.on ? (l.keys.length || !Object.values(s.keys ?? {}).some((k) => !k.optional) ? 'Switched off' : 'Came from a file. Open it to finish connecting.') : f.error ? f.error : f.okAt ? `${s.found(f.data)}, ${ago(f.okAt, now)}${f.note ? `. ${f.note}` : ''}` : f.busy ? 'Loading' : 'Not loaded yet'
+  const state = !l.on ? (l.keys.length || (!s.signIn && !Object.values(s.keys ?? {}).some((k) => !k.optional)) ? 'Switched off' : 'Came from a file. Open it to finish connecting.') : f.error ? f.error : f.okAt ? `${s.found(f.data)}, ${ago(f.okAt, now)}${f.note ? `. ${f.note}` : ''}` : f.busy ? 'Loading' : 'Not loaded yet'
   return (
     <li className={cx('link-row', l.on && f.error && 'bad')}>
       <button type="button" className="link-open" aria-label={`Open ${nameOf(l)}`} onClick={() => ui({ connect: { source: l.source, link: l.id } })}><span className="glyph" aria-hidden><Icon name={s.icon} size={18} /></span><span><b>{nameOf(l)}</b><small aria-live="polite">{state}</small></span></button>
-      <Switch label={`${nameOf(l)} on`} on={l.on} set={(on) => { if (on && !l.on && Object.entries(s.keys ?? {}).some(([k, x]) => !x.optional && !l.keys.includes(k))) ui({ connect: { source: l.source, link: l.id } }); else put({ ...l, on }) }} />
+      <Switch label={`${nameOf(l)} on`} on={l.on} set={(on) => { if (on && !l.on && ((s.signIn && !l.keys.includes('signin')) || Object.entries(s.keys ?? {}).some(([k, x]) => !x.optional && !l.keys.includes(k)))) ui({ connect: { source: l.source, link: l.id } }); else put({ ...l, on }) }} />
     </li>
   )
 }
@@ -72,17 +74,40 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const [set, setSet] = useState(() => (old ? linkSet(old) : valuesOf(s.fields)))
   const [name, setName] = useState(old?.name ?? '')
   const [keys, setKeys] = useState<Record<string, string>>({})
-  const [keep, setKeep] = useState(true)
+  const [keep, setKeep] = useState(!s.signIn)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
   const now = useNow(30e3)
+  const login = s.signIn
+  const feedback = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (said && login) feedback.current?.scrollIntoView({ block: 'nearest' }) }, [said])
   const f = useBrought((x) => x[id] ?? NOTHING)
   const kept = useRef<string[]>(old?.keys ?? [])
   const works = inBrowser(s)
+  const redirect = login && redirectFor(s.id, caps.desktop)
+  const copy = async () => {
+    if (!redirect) return
+    try { await navigator.clipboard.writeText(redirect); toast('Redirect address copied.', 'good') }
+    catch { toast('Select the redirect address and copy it by hand.', 'info') }
+  }
+  const steps = [...s.steps]
+  if (s.id === 'gmailweb') {
+    steps.push({ text: caps.desktop
+      ? 'In Clients, click Create client. Choose Desktop app under Application type and enter a Name. Google accepts the local redirect automatically.'
+      : 'In Clients, click Create Client. Choose Web application under Application type and enter a Name.', url: 'https://console.cloud.google.com/auth/clients' })
+    if (redirect) steps.push({ text: `Under Authorized JavaScript origins, click Add URI and enter ${new URL(redirect).origin}. Under Authorized redirect URIs, click Add URI and paste the redirect address below.` })
+    steps.push({ text: 'Click Create. Copy the Client ID and paste it here.' })
+  }
   const close = () => ui({ connect: null })
   /** Closed or disconnected while a test was still running. Its answer changes nothing then. */
   const gone = useRef(false)
-  useEffect(() => { gone.current = false; return () => { gone.current = true } }, [])
+  const signing = useRef(false)
+  const cancel = () => {
+    if (!signing.current) return
+    signing.current = false
+    void platform.signOut?.(trial(id))
+  }
+  useEffect(() => { gone.current = false; return () => { gone.current = true; cancel() } }, [])
   const typed = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v))
   const missing = [...(s.needs ?? []).filter((k) => !String(set[k] ?? '').trim()).map((k) => s.fields[k]!.name), ...Object.entries(s.keys ?? {}).filter(([k, x]) => !x.optional && !typed[k] && !kept.current.includes(k)).map(([, x]) => x.name)]
   const make = (): Link => ({ id, source: s.id, set, keys: [...new Set([...kept.current, ...Object.keys(typed)])], on: true, added: old?.added ?? Date.now(), ...(name.trim() && { name: name.trim() }) })
@@ -92,6 +117,26 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     const l = make()
     const names = Object.keys(typed)
     const stop = (text: string) => { setSaid({ ok: false, text }); setBusy(false) }
+    if (login) {
+      if (!platform.signIn || !platform.finishSignIn) return stop('Sign-in is not available here.')
+      signing.current = true
+      try {
+        const start = await platform.signIn(trial(id), s.id, String(set[login.client]).trim())
+        if (!start.ok) { signing.current = false; return stop(start.error) }
+        if (gone.current || !signing.current) return stop('Sign-in was cancelled.')
+        const test = await tryLink(l)
+        if (gone.current || !signing.current) return stop('Sign-in was cancelled.')
+        if (!test.ok) return stop(test.error)
+        const saved = await platform.finishSignIn(id, keep)
+        if (!saved.ok) return stop(saved.error)
+        signing.current = false
+        connect({ ...l, keys: ['signin'] }, test.data)
+        toast(`${nameOf(l)} is connected. ${test.found}.`, 'good')
+        close()
+      } catch { stop('Sign-in could not be completed. Try again.') }
+      finally { cancel() }
+      return
+    }
     // The new key is tried under another name. The one that works stays until the new one does too.
     const wrong = names.length ? await keepKeys(l, typed, false, trial(id)) : null
     const r = wrong ? null : await tryLink(l)
@@ -108,29 +153,44 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     toast(r.ok ? `${nameOf(l)} is connected. ${r.found}.` : `${nameOf(l)} is saved. Pharos keeps trying.`, r.ok ? 'good' : 'info')
     close()
   }
+  const submit = () => {
+    if (busy || missing.length) return
+    if (!login || caps.desktop || !navigator.locks) return void go()
+    // A second tab must not replace a sign-in that is still being tested.
+    void navigator.locks.request('pharos:signin:' + id, { ifAvailable: true }, (lock) => {
+      if (gone.current) return
+      if (lock) return go()
+      setSaid({ ok: false, text: 'A sign-in for this connection is open in another tab.' })
+    }).catch(() => setSaid({ ok: false, text: 'The browser did not allow sign-in. Check your site settings.' }))
+  }
+  const action = login ? (busy ? 'Signing in' : old ? 'Sign in again' : 'Sign in') : (busy ? 'Testing' : old ? 'Test and save' : 'Test and connect')
   const leave = close
   const cut = async () => {
-    if (!(await confirmBox({ title: `Disconnect ${name || s.name}?`, body: 'Its key is deleted from this device, and its widgets are empty until you connect it again.', yes: 'Disconnect', danger: true }))) return
+    if (!(await confirmBox({ title: `Disconnect ${name || s.name}?`, body: login ? 'Pharos will forget this sign-in on this device.' : 'Its key is deleted from this device, and its widgets are empty until you connect it again.', yes: 'Disconnect', danger: true }))) return
     gone.current = true
-    await disconnect(id); toast(`${name || s.name} is disconnected.`); close()
+    try { await disconnect(id) } catch { gone.current = false; setSaid({ ok: false, text: 'The sign-in could not be removed. Try disconnecting again.' }); return }
+    toast(`${name || s.name} is disconnected.`); close()
   }
   return (
-    <Dialog open onClose={leave} title={old ? nameOf(old) : `Connect ${s.name}`} className="drawer connect" footer={works && !isDemo ? <>{old && <Button tone="danger" onClick={() => void cut()}>Disconnect</Button>}<span className="grow" />
-      {said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}<Button tone="main" disabled={busy || missing.length > 0} onClick={() => void go()}>{busy ? 'Testing' : old ? 'Test and save' : 'Test and connect'}</Button></> : undefined}>
+    <Dialog open onClose={leave} title={old ? nameOf(old) : `Connect ${s.name}`} className={cx('drawer connect', login && 'signin')} footer={works && !isDemo ? <>{old && !(login && busy) && <Button tone="danger" onClick={() => void cut()}>Disconnect</Button>}<span className="grow" />
+      {login && busy && <Button onClick={cancel}>Cancel</Button>}
+      {!login && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}<Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button></> : undefined}>
       <p>{s.about}</p>
       {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> Check now</button></p>}
       {isDemo && <p className="demo-note">The demo shows made-up data. Leave it to connect your own.</p>}
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
-      {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); if (!busy && !missing.length) void go() }}>
-        {s.steps.length > 0 && <ol className="guide">{s.steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
-        {Object.entries(s.fields).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
+      {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
+        {steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
+        {redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
+        {Object.entries(s.fields).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
         {Object.entries(s.keys ?? {}).map(([k, x]) => <Row key={k} title={<>{x.name}{x.optional && <small className="quiet"> optional</small>}</>} hint={x.hint} wide><input type="password" autoComplete="off" spellCheck={false} aria-label={x.name} placeholder={kept.current.includes(k) ? 'Saved. Type here to replace it.' : x.placeholder} value={keys[k] ?? ''} onChange={(e) => { setSaid(null); setKeys((y) => ({ ...y, [k]: e.target.value })) }} /></Row>)}
-        {s.keys && !caps.secureSecrets && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
+        {(s.keys || login) && !caps.secureSecrets && <label className="check"><input type="checkbox" disabled={busy} checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
         {s.many && <Row title="Name" hint="Shown on widgets and signals."><input aria-label="Name" maxLength={40} placeholder={s.name} value={name} onChange={(e) => setName(e.target.value)} /></Row>}
         <button type="submit" hidden />
       </form>}
+      {works && login?.web === 'token' && !caps.desktop && <p className="fine">Google signs you out after about an hour, even if you choose to remember this sign-in.</p>}
       {works && s.note && <p className="fine">{s.note}</p>}
-      <div aria-live="assertive">{said && <p className={cx('link-state', !said.ok && 'bad')}>{said.text}</p>}</div>
+      <div ref={feedback} aria-live="assertive">{said && <p className={cx('link-state', !said.ok && 'bad')}>{said.text}</p>}</div>
       {works && !isDemo && missing.length > 0 && <p className="fine">Still needed: {missing.join(', ')}.</p>}
     </Dialog>
   )

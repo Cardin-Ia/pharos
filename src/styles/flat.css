@@ -20,3 +20,4 @@
 [data-depth='2d'] .zzz b { animation-timing-function: steps(9); }
 [data-depth='2d'] .buddy-grid button:hover img { transform: translateY(-4px); }
 .backdrop > canvas.pixels { inset: 0 auto auto 0; object-fit: fill; }
+[data-depth='2d'] .sleeve { border-radius: 0; box-shadow: none; }

@@ -28,6 +28,8 @@ export interface Facts {
   signals: Notif[]
   /** Leave one out when this device cannot have it at all, like mail in a browser. */
   calendar?: Source<{ events: CalEvent[]; from: number; to: number }>
+  /** Classes, and what connections and applications add. */
+  also?: { events: CalEvent[]; due: { title: string; at: number; day: boolean; widget: WidgetType }[] }
   weather?: Source<Weather>
   mail?: Source<{ unread: boolean }[]>
   github?: Source<{ login: string; unread: number | null; unreadMore?: boolean }>
@@ -246,7 +248,7 @@ function* thoughts(f: Facts, brief: boolean): Generator<Thought> {
   if ((d.getDay() === 0 || d.getDay() === 6) && part !== 'night') yield { situation: 'weekend', values: {}, key: `weekend:${dayKey(plusDays(now, d.getDay() === 0 ? -1 : 0))}`, urgency: 'low' }
   const week = plusDays(now, 7)
   // Something has to be on the lists, or "nothing due" would only mean that nothing was ever written down.
-  if (part !== 'night' && f.tasks.length + f.deadlines.length > 0 && !f.deadlines.some((x) => !x.doneAt && x.at < week) && !f.tasks.some((t) => !t.done && t.due && t.due < week)) yield { situation: 'nothingDue', values: {}, key: `clear:${today}`, urgency: 'low', widget: 'deadlines' }
+  if (part !== 'night' && f.tasks.length + f.deadlines.length > 0 && !f.deadlines.some((x) => !x.doneAt && x.at < week) && !f.tasks.some((t) => !t.done && t.due && t.due < week) && !f.also?.due.some((x) => x.at < week)) yield { situation: 'nothingDue', values: {}, key: `clear:${today}`, urgency: 'low', widget: 'deadlines' }
   if (f.touchedAt !== undefined && now - f.touchedAt > 45 * MIN) yield { situation: 'ignored', values: {}, key: `ignored:${f.touchedAt}:${Math.floor((now - f.touchedAt) / (2 * HOUR))}`, urgency: 'low' }
 }
 
@@ -312,11 +314,12 @@ function missing(f: Facts, which: ('calendar' | 'weather' | 'mail' | 'github')[]
 }
 const name1 = (s: string) => { const t = s.replace(/\s+/g, ' ').trim(); const all = [...t]; return all.length > 48 ? `${all.slice(0, 47).join('').trimEnd()}…` : t }
 const dueOn = (f: Facts, from: number, to: number) => [
-  ...f.deadlines.filter((x) => !x.doneAt && x.at >= from && x.at < to).map((x) => ({ title: x.title, at: x.at, day: false, deadline: true })),
-  ...f.tasks.filter((t) => !t.done && t.due && t.due >= from && t.due < to).map((t) => ({ title: t.title, at: t.due!, day: !!t.dueDay, deadline: false })),
+  ...f.deadlines.filter((x) => !x.doneAt && x.at >= from && x.at < to).map((x) => ({ title: x.title, at: x.at, day: false, widget: 'deadlines' as WidgetType })),
+  ...f.tasks.filter((t) => !t.done && t.due && t.due >= from && t.due < to).map((t) => ({ title: t.title, at: t.due!, day: !!t.dueDay, widget: 'tasks' as WidgetType })),
+  ...(f.also?.due ?? []).filter((x) => x.at >= from && x.at < to),
 ].sort((a, b) => a.at - b.at)
-/** Events of one day. Null when the calendar has not been asked about all of it. */
-const eventsOn = (f: Facts, from: number, to: number) => { const c = f.calendar?.data; return c && c.from <= from && c.to >= to ? c.events.filter((e) => e.start < to && e.end > from && (e.start >= from || e.allDay)).sort((a, b) => a.start - b.start) : null }
+/** Events of one day, also the ones that began the evening before. Null when the calendar has not been asked about all of it and nothing else is on. */
+const eventsOn = (f: Facts, from: number, to: number) => { const c = f.calendar?.data; const known = !!c && c.from <= from && c.to >= to; const all = [...(known ? c.events : []), ...(f.also?.events ?? [])].filter((e) => e.start < to && e.end > from).sort((a, b) => a.start - b.start); return known || all.length ? all : null }
 
 /** The day ahead in a few short lines. Only from what is saved or loaded. What is not connected is named and never guessed at. */
 export function briefing(f: Facts): Line[] {
@@ -333,13 +336,14 @@ export function briefing(f: Facts): Line[] {
     if (whole.length) out.push({ text: `All day: ${list([...whole.slice(0, 2).map((e) => name1(e.title)), ...(whole.length > 2 ? [`${whole.length - 2} more`] : [])])}.`, widget: 'calendar' })
     if (!timed.length && !whole.length) out.push({ text: events.length ? 'Nothing more on your calendar today.' : 'Nothing on your calendar today.', widget: 'calendar' })
   }
-  const late = dueOn(f, 0, now).filter((x) => !x.day || x.at < day)
-  if (late.length) out.push({ text: late.length === 1 ? `Overdue: ${name1(late[0]!.title)}.` : `${late.length} things are overdue. The latest is ${name1(late.at(-1)!.title)}.`, widget: late.at(-1)!.deadline ? 'deadlines' : 'tasks' })
-  const due = dueOn(f, day, next).filter((x) => !late.includes(x))
-  if (due.length) out.push({ text: `Due today: ${name1(due[0]!.title)}${due[0]!.day ? '' : ` at ${at(due[0]!.at)}`}${due.length > 1 ? ` and ${due.length - 1} more` : ''}.`, widget: due[0]!.deadline ? 'deadlines' : 'tasks' })
+  const isLate = (x: { at: number; day: boolean }) => x.at < (x.day ? day : now)
+  const late = dueOn(f, 0, next).filter(isLate)
+  if (late.length) out.push({ text: late.length === 1 ? `Overdue: ${name1(late[0]!.title)}.` : `${late.length} things are overdue. The latest is ${name1(late.at(-1)!.title)}.`, widget: late.at(-1)!.widget })
+  const due = dueOn(f, day, next).filter((x) => !isLate(x))
+  if (due.length) out.push({ text: `Due today: ${name1(due[0]!.title)}${due[0]!.day ? '' : ` at ${at(due[0]!.at)}`}${due.length > 1 ? ` and ${due.length - 1} more` : ''}.`, widget: due[0]!.widget })
   else {
     const soon = dueOn(f, next, plusDays(now, 15))[0]
-    if (soon) out.push({ text: `Next due: ${name1(soon.title)}, ${dueText(soon.at, now, { h24: f.h24, allDay: soon.day }).replace(/^Tomorrow/, 'tomorrow')}.`, widget: soon.deadline ? 'deadlines' : 'tasks' })
+    if (soon) out.push({ text: `Next due: ${name1(soon.title)}, ${dueText(soon.at, now, { h24: f.h24, allDay: soon.day }).replace(/^Tomorrow/, 'tomorrow')}.`, widget: soon.widget })
     else if (!late.length) out.push({ text: 'Nothing due on your lists for two weeks.', widget: 'deadlines' })
   }
   const ring = f.reminders.filter((r) => !r.firedAt && r.at >= now && r.at < next).sort((a, b) => a.at - b.at)
@@ -373,12 +377,14 @@ export function wrapUp(f: Facts): Line[] {
   const streak = streaks(focusDays(f), now).now
   if (streak >= 2 && focus) out.push({ text: `That makes ${streak} days of focus in a row.`, widget: 'streak' })
   const open = dueOn(f, day, next)
-  if (open.length) out.push({ text: `Still open for today: ${name1(open[0]!.title)}${open.length > 1 ? ` and ${open.length - 1} more` : ''}.`, widget: open[0]!.deadline ? 'deadlines' : 'tasks' })
+  if (open.length) out.push({ text: `Still open for today: ${name1(open[0]!.title)}${open.length > 1 ? ` and ${open.length - 1} more` : ''}.`, widget: open[0]!.widget })
   const events = eventsOn(f, next, after)
-  const first = events?.find((e) => !e.allDay)
+  const first = events?.find((e) => !e.allDay && e.start >= next)
+  const ring = f.reminders.filter((r) => !r.firedAt && r.at >= next && r.at < after).sort((a, b) => a.at - b.at)
   const due = dueOn(f, next, after)
   if (first) out.push({ text: `Tomorrow starts with ${name1(first.title)} at ${at(first.start)}.`, widget: 'calendar' })
-  else if (events && !events.length && !due.length) out.push({ text: 'Tomorrow is empty so far.', widget: 'calendar' })
-  if (due.length) out.push({ text: `Due tomorrow: ${name1(due[0]!.title)}${due[0]!.day ? '' : ` at ${at(due[0]!.at)}`}${due.length > 1 ? ` and ${due.length - 1} more` : ''}.`, widget: due[0]!.deadline ? 'deadlines' : 'tasks' })
+  else if (events && !events.length && !due.length && !ring.length) out.push({ text: 'Tomorrow is empty so far.', widget: 'calendar' })
+  if (due.length) out.push({ text: `Due tomorrow: ${name1(due[0]!.title)}${due[0]!.day ? '' : ` at ${at(due[0]!.at)}`}${due.length > 1 ? ` and ${due.length - 1} more` : ''}.`, widget: due[0]!.widget })
+  if (ring.length) out.push({ text: `${ring.length === 1 ? 'A reminder' : `${ring.length} reminders`} tomorrow${ring.length > 1 ? ', the first' : ''}: ${name1(ring[0]!.title)} at ${at(ring[0]!.at)}.`, widget: 'reminders' })
   return [...out, ...missing(f, ['calendar'])]
 }

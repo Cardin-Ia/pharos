@@ -60,17 +60,19 @@ export function buildExport(withContent: boolean) {
   let { deck, removed } = deckForExport(useDeck.getState())
   // What is connected goes along, so it is quick to set up again. The keys stay here.
   const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { if (SOURCES[source]?.own?.includes(k) && looksPrivate(String(v))) { removed++; return [k, ''] } const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
+  // The settings of a widget can hold an address that opens something for whoever has it.
+  const plain = (v: unknown) => { if (typeof v !== 'string') return v; if (looksPrivate(v)) { removed++; return '' } if (/^https?:\/\/\S+$/.test(v)) return v; const b = blankText(v); removed += b.found; return b.text }
+  const profiles = l.profiles.map((p) => ({ ...p, pages: p.pages.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, widgets: i.widgets.map((w) => (w.set ? { ...w, set: Object.fromEntries(Object.entries(w.set).map(([k, v]) => [k, plain(v)])) as typeof w.set } : w)) })) })) }))
   // Pictures stay on this device. What was copied may well hold a password.
   const t = useThings.getState()
   const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
   const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
-  // What the modes hold. An address in the settings of a widget may have a key in it.
-  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: Object.fromEntries(Object.entries(w.set).map(([k, v]) => { const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) } : w))]))
+  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: Object.fromEntries(Object.entries(w.set).map(([k, v]) => [k, plain(v)])) } : w))]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
-    layouts: { profiles: l.profiles, active: l.active }, modes, deck,
+    layouts: { profiles, active: l.active }, modes, deck,
     ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, things } }), rules: useRules.getState().rules, links,
   }
   return { file, removed }
@@ -248,6 +250,8 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
     await importSaved((now) => ({
       ...patchSaved(now, useSettings, (s) => ({
         ...p.settings,
+        // Speaking out loud, and with which voice, is settled on each device. Some voices send every word over the internet.
+        ...(p.settings.voice && { voice: { ...p.settings.voice, on: s.voice.on && p.settings.voice.on && s.voice.uri === p.settings.voice.uri } }),
         ...(p.themes.length && { customThemes: [...s.customThemes.filter((x) => !p.themes.some((t) => t.id === x.id)), ...p.themes] }),
         ...(p.prices.length && { prices: [...s.prices.filter((x) => !p.prices.some((t) => priceKey(t) === priceKey(x))), ...p.prices] }),
       })),
@@ -260,7 +264,8 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
       // Approvals go with the old buttons. Rules and connections from a file stay switched off.
       ...patchSaved(now, useDeck, p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} }),
       ...patchSaved(now, useLinks, p.links.length ? (l) => ({ links: [...l.links, ...p.links] }) : null),
-      ...patchSaved(now, useThings, p.things),
+      // Pictures are not in a file, so the ones on the shelf stay.
+      ...patchSaved(now, useThings, p.things && ((t) => ({ ...p.things, ...(p.things!.clips && { clips: [...t.clips.filter((c) => c.kind === 'picture'), ...p.things!.clips] }) }))),
       ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
     }), withBackup)
   } catch (e) {

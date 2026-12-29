@@ -1,5 +1,6 @@
 import { GripVertical, Plus } from 'lucide-react'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
+import { both } from '../../../core/both'
 import { dayName, WEEK } from '../../../core/classes'
 import { everyWidget, useContents } from '../../../store/contents'
 import { useLayout } from '../../../store/layout'
@@ -126,12 +127,14 @@ export function LeftOver({ list, use, bin }: { list: { id: string; name: string 
 export const DayInput = ({ value, set, label, required }: { value?: string; set: (v: string | undefined) => void; label?: string; required?: boolean }) => <input type="date" aria-label={label} required={required} value={value ?? ''} onChange={(e) => set(e.target.value || undefined)} />
 
 /** A box that saves after a short pause in typing, and right away when it is left or closed. */
-export function Writing({ text, save, label, hint, mono }: { text: string; save: (t: string) => void; label: string; hint: string; mono?: boolean }) {
+export const Writing = (p: Text & { /** The id of what is written. Another one gets a box of its own. */ of: string }) => <Box key={p.of} {...p} />
+interface Text { text: string; save: (t: string) => void; label: string; hint: string; mono?: boolean }
+function Box({ text, save, label, hint, mono }: Text) {
   const [v, setV] = useState(text)
-  const wait = useRef<{ t: ReturnType<typeof setTimeout>; text: string } | null>(null)
-  const latest = useRef(save)
-  latest.current = save
-  const flush = () => { const w = wait.current; if (!w) return; clearTimeout(w.t); wait.current = null; latest.current(w.text) }
+  const wait = useRef<{ t: ReturnType<typeof setTimeout>; text: string; base: string; save: typeof save } | null>(null)
+  const theirs = useRef(text)
+  theirs.current = text
+  const flush = () => { const w = wait.current; if (!w) return; clearTimeout(w.t); wait.current = null; const t = both(w.base, w.text, theirs.current); if (t !== w.text) setV(t); w.save(t) }
   // Text changed in another window shows up here, unless this one is in the middle of a change.
   useEffect(() => { if (!wait.current) setV(text) }, [text])
   useEffect(() => { addEventListener('pagehide', flush); return () => { removeEventListener('pagehide', flush); flush() } }, [])
@@ -139,7 +142,8 @@ export function Writing({ text, save, label, hint, mono }: { text: string; save:
     const next = e.target.value
     setV(next)
     if (wait.current) clearTimeout(wait.current.t)
-    wait.current = { text: next, t: setTimeout(flush, 400) }
+    // It goes where it was typed, also when this widget has become another one before it is saved.
+    wait.current = { text: next, base: wait.current?.base ?? text, save, t: setTimeout(flush, 400) }
   }} />
 }
 /** Copies text and says so. */

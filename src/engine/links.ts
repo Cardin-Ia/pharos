@@ -39,7 +39,11 @@ export async function tryLink(l: Link): Promise<{ ok: true; found: string; data:
   try { const data = await src.load(ioFor(l, src, undefined, trial(l.id))); return { ok: true, data, found: src.found(data) } } catch (e) { return { ok: false, error: words(e, src) } }
 }
 
-const paceOf = (l: Link) => { const s = SOURCES[l.source]!; return s.pace?.(linkSet(l), l.keys) ?? s.every }
+const paceOf = (l: Link) => {
+  const s = SOURCES[l.source]!
+  if (s.id === 'spotify' && !broughtBy(l.id).data?.playing) return 30_000
+  return s.pace?.(linkSet(l), l.keys) ?? s.every
+}
 const busy = new Map<string, { run: number; done: Promise<void> }>()
 /** When each may be asked again after it asked for a pause or failed. Each failure in a row doubles the time. */
 const later = new Map<string, { at: number; fails: number }>()
@@ -123,6 +127,7 @@ export function connect(l: Link, data?: unknown) {
 export async function disconnect(id: string) {
   const l = useLinks.getState().links.find((x) => x.id === id)
   if (!l) return
+  if (SOURCES[l.source]?.signIn) await platform.signOut?.(id)
   useLinks.getState().remove(id)
   drop(id)
   await dropKeys(id, Object.keys(SOURCES[l.source]?.keys ?? {}))

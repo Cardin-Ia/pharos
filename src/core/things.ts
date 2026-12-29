@@ -94,7 +94,7 @@ export function cleanThings(x: unknown, uid: () => string): { things: Carried; l
     goals: (o) => { const title = line(o.title, 120); return title && within(o.target, 0.001, 1e9) && Object.hasOwn(GOAL_FROM, String(o.from)) && Object.hasOwn(GOAL_SPAN, String(o.span)) ? {
       id: id(o.id), title, target: o.target, ...(line(o.unit, 20) && { unit: line(o.unit, 20) }), from: o.from, span: o.span, since: isTime(o.since) ? o.since : now, ...(isDay(o.by) && { by: o.by }), step: within(o.step, 0.001, 1e9) ? o.step : 1,
       days: Object.fromEntries(Object.entries(o.days && typeof o.days === 'object' && !Array.isArray(o.days) ? o.days : {}).filter(([k, n]) => isDay(k) && within(n, -1e9, 1e9)).slice(-4000)) as Record<string, number> } : null },
-    counts: (o) => { const title = line(o.title, 120); return title && isTime(o.at) ? { id: id(o.id), title, at: o.at, allDay: o.allDay === true, ...(o.yearly === true && { yearly: true }), createdAt: born(o) } : null },
+    counts: (o) => { const title = line(o.title, 120); return title && isTime(o.at) ? { id: id(o.id), title, at: o.at, allDay: o.allDay === true, ...(o.allDay === true && isDay(o.day) && { day: o.day }), ...(o.yearly === true && { yearly: true }), createdAt: born(o) } : null },
     papers: (o) => {
       const base = { id: id(o.id), updatedAt: isTime(o.updatedAt) ? o.updatedAt : now }
       if (o.kind === 'check') return { ...base, kind: 'check', items: rows(o.items, 1000, (i): Item | null => (line(i.text, 500) ? { id: id(i.id), text: line(i.text, 500), done: i.done === true } : null)) }

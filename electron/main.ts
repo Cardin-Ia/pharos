@@ -85,7 +85,7 @@ function start() {
     },
   })
 
-  const links = createAsk({ fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
+  const links = createAsk({ open: (url) => shell.openExternal(url), vault: parts.secrets.own, fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
   const gmail = createGmail({ fetch: get, open: openUrl, load: () => parts.secrets.get('gmail') ?? null, save: (v) => parts.secrets.set('gmail', v) })
 
   let list: Action[] = []
@@ -159,13 +159,17 @@ function start() {
       return deck.begin(id, o && o.until > Date.now() ? o.source : 'local')
     },
     'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
-    'media.send': (_, cmd) => parts.media.send(cmd),
+    'media.send': (_, cmd, value) => parts.media.send(cmd, value),
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
-    erase: async () => { gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
+    signIn: (_, link, source, client) => links.signIn(link, source, client),
+    finishSignIn: (_, link, remember) => links.finishSignIn(link, remember),
+    signOut: (_, link) => links.signOut(link),
+    control: (_, link, source, command, value) => links.control(link, source, command, value),
     ask: (_, link, ask) => links.ask(link, ask),
     keep: (_, name, value, hosts) => links.keep(name, value, hosts),
     'secrets.clear': (_, name) => { if (name === 'gmail') gmail.forget(); return parts.secrets.clear(name) },
@@ -207,7 +211,9 @@ function start() {
   ipcMain.handle('pharos', (e, name: string, ...args: unknown[]) => {
     const role = windows.roleOf(e.sender)
     const page = e.senderFrame && e.senderFrame === e.sender.mainFrame && e.senderFrame.url.startsWith('app://pharos/')
-    const run = Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
+    // Lyrics are open to everyone and need no key, so a pop-out may ask for them itself.
+    const words = name === 'ask' && args[0] === 'lyrics' && String((args[1] as { url?: unknown })?.url).startsWith('https://lrclib.net/api/get?')
+    const run = words ? mainOnly.ask : Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
     if (!role || !page || !run) throw new Error('Not allowed.')
     if (role === 'pop' && name === 'win' && args[0] === 'close') return windows.closeSelf(e.sender)
     return run(role, ...args)
@@ -244,7 +250,7 @@ function start() {
   app.on('activate', () => windows.show())
   app.on('window-all-closed', () => {})
   app.on('before-quit', () => windows.quit())
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); parts.stop() })
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); links.stop(); parts.stop() })
 }
 
 /** Serves the built pages, and nothing outside their folder. */

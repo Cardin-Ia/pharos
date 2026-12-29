@@ -1,0 +1,4 @@
+.signin .link { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; }
+@media (pointer: coarse), (max-width: 600px) {
+  .signin :is(.btn, .link, .check, .row input) { min-height: 44px; }
+}

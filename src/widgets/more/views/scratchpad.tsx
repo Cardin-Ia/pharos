@@ -21,7 +21,7 @@ export default function Scratchpad() {
   const clear = () => { put(''); toast('Scratchpad cleared.', 'info', { label: 'Undo', run: () => { if (!paper(useThings.getState(), id, 'pad')?.text) put(text) } }) }
   return (
     <div className={cx('pad')} data-size={o.size}>
-      <Writing key={id} text={text} label="Scratchpad" hint="Anything. It is saved as you type." mono={o.font === 'mono'} save={put} />
+      <Writing of={id} text={text} label="Scratchpad" hint="Anything. It is saved as you type." mono={o.font === 'mono'} save={put} />
       <LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'pad'); if (old) { put(old.text); drop('papers', [from]) } }} bin={(x) => drop('papers', [x])} />
       {text && <footer><small className="quiet">{words} word{words === 1 ? '' : 's'}<i>, {text.length} characters</i></small><span><IconButton label="Copy all of it" onClick={() => void copy(text)}><Copy size={14} /></IconButton><IconButton label="Clear the scratchpad" onClick={clear}><Eraser size={14} /></IconButton></span></footer>}
     </div>

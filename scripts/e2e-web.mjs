@@ -17,13 +17,13 @@ const problems = []
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) if (await f()) return true; return false }
 async function open(options, demo) {
   const c = await browser.newContext(options)
-  // Nothing leaves the machine during a test.
+  // Nothing leaves the machine during a test. A made-up service (https) may refuse or not know something, a file of the app itself (http) may not.
   await c.route((u) => u.hostname !== 'localhost', (r) => r.abort())
   // This runs in frames as well, and a framed page may not have any storage.
   if (demo) await c.addInitScript(() => { try { localStorage.setItem('pharos:demo', '1') } catch { /* Not one of ours. */ } })
   const p = await c.newPage()
   p.on('pageerror', (e) => problems.push(e.message))
-  p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
+  p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text()) && !(/status of 40[34]/.test(m.text()) && /^https:/.test(m.location().url))) problems.push(m.text()) })
   await p.goto(`http://localhost:${PORT}/`)
   await p.waitForSelector('.stage')
   return p
@@ -370,6 +370,164 @@ async function talk() {
   await Promise.all([busy(), calm()])
 }
 /** Connections: a web service that is made up here, set up by hand, seen in two tabs, given a wrong key, and cut off again. */
+async function signin() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  const c = p.context()
+  p.setDefaultTimeout(9000)
+  try {
+    let proof, access, gmail, refuse = false
+    const origin = `http://localhost:${PORT}`
+    await c.route((u) => u.hostname === '127.0.0.1' && u.port === String(PORT) && /^\/signin\.(html|js)$/.test(u.pathname), (r) => r.continue())
+    await c.route((u) => ['accounts.spotify.com', 'accounts.google.com', 'api.spotify.com', 'gmail.googleapis.com'].includes(u.hostname), async (r) => {
+      const req = r.request(), u = new URL(req.url())
+      const headers = { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'Authorization, Content-Type' }
+      if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
+      if (u.pathname === '/authorize' || u.pathname === '/o/oauth2/v2/auth') {
+        const q = u.searchParams
+        const google = u.hostname === 'accounts.google.com'
+        const back = q.get('redirect_uri')
+        check('the redirect matches the setup screen', back === (google ? origin : `http://127.0.0.1:${PORT}`) + '/signin.html')
+        if (google) check('Google asks only to read mail', q.get('response_type') === 'token' && q.get('scope') === 'https://www.googleapis.com/auth/gmail.readonly')
+        else proof = q.get('code_challenge_method') === 'S256' && q.get('code_challenge')
+        const answer = refuse ? 'error=access_denied' : google ? 'access_token=web-test-mail&expires_in=3600' : 'code=allowed'
+        const url = back + (google ? '#' : '?') + answer + '&state=' + encodeURIComponent(q.get('state'))
+        return r.fulfill({ contentType: 'text/html', body: `<a href="${url}">Continue</a>` })
+      }
+      if (u.pathname === '/api/token') {
+        const q = new URLSearchParams(req.postData())
+        const { createHash } = await import('node:crypto')
+        check('the code and verifier match', q.get('code') === 'allowed' && createHash('sha256').update(q.get('code_verifier')).digest('base64url') === proof && !q.has('client_secret'))
+        return r.fulfill({ headers, json: { access_token: 'web-test-player', refresh_token: 'web-test-refresh', expires_in: 3600 } })
+      }
+      if (u.pathname === '/v1/me/player') {
+        access = req.headers().authorization
+        return r.fulfill({ headers, json: { item: { name: 'Night crossing', artists: [{ name: 'Ferries' }], duration_ms: 123000 }, is_playing: true, progress_ms: 2000, device: { name: 'Kitchen', supports_volume: true, volume_percent: 50 } } })
+      }
+      if (u.pathname.endsWith('/messages')) {
+        gmail = req.headers().authorization
+        return r.fulfill({ headers, json: { messages: [{ id: 'abc' }] } })
+      }
+      if (u.pathname.endsWith('/messages/abc')) return r.fulfill({ headers, json: { internalDate: '1700000000000', labelIds: ['UNREAD'], payload: { headers: [{ name: 'Subject', value: 'See you soon' }] } } })
+      return r.abort()
+    })
+    await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
+    await p.getByRole('button', { name: 'Looks', exact: true }).click()
+    await p.getByRole('radio', { name: /Alexandria/ }).click()
+    await p.keyboard.press('Escape')
+    await p.getByRole('button', { name: 'Settings' }).first().click()
+    await p.getByRole('radio', { name: '2D', exact: true }).click()
+    await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click()
+    const sheet = p.locator('dialog.connect')
+    const popup = async () => {
+      const tab = p.waitForEvent('popup')
+      await sheet.getByRole('button', { name: /^Sign in/ }).click()
+      const w = await tab
+      await w.getByText('Continue').waitFor({ timeout: 5000 })
+      return w
+    }
+    const stored = () => p.evaluate(() => [localStorage, sessionStorage].map((s) => JSON.stringify({ ...s })))
+    await p.locator('.sources button').filter({ hasText: 'Spotify' }).click()
+    await sheet.getByLabel('Client ID').fill('sample-client')
+    await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    await sheet.getByRole('button', { name: 'Copy', exact: true }).click()
+    check('Copy puts the exact redirect on the clipboard', await p.evaluate(() => navigator.clipboard.readText()) === `http://127.0.0.1:${PORT}/signin.html`)
+    await sheet.getByRole('checkbox').uncheck()
+    await shot(p, 'signin-spotify')
+    await p.evaluate(() => { window.savedOpen = window.open; window.open = () => null })
+    await sheet.getByRole('button', { name: 'Sign in' }).click()
+    await sheet.getByText(/blocked the pop-up/).waitFor()
+    await p.evaluate(() => { window.open = window.savedOpen; delete window.savedOpen })
+    const closed = await popup()
+    await closed.close()
+    await sheet.getByText(/window closed/).waitFor()
+    check('closing the popup saves nothing', !(await stored()).join('').includes('web-test-'))
+    const spotify = await popup()
+    await spotify.getByText('Continue').click()
+    await sheet.waitFor({ state: 'detached' })
+    const row = p.locator('.link-row').filter({ hasText: 'Spotify' })
+    check('signed in and tested playback', access === 'Bearer web-test-player' && (await row.innerText()).includes('Night crossing'))
+    const [disk, tab] = await stored()
+    check('the tab alone remembers the player', !disk.includes('web-test-') && tab.includes('web-test-refresh'))
+    await row.locator('.link-open').click()
+    const cancelled = await popup()
+    const other = await c.newPage()
+    other.setDefaultTimeout(12000)
+    await other.goto(origin + '/')
+    await other.getByRole('button', { name: 'Settings' }).first().click()
+    await other.getByRole('tab', { name: /Connections/ }).or(other.getByRole('button', { name: 'Connections' })).first().click()
+    await other.getByRole('button', { name: 'Open Spotify', exact: true }).click()
+    await other.getByRole('button', { name: 'Sign in again' }).click()
+    await other.getByText(/open in another tab/).waitFor()
+    check('a second tab cannot replace an active sign-in', !(await other.evaluate(() => JSON.stringify({ ...sessionStorage }))).includes('web-test-refresh'))
+    await other.close()
+    await p.bringToFront()
+    await sheet.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await sheet.getByText(/was cancelled/).waitFor()
+    check('cancel closes the popup and keeps the old sign-in', cancelled.isClosed() && (await stored())[1].includes('web-test-refresh'))
+    refuse = true
+    const denied = await popup()
+    await denied.getByText('Continue').click()
+    await sheet.getByText(/Access was refused/).waitFor()
+    check('a refusal leaves the old sign-in', (await stored())[1].includes('web-test-refresh'))
+    refuse = false
+    await sheet.getByRole('button', { name: 'Disconnect' }).click()
+    await p.getByRole('button', { name: 'Disconnect' }).last().click()
+    await sheet.waitFor({ state: 'detached' })
+    check('disconnect forgets the tokens', !(await stored()).join('').includes('web-test-'))
+    check('the service worker is active', await until(() => p.evaluate(() => !!navigator.serviceWorker.controller)))
+    await p.locator('.sources button').filter({ hasText: 'Gmail' }).click()
+    await sheet.getByLabel('Client ID').fill('sample.apps.googleusercontent.com')
+    await sheet.getByRole('checkbox').check()
+    await p.setViewportSize({ width: 390, height: 844 })
+    await shot(p, 'signin-gmail')
+    const mail = await popup()
+    await mail.getByText('Continue').click()
+    await sheet.waitFor({ state: 'detached' })
+    check('Gmail reads metadata and remembers the browser choice', gmail === 'Bearer web-test-mail' && (await stored())[0].includes('web-test-mail') && (await p.locator('.link-row').innerText()).includes('1 unread'))
+    check('tokens stay out of the interface', !(await p.locator('body').innerText()).includes('web-test-'))
+  } finally { await c.close() }
+}
+
+/** The player, with a made-up Spotify and a made-up library of lyrics. */
+async function music() {
+  const p = await open({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' }); const c = p.context(); p.setDefaultTimeout(9000)
+  const songs = [['Night crossing', 120e3], ['Second boat', 90e3]]; let at = { song: 0, playing: true, from: 20e3, since: Date.now(), volume: 50 }; const sent = []; let words = 0; let allowed = true
+  const place = () => at.from + (at.playing ? Date.now() - at.since : 0); const move = (o) => { at = { ...at, from: place(), since: Date.now(), ...o } }
+  await c.route((u) => u.hostname === '127.0.0.1' && /^\/signin\.(html|js)$/.test(u.pathname), (r) => r.continue())
+  await c.route((u) => ['accounts.spotify.com', 'api.spotify.com', 'lrclib.net'].includes(u.hostname), async (r) => {
+    const q = r.request(); const u = new URL(q.url()); const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Lrclib-Client', 'access-control-allow-methods': 'GET, PUT, POST' }
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
+    if (u.hostname === 'lrclib.net') { words++; return u.searchParams.get('track_name') === 'Night crossing' ? r.fulfill({ headers, json: { instrumental: false, plainLyrics: 'x', syncedLyrics: '[00:01.00]Harbor behind us\n[00:15.00]Lamps on the water\n[01:00.00]Morning ahead' } }) : r.fulfill({ status: 404, headers, json: { statusCode: 404 } }) }
+    if (u.pathname === '/authorize') return r.fulfill({ contentType: 'text/html', body: `<a href="${u.searchParams.get('redirect_uri')}?code=yes&state=${encodeURIComponent(u.searchParams.get('state'))}">Continue</a>` })
+    if (u.pathname === '/api/token') return r.fulfill({ headers, json: { access_token: 'made-up-player', refresh_token: 'made-up-refresh', expires_in: 3600 } })
+    if (q.method() !== 'GET') {
+      sent.push(u.pathname.split('/').pop() + u.search); if (!allowed) return r.fulfill({ status: 403, headers, body: '' })
+      const n = +(u.search.split('=')[1] ?? 0)
+      if (/pause$/.test(u.pathname)) move({ playing: false }); if (/play$/.test(u.pathname)) move({ playing: true }); if (/seek$/.test(u.pathname)) move({ from: n }); if (/volume$/.test(u.pathname)) move({ volume: n }); if (/next$/.test(u.pathname)) move({ song: 1, from: 0 }); if (/previous$/.test(u.pathname)) move({ song: 0, from: 0 })
+      return r.fulfill({ status: 204, headers })
+    }
+    const [name, duration_ms] = songs[at.song]
+    return r.fulfill({ headers, json: { item: { name, artists: [{ name: 'Ferries' }], duration_ms, album: { name: 'Tides', images: [{ url: `data:nothing` }] }, external_urls: { spotify: 'https://open.spotify.com/track/1' } }, is_playing: at.playing, progress_ms: Math.round(place()), device: { name: 'Kitchen', supports_volume: true, volume_percent: at.volume } } })
+  })
+  await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
+  const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(400); await p.keyboard.press('Enter') }
+  await command('add a widget'); await p.getByLabel('Find a widget').fill('now playing'); await p.locator('.picker button').first().click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' })
+  const card = p.locator('.card.w-media'); await p.getByRole('button', { name: 'Done' }).last().click(); await card.locator('.handle').first().waitFor({ state: 'detached' }).catch(() => {}); await card.getByRole('button', { name: 'Connect Spotify' }).click()
+  const sheet = p.locator('dialog.connect'); await sheet.getByLabel('Client ID').fill('sample-client'); const pop = p.waitForEvent('popup'); await sheet.getByRole('button', { name: /^Sign in/ }).click(); await (await pop).getByText('Continue').click(); await sheet.waitFor({ state: 'detached' })
+  check('the song is there, with where it plays', await card.getByText('Night crossing').waitFor().then(() => true, () => false) && (await card.innerText()).includes('on Kitchen')); await card.scrollIntoViewIfNeeded(); await shot(p, 'music')
+  await card.getByRole('button', { name: 'Pause' }).click(); check('pause turns into play', await card.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false) && sent[0] === 'pause')
+  const far = card.getByRole('slider', { name: 'Place in the song' }); await far.focus(); await p.keyboard.press('End'); check('the place can be moved with keys', await until(() => sent.includes('seek?position_ms=120000')) && await until(async () => (await far.inputValue()) === '120000'))
+  move({ from: 20e3 }); await card.getByRole('button', { name: 'Volume' }).click(); const loud = card.getByRole('slider', { name: 'Volume' }); check('the volume is the real one', await loud.inputValue() === '50')
+  await loud.focus(); await p.keyboard.press('Home'); check('and can be changed', await until(() => at.volume === 0) && await until(async () => (await loud.inputValue()) === '0'))
+  await card.getByRole('button', { name: 'Play', exact: true }).click(); await card.getByRole('button', { name: 'Pause' }).waitFor()
+  await card.getByRole('button', { name: 'Lyrics' }).click(); check('no lyrics are asked for before that is allowed', words === 0 && await card.getByRole('button', { name: 'Look up lyrics' }).isVisible()); await shot(p, 'music-ask')
+  await card.getByRole('button', { name: 'Look up lyrics' }).click(); const now = card.locator('[data-now]'); check('they follow the song', await until(async () => (await now.count()) === 1 && (await now.innerText()) === 'Lamps on the water')); await shot(p, 'music-lyrics')
+  await card.getByRole('button', { name: 'Morning ahead' }).click(); check('a line jumps to its place', await until(() => sent.includes('seek?position_ms=60000')) && await until(async () => (await now.innerText()) === 'Morning ahead'))
+  await card.getByRole('button', { name: 'Next' }).click(); check('the next song has none, and that is said', await card.getByText('There are no lyrics for this one.').waitFor().then(() => true, () => false))
+  allowed = false; await card.getByRole('button', { name: 'Pause' }).click(); const told = await p.getByText(/Control needs Spotify Premium/).first().waitFor().then(() => true, () => false); await shot(p, 'music-no'); check('a refusal is told, and the button keeps the truth', told && await card.getByRole('button', { name: 'Pause' }).isVisible())
+  await c.close()
+}
+
 async function connect() {
   const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' })
   let asked = [], knots = 14
@@ -551,7 +709,7 @@ async function follow() {
   check('pressing it asks the browser, and says what that means', await p.getByText('Asked your browser to open Spotify').waitFor({ timeout: 5000 }).then(() => true, () => false) && await p.locator('.deck-mode').isVisible())
   await c.close()
 }
-const parts = { connect, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+const parts = { signin, music, connect, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

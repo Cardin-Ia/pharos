@@ -6,6 +6,8 @@ export type Word = { saved: string[] } | { erased: true } | { reload: string } |
   | { popped: unknown } | { popGone: string } | { pops: true } | { bring: string } | { tick: true }
   /** Another window of the desktop app asks the main one for data, and gets the copy the main one has. */
   | { want: string; link?: true; force?: boolean } | { have: string; link?: true; feed: unknown; history?: unknown }
+  /** A press on a player that only the main window may speak to. */
+  | { play: { from: string; command: string; value?: number } }
   /** Something only the main window has room for. */
   | { open: unknown }
 

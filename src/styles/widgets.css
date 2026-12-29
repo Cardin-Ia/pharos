@@ -186,16 +186,88 @@
 .meter { display: block; height: 8px; border-radius: 8px; background: var(--well-2); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: inherit; background: var(--support); }
 
-/* Now playing */
-.media { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 18px; height: 100%; align-content: center; }
-.disc { grid-row: span 2; width: min(38cqw, 72cqh, 150px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 17%, var(--surface) 17.5% 20%, transparent 20.5%), repeating-radial-gradient(circle, #14181b 0 2px, #20262a 3px 4px); box-shadow: 0 12px 26px -12px rgb(0 0 0 / 0.8); position: relative; }
+/* Now playing: a sleeve with its record, which comes out while it plays. */
+.player { --art: min(33cqw, 100cqh - 44px, 240px); --out: 30%; display: grid; grid-template: 'art words' auto 'art line' auto 'art keys' auto / auto minmax(0, 1fr); align-content: center; gap: 7px 20px; height: 100%; min-height: 0; }
+.p-art { grid-area: art; align-self: center; position: relative; width: var(--art); }
+.p-art.with-record { margin-right: calc(var(--art) * 0.24); }
+.sleeve { position: relative; display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: var(--well-2); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.16), 0 14px 26px -14px rgb(0 0 0 / 0.75); }
+.drawn rect { fill: var(--accent); }
+.drawn path, .drawn circle { fill: none; stroke: var(--accent-ink); stroke-width: 2.2; }
+.drawn[data-kind='1'] rect { fill: color-mix(in oklab, var(--support) 38%, #10181c); }
+.drawn[data-kind='1'] path { stroke: var(--accent); }
+.drawn[data-kind='1'] :is(.ray, circle) { fill: var(--accent); stroke: none; }
+.drawn[data-kind='1'] .ray { opacity: 0.6; }
+.drawn[data-kind='2'] rect { fill: color-mix(in oklab, var(--accent) 22%, #f6f1e4); }
+.drawn[data-kind='2'] circle { stroke: color-mix(in oklab, var(--support) 60%, #10181c); stroke-width: 5; }
+.disc { position: absolute; inset: 3.5%; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 17%, var(--surface) 17.5% 20%, transparent 20.5%), repeating-radial-gradient(circle, #14181b 0 2px, #20262a 3px 4px); transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.3, 1); }
 .disc i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(transparent, rgb(255 255 255 / 0.2) 30deg, transparent 60deg 180deg, rgb(255 255 255 / 0.16) 210deg, transparent 240deg); }
-.playing .disc { animation: spin 5s linear infinite; }
+.playing .disc { transform: translateX(var(--out)); }
+.playing .disc i { animation: spin 5s linear infinite; }
 @keyframes spin { to { rotate: 1turn; } }
-.media-words b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: var(--display-weight) 1.2rem/1.15 var(--font-display); font-stretch: var(--display-stretch); }
-.media-words small { color: var(--dim); }
-.media .icon-btn { width: 40px; height: 40px; border-radius: 50%; }
-@container card (max-width: 260px) { .media { grid-template-columns: 1fr; justify-items: center; text-align: center; } .disc { grid-row: auto; width: min(52cqw, 44cqh); } }
+.p-words { grid-area: words; min-width: 0; }
+.p-words b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: var(--display-weight) 1.2rem/1.15 var(--font-display); font-stretch: var(--display-stretch); }
+.p-words small { display: block; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-words .p-where { font-size: 0.74rem; white-space: normal; }
+.p-line { grid-area: line; display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 28px; }
+.p-line.why { color: var(--dim); font-size: 0.76rem; line-height: 1.3; }
+.p-line .slider { min-width: 0; }
+.p-time { color: var(--dim); font-size: 0.74rem; font-variant-numeric: var(--nums); }
+.p-far { flex: 1; height: 4px; border-radius: 4px; background: var(--well-2); overflow: hidden; }
+.p-far i { display: block; height: 100%; background: var(--accent); }
+.p-keys { grid-area: keys; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.p-keys .icon-btn { width: 40px; height: 40px; border-radius: 50%; transition: background var(--t), color var(--t), opacity 0.15s 0.1s; }
+[data-pending] .p-keys > .icon-btn { opacity: 0.5; }
+.p-more { display: flex; margin-left: auto; }
+.p-more .icon-btn { width: 32px; height: 32px; color: var(--dim); }
+.p-more .icon-btn[aria-pressed='true'] { color: var(--ink); background: var(--well-2); }
+.p-lyrics { grid-area: lyrics; min-height: 0; overflow: auto; overscroll-behavior: contain; position: relative; scrollbar-width: thin; outline-offset: -2px; }
+.p-lyrics ol { display: grid; gap: 7px; margin: 0; padding: 4px 0; list-style: none; line-height: 1.3; }
+.p-lyrics ol[data-timed] { padding: 34% 0; font-family: var(--font-display); }
+.p-lyrics [data-timed] li { color: var(--dim); transition: color 0.3s; }
+.p-lyrics [data-timed] li[data-now] { color: var(--ink); font-weight: 650; }
+.p-lyrics [data-timed] li[data-past] { opacity: 0.7; }
+.p-lyrics li button { all: unset; cursor: pointer; border-radius: 4px; }
+.p-lyrics li button:hover { color: var(--ink); }
+.p-lyrics li button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.p-lyrics.say { display: grid; align-content: center; justify-items: start; gap: 8px; font-size: 0.83rem; color: var(--dim); }
+.p-from { display: block; color: var(--dim); font-size: 0.72rem; }
+.player.no-art { grid-template: 'words' auto 'line' auto 'keys' auto / minmax(0, 1fr); }
+/* Beside it when there is room, under it in something tall, and otherwise in the place of the picture. */
+.player.has-lyrics { --art: 56px; --out: 0%; grid-template: 'art words' auto 'lyrics lyrics' minmax(0, 1fr) 'line line' auto 'keys keys' auto / auto minmax(0, 1fr); align-content: stretch; gap: 6px 12px; }
+.player.has-lyrics .p-art { margin-right: 0; }
+.player.has-lyrics b { -webkit-line-clamp: 1; font-size: 1rem; }
+.player.has-lyrics.no-art { grid-template: 'words' auto 'lyrics' minmax(0, 1fr) 'line' auto 'keys' auto / minmax(0, 1fr); }
+@container card (max-height: 250px) { .player.has-lyrics :is(.p-art, .p-where:not([role]), .p-line:not(.why)) { display: none; } .player.has-lyrics { grid-template: 'words' auto 'lyrics' minmax(0, 1fr) 'line' auto 'keys' auto / minmax(0, 1fr); } }
+@container card (min-width: 560px) {
+  .player.has-lyrics { --art: min(26cqw, 100cqh - 44px, 220px); --out: 30%; grid-template: 'art . lyrics' 1fr 'art words lyrics' auto 'art line lyrics' auto 'art keys lyrics' auto 'art .. lyrics' 1fr / auto minmax(0, 1fr) minmax(0, 1.1fr); align-content: center; gap: 7px 20px; }
+  .player.has-lyrics .p-art { display: block; margin-right: calc(var(--art) * 0.24); }
+  .player.has-lyrics .p-line { display: flex; }
+  .player.has-lyrics .p-lyrics { max-height: calc(100cqh - 40px); height: calc(100cqh - 40px); }
+  .player.has-lyrics.no-art { grid-template: '. lyrics' 1fr 'words lyrics' auto 'line lyrics' auto 'keys lyrics' auto '.. lyrics' 1fr / minmax(0, 1fr) minmax(0, 1.2fr); }
+}
+@container card (min-height: 330px) and (max-aspect-ratio: 5/4) {
+  .player:not(.has-lyrics, .no-art) { --art: min(100cqw - 110px, 100cqh - 200px, 340px); grid-template: 'art' auto 'words' auto 'line' auto 'keys' auto / minmax(0, 1fr); row-gap: 10px; }
+}
+@container card (max-height: 160px) and (min-width: 261px) {
+  .player:not(.has-lyrics) { --art: min(24cqw, 100cqh - 30px); grid-template: 'art words keys' auto 'art line line' auto / auto minmax(0, 1fr) auto; gap: 2px 14px; }
+  .player b { -webkit-line-clamp: 1; font-size: 1rem; }
+  .player .p-where:not([role]) { display: none; }
+  .player .p-keys { gap: 0; }
+}
+@container card (max-height: 160px) and (min-width: 261px) and (max-width: 500px) {
+  .player:not(.has-lyrics) { --art: min(72px, 100cqh - 60px); --out: 0%; }
+  .player:not(.has-lyrics) .p-art { margin-right: 0; }
+  .player .p-keys .icon-btn { width: 34px; height: 34px; }
+  .player .p-more .icon-btn { width: 28px; height: 28px; }
+}
+@container card (max-width: 260px) {
+  .player:not(.has-lyrics, .no-art) { --art: min(52cqw, 100cqh - 190px); grid-template: 'art' auto 'words' auto 'line' auto 'keys' auto / minmax(0, 1fr); }
+  .player:not(.has-lyrics) b { -webkit-line-clamp: 1; font-size: 1rem; }
+  .p-keys { gap: 0; }
+  .p-keys .icon-btn { width: 36px; height: 36px; }
+  .p-more .icon-btn { width: 30px; height: 30px; }
+}
+@container card (max-width: 260px) and (max-height: 260px) { .player:not(.has-lyrics) .p-art { display: none; } }
 
 /* Token tracker */
 .s1 { background: var(--viz-1); }
@@ -287,7 +359,6 @@
   .focus-start input { display: none; }
 }
 @container card (max-height: 215px) and (min-height: 171px) and (max-width: 399px) { .focus { min-height: 0; gap: 8px; } .lens { flex: 1; min-height: 0; } }
-@container card (max-width: 280px) { .media { grid-template-columns: 1fr; justify-items: center; text-align: center; } .disc { grid-row: auto; width: min(52cqw, 34cqh); } }
 .notes[data-size="small"] { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows: minmax(74px, auto); }
 .notes[data-size="large"] { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); grid-auto-rows: minmax(130px, auto); font-size: 1.08rem; }
 .note-edit[data-size="small"] textarea { font-size: 0.84rem; }

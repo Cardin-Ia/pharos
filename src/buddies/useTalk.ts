@@ -87,12 +87,16 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     if (!words) return
     let t: ReturnType<typeof setTimeout>
     const over = () => { if (card.current?.matches(':hover') || onKeys()) { t = setTimeout(over, 900); return } if (script.current) next(); else close() }
-    t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0))
-    return () => clearTimeout(t)
+    // While nobody can see it, it waits, and starts its time over when they are back.
+    const start = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0)) }
+    start()
+    document.addEventListener('visibilitychange', start)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start) }
   }, [words, card, next, close, onKeys])
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
-    if (top) { if (now.current.words?.keep) later.current = now.current.words.text; setWords(null); now.current.body.done(); theVoice().stop(); aloud(top.title) } else if (later.current) { const text = later.current; later.current = null; say(text, { keep: true }) } else if (script.current) next()
+    // The line it broke into is said again afterwards.
+    if (top) { if (now.current.words?.step && script.current) script.current.at--; if (now.current.words?.keep) later.current = now.current.words.text; setWords(null); now.current.body.done(); theVoice().stop(); aloud(top.title) } else if (later.current) { const text = later.current; later.current = null; say(text, { keep: true }) } else if (script.current) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.id])
 

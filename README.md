@@ -28,11 +28,12 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 | Signals with snooze, quiet hours, grouping and history | yes | yes |
 | Eight themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
 | Four buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
-| Dashboard, minimal, island, dock and deck modes | yes | yes, island and dock float on top |
+| Dashboard, minimal, island, dock and deck modes | yes, and each can open in a small window on top of other tabs (Chrome and Edge) | yes, and pop-outs float on top |
 | Deck buttons: websites, web requests, timers, sounds, themes | yes | yes |
-| Deck buttons: apps, files, commands, scripts and macros with them | | yes |
-| Token use and cost for Claude, Codex, Gemini and Grok | from log files you pick | reads the logs by itself |
-| Official usage figures with your own admin key | | yes |
+| Your own widgets in the island, dock, deck and tray panel | yes | yes |
+| Deck buttons: apps, files, commands, scripts and macros with them | apps that have a link, like `spotify:` | yes |
+| Token use and cost for Claude, Codex, Gemini and Grok | from files you pick, or a folder it reads again (Chrome and Edge) | reads the logs by itself |
+| Official usage figures with your own admin key | OpenAI | OpenAI, Anthropic and xAI |
 | Tray or menu bar, global hotkeys, start at login, system notifications | | yes |
 | Processor, memory and disk, now playing, Gmail | | yes |
 | Phone as a deck, and a webhook for your scripts | | yes |
@@ -50,7 +51,7 @@ Everything is optional and lives in Settings, under Connections and Desktop. Not
 | GitHub | Type your user name. A classic token with `read:user` and `notifications` adds unread notifications, and `repo` adds private activity | yes |
 | Gmail replies | Needs your own free Google client. Settings walks through it in four steps, about five minutes. Pharos can only read | desktop app |
 | Claude, Codex, Gemini and Grok logs | The desktop app finds them by itself. It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` and `GROK_HOME`, and never changes a log | choose the files or their folder |
-| Official usage | An Anthropic or OpenAI **admin** key, or an xAI management key with your team ID. Personal accounts usually cannot make one | desktop app |
+| Official usage | An Anthropic or OpenAI **admin** key, or an xAI management key with your team ID. Personal accounts usually cannot make one | OpenAI only |
 | Your own scripts | The local webhook, below | desktop app |
 | Phone or tablet as a deck | Turn it on in Settings, Phone, then scan the code with a device on the same Wi-Fi. Mark each button you want there with "Show on paired phones" | desktop app |
 

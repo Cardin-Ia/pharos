@@ -5,7 +5,7 @@ import { dayKey } from '../../../core/numbers'
 import { jobName, moveTo, STAGE, STAGES, type Job, type Stage } from '../../../core/things'
 import { daysTo, dueText } from '../../../core/when'
 import { platform } from '../../../platform'
-import { keep, moveJob, takeOut, uid, useThings } from '../../../store/things'
+import { change, keep, moveJob, takeOut, uid, unmoveJob, useThings } from '../../../store/things'
 import { cheer, toast } from '../../../store/ui'
 import { Button, cx, Empty, IconButton, Radios, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
@@ -28,7 +28,7 @@ export default function Jobs() {
   const [stage, setStage] = useState<Stage | null>(null)
   const [told, setTold] = useState('')
   const say = (j: Job, to: Stage) => { setTold(`${j.company}: ${STAGE[to].name}`); if (to === 'offer') cheer() }
-  const go = (id: string, to: Stage) => { const j = jobs.find((x) => x.id === id); if (j && j.stage !== to) { const from = j.stage; moveJob(id, to); say(j, to); if (to === 'no') toast(`${j.company} moved to No.`, 'info', { label: 'Undo', run: () => moveJob(id, from) }) } }
+  const go = (id: string, to: Stage) => { const j = jobs.find((x) => x.id === id); if (j && j.stage !== to) { moveJob(id, to); say(j, to); if (to === 'no') toast(`${j.company} moved to No.`, 'info', { label: 'Undo', run: () => unmoveJob(j, to) }) } }
   const carry = useCarry('data-stage', (id, to) => go(id, to as Stage))
   const stages = STAGES.filter((s) => s !== 'no' || o.no)
   const today = dayKey(now)
@@ -46,7 +46,7 @@ export default function Jobs() {
   if (!jobs.length) return <div className="jobs" ref={ref}><Empty title="Where are you applying?" action={<Button small onClick={() => setForm(blank())}><Plus size={14} /> Add an application</Button>}>Keep each one here and move it along, from saved to offer.</Empty>{sheet}</div>
   const board = o.view === 'board' || (o.view === 'auto' && box.w >= 620 && box.h >= 200)
   const tiny = box.w < 250 || box.h < 170
-  const card = (j: Job) => <Card key={j.id} j={j} now={now} held={carry.held?.id === j.id} grab={(mouse) => carry.start(j.id, j.company, mouse)} open={() => setForm(j)} stages={stages} go={(to) => go(j.id, to)} />
+  const card = (j: Job) => <Card key={j.id} j={j} now={now} held={carry.held?.id === j.id} grab={(mouse) => carry.start(j.id, j.company, mouse)} open={() => setForm(j)} stages={stages} go={(to) => { go(j.id, to); if (!board) setStage(to) }} />
   const next = jobs.filter(waiting).sort((a, b) => a.follow!.localeCompare(b.follow!))[0]
   if (tiny && o.view === 'auto') return (
     <div className="jobs tiny" ref={ref}>
@@ -113,7 +113,7 @@ function Form({ first, close, old }: { first: Job; close: () => void; old: boole
   const patch = (p: Partial<Job>) => set((x) => ({ ...x, ...p }))
   const url = link.trim() ? toUrl(link) : undefined
   const bad = !!link.trim() && !url
-  const save = () => { keep('jobs', { ...j, company: j.company.trim(), role: j.role.trim(), url, notes: j.notes?.trim() || undefined }, true); if (j.stage === 'offer' && first.stage !== 'offer') cheer() }
+  const save = () => { change('jobs', first, { ...j, company: j.company.trim(), role: j.role.trim(), url, notes: j.notes?.trim() || undefined }, old, jobName(first)); if (j.stage === 'offer' && first.stage !== 'offer') cheer() }
   return (
     <Edit title={old ? jobName(first) : 'Add an application'} onClose={close} can={!!j.company.trim() && !bad} onSave={save} onDelete={old ? () => takeOut('jobs', j.id, jobName(first)) : undefined}>
       <F name="Company"><input data-first value={j.company} maxLength={120} onChange={(e) => patch({ company: e.target.value })} /></F>

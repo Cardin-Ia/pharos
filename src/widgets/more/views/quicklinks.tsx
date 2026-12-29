@@ -23,7 +23,7 @@ export default function QuickLinks() {
   const here = useAllWidgets()
   const [form, setForm] = useState<Shortcut | null>(null)
   const [adding, setAdding] = useState(false)
-  const put = (fn: (x: Shortcut[]) => Shortcut[]) => write(id, 'links', (p) => ({ links: fn(p.links).slice(0, 200) }))
+  const put = (fn: (x: Shortcut[]) => Shortcut[]) => write(id, 'links', (p) => ({ links: fn(p.links) }))
   const move = (a: string, b: string) => put((x) => moved(x, a, b))
   const carry = useCarry('data-row', move)
   const add = (text: string) => {
@@ -31,6 +31,7 @@ export default function QuickLinks() {
     const parts = text.trim().split(/\s+/)
     const url = toUrl(parts.at(-1)!)
     if (!url) { toast('Add a web address, like example.com.', 'bad'); return false }
+    if (links.length >= 200) { toast('200 links are the most that fit here.', 'bad'); return false }
     const link = { id: uid(), title: parts.slice(0, -1).join(' ').slice(0, 80) || nameFrom(url), url }
     put((x) => [...x, link]); setAdding(false)
   }

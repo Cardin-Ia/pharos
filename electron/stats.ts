@@ -2,7 +2,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import { statfs } from 'node:fs/promises'
 import * as os from 'node:os'
 import { parse } from 'node:path'
-import type { NowPlaying, Result, Stats } from '../src/platform/types'
+import type { NowPlaying, PlayerCommand, Result, Stats } from '../src/platform/types'
 
 /** Processor and memory of Pharos itself, from Electron. */
 export interface Self { cpu: number; mem: number }
@@ -23,10 +23,18 @@ export function createStats({ self, folder }: { self(): Self; folder: string }) 
   }
 }
 
-type Command = 'read' | 'toggle' | 'next' | 'previous'
-const COMMANDS: Command[] = ['read', 'toggle', 'next', 'previous']
+type Command = 'read' | PlayerCommand
+/** Where to in the track, in milliseconds, or how loud, from 0 to 1. The other commands take nothing. */
+const amount = (c: string, v: unknown): number | null | undefined => {
+  if (c !== 'seek' && c !== 'volume') return v === undefined || v === null ? undefined : null
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > (c === 'seek' ? 864e5 : 1)) return null
+  return c === 'seek' ? Math.round(v) : Math.round(v * 100) / 100
+}
+const COMMANDS: Command[] = ['read', 'toggle', 'next', 'previous', 'seek', 'volume']
+const NO_VOLUME = 'Windows lets Pharos press the buttons of a player, but not change its volume. The player itself and the volume mixer can.'
 
-// The scripts are fixed. The only thing that ever reaches them is one of the four words above, and on a Mac the name of a player we know.
+// The scripts are fixed. All that ever reaches them is one of the words above, one number, and on a Mac the name of a player we know.
+// The cover is sent the first few times only, because some players hand over the last one for a moment after a track has changed.
 const WINDOWS = `$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -34,44 +42,84 @@ $as=[WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_
 function Wait-For($op,$type){$t=$as.MakeGenericMethod($type).Invoke($null,@($op));if(-not $t.Wait(4000)){throw 'slow'};$t.Result}
 $M=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $P=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties,Windows.Media.Control,ContentType=WindowsRuntime]
+$Kind=[Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime]
+$open=[System.IO.WindowsRuntimeStreamExtensions].GetMethods()|?{$_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1}|select -First 1
+function Cover($ref){if($null -eq $ref){return ''}
+$r=Wait-For ($ref.OpenReadAsync()) $Kind
+$f=$open.Invoke($null,@($r));$b=New-Object IO.MemoryStream
+try{$f.CopyTo($b);if($b.Length -eq 0 -or $b.Length -gt 1500000){return ''}
+return 'data:'+$r.ContentType+';base64,'+[Convert]::ToBase64String($b.ToArray())}finally{$f.Dispose();$b.Dispose()}}
+$old='';$n=0
 $m=Wait-For ($M::RequestAsync()) $M
 while($null -ne ($c=[Console]::In.ReadLine())){try{
 $s=$m.GetCurrentSession()
 if($null -eq $s){[Console]::Out.WriteLine('null');continue}
-switch($c){'toggle'{$null=Wait-For ($s.TryTogglePlayPauseAsync()) ([bool])}'next'{$null=Wait-For ($s.TrySkipNextAsync()) ([bool])}'previous'{$null=Wait-For ($s.TrySkipPreviousAsync()) ([bool])}}
+$w=$c.Split(' ')
+switch($w[0]){'toggle'{$null=Wait-For ($s.TryTogglePlayPauseAsync()) ([bool])}'next'{$null=Wait-For ($s.TrySkipNextAsync()) ([bool])}'previous'{$null=Wait-For ($s.TrySkipPreviousAsync()) ([bool])}'seek'{$null=Wait-For ($s.TryChangePlaybackPositionAsync([long]$w[1]*10000)) ([bool])}}
 $i=Wait-For ($s.TryGetMediaPropertiesAsync()) $P
-[Console]::Out.WriteLine((@{title=[string]$i.Title;artist=[string]$i.Artist;app=[string]$s.SourceAppUserModelId;playing=([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing')}|ConvertTo-Json -Compress))
+$b=$s.GetPlaybackInfo();$k=$b.Controls;$l=$s.GetTimelineProperties()
+$o=@{title=[string]$i.Title;artist=[string]$i.Artist;album=[string]$i.AlbumTitle;app=[string]$s.SourceAppUserModelId;playing=([string]$b.PlaybackStatus -eq 'Playing');cannot='${NO_VOLUME}'}
+$can=@();if($k.IsPlayPauseToggleEnabled -or $k.IsPlayEnabled -or $k.IsPauseEnabled){$can+='toggle'};if($k.IsNextEnabled){$can+='next'};if($k.IsPreviousEnabled){$can+='previous'}
+try{$end=($l.EndTime-$l.StartTime).TotalMilliseconds
+if($end -gt 0){$o.length=[long]$end;$o.position=[long]($l.Position-$l.StartTime).TotalMilliseconds;$o.positionAt=$l.LastUpdatedTime.ToUnixTimeMilliseconds();if($k.IsPlaybackPositionEnabled){$can+='seek'}}}catch{}
+$o.can=$can
+$id=$o.title+'|'+$o.artist+'|'+$o.album+'|'+$o.app
+if($id -ne $old){$old=$id;$n=0}
+if($n -lt 3){$n++;try{$o.cover=[string](Cover $i.Thumbnail)}catch{$o.cover=''}}
+[Console]::Out.WriteLine(($o|ConvertTo-Json -Compress))
 }catch{[Console]::Out.WriteLine('"error"')}}`
 
 /** For Mac. `last` is the player that was shown before, so that a paused one does not make room for another. */
-export const MAC = `function run([c,last]){
-const on=['Spotify','Music'].filter(n=>Application(n).running());
+export const MAC = `function run([c,last,v]){
+const on=['Spotify','Music'].filter(n=>{try{return Application(n).running()}catch(e){return false}});
 const app=on.map(n=>({n,a:Application(n)})).sort((x,y)=>(y.a.playerState()==='playing')-(x.a.playerState()==='playing')||(y.n===last)-(x.n===last))[0];
 if(!app)return 'null';
-if(c==='toggle')app.a.playpause();if(c==='next')app.a.nextTrack();if(c==='previous')app.a.previousTrack();
-if(app.a.playerState()==='stopped')return 'null';
-const t=app.a.currentTrack;return JSON.stringify({title:t.name(),artist:t.artist(),app:app.n,playing:app.a.playerState()==='playing'})}`
+const a=app.a,spot=app.n==='Spotify',of=f=>{try{return f()}catch(e){}};
+if(c==='toggle')a.playpause();if(c==='next')a.nextTrack();if(c==='previous')a.previousTrack();
+if(c==='seek')a.playerPosition=Number(v)/1000;if(c==='volume')a.soundVolume=Math.round(Number(v)*100);
+if(a.playerState()==='stopped')return 'null';
+const t=a.currentTrack;return JSON.stringify({title:t.name(),artist:t.artist(),album:of(()=>t.album()),app:app.n,playing:a.playerState()==='playing',
+position:of(()=>a.playerPosition()*1000),length:of(()=>t.duration()*(spot?1:1000)),volume:of(()=>a.soundVolume()/100),
+cover:spot?of(()=>t.artworkUrl()):undefined,url:spot?of(()=>t.spotifyUrl()):undefined,can:['toggle','next','previous','seek','volume']})}`
 
 /** "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" and "chrome.exe" read better as "Spotify" and "chrome". */
 export const appName = (id: string) => (id.split('!').pop() ?? id).split(/[\\/]/).pop()!.replace(/\.exe$/i, '').slice(0, 60)
 
-export function readMedia(line: string): Result<NowPlaying | null> {
+const PICTURE = /^data:image\/(png|jpe?g|webp|gif|bmp);base64,[A-Za-z0-9+/=]+$/
+const words = (x: unknown, most = 300) => (typeof x === 'string' && x.trim() ? x.slice(0, most) : undefined)
+const some = (x: unknown, most: number) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= most ? x : undefined)
+/** What a player says about itself is not to be trusted with more than text, numbers in a range and a picture. */
+export function readMedia(line: string, now = Date.now()): Result<NowPlaying | null> {
   try {
-    const j = JSON.parse(line) as NowPlaying | null | 'error'
+    const j = JSON.parse(line) as (Record<string, unknown> & { title: string }) | null | 'error'
     if (j === null) return { ok: true, data: null }
     if (typeof j !== 'object' || typeof j.title !== 'string') throw 0
     if (!j.title) return { ok: true, data: null }
-    return { ok: true, data: { title: j.title.slice(0, 300), artist: String(j.artist ?? '').slice(0, 300), app: appName(String(j.app ?? '')), playing: j.playing === true } }
+    const length = some(j.length, 864e5) || undefined
+    const position = length ? some(j.position, 864e5) : undefined
+    const said = some(j.positionAt, now + 60e3)
+    const track = /^spotify:(track|episode):(\w+)$/.exec(String(j.url ?? ''))
+    // PowerShell makes one word of a list with one word in it.
+    const can = j.can === undefined ? undefined : [j.can].flat().filter((c): c is PlayerCommand => c !== 'read' && COMMANDS.includes(c as Command))
+    const cover = typeof j.cover === 'string' && (PICTURE.test(j.cover) || /^https:\/\/\S{1,500}$/.test(j.cover)) ? j.cover : j.cover === undefined ? undefined : ''
+    return { ok: true, data: {
+      title: j.title.slice(0, 300), artist: words(j.artist) ?? '', app: appName(String(j.app ?? '')), playing: j.playing === true,
+      album: words(j.album), cover, length, volume: some(j.volume, 1), can, cannot: words(j.cannot), url: track ? `https://open.spotify.com/${track[1]}/${track[2]}` : undefined,
+      // One that was never told the time has no use for where it was then.
+      ...(position !== undefined && (said === undefined || now - said < 864e5) && { position, positionAt: said ?? now }),
+    } }
   } catch { return { ok: false, error: 'The player did not answer.' } }
 }
 
-interface Media { platform: NodeJS.Platform; start?: () => ChildProcessWithoutNullStreams; script?: (c: Command, last: string) => Promise<string>; patience?: number; rest?: number }
+interface Media { platform: NodeJS.Platform; start?: () => ChildProcessWithoutNullStreams; script?: (c: Command, last: string, value?: number) => Promise<string>; patience?: number; rest?: number }
 
 /** What is playing. Windows keeps one quiet helper alive while somebody is looking, since starting one each time is slow. */
 export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: Media) {
   const start = o.start ?? (() => spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WINDOWS, 'utf16le').toString('base64')], { windowsHide: true }))
-  const script = o.script ?? ((c: Command, last: string) => new Promise<string>((yes, no) => { execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC, c, last], { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
+  const script = o.script ?? ((c: Command, last: string, value?: number) => new Promise<string>((yes, no) => { execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC, c, last, String(value ?? '')], { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
   let last = ''
+  /** The picture of the track that is on, since it only comes along the first few times. */
+  let cover = { of: '', is: '' }
   let helper: ChildProcessWithoutNullStreams | null = null
   let waiting: ((line: string) => void)[] = []
   let text = ''
@@ -84,7 +132,7 @@ export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: 
     for (const w of waiting.splice(0)) w('"error"')
     h?.kill()
   }
-  function ask(c: Command) {
+  function ask(line: string) {
     if (!helper) {
       const h = start()
       helper = h
@@ -103,22 +151,32 @@ export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: 
     return new Promise<string>((yes) => {
       const slow = setTimeout(stop, patience)
       waiting.push((l) => { clearTimeout(slow); yes(l) })
-      helper!.stdin.write(`${c}\n`)
+      helper!.stdin.write(`${line}\n`)
     })
   }
-  async function run(c: Command): Promise<Result<NowPlaying | null>> {
-    if (platform === 'win32') return readMedia(await ask(c))
+  function framed(r: Result<NowPlaying | null>): Result<NowPlaying | null> {
+    if (!r.ok || !r.data) return r
+    const of = [r.data.title, r.data.artist, r.data.album, r.data.app].join('\n')
+    if (cover.of !== of) cover = { of, is: '' }
+    if (r.data.cover !== undefined) cover.is = r.data.cover
+    return { ok: true, data: { ...r.data, cover: cover.is || undefined } }
+  }
+  async function run(c: Command, value?: number): Promise<Result<NowPlaying | null>> {
+    if (platform === 'win32') return c === 'volume' ? { ok: false, error: NO_VOLUME } : framed(readMedia(await ask(value === undefined ? c : `${c} ${value}`)))
     if (platform !== 'darwin') return { ok: false, error: 'Now playing works on Windows and Mac.' }
     try {
-      const r = readMedia(await script(c, last))
+      const r = readMedia(await script(c, last, value))
       if (r.ok && (r.data?.app === 'Spotify' || r.data?.app === 'Music')) last = r.data.app
-      return r
+      return framed(r)
     } catch { return { ok: false, error: 'macOS did not let Pharos ask the player. Allow it in System Settings, Privacy, Automation.' } }
   }
   return {
     read: () => run('read'),
     /** What the player said right after the command. It may still be changing, so the next look decides what is shown. */
-    send: async (c: string): Promise<Result<NowPlaying | null>> => (COMMANDS.includes(c as Command) && c !== 'read' ? run(c as Command) : { ok: false, error: 'Unknown command.' }),
+    send: async (c: string, value?: unknown): Promise<Result<NowPlaying | null>> => {
+      const v = amount(c, value)
+      return COMMANDS.includes(c as Command) && c !== 'read' && v !== null ? run(c as Command, v) : { ok: false, error: 'Unknown command.' }
+    },
     stop,
   }
 }
