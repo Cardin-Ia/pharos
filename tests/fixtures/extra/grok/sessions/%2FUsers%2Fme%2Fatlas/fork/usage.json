@@ -1,0 +1,71 @@
+{
+  "sessionId": "fork",
+  "updatedAt": "2026-12-29T12:10:00.123456Z",
+  "session": {
+    "inputTokens": 312000,
+    "outputTokens": 1800,
+    "cachedReadTokens": 206000,
+    "cacheCreationTokens": 21000,
+    "reasoningTokens": 900,
+    "totalTokens": 313800,
+    "modelCalls": 6
+  },
+  "turns": [
+    {
+      "turnNumber": 1,
+      "endedAt": "2026-12-29T12:03:00.123456Z",
+      "inputTokens": 12000,
+      "outputTokens": 800,
+      "cachedReadTokens": 6000,
+      "cacheCreationTokens": 1000,
+      "reasoningTokens": 400,
+      "totalTokens": 12800,
+      "modelCalls": 3,
+      "modelUsage": {
+        "grok-4.7": {
+          "inputTokens": 10000,
+          "outputTokens": 600,
+          "cachedReadTokens": 5000,
+          "cacheCreationTokens": 1000,
+          "reasoningTokens": 300,
+          "totalTokens": 10600,
+          "modelCalls": 2,
+          "costUsdTicks": 1230000000
+        },
+        "grok-4.3": {
+          "inputTokens": 2000,
+          "outputTokens": 200,
+          "cachedReadTokens": 1000,
+          "cacheCreationTokens": 0,
+          "reasoningTokens": 100,
+          "totalTokens": 2200,
+          "modelCalls": 1
+        }
+      }
+    },
+    {
+      "turnNumber": 2,
+      "endedAt": "2026-12-29T12:10:00.123456Z",
+      "inputTokens": 300000,
+      "outputTokens": 1000,
+      "cachedReadTokens": 200000,
+      "cacheCreationTokens": 20000,
+      "reasoningTokens": 500,
+      "totalTokens": 301000,
+      "modelCalls": 3,
+      "modelUsage": {
+        "grok-4.7": {
+          "inputTokens": 300000,
+          "outputTokens": 1000,
+          "cachedReadTokens": 200000,
+          "cacheCreationTokens": 20000,
+          "reasoningTokens": 500,
+          "totalTokens": 301000,
+          "modelCalls": 3,
+          "costUsdTicks": 100000000,
+          "costIsPartial": true
+        }
+      }
+    }
+  ]
+}

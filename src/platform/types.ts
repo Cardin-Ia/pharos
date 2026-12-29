@@ -29,7 +29,8 @@ export interface GitHubItem { id: string; title: string; repo: string; type: str
 export interface GitHubData { login: string; items: GitHubItem[]; /** Set when GitHub's own limit cut the list short, so counts are a minimum. */
   partial: boolean; days: { day: string; count: number }[]; unread: number | null; unreadMore: boolean; notices: { id: string; title: string; repo: string; reason: string; url: string }[] }
 export interface MailItem { id: string; from: string; subject: string; snippet: string; at: number; unread: boolean; url: string }
-export interface OfficialUsage { buckets: UsageBucket[]; cost: { day: string; usd: number }[]; refreshedAt: number | null }
+export type OfficialProvider = 'claude' | 'codex' | 'grok'
+export interface OfficialUsage { limitReached?: boolean; buckets: UsageBucket[]; cost: { day: string; usd: number }[]; refreshedAt: number | null }
 
 export interface DesktopSettings {
   launchAtLogin: boolean
@@ -70,7 +71,7 @@ export interface Platform {
     fetch(query: string): Promise<Result<MailItem[]>>
   }
   tokens(): Promise<Result<ScanResult>>
-  officialUsage(provider: 'claude' | 'codex', days: number): Promise<Result<OfficialUsage>>
+  officialUsage(provider: OfficialProvider, days: number): Promise<Result<OfficialUsage>>
   stats(): Promise<Result<Stats>>
   media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: 'toggle' | 'next' | 'previous'): Promise<void> }
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }

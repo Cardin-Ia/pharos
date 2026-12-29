@@ -1,0 +1,25 @@
+{
+  "sessionId": "main",
+  "projectHash": "abc",
+  "startTime": "2026-12-31T12:00:00",
+  "directories": [
+    "/Users/me/atlas"
+  ],
+  "messages": [
+    {
+      "type": "gemini",
+      "id": "first",
+      "timestamp": "2026-12-31T12:01:00",
+      "content": "",
+      "model": "models/gemini-3.8-flash",
+      "tokens": {
+        "input": 10000,
+        "output": 800,
+        "cached": 4000,
+        "thoughts": 200,
+        "tool": 1000,
+        "total": 12000
+      }
+    }
+  ]
+}

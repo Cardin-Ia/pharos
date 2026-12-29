@@ -1,7 +1,7 @@
-export type Provider = 'claude' | 'codex'
+export type Provider = 'claude' | 'codex' | 'gemini' | 'grok'
 
-/** Prompt size bands. Some models charge more once a prompt passes a threshold. */
-export type CtxBand = 0 | 1 | 2
+/** Saved bands 1 and 2 still mean over 100K and over 272K. Grok includes exactly 200K, Gemini does not. */
+export type CtxBand = 0 | 1 | 2 | 3 | 4
 
 export interface UsageRecord {
   key: string
@@ -17,6 +17,13 @@ export interface UsageRecord {
   reasoning: number
   ctx: CtxBand
   fast: boolean
+  /** Complete reported charge in dollars. */
+  billed?: number
+  /** Grok groups several calls to one model into a single row. */
+  calls?: number
+  grokSession?: string
+  /** A migrated Gemini log supersedes its original snapshot. */
+  legacy?: boolean
   /** Request id, when the log has one. Two copies of a reply only differ if both have one and they disagree. */
   req?: string
   /** Other keys this same reply is known under. A file that was copied half way may only have one of those. */
@@ -40,6 +47,8 @@ export interface UsageBucket {
   project: string
   ctx: CtxBand
   fast: boolean
+  /** Complete reported charge in dollars. */
+  billed?: number
   input: number
   output: number
   cacheRead: number
@@ -58,4 +67,9 @@ export interface ScanResult {
   errors: string[]
 }
 
-export const band = (promptTokens: number): CtxBand => (promptTokens > 272_000 ? 2 : promptTokens > 100_000 ? 1 : 0)
+export function band(prompt: number): CtxBand {
+  if (prompt > 272_000) return 2
+  if (prompt > 200_000) return 4
+  if (prompt === 200_000) return 3
+  return prompt > 100_000 ? 1 : 0
+}

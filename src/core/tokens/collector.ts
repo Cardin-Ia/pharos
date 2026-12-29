@@ -1,3 +1,4 @@
+import type { GrokSession } from './grok'
 import type { UsageBucket, UsageRecord } from './types'
 
 export function localDay(ts: number): string {
@@ -12,6 +13,12 @@ const tokensOf = (r: UsageRecord) => r.input + r.output + r.cacheRead + r.cacheW
 const text = (r: UsageRecord) => `${[r.cacheRead, r.cacheWriteShort, r.cacheWriteLong, r.input, r.reasoning].map((n) => String(n).padStart(16, '0')).join()}\u0000${r.model}\u0000${r.project}\u0000${r.req ?? ''}\u0000${r.fast}`
 /** The finished copy has the most output, then the most of everything else. The date is when the reply first showed up. */
 function better(a: UsageRecord, b: UsageRecord): UsageRecord {
+  if (a.provider === 'gemini' && a.legacy !== b.legacy) {
+    const current = a.legacy ? b : a
+    const old = a.legacy ? a : b
+    return current.project === 'unknown' ? { ...current, project: old.project } : current
+  }
+  if (a.provider === 'grok' && (a.billed === undefined) !== (b.billed === undefined)) return a.billed === undefined ? b : a
   const gap = b.output - a.output || tokensOf(b) - tokensOf(a) || (text(b) < text(a) ? 1 : -1)
   const first = b.ts < a.ts || (b.ts === a.ts && b.project < a.project) ? b : a
   const also = [...new Set([...(a.also ?? []), ...(b.also ?? [])])]
@@ -34,8 +41,19 @@ export class UsageCollector {
   /** By reply, then by request id. Copies without a request id sit under an empty one. */
   private replies = new Map<string, Map<string, UsageRecord>>()
   private forks = new Map<string, UsageRecord>()
+  private grokSessions = new Map<string, GrokSession>()
+  private grokIds = new Set<string>()
   private rows = 0
   private done: UsageRecord[] | null = null
+
+  addGrokSession(session: GrokSession) {
+    if (!this.grokSessions.get(session.id)?.child) this.grokSessions.set(session.id, session)
+    this.done = null
+  }
+
+  get unverifiedGrokSessions() {
+    return [...this.grokIds].filter((id) => !this.grokSessions.has(id)).length
+  }
 
   add(r: UsageRecord) {
     this.rows++
@@ -48,8 +66,11 @@ export class UsageCollector {
     }
     let g = this.replies.get(r.key)
     if (!g) this.replies.set(r.key, (g = new Map()))
-    const prev = g.get(r.req ?? '')
-    g.set(r.req ?? '', prev ? better(prev, r) : r)
+    // A child summary may arrive after both the child and its parent.
+    if (r.grokSession) this.grokIds.add(r.grokSession)
+    const id = r.grokSession ?? r.req ?? ''
+    const prev = g.get(id)
+    g.set(id, prev ? better(prev, r) : r)
   }
 
   addAll(rs: Iterable<UsageRecord>) {
@@ -60,6 +81,17 @@ export class UsageCollector {
     if (this.done) return this.done
     const out = new Map<string, UsageRecord>()
     for (const [key, g] of this.replies) {
+      if (key.startsWith('grok:')) {
+        let best: UsageRecord | undefined
+        for (const [id, r] of g) {
+          const session = this.grokSessions.get(id)
+          if (session?.child) continue
+          const record = session?.cwd ? { ...r, project: session.cwd } : r
+          best = best ? better(best, record) : record
+        }
+        if (best) out.set(key, best)
+        continue
+      }
       const named = [...g.values()].filter((r) => r.req).sort((a, b) => a.output - b.output || (a.req! < b.req! ? -1 : 1))
       const stray = g.get('')
       if (stray && named.length) {
@@ -121,7 +153,7 @@ export class UsageCollector {
     const out = new Map<string, UsageBucket>()
     for (const r of this.settle()) {
       const day = localDay(r.ts)
-      const k = [day, r.provider, r.model, r.project, r.ctx, r.fast ? 1 : 0].join('\u0000')
+      const k = [day, r.provider, r.model, r.project, r.ctx, r.fast ? 1 : 0, r.billed !== undefined].join('\u0000')
       let b = out.get(k)
       if (!b) {
         b = {
@@ -136,7 +168,8 @@ export class UsageCollector {
       b.cacheWriteShort += r.cacheWriteShort
       b.cacheWriteLong += r.cacheWriteLong
       b.reasoning += r.reasoning
-      b.requests++
+      b.requests += r.calls ?? 1
+      if (r.billed !== undefined) b.billed = (b.billed ?? 0) + r.billed
     }
     return [...out.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
   }

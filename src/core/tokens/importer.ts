@@ -11,6 +11,8 @@ export interface ImportResult {
   duplicates: number
   /** Rows inside good files that were cut off or garbled. */
   broken: number
+  /** Bare usage files may include child sessions already counted by a parent. */
+  unverifiedGrokSessions: number
   rejected: { name: string; why: string }[]
 }
 
@@ -20,7 +22,7 @@ export const MOST_BYTES = 4e9
 const words = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
 
 async function readOne(f: File, all: UsageCollector, limit: number): Promise<number> {
-  const log = new LogReader(f.name)
+  const log = new LogReader(f.webkitRelativePath || f.name)
   const text = new TextDecoder()
   const found: UsageRecord[] = []
   // One at a time: a big file holds more rows than a function call can take at once.
@@ -31,7 +33,8 @@ async function readOne(f: File, all: UsageCollector, limit: number): Promise<num
     if (size > limit) throw new Error(`Holds more than ${words(limit)}`)
     keep(log.push(text.decode(bytes, { stream: !last })))
   }
-  const packed = /\.zst$/i.test(f.name) ? new Decompress(take) : null
+  const header = new DataView(await f.slice(0, 4).arrayBuffer())
+  const packed = header.byteLength === 4 && header.getUint32(0, true) === 0xfd2fb528 ? new Decompress(take) : null
   const stream = f.stream().getReader()
   try {
     for (;;) {
@@ -42,8 +45,9 @@ async function readOne(f: File, all: UsageCollector, limit: number): Promise<num
     }
   } finally { void stream.cancel().catch(() => {}) }
   keep(log.end())
-  if (!log.provider) throw new Error('Not a Claude Code or Codex log')
+  if (!log.provider) throw new Error('Not a Claude Code, Codex, Gemini CLI or Grok Build log')
   // Only counted once the whole file has been read, so half a file never slips in.
+  if (log.session) all.addGrokSession(log.session)
   all.addAll(found)
   return log.broken
 }
@@ -60,5 +64,5 @@ export async function importLogs(files: File[], progress: (done: number, name: s
       rejected.push({ name: f.name, why: /^(Holds|Not a)/.test(why) ? why : 'Damaged or not finished' })
     }
   }
-  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, broken, rejected }
+  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, unverifiedGrokSessions: all.unverifiedGrokSessions, broken, rejected }
 }
