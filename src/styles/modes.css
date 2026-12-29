@@ -1,5 +1,6 @@
 /* Minimal */
 .minimal { --gap: clamp(20px, 4vh, 46px); display: grid; align-content: center; gap: var(--gap); min-height: calc(100dvh - var(--demo)); padding: 6vh clamp(20px, 6vw, 110px); }
+.minimal:has(.part-box) { padding-bottom: max(6vh, 84px); }
 .minimal .clock { height: auto; gap: 18px; }
 .minimal .clock-time { font-size: min(25vw, 40vh); }
 .minimal .clock-date { font-size: clamp(1.05rem, 2.1vw, 1.7rem); }
@@ -25,10 +26,10 @@
 .timer-ring { fill: none; stroke-width: 3; }
 .timer-ring circle { stroke: var(--well-2); }
 .timer-ring circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 1s linear; }
-.island-panel { display: grid; gap: 14px; max-height: calc(100dvh - var(--demo) - 28px); overflow: hidden auto; scrollbar-width: none; width: min(440px, calc(100vw - 20px)); padding: 14px 16px 16px; }
+.island-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-height: calc(100dvh - var(--demo) - 28px); overflow: hidden auto; scrollbar-width: none; width: min(440px, calc(100vw - 20px)); padding: 14px 16px 16px; }
 .island-panel > header { display: flex; align-items: center; gap: 10px; }
 .island-panel > header > b { font: 700 1.45rem/1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); }
-.island-panel > header > span { flex: 1; color: var(--dim); font-size: 0.82rem; }
+.island-panel > header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 0.82rem; }
 .island-do { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .island-do button { display: grid; justify-items: center; align-content: center; gap: 6px; height: 66px; border-radius: 18px; background: var(--well); transition: background var(--t); }
 .island-do button:hover { background: var(--well-2); }

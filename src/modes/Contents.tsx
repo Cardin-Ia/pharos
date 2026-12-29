@@ -5,7 +5,7 @@ import { LIMITS } from '../popout/Offer'
 import { popKind, popOut } from '../popout/pops'
 import { BLOCKS, isBlock, isPlace, fitsIn, partsOf, PLACES, single, useContents, type Place, type Size } from '../store/contents'
 import { uid } from '../store/persist'
-import { toast, ui, useUi } from '../store/ui'
+import { ui, useUi } from '../store/ui'
 import { changeMode, redo, undo, useUndo } from '../store/undo'
 import { Icon } from '../ui/Icon'
 import { Button, cx, DesktopBadge, Dialog, IconButton, Segmented } from '../ui/kit'
@@ -39,7 +39,7 @@ export function ContentsSheet() {
   const put1 = (type: string) => {
     const d = infoOf(type)!
     changeMode(`Add ${d.name}`, place, () => add(place, { id: uid(), type, size: 'size' in d ? firstSize(d.size) : 'm' }))
-    toast(`${d.name} added to ${PLACE_INFO[place].it}`, 'good')
+    tell(`${d.name} added to ${PLACE_INFO[place].it}`)
   }
   const has = (x: { name: string; about: string; words?: string }) => q.toLowerCase().split(/\s+/).every((w) => `${x.name} ${x.about} ${x.words ?? ''}`.toLowerCase().includes(w))
   const blocks = Object.keys(BLOCKS).filter((t) => fitsIn(t, place) && !(single(t) && list.some((p) => p.type === t)) && has(infoOf(t)!))
@@ -51,7 +51,7 @@ export function ContentsSheet() {
       <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} aria-disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
       <IconButton label={next.length ? `Redo: ${next.at(-1)!.what}` : 'Nothing to redo'} aria-disabled={!next.length} onClick={redo}><Redo2 size={17} /></IconButton>
       {own && <Button onClick={() => changeMode(`Start over with ${PLACE_INFO[place].it}`, place, () => put(place, undefined))}>Start over</Button>}
-      <span className="grow" /><Button onClick={() => { void popOut(`m:${place}`); close() }}><PictureInPicture2 size={15} /> Pop out</Button><Button tone="main" onClick={close}>Done</Button></>}>
+      <span className="grow" /><Button aria-label="Pop out" onClick={() => { void popOut(`m:${place}`); close() }}><PictureInPicture2 size={15} /><span className="word">Pop out</span></Button><Button tone="main" onClick={close}>Done</Button></>}>
       <div className="place-tabs"><Segmented label="Mode" value={place} set={(p) => ui({ settingsTab: p })} options={PLACES.map((p) => ({ id: p, name: PLACE_INFO[p].name }))} /></div>
       <p className="quiet">{ABOUT[place]}</p>
       <ol className="part-rows">

@@ -5,9 +5,9 @@
 .part-grid > .part-s { grid-column: span 1; grid-row: span 2; }
 .part-grid > .part-l { grid-row: span 5; }
 .part-grid > .part-s:only-child { grid-column: span 2; }
-@container parts (max-width: 270px) { .part-grid > .part-s { grid-column: span 2; } }
-@container parts (min-width: 640px) { .part-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
-@container parts (min-width: 1000px) { .part-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@container parts (max-width: 380px) { .part-grid > .part-s { grid-column: span 2; } }
+@container parts (min-width: 780px) { .part-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
+@container parts (min-width: 1180px) { .part-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 
 /* A window of its own */
 html[data-role='pop'] { background: var(--bg); }
@@ -37,8 +37,8 @@ html[data-role='pop'] { background: var(--bg); }
 .beneath[data-side='right'] { padding-right: 98px; }
 .beneath[data-side='left'] { padding-left: 98px; }
 .beneath[data-side] { padding-top: calc(var(--demo) + 16px); }
-.beneath + .way-back { opacity: 1; bottom: max(16px, env(safe-area-inset-bottom)); }
-.beneath + .way-back :is(.btn, .icon-btn) { background: var(--surface); }
+:is(.beneath, .part-box) ~ .way-back { opacity: 1; }
+:is(.beneath, .part-box) ~ .way-back :is(.btn, .icon-btn) { background: var(--surface); }
 .pop-offer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 16px; padding: 12px 16px; border-radius: var(--r); background: color-mix(in oklab, var(--surface) 88%, transparent); border: max(1px, var(--border)) solid var(--line); }
 .pop-offer > div { display: grid; gap: 2px; flex: 1 1 260px; }
 .pop-offer small { color: var(--dim); max-width: 70ch; }
@@ -58,6 +58,8 @@ html[data-role='pop'] { background: var(--bg); }
 .part-rows .segmented button { min-width: 30px; padding-inline: 8px; }
 .part-rows .icon-btn { flex: none; }
 @media (pointer: coarse) { .part-rows .icon-btn, .pop .icon-btn, .island-panel > header .icon-btn { min-width: 44px; min-height: 44px; } .part-rows .segmented button { min-height: 40px; min-width: 34px; } .part-rows .glyph { display: none; } }
+
+@media (max-width: 520px) { .contents footer .word { display: none; } }
 
 /* What a dock widget opens */
 .dock-fly { position: fixed; z-index: 49; width: 340px; height: 340px; max-width: calc(100vw - 110px); max-height: calc(100dvh - 24px); outline: none; }

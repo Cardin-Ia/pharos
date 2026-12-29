@@ -497,6 +497,7 @@ async function modes() {
   await ph.getByRole('button', { name: 'Change mode' }).first().click(); await ph.getByRole('menuitemradio', { name: /^Island/ }).click(); await ph.locator('.pop-offer').waitFor(); await ph.waitForTimeout(400); await shot(ph, 'phone-island')
   check('on a phone nothing sticks out in island mode', await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await ph.getByRole('button', { name: 'Open it' }).click(); check('on a phone it opens on the page', await ph.locator('dialog.pop-here .island-do').waitFor({ timeout: 8000 }).then(() => true, () => false)); await ph.waitForTimeout(400); await shot(ph, 'phone-pop'); await ph.keyboard.press('Escape')
+  await ph.locator('.island-rest').click(); await ph.waitForTimeout(400); check('and the open island fits the phone', await ph.evaluate(() => { const d = document.querySelector('.island .island-panel'); return d.scrollWidth <= d.clientWidth + 1 })); await shot(ph, 'phone-island-open'); await ph.keyboard.press('Escape')
   await ph.getByRole('button', { name: 'Choose what is in it' }).click(); await ph.locator('dialog.contents').waitFor(); await ph.waitForTimeout(400); await shot(ph, 'phone-contents')
   const small = await ph.locator('dialog.contents').locator('.part-rows button, footer button, .picker button').evaluateAll((l) => l.map((b) => b.getBoundingClientRect()).filter((r) => r.width && (r.height < 39 || r.width < 33)).length)
   check('what is pressed there is big enough for a thumb', small === 0, `${small} too small`)

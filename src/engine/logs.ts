@@ -76,7 +76,7 @@ export async function readFolders(ask: boolean) {
     // A folder that has just been emptied does not wipe what was counted.
     if (!r.replies) { if (ask) toast(files.length ? 'There is no usage in those logs yet.' : 'There are no logs from Claude Code, Codex, Gemini CLI or Grok Build in there.'); return }
     useBulk.setState({ imported: { buckets: r.buckets, files: r.files, at: Date.now(), looseGrok: r.unverifiedGrokSessions } })
-    if (ask) toast(`Read ${r.replies.toLocaleString()} replies from ${r.files} file${r.files === 1 ? '' : 's'}.`, 'good')
+    if (ask) toast(`Read ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'} from ${r.files} file${r.files === 1 ? '' : 's'}.`, 'good')
   } catch (e) { if (ask) toast((e as Error).message, 'bad') } finally { useFolders.setState({ busy: null }) }
 }
 
