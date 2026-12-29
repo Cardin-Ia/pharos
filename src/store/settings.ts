@@ -42,6 +42,8 @@ export interface Settings {
   /** The buddy says nothing by itself until this moment. */
   hushUntil?: number
   sound: { on: boolean; volume: number }
+  /** Which kinds of sounds there are when sounds are on, and the sea during focus. */
+  sounds: { signals: boolean; done: boolean; focus: boolean; deck: boolean; panels: boolean; sea: boolean }
   /** Reminders and timers make a sound even when other sounds are off. */
   ring: boolean
   dnd: boolean
@@ -73,7 +75,7 @@ export const defaults: Settings = {
   performance: 'auto', motion: 'system', depth: '3d', tilt: true, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 }, talk: HABITS, voice: VOICE, lyrics: false, mini: false,
-  sound: { on: false, volume: 0.5 }, ring: true,
+  sound: { on: false, volume: 0.5 }, sounds: { signals: true, done: true, focus: true, deck: true, panels: true, sea: false }, ring: true,
   dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, sources: {}, eventLead: 10, brief: true,
   budget: { on: false, amount: 100, period: 'month' }, prices: [], codexFast: false, focus: { work: 25, short: 5, long: 15 },
   keys: {}, paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',

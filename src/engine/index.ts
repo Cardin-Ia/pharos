@@ -1,6 +1,7 @@
 import { cheer, toast } from '../store/ui'
 import { heldBack, parseWebhook, quietNow, quietSummary } from '../core/notify'
 import { playSound } from '../core/sound'
+import { startCues } from '../sound/cues'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
@@ -292,7 +293,7 @@ function announce(n: Notif) {
   if (n.held) return
   const s = settings()
   const mine = Object.hasOwn(s.sources, n.source) ? s.sources[n.source]!.sound : undefined
-  if (mine !== 'none' && (s.sound.on || (n.own && s.ring))) playSound(mine ? mine : n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'bell' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
+  if (mine !== 'none' && ((s.sound.on && s.sounds.signals) || (n.own && s.ring))) playSound(mine ? mine : n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'shore' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
   platform.notify({ title: n.title, body: n.body, silent: true })
 }
 
@@ -302,6 +303,7 @@ export function startEngine() {
   if (started || platform.role !== 'main') return
   started = true
   watchHere()
+  startCues()
   if (isDemo) seedDemo()
   if (caps.desktop || !navigator.locks) lead()
   else void navigator.locks.request(`${PREFIX}engine`, () => { lead(); return new Promise(() => {}) })
