@@ -3,10 +3,10 @@ import { fold, repeatRules, toICal } from '../src/core/icsout'
 import { parseICal } from '../src/core/ical'
 import type { Reminder, Repeat } from '../src/core/types'
 
-const original = process.env.TZ
+// Taking TZ away again does not bring the old zone back on Windows, so it is named.
+const original = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
 afterEach(() => {
-  if (original === undefined) delete process.env.TZ
-  else process.env.TZ = original
+  process.env.TZ = original
 })
 const lines = (ics: string) => ics.replace(/\r\n[ \t]/g, '').split('\r\n')
 const reminder = (at: number, repeat?: Repeat, more: Partial<Reminder> = {}): Reminder => ({ id: 'r1', title: 'Water the plants', at, priority: 'normal', repeat, ...more })

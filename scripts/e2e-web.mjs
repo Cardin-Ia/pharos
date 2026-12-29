@@ -8,7 +8,8 @@ import { under } from './check-buddy.mjs'
 
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
-const server = await preview({ preview: { port: 4173, strictPort: true }, logLevel: 'error' })
+const PORT = +(process.env.PORT ?? 4173)
+const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' })
 const browser = await chromium.launch()
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
@@ -22,7 +23,7 @@ async function open(options, demo) {
   const p = await c.newPage()
   p.on('pageerror', (e) => problems.push(e.message))
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
-  await p.goto('http://localhost:4173/')
+  await p.goto(`http://localhost:${PORT}/`)
   await p.waitForSelector('.stage')
   return p
 }
@@ -281,7 +282,7 @@ async function days() {
   const c = d.context(); await d.close()
   const e = await c.newPage(); e.on('pageerror', (x) => problems.push(x.message))
   await e.clock.install({ time: Date.now() + 20 * 60e3 })
-  await e.goto('http://localhost:4173/')
+  await e.goto(`http://localhost:${PORT}/`)
   check('a reminder that was missed is there when it opens', await e.getByText('water the plants').first().waitFor({ timeout: 6000 }).then(() => true, () => false))
   check('and pops up as a card', await e.locator('.arrival').filter({ hasText: 'water the plants' }).first().waitFor({ timeout: 6000 }).then(() => true, () => false))
   await shot(e, 'missed')

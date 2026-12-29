@@ -9,6 +9,7 @@ import type { Deadline, Deck, DoneEntry, Note, Reminder, Rule, Task } from '../c
 import { caps, platform } from '../platform'
 import { say } from '../platform/channel'
 import { PREFIX } from '../platform/storage'
+import { keepFeedsRight } from '../engine/feeds'
 import { dropMedia } from '../backgrounds/media'
 import { BackupFailed, importSaved } from '../store/backup'
 import { useData, type FocusEntry } from '../store/data'
@@ -237,10 +238,10 @@ export async function importFile() {
       code: plan.left.length ? `Not coming along, because they could not be used here:\n${plan.left.join('\n')}` : undefined,
     })
     if (!ok) return
-    try { await commitImport(plan) } catch (e) {
+    try { await keepFeedsRight(() => commitImport(plan)) } catch (e) {
       if (!(e instanceof BackupFailed)) throw e
       if (plan.replaces.length && !(await confirmBox({ title: 'Go on without a backup?', body: `No backup could be made here, so your ${listed(plan.replaces)} would be gone for good. Export a copy first if you want to keep those.`, yes: 'Bring it in anyway', danger: true }))) return
-      await commitImport(plan, false)
+      await keepFeedsRight(() => commitImport(plan, false))
     }
     toast(`Brought in ${listed(plan.has)}.`, 'good')
     if (plan.deck && allActions(useDeck.getState()).some((a) => !isTrusted(a) && (caps.commands || !needsDesktop(a)))) ui({ sheet: 'review' })
