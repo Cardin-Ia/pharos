@@ -422,6 +422,24 @@ describe('reading by content', () => {
     expect(new Set(r.buckets.map((b) => b.provider))).toEqual(new Set(['codex', 'gemini']))
   })
 
+  it.each([null, 'claude'] as const)('keeps the good rows after a damaged first one (provider %s)', (provider) => {
+    const reply = (id: string) => JSON.stringify({ type: 'assistant', sessionId: 's', cwd: '/w', timestamp: '2026-12-01T10:00:00Z', requestId: 'r' + id, message: { id, model: 'claude-opus-5-6', usage: { input_tokens: 10, output_tokens: 5 } } })
+    const log = new LogReader('a.jsonl', provider)
+    const all = new UsageCollector()
+    all.addAll(log.push(`{"type":"user","mess\n${reply('a')}\n{"type":"assist\n${reply('b')}\n`))
+    all.addAll(log.end())
+    expect(all.size).toBe(2)
+    expect(log.provider).toBe('claude')
+    expect(log.broken).toBeGreaterThan(0)
+  })
+
+  it('does not take back a Gemini charge when a later copy has no counts', () => {
+    const m = { id: 'm', type: 'gemini', timestamp: '2026-12-01T10:00:00Z', model: 'gemini-3.8-flash' }
+    const log = new LogReader('x/chats/session-1.jsonl')
+    log.push([{ sessionId: 's', projectHash: 'h' }, { ...m, tokens: { input: 10, output: 5 } }, { ...m, content: 'edited' }].map((x) => JSON.stringify(x)).join('\n'))
+    expect(log.end().map((r) => [r.input, r.output])).toEqual([[10, 5]])
+  })
+
   it('uses Grok summaries even when the browser supplies no folder names', async () => {
     const parent = walk(extra).find((f) => f.endsWith(join('parent', 'usage.json')))!
     const usage = new File([read(parent)], 'usage.json')

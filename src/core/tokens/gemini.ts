@@ -33,6 +33,8 @@ export class GeminiParser {
   private message(m: any, legacy: boolean) {
     if (m?.type !== 'gemini' || typeof m.id !== 'string' || !m.id) return
     const u = m.tokens
+    // A copy that says nothing about counts does not take back what was billed.
+    if (u === undefined) return
     if (!u) { this.messages.delete(m.id); return }
     const ts = typeof m.timestamp === 'string' ? Date.parse(m.timestamp) : NaN
     if (!Number.isFinite(ts)) { this.bad++; return }

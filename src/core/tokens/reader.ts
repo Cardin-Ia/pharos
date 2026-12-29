@@ -37,6 +37,8 @@ export class LogReader {
   private n = 0
   private early: string[] = []
   private whole?: string[]
+  /** Set once a file has shown that it holds one object per line. */
+  private rows = false
   private codex: CodexParser
   private gemini: GeminiParser
 
@@ -61,19 +63,35 @@ export class LogReader {
       const text = this.whole.join('')
       const row = parse(text)
       this.whole = undefined
-      if (!row) { this.lost++; this.provider = null; return [] }
+      if (!row) return this.perLine(text.split('\n'))
       this.provider ??= providerOf(row)
       if (this.provider) last = this.read(text, row)
     }
     return [...last, ...this.codex.end(), ...this.gemini.end()]
   }
 
+  /** The first line was damaged, not the start of one big object. Everything after it still counts. */
+  private perLine(lines: string[]): UsageRecord[] {
+    this.whole = undefined
+    this.rows = true
+    this.lost++
+    const out = lines.slice(1).flatMap((l) => this.line(l))
+    // Without one good row there is no telling whose log this is.
+    if (!this.n) this.provider = null
+    return out
+  }
+
   private line(l: string): UsageRecord[] {
-    if (this.whole) { this.whole.push(l, '\n'); return [] }
+    if (this.whole) {
+      // Lines inside a spread-out object are indented, so a full object at the very start of a line is a row.
+      if (l.startsWith('{') && parse(l) !== undefined) return this.perLine([...this.whole.join('').split('\n').slice(0, -1), l])
+      this.whole.push(l, '\n')
+      return []
+    }
     if (this.provider && this.n) return this.read(l)
     if (!l.trim()) return []
     const row = parse(l)
-    if (l.trimStart().startsWith('{') && row === undefined) {
+    if (!this.rows && l.trimStart().startsWith('{') && row === undefined) {
       this.whole = [l, '\n']
       return []
     }
