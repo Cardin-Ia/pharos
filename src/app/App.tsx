@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { setMode } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
 import { Dock } from '../modes/Dock'
+import { Tray } from '../modes/Tray'
 import { DeckMode } from '../modes/DeckMode'
 import { Island } from '../modes/Island'
 import { Minimal } from '../modes/Minimal'
@@ -81,6 +82,10 @@ function Main() {
   useKeys()
   useTitle()
   useEffect(() => platform.on('mode', (m) => setMode(m)), [])
+  // The desktop side opens and closes its own windows, so it has to know how this one is set.
+  const dock = useSettings((s) => s.dockSide)
+  useEffect(() => platform.floating({ buddy, dock }), [buddy, dock])
+  useEffect(() => { void platform.setMode(settings().mode) }, [])
   useEffect(() => platform.on('hotkey', (id) => { if (id === '@palette') ui({ palette: true }) }), [])
   // The desktop app shows the island and the dock in windows of their own, so there this window keeps the dashboard.
   const view = caps.desktop && (mode === 'island' || mode === 'dock' || mode === 'tray') ? 'dashboard' : mode
@@ -113,6 +118,7 @@ export function App() {
         {role === 'main' && <Main />}
         {role === 'island' && <Island />}
         {role === 'dock' && <Dock />}
+        {role === 'tray' && <Tray />}
         {role === 'buddy' && <Suspense><Buddy /></Suspense>}
       </MotionConfig>
     </LookNow>

@@ -201,6 +201,9 @@ export function lead() {
     void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey && isTrusted(a)).map((a) => ({ id: a.id, keys: a.hotkey! }))])
       .then((bad) => { if (bad.length) toast(`Another app already uses ${bad.join(', ')}.`, 'bad') })
   }
+  const approvals = () => platform.deck.sync(allActions(useDeck.getState()))
+  approvals()
+  useDeck.subscribe(approvals)
   keys()
   const sign = () => JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => [a.id, a.hotkey, isTrusted(a)])])
   let sig = sign()

@@ -49,6 +49,8 @@ export interface Platform {
   /** Forgets every stored key, and on desktop every approval and paired phone too. */
   erase(): Promise<void>
   setMode(mode: Mode): Promise<void>
+  /** What the windows outside the page should look like: whether a buddy floats, and which edge the dock sits on. */
+  floating(state: { buddy: boolean; dock: 'left' | 'right' }): void
   /** Secret values go in and never come back out. */
   secrets: {
     set(name: SecretName, value: string, remember?: boolean): Promise<Result<true>>
@@ -59,6 +61,8 @@ export interface Platform {
     /** Asks the person, outside the page, to approve what an action does. */
     approve(action: Action): Promise<boolean>
     approvals(): Promise<Record<string, string>>
+    /** The deck as it is now. An approval for a button that changed or went away ends here. */
+    sync(actions: Action[]): void
     begin(actionId: string): Promise<Result<string>>
     runStep(run: string, index: number): Promise<Result<string>>
   }

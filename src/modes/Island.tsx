@@ -95,14 +95,14 @@ function Rest({ open }: { open: () => void }) {
   )
 }
 
-function Panel({ close }: { close: () => void }) {
+export function Panel({ close }: { close: () => void }) {
   const { now, list, timer } = useNext(2)
   const { clock24, dnd, focus } = useSettings()
   const { startTimer, pauseTimer, resumeTimer, stopTimer } = useData()
   const deck = useDeck()
   const keys = (deck.boards[deck.pages[0]!]?.slots ?? []).filter((s) => s.kind === 'action' && isTrusted(s.action) && (caps.commands || !needsDesktop(s.action))).slice(0, 5)
-  // In the desktop app the palette and the dashboard live in the main window, so the island asks for that window.
-  const inMain = (fn: () => void) => () => { close(); if (platform.role === 'island') platform.win('show'); else fn() }
+  // In the desktop app the palette and the dashboard live in the main window, so the island and the tray ask for that window.
+  const inMain = (fn: () => void) => () => { if (platform.role !== 'main') platform.win('show'); else fn(); close() }
   return (
     <div className="island-panel" role="dialog" aria-label="Pharos">
       <header><Mark size={24} /><b>{timeOf(now, clock24)}</b><span>{new Date(now).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span><IconButton label="Close" onClick={close}><X size={16} /></IconButton></header>
@@ -111,7 +111,7 @@ function Panel({ close }: { close: () => void }) {
           ? <><button type="button" className="on" onClick={timer.running ? pauseTimer : resumeTimer}>{timer.running ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}<small>{timer.text}</small></button><button type="button" onClick={stopTimer}><Square size={17} aria-hidden /><small>Stop</small></button></>
           : <button type="button" onClick={() => startTimer(focus.work, 'work')}><TimerIcon size={18} aria-hidden /><small>{focus.work} min</small></button>}
         <button type="button" aria-pressed={dnd} className={cx(dnd && 'on')} onClick={() => toggleDnd('toggle')}>{dnd ? <BellOff size={18} aria-hidden /> : <Bell size={18} aria-hidden />}<small>{dnd ? 'Quiet' : 'Sound'}</small></button>
-        {platform.role !== 'island' && <button type="button" onClick={inMain(() => ui({ palette: true }))}><Command size={18} aria-hidden /><small>Commands</small></button>}
+        {platform.role === 'main' && <button type="button" onClick={inMain(() => ui({ palette: true }))}><Command size={18} aria-hidden /><small>Commands</small></button>}
         <button type="button" onClick={inMain(() => setMode('dashboard'))}><LayoutDashboard size={18} aria-hidden /><small>Dashboard</small></button>
       </div>
       {list.length > 0 && <ul className="island-list">{list.map((x) => <li key={x.id}><b>{x.title}</b><small>{x.when}</small></li>)}</ul>}

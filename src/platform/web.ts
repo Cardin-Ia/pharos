@@ -21,6 +21,7 @@ export function webPlatform(role: Role = 'main'): Platform {
     os: 'web', role, caps,
     openUrl: (url) => { const u = safeUrl(url); if (u) window.open(u, '_blank', 'noopener,noreferrer') },
     setMode: async () => {},
+    floating: () => {},
     erase: async () => { for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (k.startsWith(KEY)) s.removeItem(k) },
     secrets: {
       set: async (n, v, remember) => {
@@ -30,7 +31,7 @@ export function webPlatform(role: Role = 'main'): Platform {
       clear: async (n) => { sessionStorage.removeItem(KEY + n); localStorage.removeItem(KEY + n) },
       present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, xaiManagement: false, gmail: false }),
     },
-    deck: { approve: async () => true, approvals: async () => ({}), begin: () => no(), runStep: () => no() },
+    deck: { approve: async () => true, approvals: async () => ({}), sync: () => {}, begin: () => no(), runStep: () => no() },
     request: async (s) => {
       try {
         const r = await fetch(s.url, { method: s.method, headers: fillHeaders(s.headers, read), body: s.method === 'GET' ? undefined : s.body, signal: AbortSignal.timeout(20_000) })
