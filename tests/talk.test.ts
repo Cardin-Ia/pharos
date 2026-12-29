@@ -14,7 +14,7 @@ async function app() {
   }
   await a.persist.ready()
   a.settings.getState().set({ welcomed: true, quiet: { enabled: false, from: 0, to: 0 } })
-  a.data.getState().addTask({ title: 'Essay', due: at(17).getTime() })
+  a.data.getState().addTask('Essay', at(17).getTime())
   return a
 }
 type App = Awaited<ReturnType<typeof app>>

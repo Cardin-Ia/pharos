@@ -3,6 +3,7 @@ import { alone } from '../backgrounds/pace'
 import { quietNow } from '../core/notify'
 import type { Notif } from '../core/types'
 import { clockText } from '../core/when'
+import { platform } from '../platform'
 import { hush, unhush, useAsked, useBuddy } from '../store/buddy'
 import { useData } from '../store/data'
 import { activeProfile, useLayout, type WidgetType } from '../store/layout'
@@ -61,8 +62,8 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   const onKeys = useCallback(() => !!card.current?.querySelector(':focus-visible'), [card])
   const close = useCallback(() => { if (onKeys()) card.current!.parentElement?.querySelector<HTMLElement>('.buddy-touch')?.focus(); script.current = null; setWords(null); now.current.body.done(); theVoice().stop() }, [card, onKeys])
 
-  /** For a widget that is on another page or further down. It never scrolls there by itself. */
-  const lead = useCallback((w?: WidgetType): Choice[] => (w && !widgetInSight(w) && onLayout(w) ? [{ id: 'show', label: 'Show me', run: () => { if (reveal(w)) setTimeout(() => now.current.body.show(w), 700) } }] : []), [])
+  /** For a widget that is on another page or further down. It never scrolls there by itself. A buddy in a window of its own has no widgets around it. */
+  const lead = useCallback((w?: WidgetType): Choice[] => (w && platform.role !== 'buddy' && !widgetInSight(w) && onLayout(w) ? [{ id: 'show', label: 'Show me', run: () => { if (reveal(w)) setTimeout(() => now.current.body.show(w), 700) } }] : []), [])
   /** The next line of the briefing, or the end of it. */
   const next = useCallback(() => {
     const s = script.current
