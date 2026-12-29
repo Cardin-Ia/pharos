@@ -5,6 +5,7 @@ import { SignalList } from '../ui/Signals'
 import { caps } from '../platform'
 import { Clock, Deadlines, Focus, Notes, Streak, Tasks, Weather } from './basic'
 import { Calendar, GitHub, Inbox, Media, Stats } from './feeds'
+import { Reminders } from './reminders'
 import { Tokens } from './tokens'
 
 export interface WidgetDef {
@@ -38,6 +39,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
   media: { name: 'Now playing', icon: 'music', about: 'See and control your music', size: { w: 4, h: 3 }, desktop: true, view: Media },
   deck: { name: 'Shortcuts deck', icon: 'layout-grid', about: 'Your buttons and macros', size: { w: 4, h: 4 }, view: () => createElement(DeckGrid) },
   signals: { name: 'Signals', icon: 'bell', about: 'The notification list, always open', size: { w: 4, h: 6 }, view: () => createElement(SignalList) },
+  reminders: { name: 'Reminders', icon: 'alarm-clock', about: 'What is going to ring, once or again and again', size: { w: 4, h: 4 }, view: Reminders },
   streak: { name: 'Focus streak', icon: 'flame', about: 'Five weeks of focus at a glance', size: { w: 3, h: 3 }, view: Streak },
 }
 export const onlyDesktop = (t: WidgetType) => !!WIDGETS[t].desktop && !caps.desktop

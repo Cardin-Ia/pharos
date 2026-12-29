@@ -4,9 +4,11 @@ import { playSound } from '../core/sound'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
+import { nextTime } from '../core/repeat'
 import type { NewNotif, Notif, Reminder } from '../core/types'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
+import { dueWordsAt } from '../core/when'
 import { useBulk, useData, type Timer } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { onSaveFailed, transact } from '../store/persist'
@@ -16,6 +18,7 @@ import { settings, useSettings } from '../store/settings'
 import { seedDemo } from './demo'
 import { refresh } from './feeds'
 import { runAction } from './run'
+import { checkRules, watchRules } from './rules'
 import { allActions } from '../core/actions'
 import { findTheme } from '../theme/themes'
 
@@ -73,13 +76,32 @@ export async function checkTimer(now: number) {
   if (done === 'work') cheer()
 }
 
-async function checkReminders(now: number) {
+/** Later than this, a reminder came due while nothing was open to ring it. */
+const MISSED = 5 * 60e3
+const FEW = 2
+/** Rings what is due and moves repeats on. After a long absence many can be due at once: those become one signal, with each of them on the list. */
+export async function checkReminders(now: number) {
   const due = (r: Reminder) => !r.firedAt && r.at <= now
   if (!useData.getState().reminders.some(due)) return
   await transact([useData, useNotifs], (d, n) => {
+    const of = (r: Reminder) => (r.before?.kind === 'task' ? d.tasks.find((t) => t.id === r.before!.id) : d.deadlines.find((x) => x.id === r.before?.id))
+    // Nothing to remind of once the thing itself is done.
+    const over = (r: Reminder) => { const x = r.before && of(r); return !!r.before && (!x || ('done' in x ? x.done : !!x.doneAt)) }
+    const ring = d.reminders.filter((r) => due(r) && !over(r))
+    const missed = ring.filter((r) => now - r.at > MISSED)
+    const many = missed.length > FEW
     let next: Pick<typeof n, 'list' | 'sent'> = n
-    for (const r of d.reminders.filter(due)) next = land(next, fresh({ title: r.title, body: now - r.at > 5 * 60e3 ? `Was due at ${clock(r.at)}` : undefined, source: 'Reminders', kind: 'info', priority: r.priority, own: true }, now), now) ?? next
-    return [[{ reminders: d.reminders.map((r) => (due(r) ? { ...r, firedAt: now } : r)) }, { list: next.list, sent: next.sent }], null]
+    for (const r of ring) {
+      const x = r.before && of(r)
+      const at = x && ('at' in x ? x.at : x.due)
+      const late = missed.includes(r) ? `Was due ${dueWordsAt(r.at, now, { h24: settings().clock24 })}, while Pharos was closed.` : undefined
+      const say = fresh({ title: at ? `${r.title} ${dueWords(at, now)}` : r.title, body: late, source: 'Reminders', kind: 'info', priority: r.priority, own: true, about: r.before ? { kind: r.before.kind, id: r.before.id } : { kind: 'reminder', id: r.id }, ...(late && many && { held: 'away' as const }) }, now)
+      next = land(next, say, now) ?? next
+    }
+    if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
+    // What rang long ago has served its purpose. A repeat goes to its next time ahead, however many were missed.
+    const reminders = d.reminders.filter((r) => !r.firedAt || now - r.firedAt < 30 * 86400e3).map((r) => (!due(r) ? r : r.repeat ? { ...r, at: nextTime(r.at, r.repeat, now) } : { ...r, firedAt: now }))
+    return [[{ reminders: reminders.sort((a, b) => a.at - b.at) }, { list: next.list, sent: next.sent }], null]
   })
 }
 
@@ -87,15 +109,16 @@ function checkDue(now: number) {
   const d = useData.getState()
   const steps = [[86400e3, 'normal'], [3600e3, 'high'], [0, 'urgent']] as const
   for (const x of d.deadlines) {
+    if (x.doneAt) continue
     const left = x.at - now
     // Only the closest step fires, and nothing that ended long ago.
     const hit = [...steps].reverse().find(([ms]) => left <= ms)
     if (hit && left > -3600e3) {
-      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}` })
+      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}`, about: { kind: 'deadline', id: x.id } })
     }
   }
   for (const t of d.tasks) {
-    if (!t.done && t.due && t.due <= now && now - t.due < 3600e3) notify({ title: t.title, body: t.dueDay ? 'This task is due today.' : 'This task is due.', source: 'Tasks', kind: 'info', priority: 'high', own: !t.dueDay, dedupeKey: `task:${t.id}:${t.due}` })
+    if (!t.done && t.due && t.due <= now && now - t.due < 3600e3) notify({ title: t.title, body: t.dueDay ? 'This task is due today.' : 'This task is due.', source: 'Tasks', kind: 'info', priority: 'high', own: !t.dueDay, about: { kind: 'task', id: t.id }, dedupeKey: `task:${t.id}:${t.due}` })
   }
 }
 
@@ -133,7 +156,7 @@ export function briefText(now = new Date()): string {
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
   const ev = (useLive.getState().calendar.data?.events ?? []).filter((e) => e.start >= now.getTime() && e.start < end)
   const open = d.tasks.filter((t) => !t.done)
-  const next = d.deadlines.find((x) => x.at > now.getTime())
+  const next = d.deadlines.find((x) => !x.doneAt && x.at > now.getTime())
   const parts: string[] = []
   if (ev.length) parts.push(`${ev.length} event${ev.length > 1 ? 's' : ''}, first at ${clock(ev[0]!.start)}`)
   if (open.length) parts.push(`${open.length} open task${open.length > 1 ? 's' : ''}`)
@@ -185,6 +208,7 @@ function tick() {
   void checkHeld(now).catch(trouble)
   checkDue(now)
   checkEvents(now)
+  checkRules(now)
 }
 
 async function slow() {
@@ -205,7 +229,7 @@ function tellPhones() {
   const { timer, deadlines } = useData.getState()
   const now = Date.now()
   const c = findTheme(s.theme, s.customThemes).colors
-  const next = [...(useLive.getState().calendar.data?.events ?? []).filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...deadlines.filter((d) => d.at > now)].sort((a, b) => a.at - b.at)[0]
+  const next = [...(useLive.getState().calendar.data?.events ?? []).filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...deadlines.filter((d) => !d.doneAt && d.at > now)].sort((a, b) => a.at - b.at)[0]
   platform.phone.publish({
     buttons: allActions(useDeck.getState()).filter((a) => a.phone && isTrusted(a)).map(({ id, label, icon, color }) => ({ id, label, icon, color, phone: true })),
     time24: s.clock24, theme: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent },
@@ -219,6 +243,7 @@ function tellPhones() {
 export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
   onArrival(announce)
+  watchRules()
   tick()
   void slow().catch(trouble)
   setInterval(tick, 1000)
@@ -254,7 +279,8 @@ export function lead() {
 function announce(n: Notif) {
   if (n.held) return
   const s = settings()
-  if (s.sound.on || (n.own && s.ring)) playSound(n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'bell' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
+  const mine = Object.hasOwn(s.sources, n.source) ? s.sources[n.source]!.sound : undefined
+  if (mine !== 'none' && (s.sound.on || (n.own && s.ring))) playSound(mine ? mine : n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'bell' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
   platform.notify({ title: n.title, body: n.body, silent: true })
 }
 

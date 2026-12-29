@@ -56,10 +56,12 @@ function Pages() {
 
 export function ModeMenu({ className }: { className?: string }) {
   const mode = useSettings((s) => s.mode)
-  return <Menu className={className} label="Change mode" trigger={<LayoutGrid size={18} />} items={MODES.map((m) => ({
+  return <Menu className={className} label="Change mode" trigger={<LayoutGrid size={18} />} items={[...MODES.map((m) => ({
     key: m.id, label: <span className="two-line"><b>{m.name}</b><small>{m.about}</small></span>, icon: <Icon name={m.icon} size={16} />, checked: m.id === mode, disabled: m.id === 'tray' && !caps.tray,
     note: m.id === 'tray' && !caps.tray ? 'Desktop app' : undefined, run: () => setMode(m.id),
-  }))} />
+  })), 'line' as const,
+  { key: 'numbers', label: <span className="two-line"><b>Statistics</b><small>Your year, and each week in review</small></span>, icon: <Icon name="chart-column" size={16} />, run: () => ui({ sheet: 'numbers' }) },
+  { key: 'rules', label: <span className="two-line"><b>Rules</b><small>When this happens, do that</small></span>, icon: <Icon name="zap" size={16} />, run: () => ui({ sheet: 'rules' }) }]} />
 }
 
 function SignalButton() {

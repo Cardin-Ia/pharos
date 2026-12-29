@@ -12,21 +12,26 @@ import type { Account, DesktopSettings, PhoneInfo } from '../platform/types'
 import { useBulk, useData } from '../store/data'
 import type { FeedName } from '../store/live'
 import { settled } from '../store/persist'
+import { useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { confirmBox, toast, ui, useUi } from '../store/ui'
+import { KEYS, keyFor, keyFrom, keyText, pressed, taken, type KeyId } from '../core/keys'
+import { repeatAt } from '../core/repeat'
+import { leadText } from './remind'
 import { HotkeyInput } from './DeckEditor'
 import { eraseAll, exportFile, importFile } from './io'
 import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
 import { testSignal } from './Palette'
+import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 
-const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
+const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
 
 export function SettingsSheet() {
   const open = useUi((s) => s.sheet === 'settings')
   const tab = useUi((s) => s.settingsTab)
   if (!open) return null
-  const V = { general: General, alerts: Alerts, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
+  const V = { general: General, alerts: Alerts, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Settings" className="wide settings">
       <nav className="tabs" aria-label="Settings sections">{TABS.map(([id, name]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => ui({ settingsTab: id })}>{name}</button>)}</nav>
@@ -74,6 +79,57 @@ function General() {
   )
 }
 
+/** The keys inside Pharos, each one free to change. */
+function Keys() {
+  const s = useSettings()
+  const [rec, setRec] = useState<KeyId | null>(null)
+  const mac = platform.os === 'darwin' || /Mac|iPhone|iPad/.test(navigator.platform)
+  const ids = Object.keys(KEYS) as KeyId[]
+  useEffect(() => {
+    if (!rec) return
+    const on = (e: KeyboardEvent) => {
+      const k = pressed(e)
+      if (!k) return
+      e.preventDefault(); e.stopPropagation()
+      if (k === 'escape') { setRec(null); return }
+      if (k === 'backspace' || k === 'delete') { s.set({ keys: { ...s.keys, [rec]: '' } }); setRec(null); return }
+      const other = keyFrom(k, s.keys)
+      if (taken(k)) { toast(`${keyText(k, mac)} already means something here or in the browser. Pick another one.`, 'bad'); return }
+      if (other && other !== rec) { toast(`${keyText(k, mac)} is already for "${KEYS[other].name}".`, 'bad'); return }
+      s.set({ keys: { ...s.keys, [rec]: k } }); setRec(null)
+    }
+    addEventListener('keydown', on, true)
+    return () => removeEventListener('keydown', on, true)
+  }, [rec, s, mac])
+  return (
+    <>
+      <p className="fine">These work while Pharos is in front. Press one to change it, then the new key. Backspace switches it off. Numbers go to a page, and Escape closes things.</p>
+      {ids.map((id) => { const k = keyFor(id, s.keys); return <Row key={id} title={KEYS[id].name}><Button small aria-pressed={rec === id} onClick={() => setRec(rec === id ? null : id)}>{rec === id ? 'Press a key' : k ? keyText(k, mac) : 'Off'}</Button></Row> })}
+      {Object.keys(s.keys).length > 0 && <Button small onClick={() => s.set({ keys: {} })}>Put them all back</Button>}
+      <Row title="Keys that work everywhere" hint="Global hotkeys work while other apps are in front. They are in Desktop, and on each deck button." />
+    </>
+  )
+}
+
+/** One line for each place signals come from: mute it, or give it a sound you know it by. */
+function Sources() {
+  const s = useSettings()
+  const list = useNotifs((x) => x.list)
+  const own = new Set(['Reminders', 'Focus'])
+  const names = [...new Set(['Reminders', 'Focus', 'Tasks', 'Deadlines', 'Calendar', 'GitHub', 'Inbox', 'Webhook', 'Tokens', 'Rules', ...list.map((n) => n.source), ...Object.keys(s.sources)])].slice(0, 40)
+  return (
+    <details className="sources"><summary>Sound and mute for each source</summary>
+      <ul className="plain">{names.map((n) => {
+        const mine = Object.hasOwn(s.sources, n) ? s.sources[n]! : {}
+        return (
+          <li key={n}><span><b>{n}</b>{mine.mute && <small>Muted. Still on the list</small>}{own.has(n) && <small>You set these yourself, so they always come through</small>}</span>
+            <select aria-label={`Sound for ${n}`} value={mine.sound ?? ''} onChange={(e) => { const v = e.target.value; setSource(n, { sound: v || undefined }); if (v && v !== 'none') playSound(v, s.sound.volume) }}><option value="">Usual sound</option><option value="none">No sound</option>{Object.entries(SOUNDS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select>
+            {!own.has(n) && <Switch label={`Mute ${n}`} on={!!mine.mute} set={(mute) => setSource(n, { mute })} />}</li>
+        )
+      })}</ul></details>
+  )
+}
+
 function Alerts() {
   const s = useSettings()
   const { reminders, removeReminder } = useData()
@@ -85,11 +141,11 @@ function Alerts() {
       <Row title="Let urgent signals through" hint="Even during quiet hours and do not disturb."><Switch label="Let urgent signals through" on={s.urgentBreaksThrough} set={(urgentBreaksThrough) => s.set({ urgentBreaksThrough })} /></Row>
       <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
       <Row title="Sound for reminders and timers" hint="Rings even when other sounds are off. A browser only allows sound after you have clicked on the page once."><Switch label="Sound for reminders and timers" on={s.ring} set={(ring) => { s.set({ ring }); if (ring) playSound('bell', s.sound.volume) }} /></Row>
-      <Row title="Hear them" wide><span className="chips">{Object.entries(SOUNDS).map(([k, v]) => <Button small key={k} onClick={() => playSound(k, s.sound.volume)}>{v.name}</Button>)}</span></Row>
+      <Sources />
       <Row title="Warn me before events" hint="Minutes ahead of each calendar event."><Slider label="Minutes before events" min={0} max={60} step={5} value={s.eventLead} show={(v) => `${v} min`} set={(eventLead) => s.set({ eventLead })} /></Row>
       <Row title="First light" hint="One quiet summary of your day each morning."><Switch label="First light" on={s.brief} set={(brief) => s.set({ brief })} /></Row>
       <Row title="Try it" wide><span className="chips">{(['low', 'normal', 'high', 'urgent'] as const).map((p) => <Button small key={p} onClick={() => { ui({ sheet: 'none' }); testSignal(p) }}>{p[0]!.toUpperCase() + p.slice(1)}</Button>)}</span></Row>
-      <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{dueText(r.at, Date.now(), { h24: s.clock24 })}{quietNow(s, new Date(r.at)) && '. During quiet hours, and it will still ring'}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>
+      <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{dueText(r.at, Date.now(), { h24: s.clock24 })}{r.repeat ? `, ${repeatAt(r.repeat, r.at, s.clock24)}` : r.before ? `, ${leadText(r.before.ms)}` : ''}{quietNow(s, new Date(r.at)) && '. During quiet hours, and it will still ring'}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>
     </>
   )
 }

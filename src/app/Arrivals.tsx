@@ -7,6 +7,7 @@ import { useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { useArrivals } from '../ui/Beam'
 import { cx, IconButton, Menu } from '../ui/kit'
+import { Deals } from '../ui/deal'
 import { KIND_ICON, snoozeItems } from '../ui/Signals'
 
 /** What a signal looks like when it lands. The buddy, the island and the corner stack all show this same card. */
@@ -15,7 +16,7 @@ export function Arrival({ n, done }: { n: Notif; done: () => void }) {
   return (
     <div className={cx('arrival', n.priority)}>
       <span className="glyph" aria-hidden>{KIND_ICON[n.kind]}</span>
-      <div className="arrival-words"><b>{n.title}</b>{n.body && <p>{n.body}</p>}<small>{n.priority === 'urgent' ? 'Urgent, from ' : ''}{n.source}</small></div>
+      <div className="arrival-words"><b>{n.title}</b>{n.body && <p>{n.body}</p>}<small>{n.priority === 'urgent' ? 'Urgent, from ' : ''}{n.source}</small><Deals n={n} done={done} /></div>
       <div className="arrival-do">
         {n.url && <IconButton label="Open link" onClick={() => { platform.openUrl(n.url!); dismiss([n.id]); done() }}><ArrowUpRight size={16} /></IconButton>}
         <Menu label="Snooze" trigger={<AlarmClock size={16} />} items={snoozeItems(n).map((x) => ({ ...x, run: () => { x.run(); done() } }))} />

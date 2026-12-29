@@ -1,5 +1,5 @@
 import {
-  Anchor, AppWindow, Archive, Bell, BellOff, BookOpen, Briefcase, Bug, Calendar, Camera, ChartColumn, Check, Clock, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain,
+  AlarmClock, Anchor, AppWindow, Calculator, CalendarCheck, Archive, Bell, BellOff, BookOpen, Briefcase, Bug, Calendar, Camera, ChartColumn, Check, Clock, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain,
   CloudSnow, CloudSun, Code, Coffee, Compass, Cpu, Database, Dumbbell, File, Flag, Flame, Folder, Gamepad2, GitBranch, Globe, GraduationCap, Headphones, Heart, House, Inbox,
   Image, Info, Key, Lamp, Landmark, Laptop, LayoutGrid, Lightbulb, Link, ListChecks, Lock, Mail, Map as MapIcon, MessageCircle, Mic, Monitor, Moon, Music, Palette, Phone,
   Play, Plug, Power, Printer, Radar, Rocket, Send, Server, Settings, Share2, ShoppingCart, Smartphone, Sofa, Sparkles, Star, StickyNote, Sun, Target, Terminal, Timer,
@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 
 export const ICONS: Record<string, LucideIcon> = {
-  zap: Zap, anchor: Anchor, terminal: Terminal, code: Code, 'git-branch': GitBranch, bug: Bug, database: Database, server: Server, cpu: Cpu, globe: Globe, link: Link, 'app-window': AppWindow,
+  zap: Zap, anchor: Anchor, 'alarm-clock': AlarmClock, calculator: Calculator, 'calendar-check': CalendarCheck, terminal: Terminal, code: Code, 'git-branch': GitBranch, bug: Bug, database: Database, server: Server, cpu: Cpu, globe: Globe, link: Link, 'app-window': AppWindow,
   laptop: Laptop, monitor: Monitor, smartphone: Smartphone, folder: Folder, file: File, archive: Archive, 'book-open': BookOpen, 'graduation-cap': GraduationCap, briefcase: Briefcase,
   calendar: Calendar, clock: Clock, timer: Timer, target: Target, 'list-checks': ListChecks, 'sticky-note': StickyNote, mail: Mail, inbox: Inbox, 'message-circle': MessageCircle, send: Send,
   phone: Phone, video: Video, mic: Mic, camera: Camera, image: Image, music: Music, headphones: Headphones, 'volume-2': Volume2, play: Play, bell: Bell, 'bell-off': BellOff,

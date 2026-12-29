@@ -1,0 +1,44 @@
+import { Plus, X } from 'lucide-react'
+import { useState } from 'react'
+import { parseCapture, parseWhen } from '../core/capture'
+import { ringsAnyway } from '../core/notify'
+import { repeatAt } from '../core/repeat'
+import { dueText } from '../core/when'
+import { useData } from '../store/data'
+import { useSettings } from '../store/settings'
+import { toast } from '../store/ui'
+import { cx, IconButton, Menu, useNow } from '../ui/kit'
+import { leadText } from '../ui/remind'
+import { saveCapture } from '../ui/save'
+
+/** Everything that is going to ring, soonest first. */
+export function Reminders() {
+  const { reminders, removeReminder, editReminder, addReminder } = useData()
+  const s = useSettings()
+  const now = useNow(30e3)
+  const [text, setText] = useState('')
+  const list = reminders.filter((r) => !r.firedAt)
+  const add = () => {
+    const t = text.trim()
+    if (!t) return
+    const c = parseCapture(/^remind/i.test(t) ? t : `remind me to ${t}`)
+    if (c?.kind !== 'reminder') { toast(parseWhen(t) ? 'Say when, like "in 20m" or "tomorrow 9am".' : 'Add a time, like "stretch every 2 hours" or "call mum friday 6pm".', 'bad'); return }
+    saveCapture(c)
+    setText('')
+  }
+  const remove = (r: (typeof list)[number]) => { removeReminder(r.id); const { id: _, ...rest } = r; toast(`"${r.title}" will not ring.`, 'info', { label: 'Undo', run: () => addReminder(rest) }) }
+  const later = (id: string, ms: number) => () => editReminder(id, { at: Date.now() + ms })
+  return (
+    <div className="tasks reminders">
+      <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Stretch every 2 hours" aria-label="Add a reminder" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton></form>
+      <ul>{list.map((r) => (
+        <li key={r.id}>
+          <span className="rem-words"><b>{r.title}</b><small className={cx(r.at < now && 'late')}>{dueText(r.at, now, { h24: s.clock24 })}{r.repeat ? `, ${repeatAt(r.repeat, r.at, s.clock24)}` : r.before ? `, ${leadText(r.before.ms)}` : ''}{ringsAnyway(r.at, s) && '. Rings in quiet hours too'}</small></span>
+          {!r.before && !r.repeat && <Menu label={`Move ${r.title}`} trigger={<span className="rem-move">Later</span>} items={[{ label: 'In 10 minutes', run: later(r.id, 600e3) }, { label: 'In 1 hour', run: later(r.id, 3600e3) }, { label: 'Same time tomorrow', run: () => { const d = new Date(r.at); d.setDate(d.getDate() + 1); editReminder(r.id, { at: Math.max(d.getTime(), Date.now() + 60e3) }) } }]} />}
+          <IconButton label={`Delete ${r.title}`} onClick={() => remove(r)}><X size={14} /></IconButton>
+        </li>
+      ))}</ul>
+      {!list.length && <p className="quiet">Nothing is set to ring. Type what and when.</p>}
+    </div>
+  )
+}

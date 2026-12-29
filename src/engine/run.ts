@@ -26,6 +26,14 @@ export function toggleDnd(value: 'on' | 'off' | 'toggle', until?: number) {
   toast(dnd ? 'Do not disturb is on' : 'Do not disturb is off')
 }
 
+/** Starts a focus block, or stops the one that is running. */
+export function toggleFocus() {
+  const d = useData.getState()
+  if (d.timer) { d.stopTimer(); toast('Timer stopped'); return }
+  const m = settings().focus.work
+  d.startTimer(m, 'work'); toast(`${m} minutes of focus`, 'good')
+}
+
 /** Ends whichever quiet is on. Quiet hours start again the next time they come round. */
 export function endQuiet() {
   const s = settings()
@@ -64,7 +72,7 @@ async function local(s: Step): Promise<void> {
  * Runs an action the person saved. Callers pass an id, never an action, so there is no path
  * from a notification, a webhook or a phone to a new command.
  */
-export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' = 'deck'): Promise<boolean> {
+export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' | 'signal' | 'rule' = 'deck'): Promise<boolean> {
   const a = findAction(useDeck.getState(), id)
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
@@ -72,7 +80,7 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
   if (!a.steps.length) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
   if (needsDesktop(a) && !caps.commands) { toast(`"${a.label}" needs the desktop app.`); return false }
   if (!isTrusted(a)) {
-    if (from === 'phone') return false
+    if (from === 'phone' || from === 'rule') return false
     ui({ sheet: 'review' })
     return false
   }

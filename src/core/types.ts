@@ -18,8 +18,8 @@ export interface Notif {
   url?: string
   /** The same key goes out once. */
   dedupeKey?: string
-  /** Set when quiet hours or do not disturb held back the animation. */
-  held?: 'dnd' | 'quiet' | 'muted'
+  /** Why it landed without motion or sound: do not disturb, quiet hours, a muted source, or it came due while the app was closed. */
+  held?: 'dnd' | 'quiet' | 'muted' | 'away'
   /** Something the person set or asked for themselves, like a reminder or a timer. Never held back. */
   own?: boolean
   /** The summary after a quiet stretch has counted this one. */

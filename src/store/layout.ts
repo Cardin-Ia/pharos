@@ -12,7 +12,7 @@ export type Layouts = Partial<Record<Bp, LayoutItem[]>>
 export interface Page { id: string; name: string; items: Item[]; layouts: Layouts }
 export interface Profile { id: string; name: string; icon: string; pages: Page[]; page: string }
 
-export const WIDGET_TYPES = ['clock', 'weather', 'deadlines', 'calendar', 'tasks', 'notes', 'focus', 'github', 'inbox', 'tokens', 'stats', 'media', 'deck', 'signals', 'streak'] as const
+export const WIDGET_TYPES = ['clock', 'weather', 'deadlines', 'calendar', 'tasks', 'notes', 'focus', 'github', 'inbox', 'tokens', 'stats', 'media', 'deck', 'signals', 'streak', 'reminders'] as const
 export type WidgetType = (typeof WIDGET_TYPES)[number]
 
 type Cell = [type: string | string[], x: number, y: number, w: number, h: number]

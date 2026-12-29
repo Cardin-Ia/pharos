@@ -1,0 +1,26 @@
+/** Keys inside Pharos. "mod" is Ctrl, or Command on a Mac. */
+export const KEYS = {
+  palette: { name: 'Command bar', key: 'mod+k' }, signals: { name: 'Signals', key: 'n' }, edit: { name: 'Edit the layout', key: 'e' }, looks: { name: 'Looks', key: 't' },
+  numbers: { name: 'Statistics', key: 's' }, rules: { name: 'Rules', key: 'r' }, settings: { name: 'Settings', key: ',' }, focus: { name: 'Start or stop a focus block', key: 'f' }, quiet: { name: 'Do not disturb', key: 'd' },
+} as const
+export type KeyId = keyof typeof KEYS
+export type KeyMap = Partial<Record<KeyId, string>>
+
+/** The name of what was pressed, or null for a modifier on its own. */
+export function pressed(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): string | null {
+  if (/^(Control|Meta|Alt|Shift|CapsLock|Dead|Unidentified|Process)$/.test(e.key) || !e.key) return null
+  const k = e.key === ' ' ? 'space' : e.key.toLowerCase()
+  // Shift is part of the sign itself for "?" and the like, and only counts for letters and named keys.
+  return [(e.ctrlKey || e.metaKey) && 'mod', e.altKey && 'alt', e.shiftKey && (k.length > 1 || /\p{L}/u.test(k)) && 'shift', k].filter(Boolean).join('+')
+}
+export const keyFor = (id: KeyId, mine: KeyMap) => mine[id] ?? KEYS[id].key
+export const keyFrom = (what: string, mine: KeyMap) => (Object.keys(KEYS) as KeyId[]).find((id) => keyFor(id, mine) === what)
+/** Keys that mean something else already: Escape closes, digits go to pages, Tab and Enter move and press. */
+export const taken = (k: string) => /^(shift\+)?(escape|tab|enter|space|backspace|delete|arrow\w+|home|end|page\w+|\d)$/.test(k) || /^mod\+(shift\+)?[acvxzytwnrlpfs]$/.test(k)
+export const keyText = (k: string, mac: boolean) => k.split('+').map((x) => (x === 'mod' ? (mac ? 'Cmd' : 'Ctrl') : x.length === 1 ? x.toUpperCase() : x[0]!.toUpperCase() + x.slice(1))).join(' ')
+/** Keys from a file: only for things that exist, and never two for the same. */
+export function cleanKeys(o: unknown): KeyMap {
+  const out: KeyMap = {}
+  if (o && typeof o === 'object') for (const id of Object.keys(KEYS) as KeyId[]) { const v = (o as KeyMap)[id]; if (typeof v === 'string' && v.length <= 24 && (v === '' || !taken(v))) out[id] = v }
+  return out
+}

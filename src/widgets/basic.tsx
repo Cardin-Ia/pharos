@@ -5,9 +5,10 @@ import { parseWhen } from '../core/capture'
 import { describeWeather } from '../core/weather'
 import { daysTo, dueText } from '../core/when'
 import { useFeed } from '../engine/feeds'
-import { useData } from '../store/data'
+import { useData, type DataState } from '../store/data'
+import { RemindMenu } from '../ui/remind'
 import { useSettings } from '../store/settings'
-import { cheer } from '../store/ui'
+import { cheer, toast } from '../store/ui'
 import { Button, chartKeys, cx, Digits, IconButton, localInput, timeOf, useNow } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { FeedView } from './parts'
@@ -79,13 +80,27 @@ export function Weather() {
   )
 }
 
+/** Deletes something and offers the way back: it returns as it was, with the reminders that went by it. */
+function takeAway<K extends 'tasks' | 'deadlines' | 'notes'>(where: K, x: DataState[K][number], remove: (id: string) => void) {
+  const bells = useData.getState().reminders.filter((r) => r.before?.id === x.id)
+  remove(x.id)
+  const name = 'title' in x ? x.title : x.text.trim().split('\n')[0]!.slice(0, 40) || 'Empty note'
+  toast(`"${name}" deleted.`, 'info', { label: 'Undo', run: () => useData.setState((s) => {
+    const list = s[where] as (typeof x)[]
+    return {
+      ...(!list.some((o) => o.id === x.id) && { [where]: [x, ...list].sort((a, b) => ('at' in a && 'at' in b ? a.at - b.at : 0)) }),
+      reminders: [...s.reminders, ...bells.filter((r) => !s.reminders.some((o) => o.id === r.id))].sort((a, b) => a.at - b.at), doneLog: (s.doneLog ?? []).filter((d) => d.id !== x.id),
+    } as Partial<DataState>
+  }) })
+}
+
 const split = (ms: number) => ({ d: Math.floor(ms / DAY), h: Math.floor((ms % DAY) / 3600e3), m: Math.floor((ms % 3600e3) / 60e3), s: Math.floor((ms % 60e3) / 1000) })
 
 export function Deadlines() {
-  const { deadlines, addDeadline, editDeadline, removeDeadline } = useData()
+  const { deadlines, addDeadline, editDeadline, removeDeadline, toggleDeadline } = useData()
   const now = useNow(1000)
   const [form, setForm] = useState<{ id?: string; title: string; at: string } | null>(null)
-  const list = deadlines.filter((d) => d.at > now - DAY)
+  const list = deadlines.filter((d) => !d.doneAt && d.at > now - DAY)
   const [first, ...rest] = list
   const edit = (d: (typeof list)[number]) => setForm({ id: d.id, title: d.title, at: localInput(d.at) })
   const save = () => {
@@ -103,7 +118,9 @@ export function Deadlines() {
         <div className="btn-line">
           <Button tone="main" small type="submit">{form.id ? 'Save' : 'Start the countdown'}</Button>
           <Button small onClick={() => setForm(null)}>Cancel</Button>
-          {form.id && <IconButton label="Delete deadline" onClick={() => { removeDeadline(form.id!); setForm(null) }}><Trash2 size={15} /></IconButton>}
+          {form.id && <><Button small onClick={() => { const id = form.id!; toggleDeadline(id); cheer(); setForm(null); toast(`"${form.title}" is handed in.`, 'good', { label: 'Undo', run: () => { toggleDeadline(id) } }) }}><Check size={14} /> Handed in</Button>
+            <RemindMenu size={15} of={{ kind: 'deadline', id: form.id, title: form.title, at: deadlines.find((d) => d.id === form.id)?.at ?? 0 }} />
+            <IconButton label="Delete deadline" onClick={() => { const old = deadlines.find((d) => d.id === form.id); setForm(null); if (old) takeAway('deadlines', old, removeDeadline) }}><Trash2 size={15} /></IconButton></>}
         </div>
       </form>
     )
@@ -163,8 +180,9 @@ export function Tasks() {
       {editing === t.id
         ? <input autoFocus defaultValue={t.title} aria-label="Edit task" onBlur={(e) => { const v = e.target.value.trim(); if (v) editTask(t.id, { title: v }); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
         : <button type="button" className="task-text" onClick={() => setEditing(t.id)}>{t.title}</button>}
+      {t.due && !t.done && <RemindMenu of={{ kind: 'task', id: t.id, title: t.title, at: t.due }} />}
       {t.due && !t.done && <small className={cx((t.dueDay ? daysTo(t.due, now) < 0 : t.due < now) && 'late')}>{dueText(t.due, now, { h24: clock24, allDay: t.dueDay })}</small>}
-      <IconButton label={`Delete ${t.title}`} onClick={() => removeTask(t.id)}><X size={14} /></IconButton>
+      <IconButton label={`Delete ${t.title}`} onClick={() => takeAway('tasks', t, removeTask)}><X size={14} /></IconButton>
     </motion.li>
   )
   return (
@@ -186,7 +204,7 @@ export function Notes() {
       <div className="note-edit" data-tint={n.tint}>
         <div className="btn-line"><Button small onClick={() => { const x = useData.getState().notes.find((y) => y.id === n.id); if (x && !x.text.trim()) removeNote(n.id); setOpen(null) }}>Done</Button>
           <button type="button" className="tint" aria-label="Change color" onClick={() => editNote(n.id, { tint: (n.tint + 1) % 6 })} />
-          <IconButton label="Delete note" onClick={() => { removeNote(n.id); setOpen(null) }}><Trash2 size={15} /></IconButton></div>
+          <IconButton label="Delete note" onClick={() => { takeAway('notes', n, removeNote); setOpen(null) }}><Trash2 size={15} /></IconButton></div>
         <NoteText key={n.id} text={n.text} save={(text) => editNote(n.id, { text })} />
       </div>
     )

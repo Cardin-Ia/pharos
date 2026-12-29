@@ -152,7 +152,10 @@ export default function Buddy() {
   }, [top, look, pose])
 
   const say = useCallback((text: string) => setSays((s) => ({ text, n: (s?.n ?? 0) + 1 })), [])
-  useEffect(() => { if (!says) return; const t = setTimeout(() => setSays(null), 3600); return () => clearTimeout(t) }, [says])
+  useEffect(() => { if (!says) return; const t = setTimeout(() => setSays(null), Math.max(3600, 1800 + says.text.length * 60)); return () => clearTimeout(t) }, [says])
+  const spoken = useUi((s) => s.spoken)
+  const heard = useRef(spoken?.n)
+  useEffect(() => { if (!spoken || spoken.n === heard.current) return; heard.current = spoken.n; look(); say(spoken.text) }, [spoken, say, look])
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; celebrate(brain.current); say(who.done) }, [cheers, say, who])
   const known = useRef(id)

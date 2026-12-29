@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect } from 'react'
-import { setMode } from '../engine/run'
+import { keyFrom, pressed } from '../core/keys'
+import { setMode, toggleDnd, toggleFocus } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
 import { Dock } from '../modes/Dock'
 import { Tray } from '../modes/Tray'
@@ -28,6 +29,8 @@ const Buddy = lazy(() => import('../buddies/Buddy'))
 const Palette = lazy(() => import('../ui/Palette').then((m) => ({ default: m.Palette })))
 const SettingsSheet = lazy(() => import('../ui/Settings').then((m) => ({ default: m.SettingsSheet })))
 const ThemeSheet = lazy(() => import('../ui/Themes').then((m) => ({ default: m.ThemeSheet })))
+const NumbersSheet = lazy(() => import('../ui/Numbers').then((m) => ({ default: m.NumbersSheet })))
+const RulesSheet = lazy(() => import('../ui/Rules').then((m) => ({ default: m.RulesSheet })))
 const Welcome = lazy(() => import('../ui/Welcome'))
 const DeckEditor = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.DeckEditor })))
 const ReviewSheet = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.ReviewSheet })))
@@ -46,7 +49,7 @@ function Sheets() {
     <>
       <WidgetSheet /><SignalCenter /><TokenSheet />
       <Suspense>
-        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}
+        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}
         {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -59,13 +62,24 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 function useKeys() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); ui((s) => ({ palette: !s.palette })); return }
+      const what = pressed(e)
+      const id = what && keyFrom(what, settings().keys)
+      if (id === 'palette' && (/^(mod|alt)\+/.test(what!) || !typing(e.target))) { e.preventDefault(); ui((s) => ({ palette: !s.palette })); return }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key) && useUi.getState().editing && !typing(e.target)) { e.preventDefault(); if (e.key.toLowerCase() === 'y' || e.shiftKey) redo(); else undo(); return }
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target) || document.querySelector('dialog[open], .menu')) return
+      if (e.defaultPrevented || typing(e.target) || document.querySelector('dialog[open], .menu')) return
       const board = settings().mode === 'dashboard'
       if (e.key === 'Escape') { if (useUi.getState().editing) ui({ editing: false }); else if (!board) setMode('dashboard'); return }
-      if (e.key === 'n') { e.preventDefault(); ui({ sheet: 'signals' }) }
-      if (e.key === 'e' && board) { e.preventDefault(); ui((s) => ({ editing: !s.editing })) }
+      if (id) {
+        e.preventDefault()
+        if (id === 'signals' || id === 'numbers' || id === 'rules') ui({ sheet: id })
+        if (id === 'looks') ui({ sheet: 'themes' })
+        if (id === 'settings') openSettings('general')
+        if (id === 'edit' && board) ui((s) => ({ editing: !s.editing }))
+        if (id === 'quiet') toggleDnd('toggle')
+        if (id === 'focus') toggleFocus()
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       const p = /^[1-9]$/.test(e.key) && board ? activeProfile(useLayout.getState()).pages[+e.key - 1] : null
       if (p) useLayout.getState().setPage(p.id)
     }

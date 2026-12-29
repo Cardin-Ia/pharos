@@ -1,5 +1,6 @@
 import type { Capture } from './capture'
 import { parseWhen } from './capture'
+import { doneTasks, focusDays, streaks, type Kept } from './numbers'
 import type { CalEvent, Deadline, Task } from './types'
 import { describeWeather, type Weather } from './weather'
 import { clockText, daysTo, dueText } from './when'
@@ -10,6 +11,8 @@ export type Ask =
   | { kind: 'due'; from: number; to: number; label: string }
   | { kind: 'agenda'; from: number; to: number; label: string }
   | { kind: 'focus'; from: number; label: string }
+  | { kind: 'done'; from: number; label: string }
+  | { kind: 'streak' }
 
 const FILLER = new Set('a an and any anything are at be can check coming do does for get give have having how i in is it left like look me my next of on out outside s show tell the there things to today tomorrow tonight up upcoming week weekend what whats when whens will now this that all still else happening going day'.split(' '))
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
@@ -18,6 +21,8 @@ const WEATHERY = ['rain', 'raining', 'snow', 'snowing', 'umbrella', 'hot', 'cold
 const DUE = ['due', 'deadline', 'deadlines', 'task', 'tasks', 'todo', 'todos', 'homework', 'assignments', 'overdue']
 const AGENDA = ['calendar', 'agenda', 'schedule', 'event', 'events', 'meeting', 'meetings', 'class', 'classes', 'plans']
 const FOCUS = ['focus', 'focused', 'long', 'much', 'time', 'minutes', 'did', 'spend', 'spent', 'focusing', 'studied', 'study']
+
+const DONE = ['finish', 'finished', 'complete', 'completed', 'done', 'task', 'tasks', 'many', 'did', 'done', 'get']
 
 const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean)
 const QUESTION = /^(what|whats|when|whens|how|hows|who|where|why|is|are|do|does|did|can|will|should|show|tell)$/
@@ -55,6 +60,8 @@ export function parseAsk(input: string, now = new Date()): Ask | null {
   if (has(['focus', 'focused', 'focusing', 'studied']) && only(FOCUS) && (isQuestion(input) || w.length > 1 && !!when)) {
     return when && w.includes('week') ? { kind: 'focus', from: day0(now, -6), label: 'in the last 7 days' } : { kind: 'focus', from: day0(now), label: 'today' }
   }
+  if (has(['streak']) && only(['streak', 'focus', 'long', 'current'])) return { kind: 'streak' }
+  if (has(['finish', 'finished', 'completed', 'complete']) && only(DONE) || (w.includes('many') && has(['done']) && only(DONE))) return w.includes('week') ? { kind: 'done', from: day0(now, -6), label: 'in the last 7 days' } : when && !w.includes('today') ? null : { kind: 'done', from: day0(now), label: 'today' }
   if (has(DUE) && only(DUE)) return { kind: 'due', ...(when ?? all) }
   if (has(AGENDA) && only(AGENDA)) return { kind: 'agenda', ...(when ?? { from: day0(now), to: day0(now, 1), label: 'today' }) }
   // "what do i have today", "what is next", "what's on tomorrow"
@@ -72,7 +79,7 @@ const some = (all: string[]) => (all.length > MOST ? [...all.slice(0, MOST), `an
 export function answerDue(a: Extract<Ask, { kind: 'due' }>, f: Facts, now: number): Reply {
   const items = [
     ...f.tasks.filter((t) => !t.done && t.due).map((t) => ({ title: t.title, at: t.due!, allDay: t.dueDay })),
-    ...f.deadlines.map((d) => ({ title: d.title, at: d.at, allDay: false })),
+    ...f.deadlines.filter((d) => !d.doneAt).map((d) => ({ title: d.title, at: d.at, allDay: false })),
   ].sort((x, y) => x.at - y.at)
   const late = a.from <= now ? items.filter((x) => (x.allDay ? daysTo(x.at, now) < 0 : x.at < now) && now - x.at < 30 * 86400e3 && f.tasks.some((t) => t.title === x.title && t.due === x.at)) : []
   const list = items.filter((x) => !late.includes(x) && x.at >= (a.from <= now ? (x.allDay ? a.from : now) : a.from) && x.at < a.to)
@@ -99,6 +106,15 @@ export function answerFocus(a: Extract<Ask, { kind: 'focus' }>, f: Facts): Reply
   const min = list.reduce((n, x) => n + x.minutes, 0)
   const h = Math.floor(min / 60)
   return { widget: 'focus', title: min ? `${h ? `${h} h ` : ''}${min % 60 || !h ? `${min % 60} min ` : ''}of focus ${a.label}` : `No focus ${a.label} yet`, lines: list.length ? [`${list.length} session${list.length === 1 ? '' : 's'} finished.`] : ['Type "focus 25" to start one.'] }
+}
+
+export function answerDone(a: Extract<Ask, { kind: 'done' }>, k: Kept): Reply {
+  const list = doneTasks(k).filter((t) => t.at >= a.from).sort((x, y) => y.at - x.at)
+  return { widget: 'tasks', title: list.length ? `${list.length} task${list.length === 1 ? '' : 's'} finished ${a.label}` : `No tasks finished ${a.label}${a.label === 'today' ? ' yet' : ''}`, lines: some(list.map((t) => t.title)) }
+}
+export function answerStreak(k: Kept, now: number): Reply {
+  const s = streaks(focusDays(k), now)
+  return { widget: 'streak', title: s.now ? `${s.now} day${s.now === 1 ? '' : 's'} in a row with focus` : 'No focus streak right now', lines: [s.best ? `Your best is ${s.best} day${s.best === 1 ? '' : 's'}.` : 'One finished focus block starts it.'] }
 }
 
 /** What to offer for words that are neither a command nor a question. Nothing is made until one is picked. */

@@ -1,7 +1,10 @@
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
 import { deckForExport } from '../core/secrets'
+import { cleanKeys } from '../core/keys'
+import { cleanRepeat } from '../core/repeat'
+import { cleanRule } from '../core/rules'
 import { cleanPrice, priceKey, type Price } from '../core/tokens/pricing'
-import type { Deadline, Deck, Note, Reminder, Task } from '../core/types'
+import type { Deadline, Deck, DoneEntry, Note, Reminder, Rule, Task } from '../core/types'
 import { caps, platform } from '../platform'
 import { say } from '../platform/channel'
 import { PREFIX } from '../platform/storage'
@@ -9,6 +12,7 @@ import { dropMedia } from '../backgrounds/media'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
+import { useRules } from '../store/rules'
 import { clearSaved, transact, uid } from '../store/persist'
 import { settings, useSettings, type Settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
@@ -33,6 +37,8 @@ const CARRY = {
   quiet: shape({ enabled: flag, from: whole(0, 1439), to: whole(0, 1439) }), urgentBreaksThrough: flag, eventLead: whole(0, 60), brief: flag,
   budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
   codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),
+  sources: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 100 && Object.entries<any>(v).every(([k, x]) => k.length <= 40 && !!x && typeof x === 'object' && Object.entries(x).every(([a, b]) => (a === 'mute' ? b === true : a === 'sound' && typeof b === 'string' && (b as string).length <= 20))),
+  keys: (v) => !!v && typeof v === 'object' && Object.keys(cleanKeys(v)).length === Object.keys(v).length,
 } satisfies Partial<Record<keyof Settings, Check>>
 const KEYS = Object.keys(CARRY) as (keyof typeof CARRY)[]
 
@@ -47,7 +53,7 @@ export function buildExport(withContent: boolean) {
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
     layouts: { profiles: l.profiles, active: l.active }, deck,
-    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog } }),
+    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog } }), rules: useRules.getState().rules,
   }
   return { file, removed }
 }
@@ -68,7 +74,9 @@ export interface Plan {
   prices: Price[]
   layouts: { profiles: Profile[]; active: string } | null
   deck: Deck | null
-  content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[] }> | null
+  content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[]; doneLog: DoneEntry[] }> | null
+  /** They come in switched off. */
+  rules: Rule[]
   /** What is in the file, in words. */
   has: string[]
   /** Which of the person's own things it takes the place of. */
@@ -149,28 +157,33 @@ export function planImport(j: any): Plan {
     const now = Date.now()
     const all = {
       tasks: () => rows(j.content.tasks, (o): Task | null => (title(o.title) ? { id: id(o.id), title: title(o.title)!, done: o.done === true, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(isNum(o.due) && { due: o.due, ...(o.dueDay === true && { dueDay: true }) }), ...(isNum(o.doneAt) && { doneAt: o.doneAt }) } : null)),
-      deadlines: () => rows(j.content.deadlines, (o): Deadline | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(title(o.tag) && { tag: o.tag.slice(0, 40) as string }) } : null)).sort((a, b) => a.at - b.at),
+      deadlines: () => rows(j.content.deadlines, (o): Deadline | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(isNum(o.doneAt) && { doneAt: o.doneAt }), ...(title(o.tag) && { tag: o.tag.slice(0, 40) as string }) } : null)).sort((a, b) => a.at - b.at),
       notes: () => rows(j.content.notes, (o): Note | null => (typeof o.text === 'string' && o.text.length <= 1_000_000 ? { id: id(o.id), text: o.text, updatedAt: isNum(o.updatedAt) ? o.updatedAt : now, tint: whole(0, 5)(o.tint) ? o.tint : 0 } : null)),
-      reminders: () => rows(j.content.reminders, (o): Reminder | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, priority: one('low', 'normal', 'high', 'urgent')(o.priority) ? o.priority : 'normal', ...(isNum(o.firedAt) && { firedAt: o.firedAt }) } : null)).sort((a, b) => a.at - b.at),
+      reminders: () => rows(j.content.reminders, (o): Reminder | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, priority: one('low', 'normal', 'high', 'urgent')(o.priority) ? o.priority : 'normal', ...(isNum(o.firedAt) && { firedAt: o.firedAt }), ...(cleanRepeat(o.repeat) && { repeat: cleanRepeat(o.repeat) }),
+        ...(o.before && one('task', 'deadline')(o.before.kind) && text(80)(o.before.id) && num(0, 366 * 86400e3)(o.before.ms) && { before: { kind: o.before.kind, id: o.before.id, ms: o.before.ms } }) } : null)).sort((a, b) => a.at - b.at),
       focusLog: () => rows(j.content.focusLog, (o): FocusEntry | null => (isNum(o.at) && num(0, 1440)(o.minutes) ? { at: o.at, minutes: o.minutes, ...(title(o.label) && { label: o.label.slice(0, 80) as string }) } : null)),
+      doneLog: () => rows(j.content.doneLog, (o): DoneEntry | null => (title(o.title) && isNum(o.at) && one('task', 'deadline')(o.kind) ? { id: id(o.id), kind: o.kind, title: title(o.title)!, at: o.at, ...(isNum(o.due) && { due: o.due }) } : null)),
     }
     // Only lists that are in the file take the place of yours, and only when they hold something.
     const got = (Object.keys(all) as (keyof typeof all)[]).filter((k) => list(j.content[k]).length).map((k) => [k, all[k]()] as const).filter(([, rs]) => rs.length)
     if (got.length) {
       content = Object.fromEntries(got)
-      const names = { tasks: 'task', deadlines: 'deadline', notes: 'note', reminders: 'reminder', focusLog: 'focus session' }
+      const names = { tasks: 'task', deadlines: 'deadline', notes: 'note', reminders: 'reminder', focusLog: 'focus session', doneLog: 'finished thing' }
       for (const [k, rs] of got) { has.push(count(rs.length, names[k])); replaces.push(`${names[k]}s`) }
     }
     lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
+  const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => { const r = cleanRule(o); return r ? [{ ...r, id: uid() }] : [] })
+  lose(list(j.rules).length - rules.length, 'rule')
+  if (rules.length) has.push(`${count(rules.length, 'rule')}, switched off`)
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules, has, replaces, left }
 }
 
 /** Puts a checked file in place, in one transaction: all of it lands, or none of it does. */
 export async function commitImport(p: Plan): Promise<void> {
   try {
-    await transact([useSettings, useLayout, useData, useDeck], (...[s]): [[Partial<Settings>, Plan['layouts'], Plan['content'], { pages: string[]; boards: Deck['boards']; trusted: Record<string, string> } | null], null] => [[
+    await transact([useSettings, useLayout, useData, useDeck, useRules], (...[s, , , , r]): [[Partial<Settings>, Plan['layouts'], Plan['content'], { pages: string[]; boards: Deck['boards']; trusted: Record<string, string> } | null, { rules: Rule[] } | null], null] => [[
       // Your own themes and prices are added to as they are now, not as they were when the file was opened.
       {
         ...p.settings,
@@ -181,6 +194,8 @@ export async function commitImport(p: Plan): Promise<void> {
       p.content,
       // Approvals go with the old buttons. Nothing from a file runs until it has been read here.
       p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} },
+      // Added to the person's own, and off, so nothing from a file acts before it was looked at.
+      p.rules.length ? { rules: [...r.rules, ...p.rules] } : null,
     ], null])
   } catch (e) {
     throw new Error((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is not enough room here for that file. Nothing was changed.' : 'That could not be saved. Nothing was changed.')

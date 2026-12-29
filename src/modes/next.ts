@@ -13,7 +13,7 @@ export function useNext(count = 3) {
   const left = (t: number) => { const m = Math.round((t - now) / 60e3); return m < 1 ? 'now' : m < 90 ? `in ${m} min` : t - now < DAY && new Date(t).getDate() === new Date(now).getDate() ? `at ${timeOf(t, h24)}` : t - now < 6 * DAY ? `${new Date(t).toLocaleDateString(undefined, { weekday: 'long' })} ${timeOf(t, h24)}` : `in ${Math.round((t - now) / DAY)} days` }
   const list = [
     ...(cal.data?.events ?? []).filter((e) => !e.allDay && e.end > now && e.start < now + 2 * DAY).map((e) => ({ id: e.uid, title: e.title, at: e.start, kind: 'event' as const, live: e.start <= now })),
-    ...deadlines.filter((d) => d.at > now).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, live: false })),
+    ...deadlines.filter((d) => !d.doneAt && d.at > now).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, live: false })),
     ...tasks.filter((t) => !t.done && t.due && t.due > now).map((t) => ({ id: t.id, title: t.title, at: t.due!, kind: 'task' as const, live: false })),
   ].sort((a, b) => a.at - b.at).slice(0, count).map((x) => ({ ...x, when: x.live ? 'on now' : left(x.at) }))
   const ms = timer ? (timer.endsAt ? Math.max(0, timer.endsAt - now) : (timer.left ?? 0)) : 0

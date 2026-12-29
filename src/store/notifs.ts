@@ -29,6 +29,7 @@ const MANY = /^(gh|mail):/
 export const fresh = (n: NewNotif, now = Date.now()): Notif => ({
   id: uid(), title: n.title, body: n.body, source: n.source, kind: n.kind, priority: n.priority,
   url: safeUrl(n.url), dedupeKey: n.dedupeKey, ts: n.ts ?? now, read: false, held: heldBy(n, settings(), new Date(now)), ...(n.own && { own: true }),
+  ...(n.about && { about: n.about }), ...(n.button && { button: n.button }), ...(n.rule && { rule: true }), ...(n.held && { held: n.held }),
 })
 
 type Listed = Pick<NotifState, 'list' | 'sent'>

@@ -1,4 +1,5 @@
 import type { QuietHours } from '../core/notify'
+import type { KeyMap } from '../core/keys'
 import type { Price } from '../core/tokens/pricing'
 import type { Mode } from '../core/types'
 import { DEFAULT_THEME, type BackgroundId, type Theme } from '../theme/themes'
@@ -39,6 +40,8 @@ export interface Settings {
   urgentBreaksThrough: boolean
   /** Quiet hours ended early by hand, until this moment. */
   quietSkip?: number
+  /** Muted sources, and sounds of their own. */
+  sources: Record<string, { mute?: boolean; sound?: string }>
   eventLead: number
   brief: boolean
   budget: { on: boolean; amount: number; period: 'week' | 'month' }
@@ -46,6 +49,8 @@ export interface Settings {
   /** The person says their Codex runs in the fast tier. The logs do not show it. */
   codexFast: boolean
   focus: { work: number; short: number; long: number }
+  /** Keys inside the app that were changed. An empty one is switched off. */
+  keys: KeyMap
   paletteKey: string
   showKey: string
   deckColumns: number
@@ -59,9 +64,9 @@ export const defaults: Settings = {
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 },
   sound: { on: false, volume: 0.5 }, ring: true,
-  dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, eventLead: 10, brief: true,
+  dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, sources: {}, eventLead: 10, brief: true,
   budget: { on: false, amount: 100, period: 'month' }, prices: [], codexFast: false, focus: { work: 25, short: 5, long: 15 },
-  paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',
+  keys: {}, paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',
 }
 
 interface Actions {

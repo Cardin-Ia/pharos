@@ -14,6 +14,8 @@ export interface DeliveryRules {
   urgentBreaksThrough: boolean
   /** Quiet hours ended early by hand. They count again after this moment. */
   quietSkip?: number
+  /** What was set for a source by name. */
+  sources?: Record<string, { mute?: boolean; sound?: string }>
 }
 
 export function inQuietHours(q: QuietHours, now: Date): boolean {
@@ -42,8 +44,9 @@ export function quietNow(r: DeliveryRules, now: Date): { by: 'dnd' | 'quiet'; un
  * Held notifications still land in the list. They just arrive without motion, sound or a buddy.
  * What the person set themselves is never held: quiet is for things nobody asked for.
  */
-export function heldBy(n: Pick<Notif, 'priority' | 'own'>, r: DeliveryRules, now: Date): 'dnd' | 'quiet' | undefined {
+export function heldBy(n: Pick<Notif, 'priority' | 'own'> & { source?: string }, r: DeliveryRules, now: Date): 'dnd' | 'quiet' | 'muted' | undefined {
   if (n.own) return undefined
+  if (n.source && Object.hasOwn(r.sources ?? {}, n.source) && r.sources![n.source]!.mute) return 'muted'
   if (n.priority === 'urgent' && r.urgentBreaksThrough) return undefined
   return quietNow(r, now)?.by
 }
@@ -55,7 +58,7 @@ export function ringsAnyway(at: number, r: DeliveryRules): string {
 }
 
 /** What came in while it was quiet and has not been looked at or summed up yet. */
-export const heldBack = (list: Notif[]) => list.filter((n) => n.held && !n.told && !n.read && !n.dismissedAt && !n.snoozedUntil)
+export const heldBack = (list: Notif[]) => list.filter((n) => (n.held === 'dnd' || n.held === 'quiet') && !n.told && !n.read && !n.dismissedAt && !n.snoozedUntil)
 
 /** "3 from GitHub, 2 from Inbox" */
 export function bySource(list: Pick<Notif, 'source'>[]): string {

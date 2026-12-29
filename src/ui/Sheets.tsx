@@ -5,7 +5,7 @@ import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
 import { onlyDesktop, WIDGETS } from '../widgets'
 import { Icon } from './Icon'
-import { Button, DesktopBadge, Dialog } from './kit'
+import { cx, Button, DesktopBadge, Dialog } from './kit'
 
 export function WidgetSheet() {
   const open = useUi((s) => s.sheet === 'widgets')
@@ -51,5 +51,5 @@ export function OutputBox() {
 
 export const Toasts = () => {
   const list = useUi((s) => s.toasts)
-  return <div className="toasts" role="status" popover="manual" ref={(el) => { if (!el) return; if (list.length) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover() } else if (el.matches(':popover-open')) el.hidePopover() }}>{list.map((t) => <p key={t.id} className={t.tone}>{t.text}</p>)}</div>
+  return <div className="toasts" role="status" popover="manual" ref={(el) => { if (!el) return; if (list.length) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover() } else if (el.matches(':popover-open')) el.hidePopover() }}>{list.map((t) => <p key={t.id} className={cx(t.tone, t.action && 'has-do')}>{t.text}{t.action && <button type="button" onClick={() => { t.action!.run(); ui((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })) }}>{t.action.label}</button>}</p>)}</div>
 }

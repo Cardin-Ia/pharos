@@ -211,7 +211,7 @@ describe('quick capture', () => {
     expect(parseCapture('timer 10 homework', now)).toEqual({ kind: 'timer', minutes: 10, label: 'homework' })
     expect(parseCapture('timer 10 music', now)).toEqual({ kind: 'timer', minutes: 10, label: 'music' })
     expect(parseCapture('timer 2h homework', now)).toEqual({ kind: 'timer', minutes: 120, label: 'homework' })
-    expect(parseCapture('focus 1.5 hours', now)).toEqual({ kind: 'timer', minutes: 90, label: undefined })
+    expect(parseCapture('focus 1.5 hours', now)).toEqual({ kind: 'timer', minutes: 90, label: undefined, work: true })
     expect(parseCapture('timer 5', now)).toEqual({ kind: 'timer', minutes: 5, label: undefined })
   })
   it('turns down times and dates that do not exist', () => {
