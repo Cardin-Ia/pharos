@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Ellipsis, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Square, Trash2, X } from 'lucide-react'
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { connect, type Line, type Paired, type Said, type Status } from '../link/client'
-import { CARDS, type CardType, type Hub, type PhonePage, PAGES, type Verb } from '../link/words'
+import { CARDS, type CardType, type Hub, MOST_PAGES, type PageEdit, type PhonePage, PAGES, type Verb } from '../link/words'
 import { Icon } from '../ui/Icon'
+import { atOf, dayText, lateNow, OLD_WEATHER } from './dates'
 import { inkOn, KeyFace, leftText, useSecond } from '../ui/KeyFace'
 import { buzz } from './buzz'
 
@@ -113,11 +114,6 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
 }
 
 const clock = (t: number, h24?: boolean) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: h24 ? false : undefined })
-function dayText(t: number, now: number) {
-  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0)
-  const n = Math.round((day(t) - day(now)) / 86400e3)
-  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : new Date(t).toLocaleDateString(undefined, { weekday: Math.abs(n) < 7 ? 'long' : 'short', ...(Math.abs(n) >= 7 && { month: 'short', day: 'numeric' }) })
-}
 
 function Now() {
   const { hub, ahead } = useHere()
@@ -136,7 +132,7 @@ function Next() {
   const { hub, ahead } = useHere()
   const now = useSecond(true, ahead)
   if (!hub.dates) return <Nil>No data yet</Nil>
-  const next = [...hub.dates.filter((d) => !d.done && !d.allDay && d.at > now), ...(hub.reminders ?? []).filter((r) => r.at > now)].sort((a, b) => a.at - b.at)[0]
+  const next = [...hub.dates.filter((d) => !d.done && !d.allDay && !d.day && d.at > now), ...(hub.reminders ?? []).filter((r) => r.at > now)].sort((a, b) => a.at - b.at)[0]
   if (!next) return <Nil>Nothing coming up.</Nil>
   const min = Math.round((next.at - now) / 60e3)
   return <div className="pp-next"><strong>{min < 1 ? 'Now' : min < 90 ? `${min} min` : clock(next.at, hub.look?.time24)}</strong><span><b>{next.title}</b><small>{dayText(next.at, now)}{'where' in next && next.where ? `, ${next.where}` : ''}</small></span></div>
@@ -167,12 +163,13 @@ function Tick({ id, title, done, sub }: { id: string; title: string; done: boole
 function Tasks() {
   const { hub, ahead, on, say } = useHere()
   const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
   if (!hub.tasks) return <Nil>No data yet</Nil>
   const now = Date.now() + ahead
   return (
     <>
-      <form className="pp-quick" onSubmit={(e) => { e.preventDefault(); const t = text.trim(); if (t) void say({ do: 'task', text: t }).then((ok) => { if (ok) setText('') }) }}><input value={text} placeholder="Add a task" aria-label="Add a task" maxLength={200} enterKeyHint="done" onChange={(e) => setText(e.target.value)} />{text.trim() && <button type="submit" className="pp-round" aria-label="Add" disabled={!on}><Plus size={20} aria-hidden /></button>}</form>
-      {hub.tasks.length ? <ul className="pp-list">{hub.tasks.map((t) => <Tick key={t.id} id={t.id} title={t.title} done={t.done} sub={t.due && <small className={!t.done && t.due < now ? 'late' : ''}>{dayText(t.due, now)}{!t.dueDay && `, ${clock(t.due, hub.look?.time24)}`}</small>} />)}</ul> : <Nil>No tasks. Enjoy it.</Nil>}
+      <form className="pp-quick" onSubmit={(e) => { e.preventDefault(); const t = text.trim(); if (!t || busy) return; setBusy(true); void say({ do: 'task', text: t }).then((ok) => { setBusy(false); if (ok) setText((x) => (x.trim() === t ? '' : x)) }) }}><input value={text} placeholder="Add a task" aria-label="Add a task" maxLength={200} enterKeyHint="done" onChange={(e) => setText(e.target.value)} />{text.trim() && <button type="submit" className="pp-round" aria-label="Add" disabled={!on || busy}><Plus size={20} aria-hidden /></button>}</form>
+      {hub.tasks.length ? <ul className="pp-list">{hub.tasks.map((t) => <Tick key={t.id} id={t.id} title={t.title} done={t.done} sub={t.due && <small className={!t.done && lateNow(t.due, t, now) ? 'late' : ''}>{dayText(atOf(t.due, t.day), now)}{!t.dueDay && `, ${clock(t.due, hub.look?.time24)}`}</small>} />)}</ul> : <Nil>No tasks. Enjoy it.</Nil>}
     </>
   )
 }
@@ -181,8 +178,11 @@ function Dates() {
   if (!hub.dates) return <Nil>No data yet</Nil>
   const now = Date.now() + ahead
   if (!hub.dates.length) return <Nil>No dates coming up.</Nil>
-  const at = (d: Hub['dates'][number]) => `${dayText(d.at, now)}${d.allDay ? '' : `, ${clock(d.at, hub.look?.time24)}`}`
-  return <ul className="pp-list">{hub.dates.slice(0, 25).map((d) => (d.kind === 'deadline' ? <Tick key={d.id} id={d.id} title={d.title} done={!!d.done} sub={<small className={!d.done && d.at < now ? 'late' : ''}>Due {at(d).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}</small>} /> : <li key={d.id} className="pp-event"><i aria-hidden /><span><b>{d.title}</b><small>{at(d)}{d.where && `, ${d.where}`}</small></span></li>))}</ul>
+  const at = (d: Hub['dates'][number]) => `${dayText(atOf(d.at, d.day), now)}${d.allDay || d.day ? '' : `, ${clock(d.at, hub.look?.time24)}`}`
+  const list = [...hub.dates].sort((a, b) => atOf(a.at, a.day) - atOf(b.at, b.day)).slice(0, 25)
+  const due = (d: Hub['dates'][number]) => <small className={!d.done && lateNow(d.at, d, now) ? 'late' : ''}>Due {at(d).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}{d.from && `. From ${d.from}, where it is ticked off`}</small>
+  // What comes from somewhere else cannot be ticked from here, so it has no box.
+  return <ul className="pp-list">{list.map((d) => (d.kind === 'deadline' && !d.from ? <Tick key={d.id} id={d.id} title={d.title} done={!!d.done} sub={due(d)} /> : <li key={d.id} className="pp-event"><i aria-hidden /><span><b>{d.title}</b>{d.kind === 'deadline' ? due(d) : <small>{at(d)}{d.where && `, ${d.where}`}</small>}</span></li>))}</ul>
 }
 function Reminders() {
   const { hub, ahead } = useHere()
@@ -213,10 +213,11 @@ function Signals() {
   ))}</ul></>
 }
 function Weather() {
-  const { hub } = useHere()
+  const { hub, ahead } = useHere()
+  const now = useSecond(!!hub.weather, ahead)
   const w = hub.weather
   if (!w) return <Nil>{hub.look ? 'No weather. Choose a place in Settings on the computer.' : 'No data yet'}</Nil>
-  return <div className="pp-weather"><Icon name={w.icon} size={36} /><strong>{w.temp}</strong><span><b>{w.text}</b><small>{w.place}</small></span></div>
+  return <div className="pp-weather"><Icon name={w.icon} size={36} /><strong>{w.temp}</strong><span><b>{w.text}</b><small>{w.place}</small>{!!w.at && now - w.at > OLD_WEATHER && <small className="late">Not up to date. Read {dayText(w.at, now).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())} at {clock(w.at, hub.look?.time24)}.</small>}</span></div>
 }
 
 const FOLLOW = 'pharos:follow'
@@ -254,11 +255,16 @@ function Add({ done }: { done: () => void }) {
   const [kind, setKind] = useState<(typeof KINDS)[number][0]>('task')
   const [text, setText] = useState('')
   const [min, setMin] = useState(25)
+  const [busy, setBusy] = useState(false)
   const [at, setAt] = useState(() => { const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0); return new Date(+d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16) })
   const send = async () => {
+    if (busy) return
     const t = text.trim()
     const v: Verb = kind === 'timer' ? { do: 'timer', minutes: min } : kind === 'remind' ? { do: 'remind', text: t, at: +new Date(at) } : { do: kind, text: t }
+    setBusy(true)
+    // What was typed stays until the computer has it.
     if (await say(v, kind === 'timer' ? 'Timer started' : 'Added on your computer')) done()
+    else setBusy(false)
   }
   return (
     <form className="pp-form" onSubmit={(e) => { e.preventDefault(); void send() }}>
@@ -266,7 +272,7 @@ function Add({ done }: { done: () => void }) {
       {kind === 'note' ? <textarea autoFocus rows={5} maxLength={4000} aria-label="Note" placeholder="Write it down" value={text} onChange={(e) => setText(e.target.value)} /> : kind === 'timer' ? <label>Minutes<input type="number" inputMode="numeric" min={1} max={1440} value={min} onChange={(e) => setMin(+e.target.value)} /></label>
         : <input autoFocus maxLength={200} aria-label={kind === 'task' ? 'Task' : 'Reminder'} placeholder={kind === 'task' ? 'What needs doing?' : 'Remind me to'} value={text} onChange={(e) => setText(e.target.value)} />}
       {kind === 'remind' && <label>When<input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /></label>}
-      <button type="submit" className="pp-go" disabled={!on || (kind === 'timer' ? !(min > 0) : !text.trim() || (kind === 'remind' && !at))}>{kind === 'timer' ? 'Start' : 'Add'}</button>
+      <button type="submit" className="pp-go" disabled={!on || busy || (kind === 'timer' ? !(min > 0) : !text.trim() || (kind === 'remind' && !at))}>{kind === 'timer' ? 'Start' : 'Add'}</button>
       {!on && <p className="pp-fine">Your computer is not reachable, so nothing can be added right now.</p>}
     </form>
   )
@@ -275,24 +281,23 @@ function Add({ done }: { done: () => void }) {
 /** The pages of the phone. They are kept on the computer. */
 function Arrange({ pages }: { pages: PhonePage[] }) {
   const { on, say } = useHere()
-  const put = (next: PhonePage[]) => void say({ do: 'pages', pages: next })
-  const change = (id: string, f: (p: PhonePage) => PhonePage) => put(pages.map((p) => (p.id === id ? f(p) : p)))
-  const swap = <T,>(l: T[], i: number, by: number) => { const n = [...l]; n.splice(i + by, 0, ...n.splice(i, 1)); return n }
+  /** One change at a time goes to the computer, which makes it to the pages it has by then. */
+  const edit = (e: PageEdit) => void say({ do: 'page', edit: e })
   return (
     <fieldset className="pp-arrange" disabled={!on}>
       {pages.map((p, i) => (
         <section key={p.id}>
-          <div className="pp-line"><input aria-label="Name of this page" maxLength={24} defaultValue={p.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== p.name) change(p.id, (x) => ({ ...x, name })) }} />
-            <button type="button" className="pp-round" aria-label={`Move ${p.name} earlier`} disabled={!i} onClick={() => put(swap(pages, i, -1))}><ArrowUp size={17} aria-hidden /></button>
-            <button type="button" className="pp-round" aria-label={`Remove ${p.name}`} disabled={pages.length < 2} onClick={() => put(pages.filter((x) => x.id !== p.id))}><Trash2 size={17} aria-hidden /></button></div>
+          <div className="pp-line"><input aria-label="Name of this page" maxLength={24} defaultValue={p.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== p.name) edit({ id: p.id, to: 'name', name }) }} />
+            <button type="button" className="pp-round" aria-label={`Move ${p.name} earlier`} disabled={!i} onClick={() => edit({ id: p.id, to: 'earlier' })}><ArrowUp size={17} aria-hidden /></button>
+            <button type="button" className="pp-round" aria-label={`Remove ${p.name}`} disabled={pages.length < 2} onClick={() => edit({ id: p.id, to: 'remove' })}><Trash2 size={17} aria-hidden /></button></div>
           <ul>{p.cards.map((c, j) => <li key={c}><Icon name={CARDS[c].icon} size={18} /><span>{CARDS[c].name}</span>
-            <button type="button" className="pp-round" aria-label={`Move ${CARDS[c].name} up`} disabled={!j} onClick={() => change(p.id, (x) => ({ ...x, cards: swap(x.cards, j, -1) }))}><ArrowUp size={17} aria-hidden /></button>
-            <button type="button" className="pp-round" aria-label={`Move ${CARDS[c].name} down`} disabled={j === p.cards.length - 1} onClick={() => change(p.id, (x) => ({ ...x, cards: swap(x.cards, j, 1) }))}><ArrowDown size={17} aria-hidden /></button>
-            <button type="button" className="pp-round" aria-label={`Take ${CARDS[c].name} off`} onClick={() => change(p.id, (x) => ({ ...x, cards: x.cards.filter((y) => y !== c) }))}><X size={17} aria-hidden /></button></li>)}</ul>
-          <div className="pp-line wrap">{(Object.keys(CARDS) as CardType[]).filter((c) => !p.cards.includes(c)).map((c) => <button key={c} type="button" className="pp-pill" onClick={() => change(p.id, (x) => ({ ...x, cards: [...x.cards, c] }))}><Plus size={14} aria-hidden /> {CARDS[c].name}</button>)}</div>
+            <button type="button" className="pp-round" aria-label={`Move ${CARDS[c].name} up`} disabled={!j} onClick={() => edit({ id: p.id, to: 'up', card: c })}><ArrowUp size={17} aria-hidden /></button>
+            <button type="button" className="pp-round" aria-label={`Move ${CARDS[c].name} down`} disabled={j === p.cards.length - 1} onClick={() => edit({ id: p.id, to: 'down', card: c })}><ArrowDown size={17} aria-hidden /></button>
+            <button type="button" className="pp-round" aria-label={`Take ${CARDS[c].name} off`} onClick={() => edit({ id: p.id, to: 'off', card: c })}><X size={17} aria-hidden /></button></li>)}</ul>
+          <div className="pp-line wrap">{(Object.keys(CARDS) as CardType[]).filter((c) => !p.cards.includes(c)).map((c) => <button key={c} type="button" className="pp-pill" onClick={() => edit({ id: p.id, to: 'on', card: c })}><Plus size={14} aria-hidden /> {CARDS[c].name}</button>)}</div>
         </section>
       ))}
-      {pages.length < 4 && <button type="button" className="pp-quiet" onClick={() => put([...pages, { id: uid(), name: 'New page', cards: [] }])}>Add a page</button>}
+      {pages.length < MOST_PAGES && <button type="button" className="pp-quiet" onClick={() => edit({ id: uid(), to: 'add', name: 'New page' })}>Add a page</button>}
       <p className="pp-fine">This is kept on your computer, for every phone you pair. It does not touch the layout of the computer.</p>
     </fieldset>
   )

@@ -56,7 +56,7 @@ Everything is optional and lives in Settings, under Connections and Desktop. Not
 | Official usage | An Anthropic or OpenAI **admin** key, or an xAI management key with your team ID. Personal accounts usually cannot make one | OpenAI only |
 | Your own scripts | The local webhook, below | desktop app |
 | Phone or tablet as a deck and second screen | Turn it on in Settings, Phone, then point the camera of a device on the same Wi-Fi at the code. Mark each button you want there with "Show on paired phones" | desktop app |
-| The website pressing buttons of the desktop app | In the desktop app, Settings, Phone, switch on "The website on this computer". In the browser, Settings, Phone, press Pair. Chrome, Edge and Firefox can do this, Safari cannot | both |
+| The website pressing buttons of the desktop app | In the desktop app, Settings, Phone, switch on "The website in a browser". In the browser, Settings, Phone, press Pair. Chrome, Edge and Firefox can do this, Safari cannot | both |
 | A copy of your tasks and dates on a phone, without the desktop app | Settings, Phone, Show the code, then scan it. It is a copy and does not stay in step | web app |
 
 ## Tokens and cost

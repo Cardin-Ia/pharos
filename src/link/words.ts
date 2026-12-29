@@ -22,18 +22,24 @@ export interface Hub {
   /** The page that goes with the app in front, when the person set one. */
   front: string | null
   keys: Record<string, KeyNow>
-  tasks: { id: string; title: string; done: boolean; due?: number; dueDay?: boolean }[]
-  dates: { id: string; title: string; at: number; end?: number; allDay?: boolean; kind: 'deadline' | 'event'; done?: boolean; where?: string }[]
+  tasks: { id: string; title: string; done: boolean; due?: number; dueDay?: boolean; /** The day itself, for one without a time. */ day?: string }[]
+  /** A date without a time has its day, like 2026-12-29, which is the same in every time zone. `at` stays with it for older pages. `from` says where a date comes from that cannot be ticked here. */
+  dates: { id: string; title: string; at: number; day?: string; from?: string; end?: number; allDay?: boolean; kind: 'deadline' | 'event'; done?: boolean; where?: string }[]
   reminders: { id: string; title: string; at: number }[]
   notes: { id: string; text: string }[]
   timer: { label: string; total: number; endsAt?: number; left?: number } | null
   signals: { id: string; title: string; body?: string; source: string; ts: number; read: boolean; urgent?: boolean }[]
   playing: { title: string; artist: string; app: string; playing: boolean } | null
-  weather: { place: string; temp: string; text: string; icon: string } | null
+  weather: { place: string; temp: string; text: string; icon: string; /** When it was read. */ at?: number } | null
   /** The pages of the phone. Kept on the computer, so every phone and a phone that is paired anew has them. */
   pages: PhonePage[]
 }
 export type Part = keyof Hub
+/** All that a paired device gets to see and do, in the words of the question on the computer and of Settings. Keep it in step with Hub and Verb. */
+export const MAY = {
+  sees: 'It sees the buttons you share, which page of them goes with the app in front, your tasks, dates, reminders, notes and signals with their text, the timer, what is playing and the weather.',
+  does: 'It can press those buttons, tick tasks and dates, add tasks, notes and reminders, run the timer, put off and clear signals, control the music, and arrange the pages that phones show.',
+}
 
 export const PAGES: PhonePage[] = [
   { id: 'today', name: 'Today', cards: ['next', 'timer', 'tasks', 'dates'] },
@@ -47,6 +53,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max
 const id = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 120 ? v : null)
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const when = (v: unknown): v is number => num(v) && v >= 0 && v < 1e14
+const day = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(v)
 const share = (v: unknown): v is number => num(v) && v >= 0 && v <= 1
 const color = (v: unknown, d: string) => (typeof v === 'string' && /^#[a-f\d]{6}$/i.test(v) ? v : d)
 const rows = <T,>(v: unknown, max: number, f: (r: Rec) => T | null): T[] => (Array.isArray(v) ? v.slice(0, max).flatMap((x) => f(rec(x)) ?? []) : [])
@@ -90,14 +97,14 @@ const CLEAN: { [K in Part]: (v: unknown) => Hub[K] } = {
     const r = rec(x)
     return id(k) && k !== '__proto__' ? [[k, { ...(typeof r.on === 'boolean' && { on: r.on }), ...(r.soft === true && { soft: true as const }), ...(share(r.value) && { value: r.value }), ...(r.mins === true && { mins: true as const }), ...(typeof r.text === 'string' && { text: r.text.slice(0, 80) }), ...(when(r.until) && { until: r.until }), ...(r.off === true && { off: true as const }), ...(DOING.includes(r.doing as string) && { doing: r.doing as Doing }) }]] : []
   })),
-  tasks: (v) => rows(v, 200, (r) => named<Hub['tasks'][number]>(r, { done: r.done === true, ...(when(r.due) && { due: r.due }), ...(r.dueDay === true && { dueDay: true }) })),
-  dates: (v) => rows(v, 100, (r) => (when(r.at) ? named<Hub['dates'][number]>(r, { at: r.at, kind: r.kind === 'event' ? 'event' : 'deadline', ...(when(r.end) && { end: r.end }), ...(r.allDay === true && { allDay: true }), ...(r.done === true && { done: true }), ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 120) }) }) : null)),
+  tasks: (v) => rows(v, 200, (r) => named<Hub['tasks'][number]>(r, { done: r.done === true, ...(when(r.due) && { due: r.due }), ...(r.dueDay === true && { dueDay: true }), ...(day(r.day) && { day: r.day }) })),
+  dates: (v) => rows(v, 100, (r) => (when(r.at) ? named<Hub['dates'][number]>(r, { at: r.at, kind: r.kind === 'event' ? 'event' : 'deadline', ...(when(r.end) && { end: r.end }), ...(r.allDay === true && { allDay: true }), ...(day(r.day) && { day: r.day }), ...(typeof r.from === 'string' && r.from && { from: r.from.slice(0, 40) }), ...(r.done === true && { done: true }), ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 120) }) }) : null)),
   reminders: (v) => rows(v, 60, (r) => (when(r.at) ? named<Hub['reminders'][number]>(r, { at: r.at }) : null)),
   notes: (v) => rows(v, 40, (r) => (id(r.id) && typeof r.text === 'string' ? { id: r.id as string, text: r.text.slice(0, 4000) } : null)),
   timer: (v) => { const t = rec(v); return num(t.total) && t.total > 0 && (when(t.endsAt) || when(t.left)) ? { label: str(t.label, 80), total: t.total, ...(when(t.endsAt) ? { endsAt: t.endsAt } : { left: t.left as number }) } : null },
   signals: (v) => rows(v, 40, (r) => (when(r.ts) ? named<Hub['signals'][number]>(r, { source: str(r.source, 40), ts: r.ts, read: r.read === true, ...(typeof r.body === 'string' && r.body && { body: r.body.slice(0, 400) }), ...(r.urgent === true && { urgent: true }) }) : null)),
   playing: (v) => { const p = rec(v); return typeof p.title === 'string' && p.title ? { title: p.title.slice(0, 200), artist: str(p.artist, 200), app: str(p.app, 60), playing: p.playing === true } : null },
-  weather: (v) => { const w = rec(v); return typeof w.temp === 'string' && w.temp ? { place: str(w.place, 60), temp: w.temp.slice(0, 12), text: str(w.text, 80), icon: cleanIcon(w.icon, 'cloud') } : null },
+  weather: (v) => { const w = rec(v); return typeof w.temp === 'string' && w.temp ? { place: str(w.place, 60), temp: w.temp.slice(0, 12), text: str(w.text, 80), icon: cleanIcon(w.icon, 'cloud'), ...(when(w.at) && { at: w.at }) } : null },
   pages: cleanPages,
 }
 export const PARTS = Object.keys(CLEAN) as Part[]
@@ -113,6 +120,30 @@ export function cleanHub(v: unknown): Hub {
 /** The parts that arrived, made safe. A part that did not arrive stays as it was. */
 export const cleanParts = (v: unknown): Partial<Hub> => { const s = rec(v); return Object.fromEntries(PARTS.filter((p) => Object.hasOwn(s, p)).map((p) => [p, CLEAN[p](s[p])])) }
 
+/** One change to the pages of the phone. Never the whole list, or two phones would undo what the other did. */
+export type PageEdit = { id: string } & ({ to: 'add'; name: string } | { to: 'name'; name: string } | { to: 'earlier' } | { to: 'remove' } | { to: 'on' | 'off' | 'up' | 'down'; card: CardType })
+export const MOST_PAGES = 4
+export const move = <T,>(l: T[], i: number, by: number): T[] => { if (i < 0 || i + by < 0 || i + by >= l.length) return l; const n = [...l]; n.splice(i + by, 0, ...n.splice(i, 1)); return n }
+function cleanEdit(v: unknown): PageEdit | null {
+  const r = rec(v), i = id(r.id), to = r.to
+  if (!i) return null
+  if (to === 'earlier' || to === 'remove') return { id: i, to }
+  if (to === 'add' || to === 'name') { const name = str(r.name, 24).replace(/\p{Bidi_Control}/gu, '').trim(); return name ? { id: i, to, name } : null }
+  if (to === 'on' || to === 'off' || to === 'up' || to === 'down') return typeof r.card === 'string' && Object.hasOwn(CARDS, r.card) ? { id: i, to, card: r.card as CardType } : null
+  return null
+}
+/** The pages as they are now with one change made to them. Null when it does not fit them any more. */
+export function editPages(pages: PhonePage[], e: PageEdit): PhonePage[] | null {
+  const at = pages.findIndex((p) => p.id === e.id)
+  if (e.to === 'add') return at >= 0 ? pages : pages.length < MOST_PAGES ? [...pages, { id: e.id, name: e.name, cards: [] }] : null
+  if (e.to === 'remove') return at < 0 ? pages : pages.length > 1 ? pages.filter((p) => p.id !== e.id) : null
+  if (at < 0) return null
+  if (e.to === 'earlier') return move(pages, at, -1)
+  if (e.to === 'name') return pages.map((p) => (p.id === e.id ? { ...p, name: e.name } : p))
+  const of = (c: CardType[]) => (e.to === 'on' ? (c.includes(e.card) ? c : [...c, e.card]) : e.to === 'off' ? c.filter((x) => x !== e.card) : move(c, c.indexOf(e.card), e.to === 'up' ? -1 : 1))
+  return pages.map((p) => (p.id === e.id ? { ...p, cards: of(p.cards) } : p))
+}
+
 export type Verb =
   | { do: 'press'; id: string }
   | { do: 'slide'; id: string; value: number }
@@ -124,7 +155,7 @@ export type Verb =
   | { do: 'stop' } | { do: 'pause' } | { do: 'resume' }
   | { do: 'done'; id: string } | { do: 'later'; id: string; minutes: number } | { do: 'read' }
   | { do: 'media'; cmd: 'toggle' | 'next' | 'previous' }
-  | { do: 'pages'; pages: PhonePage[] }
+  | { do: 'page'; edit: PageEdit }
 
 /** One thing a device may ask for, rebuilt. Anything else is nothing. */
 export function cleanVerb(v: unknown): Verb | null {
@@ -142,7 +173,7 @@ export function cleanVerb(v: unknown): Verb | null {
     case 'later': return i && num(r.minutes) && r.minutes >= 1 && r.minutes <= 10080 ? { do: 'later', id: i, minutes: r.minutes } : null
     case 'stop': case 'pause': case 'resume': case 'read': return { do: r.do }
     case 'media': return r.cmd === 'toggle' || r.cmd === 'next' || r.cmd === 'previous' ? { do: 'media', cmd: r.cmd } : null
-    case 'pages': return Array.isArray(r.pages) && r.pages.length ? { do: 'pages', pages: cleanPages(r.pages) } : null
+    case 'page': { const edit = cleanEdit(r.edit); return edit && { do: 'page', edit } }
     default: return null
   }
 }

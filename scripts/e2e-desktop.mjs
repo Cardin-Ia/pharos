@@ -203,6 +203,15 @@ try {
     const back = await two.getByRole('checkbox', { name: 'Bring the umbrella' }).waitFor({ timeout: 6000 }).then(() => true, () => false)
     if (!back && shots) await two.screenshot({ path: join(shots, 'phone-failed.png') })
     check('a task added on the phone comes back from the computer', back)
+    // Two changes to the pages, the second before the first has come back.
+    await two.getByRole('button', { name: 'More', exact: true }).first().click()
+    await two.getByRole('button', { name: /^Arrange/ }).click()
+    await two.getByRole('textbox', { name: 'Name of this page' }).first().fill('Now')
+    await two.getByRole('button', { name: 'Move Tasks up' }).click()
+    if (shots) await two.screenshot({ path: join(shots, 'phone-arrange.png') })
+    await two.keyboard.press('Escape')
+    const nav = two.getByRole('navigation').getByRole('button', { name: 'Now' })
+    check('two quick changes to the pages both stay', await nav.waitFor({ timeout: 5000 }).then(() => true, () => false) && await until(async () => (await two.locator('.pp-page').first().locator('h2').allInnerTexts()).join().toLowerCase() === 'up next,tasks,timer,dates'))
     check('nothing of it can be read on the wire', wire.length > 5 && !wire.some(([, t]) => /umbrella|Quiet|press|dnd/.test(t)), wire.length)
     // Somebody who recorded a press and sends it again.
     const said = wire.filter(([u, t]) => u.endsWith('/link/say') && t.includes('"n"')).at(-1)
@@ -258,6 +267,7 @@ try {
     await site.locator('.pp-go').click()
     check('the website pairs from https, after a yes on the desktop', await site.getByText('Paired with your computer').first().waitFor({ timeout: 10000 }).then(() => true, () => false) && (await asked()) === n + 1, loud.at(-1))
     check('and that question names the site', await app.evaluate(() => globalThis.shown.at(-1).detail.includes('https://cardin-ia.github.io')))
+    check('and says all it gets, notes and music too', await app.evaluate(() => ['notes', 'reminders', 'signals with their text', 'music', 'clear signals'].every((w) => globalThis.shown.at(-1).detail.includes(w))))
     if (shots) await site.screenshot({ path: join(shots, 'site-paired.png') })
     await site.keyboard.press('Escape')
     await site.getByRole('button', { name: 'Change mode' }).click()

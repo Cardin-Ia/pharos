@@ -6,12 +6,14 @@ import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
 import { fillHeaders } from '../src/core/secrets'
 import type { Action, Mode } from '../src/core/types'
+import { MAY } from '../src/link/words'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
 import { createDeckRegistry, type DeckSource } from './deck'
 import { jsonFile } from './files'
 import { createAsk } from './ask'
 import { createGmail } from './gmail'
 import { createParts } from './parts'
+import { createErrands } from './phone'
 import { createExecutor } from './steps'
 import { createWindows } from './windows'
 
@@ -46,10 +48,8 @@ function start() {
 
   /** Where a press really came from. The page only repeats the id, so main remembers the rest for a moment. */
   const origins = new Map<string, { source: DeckSource; until: number }>()
-  const from = (event: 'press' | 'hotkey', id: string, source: DeckSource) => {
-    origins.set(id, { source, until: Date.now() + 10_000 })
-    windows.send('main', event, id)
-  }
+  const from = (id: string, source: DeckSource) => origins.set(id, { source, until: Date.now() + 10_000 })
+  const errands = createErrands((x) => windows.send('main', 'verb', x))
 
   const parts = createParts({
     data, fetch: get, phoneHost: testing ? process.env.PHAROS_PHONE_HOST : undefined,
@@ -64,10 +64,10 @@ function start() {
     link: {
       // Only the website itself. A test may bring its own address.
       sites: ['https://cardin-ia.github.io', ...(testing && process.env.PHAROS_SITE ? [process.env.PHAROS_SITE] : [])],
-      act: (v) => (v.do === 'press' ? from('press', v.id, { kind: 'phone', id: v.id }) : windows.send('main', 'verb', v)),
+      act: (v) => { if (v.do === 'press') from(v.id, { kind: 'phone', id: v.id }); return errands.ask(v) },
       joined: (name) => windows.send('main', 'joined', name),
       watching: (n) => windows.send('main', 'phones', n),
-      allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use your deck?`, detail: `It is a page or program on this computer: ${site}\n\nIt can press the buttons you share with paired devices, and see your tasks, dates and signals. You can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
+      allow: async (name, site) => (await dialog.showMessageBox({ type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Let "${name}" use Pharos on this computer?`, detail: `It is a website or a program: ${site}\n\n${MAY.sees}\n\n${MAY.does}\n\nYou can remove it in Settings, under Phone.`, buttons: ['Let it in', 'Cancel'] })).response === 0,
     },
   })
 
@@ -106,7 +106,7 @@ function start() {
       const run = () => {
         if (k.id === '@show') windows.toggle()
         else if (k.id === '@palette') { windows.show(); windows.send('main', 'hotkey', k.id) }
-        else from('hotkey', k.id, { kind: 'hotkey', id: k.id, keys: k.keys })
+        else { from(k.id, { kind: 'hotkey', id: k.id, keys: k.keys }); windows.send('main', 'hotkey', k.id) }
       }
       let ok = false
       try { ok = globalShortcut.register(k.keys, run) } catch { /* Not a key combination this system knows. */ }
@@ -212,6 +212,7 @@ function start() {
     webhookToken: (_, rotate) => parts.webhookToken(rotate === true),
     'phone.info': (_, fresh) => parts.phone.info(fresh === true),
     'phone.revoke': (_, id) => parts.phone.revoke(id),
+    'phone.done': (_, n, error) => errands.done(n, error),
     'phone.publish': (_, state) => parts.phone.publish(state),
     notify: (_, n) => {
       if (!settings.nativeNotifications || windows.focused() || !Notification.isSupported()) return

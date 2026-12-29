@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { Server } from 'node:http'
 import { connect, type Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createPhone, type SavedDevice } from '../electron/phone'
+import { createErrands, createPhone, type SavedDevice } from '../electron/phone'
 import { phonePage } from '../electron/phone-page'
 import { openStart, pairStart, seal, streamKey, toBytes, unseal, type By } from '../src/link/crypto'
 import type { Hub } from '../src/link/words'
@@ -349,6 +349,59 @@ describe('phone deck', () => {
     expect(act).toHaveBeenCalledOnce()
   })
 
+  it('says that it was done only once the main window has done it', async () => {
+    let done!: (error: string | null) => void
+    const act = vi.fn(() => new Promise<string | null>((yes) => { done = yes }))
+    const { pair, session, say } = await setup({ act })
+    const d = await pair()
+    const answers: unknown[] = []
+    const ask = async (once: string) => { answers.push(await say(await session(d), { do: 'task', text: 'Milk', once })) }
+    const first = ask('a'), again = ask('a')
+    await vi.waitFor(() => expect(act).toHaveBeenCalledOnce())
+    await new Promise((r) => setTimeout(r, 60))
+    expect(answers).toEqual([])
+    done('It could not be saved.')
+    await Promise.all([first, again])
+    expect(answers).toEqual([{ ok: false, error: 'It could not be saved.' }, { ok: false, error: 'It could not be saved.' }])
+    // Nothing came of it, so it may be asked again.
+    const third = ask('a')
+    await vi.waitFor(() => expect(act).toHaveBeenCalledTimes(2))
+    done(null)
+    await third
+    expect(answers[2]).toEqual({ ok: true })
+  })
+
+  it('does not count on a window that does not answer', async () => {
+    const sent: { n: number; until: number; verb: unknown }[] = []
+    const errands = createErrands((x) => sent.push(x), 30)
+    const lost = errands.ask({ do: 'task', text: 'Milk' })
+    const found = errands.ask({ do: 'read' })
+    expect(sent.map((x) => x.verb)).toEqual([{ do: 'task', text: 'Milk' }, { do: 'read' }])
+    errands.done(sent[1]!.n, null)
+    expect(await found).toBeNull()
+    expect(await lost).toMatch(/did not arrive/)
+    expect(sent[0]!.until).toBeLessThanOrEqual(Date.now())
+    errands.done(sent[0]!.n, null)
+  })
+
+  it('lets only the newest place of a slider through, for each device', async () => {
+    const { phone, pair, session, closed, say, status, request, act } = await setup()
+    phone.publish(deck({ ...button, id: 'vol', kind: 'slider' }, { ...button, id: 'dim', kind: 'slider' }))
+    const s = await session(await pair())
+    const slide = (id: string, value: number, turn?: number) => ({ do: 'slide', id, value, ...(turn !== undefined && { run: 'page', turn }) })
+    const late = closed(s, 'say', slide('vol', 0.4, 1))
+    expect(await say(s, slide('vol', 0.9, 2))).toEqual({ ok: true })
+    expect(await status(request('/link/say', late))).toBe(200)
+    expect(await say(s, slide('dim', 0.1, 1))).toEqual({ ok: true })
+    // A page from before the counter goes by the number of the message.
+    const old = closed(s, 'say', slide('vol', 0.2))
+    expect(await say(s, slide('vol', 0.3))).toEqual({ ok: true })
+    expect(await status(request('/link/say', old))).toBe(200)
+    const other = await session(await pair())
+    expect(await say(other, slide('vol', 0.5, 1))).toEqual({ ok: true })
+    expect(act.mock.calls.map(([v]) => (v as { value: number }).value)).toEqual([0.9, 0.1, 0.3, 0.5])
+  })
+
   it('rejects foreign origins, ambiguous headers and other hosts before pairing or pressing', async () => {
     const { origin, authority, request, send, status, pair, tryPair, session, closed, act, phone } = await setup()
     phone.publish(deck(button))
@@ -371,7 +424,7 @@ describe('phone deck', () => {
 
   it('lets the Pharos website in by name and no other one', async () => {
     const site = 'https://pharos.example'
-    const { request, send, tryPair, phone } = await setup({ sites: [site] })
+    const { request, send, phone } = await setup({ sites: [site] })
     const ask = (from: string, more: string[] = []) => send(request('/link/open', {}, ['Origin: ' + from, 'Access-Control-Request-Method: POST', ...more]).replace('POST ', 'OPTIONS '))
     const yes = await ask(site, ['Access-Control-Request-Private-Network: true'])
     expect(yes).toMatch(/^HTTP\/1.1 204/)
@@ -384,8 +437,27 @@ describe('phone deck', () => {
       expect(no).toMatch(/^HTTP\/1.1 403/)
       expect(no).not.toMatch(/access-control/i)
     }
-    expect(typeof await tryPair(undefined, 'code', 'Web app', ['Origin: ' + site])).toBe('object')
-    expect((await phone.info())!.devices).toHaveLength(1)
+    expect((await phone.info())!.devices).toHaveLength(0)
+  })
+
+  it('asks for a website that comes over the Wi-Fi too, and turns it away while websites are off', async () => {
+    const site = 'https://pharos.example'
+    const allow = vi.fn(async (_name: string, _site: string) => false)
+    const { phone, tryPair } = await setup({ sites: [site], allow })
+    const go = () => tryPair(undefined, 'code', 'Web app', ['Origin: ' + site])
+    expect(await go()).toBe(423)
+    expect(allow).not.toHaveBeenCalled()
+    const here = await phone.start(0, true)
+    stop.push(here.close)
+    expect(await go()).toBe(403)
+    expect(allow).toHaveBeenCalledExactlyOnceWith('Web app', site)
+    expect((await phone.info())!.devices).toEqual([])
+    allow.mockResolvedValue(true)
+    expect(typeof await go()).toBe('object')
+    expect((await phone.info())!.devices).toMatchObject([{ name: 'Web app', kind: 'web' }])
+    // The page this computer gives to a phone itself needs no question. The code is on the screen.
+    expect(typeof await tryPair()).toBe('object')
+    expect(allow).toHaveBeenCalledTimes(2)
   })
 
   it('asks the person before a website on this computer is let in', async () => {
@@ -513,6 +585,21 @@ describe('phone deck', () => {
     expect(await status(request('/link/open', openStart(device.id, device.key).ask))).toBe(401)
     await phone.revoke(id)
     expect(store.load() as SavedDevice[]).toEqual([])
+  })
+
+  it('says that a removal is not saved yet, and saves it as soon as that works', async () => {
+    const store = memory()
+    const { phone, pair, status, request } = await setup({ store, retryMs: 20 })
+    const [one, two] = [await pair(), await pair()]
+    expect((await phone.info())!.unsaved).toBe(false)
+    const save = vi.spyOn(store, 'save').mockImplementation(() => { throw new Error('disk full') })
+    await expect(phone.revoke(one.id)).rejects.toThrow()
+    expect(await phone.info()).toMatchObject({ unsaved: true, devices: [{ id: two.id }] })
+    await vi.waitFor(() => expect(save.mock.calls.length).toBeGreaterThan(2))
+    expect(await status(request('/link/open', openStart(one.id, one.key).ask))).toBe(401)
+    save.mockRestore()
+    await vi.waitFor(async () => expect((await phone.info())!.unsaved).toBe(false))
+    expect((store.load() as SavedDevice[]).map((d) => d.id)).toEqual([two.id])
   })
 
   it('keeps a deck published before start and closes active event streams on shutdown', async () => {

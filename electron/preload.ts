@@ -5,7 +5,7 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'press', 'hotkey', 'mode', 'verb', 'joined', 'phones', 'front']
+const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'joined', 'phones', 'front']
 const mac = process.platform === 'darwin'
 
 const bridge: Platform = {
@@ -49,9 +49,11 @@ const bridge: Platform = {
   win: (cmd) => tell('win', cmd),
   pop: { open: (show, size) => call('pop.open', show, size), close: (show) => call('pop.close', show) },
   solid: (on) => tell('solid', on),
-  on: (event: string, cb: (x: any) => void) => {
+  on: (event: string, cb: (x: any) => unknown) => {
     if (!EVENTS.includes(event)) return () => {}
-    const heard = (_: unknown, data: unknown) => cb(data)
+    // Somebody with a phone in their hand waits to hear what came of it.
+    const verb = (x: any) => void Promise.resolve(cb(x)).catch(() => 'That did not work.').then((error) => tell('phone.done', x.n, error))
+    const heard = (_: unknown, data: unknown) => (event === 'verb' ? verb(data) : cb(data))
     ipcRenderer.on(`pharos:${event}`, heard)
     return () => { ipcRenderer.removeListener(`pharos:${event}`, heard) }
   },

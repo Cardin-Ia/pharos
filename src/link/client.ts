@@ -69,6 +69,9 @@ export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: numbe
   let stream: AbortController | null = null
   let nap: { end(): void } | null = null
   let wait = 1000
+  /** This page, and how often it moved a slider. The last place wins, in whatever order the messages arrive. */
+  const run = toText(random(9))
+  let turn = 0
 
   const open = () => (session ??= (async () => {
     const me = openStart(p.id, key)
@@ -135,9 +138,10 @@ export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: numbe
     wake,
     stop: () => { stopped = true; stream?.abort(); nap?.end(); clearTimeout(bed); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', seen); removeEventListener('online', wake) } },
     async say(v) {
+      const place = v.do === 'slide' ? { run, turn: ++turn } : {}
       try {
         // The same thing arriving twice, after a hiccup, happens once.
-        const { r, s, n } = await send('/link/say', 'say', { ...v, once: toText(random(12)) })
+        const { r, s, n } = await send('/link/say', 'say', { ...v, ...place, once: toText(random(12)) })
         const a = unseal(s.down, n, 'say', ((await r.json()) as { d: string }).d) as { ok?: unknown; error?: unknown }
         return a.ok === true ? { ok: true } : { ok: false, error: typeof a.error === 'string' ? a.error.slice(0, 200) : 'That did not work.' }
       } catch (e) {

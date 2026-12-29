@@ -2,14 +2,16 @@ import { create } from 'zustand'
 import { findAction, halfOf, mustConfirm } from '../core/actions'
 import type { Slot } from '../core/types'
 import { describeWeather } from '../core/weather'
-import type { Board, Doing, Hub, Key, Verb } from '../link/words'
+import { dayKey } from '../core/numbers'
+import { type Board, type Doing, editPages, type Hub, type Key, type Verb } from '../link/words'
 import { caps, platform } from '../platform'
-import { useData } from '../store/data'
+import { type DataState, useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { useKeys, useSystem } from '../store/keys'
 import { useLinks, useBrought } from '../store/links'
 import { useLive } from '../store/live'
 import { useNotifs } from '../store/notifs'
+import { transact, uid } from '../store/persist'
 import { usePhone } from '../store/phone'
 import { useRules } from '../store/rules'
 import { settings, useSettings } from '../store/settings'
@@ -49,9 +51,9 @@ const allDates = (now: number): Hub['dates'] => {
   const mine = useLive.getState().calendar.data?.events ?? []
   const today = new Date(now).setHours(0, 0, 0, 0)
   return [
-    ...[...mine, ...alsoOn(mine)].filter((e) => e.end > now).map((e) => ({ id: `${e.uid}:${e.start}`, title: e.title, at: e.start, end: e.end, kind: 'event' as const, ...(e.allDay && { allDay: true }), ...(e.location && { where: e.location }) })),
+    ...[...mine, ...alsoOn(mine)].filter((e) => e.end > now).map((e) => ({ id: `${e.uid}:${e.start}`, title: e.title, at: e.start, kind: 'event' as const, ...(e.allDay ? { allDay: true, day: dayKey(e.start) } : { end: e.end }), ...(e.location && { where: e.location }) })),
     ...useData.getState().deadlines.filter((d) => !d.doneAt || d.doneAt > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, ...(d.doneAt && { done: true }) })),
-    ...alsoDated().filter((d) => d.at > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const })),
+    ...alsoDated().filter((d) => d.at > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, from: d.from, ...('day' in d && { day: d.day }) })),
   ].sort((a, b) => a.at - b.at).slice(0, 60)
 }
 
@@ -61,7 +63,7 @@ export function hubNow(now = Date.now()): Hub {
   const t = findTheme(s.theme, s.customThemes)
   const c = t.colors
   const m = nowOn()
-  const w = useLive.getState().weather.data
+  const { data: w, okAt } = useLive.getState().weather
   const today = new Date(now).setHours(0, 0, 0, 0)
   const deck = sharedDeck()
   const doing = useDoing.getState()
@@ -73,14 +75,14 @@ export function hubNow(now = Date.now()): Hub {
   return {
     look: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent, dark: t.dark, time24: s.clock24 },
     deck, front: frontPage(useDeck.getState(), useSystem.getState().front), keys,
-    tasks: [...d.tasks.filter((x) => !x.done), ...d.tasks.filter((x) => x.done && (x.doneAt ?? 0) >= today)].slice(0, 100).map((x) => ({ id: x.id, title: x.title, done: x.done, ...(x.due && { due: x.due }), ...(x.dueDay && { dueDay: true }) })),
+    tasks: [...d.tasks.filter((x) => !x.done), ...d.tasks.filter((x) => x.done && (x.doneAt ?? 0) >= today)].slice(0, 100).map((x) => ({ id: x.id, title: x.title, done: x.done, ...(x.due && { due: x.due }), ...(x.due && x.dueDay && { dueDay: true, day: dayKey(x.due) }) })),
     dates: allDates(now),
     reminders: d.reminders.filter((r) => !r.firedAt).slice(0, 40).map((r) => ({ id: r.id, title: r.title, at: r.at })),
     notes: d.notes.slice(0, 20).map((n) => ({ id: n.id, text: n.text })),
     timer: d.timer && { label: d.timer.label ?? '', total: d.timer.total, ...(d.timer.endsAt ? { endsAt: d.timer.endsAt } : { left: d.timer.left ?? 0 }) },
     signals: useNotifs.getState().list.filter((n) => !n.dismissedAt && !n.snoozedUntil).slice(0, 40).map((n) => ({ id: n.id, title: n.title, source: n.source, ts: n.ts, read: n.read, ...(n.body && { body: n.body }), ...(n.priority === 'urgent' && { urgent: true }) })),
     playing: m ? { title: m.title, artist: m.artist, app: m.app, playing: m.playing } : null,
-    weather: w && s.place ? { place: s.place.name, temp: `${Math.round(s.celsius ? w.now.temp : w.now.temp * 1.8 + 32)}°`, ...describeWeather(w.now.code) } : null,
+    weather: w && s.place ? { place: s.place.name, temp: `${Math.round(s.celsius ? w.now.temp : w.now.temp * 1.8 + 32)}°`, ...describeWeather(w.now.code), at: okAt } : null,
     pages: usePhone.getState().pages,
   }
 }
@@ -96,36 +98,45 @@ async function press(id: string) {
   setTimeout(() => say(), 1500)
 }
 
-/** What a paired device may do besides pressing. Each of these is something the person could do here with one tap. */
-export function obey(v: Verb) {
+const LOST = 'It did not arrive on your computer. Try again.'
+const UNSAVED = 'It could not be saved on your computer. Is the disk full there?'
+/**
+ * What a paired device may do. Each of these is something the person could do here with one tap. Resolves with what went
+ * wrong, or null. What is added is on the disk by then, or it is not here at all.
+ */
+export async function obey(v: Verb, until = Infinity): Promise<string | null> {
+  if (Date.now() > until) return LOST
   const d = useData.getState()
+  const add = (f: (s: DataState) => Partial<DataState>) => transact([useData], (s) => { const late = Date.now() > until; return [[late ? null : f(s)], late ? LOST : null] }).catch(() => UNSAVED)
   switch (v.do) {
-    case 'press': void press(v.id); return
-    case 'slide': slideAction(v.id, v.value, 'phone'); return
-    case 'task': d.addTask(v.text); return
+    case 'press': void press(v.id); return null
+    case 'slide': return slideAction(v.id, v.value, 'phone') ? null : 'That slider does not work on your computer right now.'
+    case 'task': { const t = { id: uid(), title: v.text, done: false, createdAt: Date.now() }; return add((s) => ({ tasks: [t, ...s.tasks] })) }
     case 'tick': {
       const t = d.tasks.find((x) => x.id === v.id)
-      if (t) { if (t.done !== v.done) d.toggleTask(t.id) } else if (d.deadlines.some((x) => x.id === v.id && !!x.doneAt !== v.done)) d.toggleDeadline(v.id)
-      return
+      const x = t ? null : d.deadlines.find((y) => y.id === v.id)
+      if (!t && !x) return alsoDated().some((y) => y.id === v.id) ? 'That one comes from somewhere else, so it cannot be ticked here.' : 'That is not on your computer any more.'
+      if (t && t.done !== v.done) d.toggleTask(t.id)
+      if (x && !!x.doneAt !== v.done) d.toggleDeadline(x.id)
+      return null
     }
-    case 'note': d.addNote(v.text); return
-    case 'remind': d.addReminder({ title: v.text, at: v.at, priority: 'high' }); return
-    case 'timer': d.startTimer(v.minutes, 'work'); return
-    case 'stop': d.stopTimer(); return
-    case 'pause': d.pauseTimer(); return
-    case 'resume': d.resumeTimer(); return
-    case 'done': useNotifs.getState().dismiss([v.id]); return
-    case 'later': useNotifs.getState().snooze(v.id, Date.now() + v.minutes * 60e3); return
-    case 'read': useNotifs.getState().read(useNotifs.getState().list.filter((n) => !n.read).map((n) => n.id)); return
-    case 'media': void command(v.cmd).then((trouble) => { if (trouble) toast(trouble, 'bad') }); return
-    case 'pages': usePhone.setState({ pages: v.pages }); return
+    case 'note': { const n = { id: uid(), text: v.text, updatedAt: Date.now() }; return add((s) => ({ notes: [{ ...n, tint: s.notes.length % 6 }, ...s.notes] })) }
+    case 'remind': { const r = { id: uid(), title: v.text, at: v.at, priority: 'high' as const }; return add((s) => ({ reminders: [...s.reminders, r].sort((a, b) => a.at - b.at) })) }
+    case 'timer': d.startTimer(v.minutes, 'work'); return null
+    case 'stop': d.stopTimer(); return null
+    case 'pause': d.pauseTimer(); return null
+    case 'resume': d.resumeTimer(); return null
+    case 'done': useNotifs.getState().dismiss([v.id]); return null
+    case 'later': useNotifs.getState().snooze(v.id, Date.now() + v.minutes * 60e3); return null
+    case 'read': useNotifs.getState().read(useNotifs.getState().list.filter((n) => !n.read).map((n) => n.id)); return null
+    case 'media': void command(v.cmd).then((trouble) => { if (trouble) toast(trouble, 'bad') }); return null
+    case 'page': return transact([usePhone], (s) => { const pages = editPages(s.pages, v.edit); return [[pages && { pages }], pages ? null : 'The pages have changed since. Look again.'] }).catch(() => UNSAVED)
   }
 }
 
 /** Runs where the engine runs. Tells paired devices what changed, and does what they ask. */
 export function servePhones() {
-  platform.on('press', (id) => void press(id))
-  platform.on('verb', obey)
+  platform.on('verb', ({ verb, until }) => obey(verb, until))
   platform.on('joined', (name) => toast(`${name} is paired. You can remove it in Settings, under Phone.`, 'good'))
   if (!caps.phone) return
   let soon: ReturnType<typeof setTimeout> | null = null

@@ -6,6 +6,7 @@ const why = (e: unknown, url: string, by: 'code' | 'scan') => {
   const s = e instanceof NoLink ? e.status : -1
   if (s === 0) return whyNot(url)
   if (s === 401 || s === -1) return by === 'scan' ? 'That picture is used up or too old. Scan the one on the computer now, or type the code.' : 'That code is not right. Look at the computer for the one of now.'
+  if (s === 423) return 'Websites are switched off there. On the computer, in Settings, under Phone, switch on "The website in a browser", then try again.'
   if (s === 403) return 'It was not let in on the computer.'
   if (s === 429) return 'Too many tries. Wait a minute, then use a new code.'
   return 'Your computer could not finish that. Try again.'
