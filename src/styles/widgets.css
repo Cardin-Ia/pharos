@@ -132,7 +132,7 @@
 .running .lens .ring:nth-of-type(5) { animation-delay: -2.6s; }
 @keyframes pulse { 0%, 100% { opacity: 0.16; } 50% { opacity: 0.6; } }
 .lens-text { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; }
-.lens-text b { font: var(--display-weight) clamp(1.7rem, 15cqmin, 3.4rem) / 1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.04em; font-variant-numeric: var(--nums); }
+.lens-text b { white-space: nowrap; font: var(--display-weight) clamp(1.7rem, 15cqmin, 3.4rem) / 1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.04em; font-variant-numeric: var(--nums); }
 .lens-text small { max-width: 13ch; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .focus-start { display: grid; gap: 8px; width: 100%; max-width: 260px; }
 .focus .btn-line { justify-content: center; flex-wrap: nowrap; }
@@ -247,6 +247,7 @@
 .sig.unread { background: var(--well-2); }
 .sig.unread .sig-words b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
 .sig.high .glyph { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+.sig-words b, .sig-words small { display: block; }
 .sig-words b { line-height: 1.3; overflow-wrap: anywhere; }
 .sig-words p { color: var(--dim); font-size: 0.82rem; overflow-wrap: anywhere; }
 .sig-words small { color: var(--dim); }

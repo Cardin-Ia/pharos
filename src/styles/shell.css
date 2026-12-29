@@ -76,7 +76,7 @@
 .demo-label button { min-height: 28px; padding: 0 12px; border-radius: 20px; background: var(--surface); color: var(--ink); font-weight: 640; }
 @media (max-width: 760px) { .demo-label { bottom: calc(86px + env(safe-area-inset-bottom)); } }
 .stage:has(.edit-bar) ~ .demo-label { bottom: calc(84px + env(safe-area-inset-bottom)); }
-@media (max-width: 760px) { .stage:is([data-mode='deck'], [data-mode='minimal'], [data-mode='island'], [data-mode='dock']) ~ .demo-label { bottom: max(12px, env(safe-area-inset-bottom)); left: auto; right: 12px; translate: 0 0; } }
+@media (max-width: 760px) { .stage:has(~ .demo-label) .way-back { bottom: 64px; } .stage:is([data-mode='deck'], [data-mode='minimal'], [data-mode='island'], [data-mode='dock']) ~ .demo-label { bottom: max(12px, env(safe-area-inset-bottom)); left: auto; right: 12px; translate: 0 0; } }
 
 /* When a signal lands the lamp goes round once. Urgent goes round three times, a quiet one only glows. */
 .beam { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; --beam: var(--accent); animation: beam-life calc(1500ms * max(var(--motion), 0.01)) linear both; }

@@ -47,6 +47,9 @@ export function Palette() {
   const close = () => ui({ palette: false })
   const go = (fn: () => void) => () => { close(); fn() }
   const G = cap ? GLYPH[cap.kind] : null
+  // What is on the deck's own pages comes before what is tucked away in its folders.
+  const front = new Set(deck.pages.flatMap((id) => deck.boards[id]?.slots.map((s) => s.id) ?? []))
+  const buttons = allActions(deck).sort((a, b) => +front.has(b.id) - +front.has(a.id))
   return (
     <Dialog open onClose={close} title="Commands" className="palette">
       <Command loop label="Commands" filter={(v, s) => { if (v.startsWith('capture')) return 2; const a = v.toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
@@ -55,7 +58,7 @@ export function Palette() {
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
           {cap && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}
           {!cap && q.trim().length > 2 && <Command.Item value={`capture task ${q}`} onSelect={go(() => saveCapture({ kind: 'task', title: q.trim() }))}><ListChecks size={16} />Add task: {q.trim()}</Command.Item>}
-          <Command.Group heading="Deck">{allActions(deck).map((a) => {
+          <Command.Group heading="Deck">{buttons.map((a) => {
             const off = needsDesktop(a) && !caps.commands
             return <Command.Item key={a.id} value={`${a.label} deck ${a.id}`} disabled={off} onSelect={go(() => void runAction(a.id, 'palette'))}><Icon name={a.icon} size={16} />{a.label}{off && <DesktopBadge />}</Command.Item>
           })}</Command.Group>

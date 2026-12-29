@@ -42,8 +42,8 @@
 @keyframes wobble { from { rotate: -0.7deg; } to { rotate: 0.7deg; } }
 .deck-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.83rem; }
 
-.deck.big .keys { gap: clamp(10px, 2.2vmin, 20px); grid-auto-rows: minmax(clamp(96px, 17vmin, 180px), 1fr); }
-.deck.big .key { --lift: 8px; }
-.deck.big .key-cap { padding-bottom: 26px; }
-.deck.big .key-cap svg { width: clamp(30px, 6vmin, 54px); height: auto; aspect-ratio: 1; }
-.deck.big .key-label { font-size: clamp(0.86rem, 2.2vmin, 1.1rem); padding-bottom: 13px; }
+.deck.wide-keys .keys { gap: clamp(10px, 2.2vmin, 20px); }
+.deck.wide-keys .key { --lift: 8px; }
+.deck.wide-keys .key-cap { padding-bottom: 26px; }
+.deck.wide-keys .key-cap svg { width: clamp(30px, 6vmin, 54px); height: auto; aspect-ratio: 1; }
+.deck.wide-keys .key-label { font-size: clamp(0.86rem, 2.2vmin, 1.1rem); padding-bottom: 13px; }

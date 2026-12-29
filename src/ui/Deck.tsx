@@ -50,7 +50,7 @@ export function DeckGrid({ big, columns }: { big?: boolean; columns?: number }) 
     if (ok) setTimeout(() => setState((x) => (x?.id === slot.id ? null : x)), 700)
   }
   return (
-    <div className={cx('deck', big && 'big', edit && 'editing')}>
+    <div className={cx('deck', big && 'wide-keys', edit && 'editing')}>
       <div className="deck-bar">
         {board.parent ? <IconButton label="Back" onClick={() => setAt(board.parent!)}><ArrowLeft size={16} /></IconButton> : null}
         {board.parent ? <b>{board.name}</b> : deck.pages.length > 1 || edit ? deck.pages.map((p) => <button key={p} type="button" className="tab" aria-pressed={p === board.id} onClick={() => setAt(p)}>{deck.boards[p]?.name}</button>) : <b>{big ? board.name : ''}</b>}

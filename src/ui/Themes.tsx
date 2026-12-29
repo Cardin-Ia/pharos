@@ -80,7 +80,10 @@ function Edit() {
 
 function Backdrop() {
   const s = useSettings()
-  const now = s.background ?? findTheme(s.theme, s.customThemes).background
+  const theme = findTheme(s.theme, s.customThemes)
+  const now = s.background ?? theme.background
+  const own = s.background === 'gradient' ? s.gradient : { from: theme.colors.bg, to: theme.colors.bg2, angle: 168 }
+  const blend = (p: Partial<typeof own>) => s.set({ background: 'gradient', gradient: { ...own, ...p } })
   const choose = async (id: BackgroundId) => {
     if (id === 'image' || id === 'video') {
       const [f] = await pickFile(id === 'image' ? 'image/*' : 'video/mp4,video/webm')
@@ -96,7 +99,7 @@ function Backdrop() {
       <Radios manual className="bg-grid" label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{b.kind}</small></button>)}</Radios>
       {s.background && <Button small onClick={() => s.set({ background: null })}>Use the theme's own</Button>}
       <Row title="Dim it"><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
-      {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={s.gradient.from} onChange={(e) => s.set({ background: 'gradient', gradient: { ...s.gradient, from: e.target.value } })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={s.gradient.to} onChange={(e) => s.set({ background: 'gradient', gradient: { ...s.gradient, to: e.target.value } })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={s.gradient.angle} set={(angle) => s.set({ background: 'gradient', gradient: { ...s.gradient, angle } })} /></Row></>}
+      {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={own.from} onChange={(e) => blend({ from: e.target.value })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={own.to} onChange={(e) => blend({ to: e.target.value })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={own.angle} set={(angle) => blend({ angle })} /></Row></>}
     </>
   )
 }

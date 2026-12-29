@@ -18,9 +18,10 @@ function Mine({ kind, still }: { kind: 'image' | 'video'; still: boolean }) {
 
 export function Backdrop() {
   const { background, calm, low } = useLook()
-  const { backgroundDim, gradient } = useSettings()
+  // A theme that asks for a gradient gets one from its own colors. Picked colors only count once a gradient was picked.
+  const { backgroundDim, gradient, background: picked } = useSettings()
   return (
-    <div className="backdrop" data-bg={background} aria-hidden style={background === 'gradient' && gradient ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
+    <div className="backdrop" data-bg={background} aria-hidden style={picked === 'gradient' ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
       {(background === 'image' || background === 'video') && <Mine key={background} kind={background} still={calm || low} />}
       <i className="dimmer" style={{ opacity: backgroundDim }} />
     </div>

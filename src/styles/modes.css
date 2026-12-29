@@ -70,10 +70,11 @@
 [data-role='dock'] body { overflow: hidden; }
 
 /* Deck on a phone or a small second screen */
-.deck-mode { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: color-mix(in oklab, var(--bg) 46%, transparent); }
+.deck-mode { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 10px; min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: color-mix(in oklab, var(--bg) 46%, transparent); }
 .deck-mode > header { display: flex; align-items: center; gap: 12px; }
 .deck-mode > header > b { font: var(--display-weight) 1.75rem/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
 .deck-mode > header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); opacity: 0.8; }
 .deck-mode > header .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--well); }
-.deck-mode .keys { align-content: start; }
-@media (min-height: 480px) { .deck-mode .keys { grid-auto-rows: minmax(96px, min(24vh, 200px)); } }
+/* Close to square whatever the screen, so a phone held upright gets keys and not planks. */
+.deck-mode .keys { align-content: start; grid-auto-rows: clamp(92px, calc((100vw - 28px) / var(--cols) * 1.06), min(34vh, 240px)); }
+.stage:has(~ .demo-label) .deck-mode { padding-bottom: 64px; }

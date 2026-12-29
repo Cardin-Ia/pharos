@@ -1,5 +1,5 @@
 import { Bell, BellOff, Command, LayoutDashboard, Pause, Play, Square, Timer as TimerIcon, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { animate, AnimatePresence, motion, useMotionValue } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Arrival } from '../app/Arrivals'
 import { useUnread } from '../app/Bars'
@@ -12,6 +12,7 @@ import { useSettings } from '../store/settings'
 import { ui } from '../store/ui'
 import { useArrivals } from '../ui/Beam'
 import { DeckKey } from '../ui/Deck'
+import { useCalm } from '../ui/calm'
 import { cx, Digits, IconButton, timeOf } from '../ui/kit'
 import { Mark } from '../ui/Mark'
 import { SignalList } from '../ui/Signals'
@@ -52,18 +53,21 @@ export function Island() {
 /** Measures what is inside and springs its own width and height to match. */
 function Morph({ id, className, children, boxRef, onSolid, drag, onFlick }: { id: string; className: string; children: ReactNode; boxRef: React.RefObject<HTMLDivElement | null>; onSolid?: (on: boolean) => void; drag: boolean; onFlick: () => void }) {
   const inner = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const width = useMotionValue(0)
+  const height = useMotionValue(0)
+  const calm = useCalm()
   useLayoutEffect(() => {
     const el = inner.current
     if (!el) return
-    const read = () => setSize({ width: el.offsetWidth, height: el.offsetHeight })
+    const go = (v: typeof width, to: number) => { if (calm || !v.get()) v.set(to); else animate(v, to, spring) }
+    const read = () => { go(width, el.offsetWidth); go(height, el.offsetHeight) }
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
     return () => o.disconnect()
-  }, [id])
+  }, [id, calm, width, height])
   return (
-    <motion.div ref={boxRef} tabIndex={-1} className={className} animate={size ?? undefined} initial={false} transition={spring} onPointerEnter={() => onSolid?.(true)} onPointerLeave={() => onSolid?.(false)}
+    <motion.div ref={boxRef} tabIndex={-1} className={className} style={{ width, height }} onPointerEnter={() => onSolid?.(true)} onPointerLeave={() => onSolid?.(false)}
       drag={drag ? 'y' : false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.3, bottom: 0.05 }} dragSnapToOrigin onDragEnd={(_, d) => { if (d.offset.y < -40 || d.velocity.y < -500) onFlick() }}>
       <AnimatePresence initial={false}>
         <motion.div key={id} ref={inner} className="island-in" initial={{ opacity: 0, filter: 'blur(8px)', scale: 0.94 }} animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }} exit={{ opacity: 0, filter: 'blur(8px)', scale: 0.94, transition: { duration: 0.12 } }} transition={{ duration: 0.24, delay: 0.04 }}>{children}</motion.div>

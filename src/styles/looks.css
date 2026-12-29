@@ -11,7 +11,8 @@
 /* Flag blocks: hard edges, hard shadows, whole cards in one flat color */
 [data-look='flag'] .card:not(.bare) { box-shadow: 7px 7px 0 var(--line); backdrop-filter: none; overflow: visible; }
 [data-look='flag'] .card::before, [data-look='flag'] .card::after { display: none; }
-[data-look='flag'] .card:is(.w-deadlines, .w-streak) { --surface: var(--support); --card: var(--support); --ink: #fff; --dim: #ffe1e4; --hair: rgb(255 255 255 / 0.45); --accent: #ffd400; --accent-ink: #0a0a0a; --support: #ffd400; --bad: #fff; color: #fff; }
+[data-look='flag'] .stage { --flag-red: var(--support); }
+[data-look='flag'] .card:is(.w-deadlines, .w-streak) { --surface: var(--flag-red); --card: var(--flag-red); --ink: #fff; --dim: #ffe1e4; --hair: rgb(255 255 255 / 0.45); --accent: #ffd400; --accent-ink: #0a0a0a; --support: #ffd400; --bad: #fff; color: #fff; }
 [data-look='flag'] .card:is(.w-focus, .w-media, .w-stats) { --surface: var(--accent); --card: var(--accent); --ink: #fff; --dim: #cfdcff; --hair: rgb(255 255 255 / 0.4); --support: #ffd400; --bad: #ffd9d9; color: #fff; }
 [data-look='flag'] .card.w-focus, [data-look='flag'] .card.w-media { --lamp: #ffd400; }
 [data-look='flag'] .w-focus .fill { stroke: #ffd400; }
