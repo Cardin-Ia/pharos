@@ -63,8 +63,8 @@ void main() {
   for (int i = 0; i < 9; i++) {
     if (echo[i].w <= 0.0) continue;
     float side = mod(a - echo[i].x + 3.1415927, 6.2831853) - 3.1415927; float old = mod(echo[i].x - turn, 6.2831853) / 6.2831853;
-    float blip = smoothstep(1.0, 0.45, length(vec2((d - echo[i].y) / (3.0 + 2.6 * echo[i].z), side * max(d, 30.0) / (7.0 + 9.0 * echo[i].z))));
-    c += mix(accent, support, step(0.9, echo[i].z)) * blip * echo[i].w * (0.34 + exp(-old * 3.2));
+    float blip = smoothstep(1.0, 0.45, length(vec2((d - echo[i].y) / (4.0 + 3.0 * echo[i].z), side * max(d, 30.0) / (10.0 + 12.0 * echo[i].z))));
+    c += mix(accent, support, step(0.9, echo[i].z)) * blip * echo[i].w * (0.42 + exp(-old * 3.2));
   }
   float ping = hitAge * 720.0; c += mix(accent, support, 0.6) * smoothstep(26.0, 0.0, abs(d - ping)) * exp(-hitAge * 1.5) * hit * 0.55;
   c *= 0.93 + 0.07 * sin(gl_FragCoord.y / px * 2.1);

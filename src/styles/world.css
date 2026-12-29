@@ -23,8 +23,8 @@ button.brand { position: relative; min-height: 44px; }
 
 /* The page steps back too. Whatever is pointed at, or has the keyboard, is there in full. */
 @media (hover: hover) {
-  [data-focus] .board:not(.editing) [data-item]:not(:has(.focus), :has(.clock), :hover, :focus-within) > .card { opacity: 0.68; }
-  [data-focus] .top:not(:hover, :focus-within) :is(.top-do, .profile, .page-add, .pages > button:not([aria-current])) { opacity: 0.55; }
+  [data-focus] .board:not(.editing) [data-item]:not(:has(.focus), :has(.clock), :hover, :focus-within) > .card { opacity: 0.78; }
+  [data-focus] .top:not(:hover, :focus-within) :is(.top-do, .profile, .page-add, .pages > button:not([aria-current])) { opacity: 0.7; }
 }
 
 .world-set { display: grid; margin-top: 18px; }

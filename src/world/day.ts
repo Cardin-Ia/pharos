@@ -2,7 +2,7 @@ import type { UsageBucket } from '../core/tokens/types'
 import { localDay } from '../core/tokens/collector'
 
 /** Something that is still to come today. On the radar it holds its course and gets nearer as its time does. */
-export interface Echo { /** Where it comes from, 0 to 1 round the circle. The same thing always comes from the same side. */ from: number; hours: number; /** 1 for something that is due, less for the rest. */ size: number }
+export interface Echo { /** Its course, 0 to 1 over the part of the screen that is in view. The same thing always comes the same way. */ from: number; hours: number; /** 1 for something that is due, less for the rest. */ size: number }
 export interface Ahead { id: string; at: number; due: boolean }
 const HOUR = 3600e3
 /** How far the radar sees, in hours, and how much one ring stands for. */
@@ -21,6 +21,21 @@ export function echoes(all: Ahead[], now: number): Echo[] {
     taken.push(from)
     return { from, hours: (a.at - now) / HOUR, size: a.due ? 1 : 0.62 }
   })
+}
+/** Where the radar's middle is, as in its shader, and how far away an hour is. The picture is always 900 high. */
+const MIDDLE = [0.76, 0.66] as const
+export const PER_HOUR = 75
+/** The courses on which even the furthest thing is still on a screen of this shape: the first angle, and how far it is to the last. */
+export function courses(shape: number): [start: number, wide: number] {
+  const w = shape * 900, x = MIDDLE[0] * w, y = MIDDLE[1] * 900
+  const far = Math.min(REACH * PER_HOUR, Math.hypot(x, y) * 0.86) + 14
+  const seen = (a: number) => { const px = x + Math.cos(a) * far, py = y + Math.sin(a) * far; return px > 14 && px < w - 14 && py > 14 && py < 886 }
+  // From the furthest corner outwards both ways, for as long as it is in view.
+  const corner = Math.PI + Math.atan2(y, x)
+  let a = corner, b = corner
+  while (b - a < 5 && seen(a - 0.02)) a -= 0.02
+  while (b - a < 5 && seen(b + 0.02)) b += 0.02
+  return [a, b - a]
 }
 export const echoText = (e: Echo[]) => (e.length ? `${e.length === MOST ? 'The next' : 'Now'} ${e.length}, the nearest in ${Math.max(1, Math.round(e[0]!.hours * 60)) < 90 ? `${Math.max(1, Math.round(e[0]!.hours * 60))} minutes` : `${Math.round(e[0]!.hours)} hours`}.` : 'Nothing is coming up, so the screen is empty.')
 

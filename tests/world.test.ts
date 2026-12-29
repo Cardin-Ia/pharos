@@ -8,7 +8,7 @@ import type { Weather } from '../src/core/weather'
 import { patchSaved } from '../src/store/persist'
 import { useSettings } from '../src/store/settings'
 import { airNow, drift, FAIR, overcast, sheetLight } from '../src/world/air'
-import { echoes, raysOf, tideOf, waterLine } from '../src/world/day'
+import { courses, echoes, PER_HOUR, raysOf, tideOf, waterLine } from '../src/world/day'
 import { focusing } from '../src/world/focus'
 import { lampHue, lightOf } from '../src/world/light'
 import { moonAge, skyOf, STALE, windOf } from '../src/world/sky'
@@ -101,6 +101,20 @@ describe('the weather outside', () => {
     expect(off(moonAge(Date.UTC(2026, 11, 9, 1)), 0)).toBeLessThan(0.03)
     expect(off(moonAge(Date.UTC(2026, 11, 24, 1, 30)), 0.5)).toBeLessThan(0.03)
   })
+})
+
+describe('radar courses', () => {
+  it('keep everything in the next 12 hours on a desktop screen', () => {
+    for (const shape of [1000 / 640, 1360 / 900, 1920 / 1080]) {
+      const [a, wide] = courses(shape)
+      expect(wide).toBeGreaterThan(0.6)
+      for (const f of [0, 0.5, 1]) for (const h of [0.2, 6, 12]) {
+        const x = 0.76 * shape * 900 + Math.cos(a + f * wide) * h * PER_HOUR, y = 0.66 * 900 + Math.sin(a + f * wide) * h * PER_HOUR
+        expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(shape * 900); expect(y).toBeGreaterThan(0); expect(y).toBeLessThan(900)
+      }
+    }
+  })
+  it('still leave room on a phone', () => { expect(courses(390 / 844)[1]).toBeGreaterThan(0.3) })
 })
 
 describe('weather while it changes', () => {

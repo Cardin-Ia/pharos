@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLook } from '../app/theme'
 import { NOISE } from './glsl'
-import { MOST, RAYS, RING, waterLine } from '../world/day'
+import { courses, MOST, PER_HOUR, RAYS, waterLine } from '../world/day'
 import { lampHue } from '../world/light'
 import { useWorld } from '../world/now'
 import { pace, pulse, ratio, slowness, tempo } from './pace'
@@ -73,7 +73,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
     const eye = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
     const move = (e: PointerEvent) => { eye.tx = e.clientX / innerWidth; eye.ty = 1 - e.clientY / innerHeight }
     // Each of these moves towards what is true now, so a change is seen and never jumps.
-    const own = { lamp: null as [number, number, number] | null, air: 40, wind: 0.3, tide: 0, known: 0, echo: new Float32Array(MOST * 4), ray: new Float32Array(RAYS * 4) }
+    const own = { lamp: null as [number, number, number] | null, air: 40, wind: 0.3, tide: 0, known: 0, shape: 0, course: [0, 0] as [number, number], echo: new Float32Array(MOST * 4), ray: new Float32Array(RAYS * 4) }
     const world = (dt: number) => {
       const w = useWorld.getState()
       const k = still || !own.lamp ? 1 : 1 - Math.exp(-dt * 1.7)
@@ -84,9 +84,11 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
       own.known += ((w.tide ? 1 : 0) - own.known) * k
       const wake = still ? 0 : pulse.force * Math.exp((pulse.at - performance.now()) / 1100)
       own.air += dt * tempo.now * slowness() * (0.4 + 2 * own.wind + 1.3 * wake)
+      if (w.echoes.length && own.shape !== c.width / c.height) own.course = courses(own.shape = c.width / c.height)
+      const [way, wide] = own.course
       for (let i = 0; i < MOST; i++) {
         const e = w.echoes[i], at = i * 4
-        if (e) { own.echo[at] = e.from * Math.PI * 2; own.echo[at + 1] = (e.hours / RING) * 150; own.echo[at + 2] = e.size }
+        if (e) { own.echo[at] = way + e.from * wide; own.echo[at + 1] = e.hours * PER_HOUR; own.echo[at + 2] = e.size }
         own.echo[at + 3]! += ((e ? 1 : 0) - own.echo[at + 3]!) * k
       }
       for (let i = 0; i < RAYS; i++) {
