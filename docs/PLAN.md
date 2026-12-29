@@ -23,9 +23,6 @@
 - Atropos and the React Bits spotlight cards for the idea of cards that lean and catch light. Written from scratch here.
 - 60fps and Dark Design for how a notification should arrive and how dark surfaces should separate.
 - Lucide icons, and Google Fonts through Fontsource.
-- Magic UI and Animate UI for numbers and lists that move when they change, Hover.dev and Cult UI for the dock and the island that grows out of its pill. The ideas only, no code was copied.
-- Bklit UI for how a chart answers the pointer.
-- Poly Haven, Sketchfab and the three.js examples for how light and stone should look on the lighthouse. No model or texture was brought in.
 
 **Not opened.** These sites on the list refused an automated visit, so nothing here is based on them: Uiverse, Blender, Poly Pizza, Meshy, Tripo, Smithsonian 3D, Shadertoy, Awwwards, Land-book, Siteinspire, Lapa Ninja, Behance, Codrops, CodePen, Unsplash and Pexels.
 
