@@ -31,15 +31,61 @@ export const newPose = (): Pose => ({ t: 0, dt: 0.016, mood: 'idle', age: 0, wal
 export const PoseNow = createContext<Pose>(newPose())
 export const usePose = () => useContext(PoseNow)
 
-export const clay = (color: string, roughness = 0.62, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
-export const useClay = (color: string, roughness?: number, metalness?: number) => useMemo(() => clay(color, roughness, metalness), [color, roughness, metalness])
-export const lathe = (points: [number, number][], turns = 48) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), turns)
+/** Smooth, lightly lacquered, like a good toy. */
+export const clay = (color: string, roughness = 0.46, metalness = 0, coat = 0.55) => new THREE.MeshPhysicalMaterial({ color, roughness, metalness, clearcoat: coat, clearcoatRoughness: 0.28 })
+export const useClay = (color: string, roughness?: number, metalness?: number, coat?: number) => useMemo(() => clay(color, roughness, metalness, coat), [color, roughness, metalness, coat])
+export const lathe = (points: [number, number][], turns = 56) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), turns)
 /** The same, but with a flowing outline instead of straight pieces. */
-export const turned = (points: [number, number][], turns = 48) => new THREE.LatheGeometry(new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(36).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y)), turns)
-export const box = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 3, r)
+export const turned = (points: [number, number][], turns = 56) => new THREE.LatheGeometry(new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(48).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y)), turns)
+export const box = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 4, r)
+
+type P3 = [number, number, number]
+/** A tube along a curve that gets thinner towards a round end. Arms, legs, claws and beaks are all one of these. */
+export function horn(points: P3[], from: number, to: number, power = 1, sides = 18, rings = 34): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
+  // More rings near the ends, where the rounding happens.
+  const bend = (t: number) => t + (0.5 - 0.5 * Math.cos(Math.PI * t) - t) * 0.92
+  const point = curve.getPointAt.bind(curve), tangent = curve.getTangentAt.bind(curve)
+  curve.getPointAt = (t, o) => point(bend(t), o)
+  curve.getTangentAt = (t, o) => tangent(bend(t), o)
+  const g = new THREE.TubeGeometry(curve, rings, 1, sides, false)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  const v = new THREE.Vector3()
+  const c = new THREE.Vector3()
+  for (let i = 0; i <= rings; i++) {
+    const t = bend(i / rings)
+    curve.getPointAt(i / rings, c)
+    // Both ends close in a half circle.
+    const cap = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.88) / 0.12) ** 2)) * Math.sqrt(Math.max(0, 1 - Math.max(0, (0.06 - t) / 0.06) ** 2))
+    const r = (from + (to - from) * t ** power) * cap
+    for (let j = 0; j <= sides; j++) {
+      const n = i * (sides + 1) + j
+      v.fromBufferAttribute(pos, n).sub(c).multiplyScalar(r).add(c)
+      pos.setXYZ(n, v.x, v.y, v.z)
+    }
+  }
+  g.computeVertexNormals()
+  return g
+}
+/** A flat, swept shape with a dark tip, hanging down from its own top. Wings and tails. */
+export function feather(wide: number, long: number, thick: number, sweep: number, color: string, tip: string, from = 0.74): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, 30, 56)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  const colors = new Float32Array(pos.count * 3)
+  const a = new THREE.Color(color), b = new THREE.Color(tip), c = new THREE.Color()
+  for (let i = 0; i < pos.count; i++) {
+    const t = (1 - pos.getY(i)) / 2
+    const slim = 1 - 0.55 * t ** 1.6
+    pos.setXYZ(i, pos.getX(i) * thick * slim, -t * long, pos.getZ(i) * wide * slim - sweep * t * t)
+    c.copy(a).lerp(b, THREE.MathUtils.smoothstep(t + 0.05 * pos.getZ(i) / wide, from - 0.015, from + 0.015)).toArray(colors, i * 3)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  g.computeVertexNormals()
+  return g
+}
 
 /** Light that is added to whatever is on the page behind the see-through canvas. */
-export function Glow({ color, size, strength, position }: { color: string; size: number; strength: (p: Pose) => number; position: [number, number, number] }) {
+export function Glow({ color, size, strength, position }: { color: string; size: number; strength: (p: Pose) => number; position: P3 }) {
   const pose = usePose()
   const m = useMemo(() => new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, k: { value: 0 } }, transparent: true, depthWrite: false, premultipliedAlpha: true,
@@ -51,45 +97,96 @@ export function Glow({ color, size, strength, position }: { color: string; size:
   return <mesh material={m} position={position} renderOrder={5}><planeGeometry args={[size, size]} /></mesh>
 }
 
-const INK = new THREE.MeshStandardMaterial({ color: '#12181a', roughness: 0.22 })
-const SPARK = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-/** Two button eyes that look at the pointer, blink, and close to sleep. */
-export function Eyes({ gap, size = 0.085, position, white }: { gap: number; size?: number; position: [number, number, number]; white?: boolean }) {
+/** A spot on a round body: how wide the body is there, how far to the side, how high, and how much it leans back. */
+interface Spot { r: number; x?: number; y: number; tilt?: number }
+function put(o: THREE.Object3D, { r, x = 0, y, tilt = 0 }: Spot, out = 0) {
+  const turn = Math.asin(Math.max(-0.95, Math.min(0.95, x / r)))
+  o.rotation.set(-tilt, turn, 0, 'YXZ')
+  o.position.set(Math.sin(turn) * (r + out), y, Math.cos(turn) * (r + out))
+}
+
+const FLAT = `varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+/** The eye draws its own two highlights, so they stay sharp at any size and sit on the same side in both eyes. */
+const eyeball = () => new THREE.ShaderMaterial({
+  vertexShader: `varying vec3 q, n; void main() { q = position; n = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `varying vec3 q, n; void main() {
+    vec3 c = mix(vec3(0.055, 0.075, 0.085), vec3(0.17, 0.27, 0.31), smoothstep(-0.1, -0.95, q.y) * smoothstep(0.1, 0.7, n.z));
+    float w = fwidth(q.x) * 1.2;
+    c = mix(c, vec3(1.0), smoothstep(0.31 + w, 0.31 - w, length((q.xy - vec2(-0.3, 0.42)) * vec2(1.0, 0.86))));
+    c = mix(c, vec3(1.0), 0.85 * smoothstep(0.13 + w, 0.13 - w, length(q.xy - vec2(0.34, -0.36))));
+    gl_FragColor = vec4(c, 1.0); }`,
+})
+const INK = '#12181a'
+const arc = (size: number) => horn(Array.from({ length: 9 }, (_, i): P3 => { const a = Math.PI * (0.08 + 0.84 * (i / 8)); return [Math.cos(a) * size, Math.sin(a) * size * 0.86 - size * 0.4, 0] }), size * 0.17, size * 0.17, 1, 10, 24)
+
+/** Two glossy eyes that follow the pointer, blink, curve up in joy and rest in sleep. `lid` makes them eyes on stalks. */
+export function Eyes({ at, size = 0.1, lid }: { at: Spot; size?: number; lid?: string }) {
   const pose = usePose()
   const both = useRef<THREE.Group>(null)
-  const ball = useMemo(() => new THREE.MeshStandardMaterial({ color: '#fbfaf4', roughness: 0.35 }), [])
+  const dark = useMemo(eyeball, [])
+  const line = useClay(INK, 0.35, 0, 0.8)
+  const white = useClay('#fdfcf7', 0.25, 0, 1)
+  const skin = useClay(lid ?? INK)
+  const curve = useMemo(() => arc(size * (lid ? 0.62 : 0.8)), [size, lid])
   useFrame(() => both.current?.children.forEach((e, i) => {
-    const wide = 1 + 0.18 * pose.alarm + 0.1 * pose.hang
-    e.scale.set(wide, Math.max(0.1, pose.eyes) * wide, 1)
-    e.position.set((i ? gap : -gap) + (white ? 0 : pose.look.x * size * 0.35), white ? 0 : pose.look.y * size * 0.3, 0)
-    const pupil = e.children[white ? 1 : 0]!
-    // Shut eyes do not catch the light.
-    pupil.children[1]!.visible = pose.eyes > 0.4
-    if (white) pupil.position.set(pose.look.x * size * 0.38, pose.look.y * size * 0.34, size * 0.86)
+    const side = i ? 1 : -1
+    const wide = 1 + 0.14 * pose.alarm + 0.1 * pose.hang
+    const { x = 0 } = at
+    if (lid) { e.position.set(side * x, at.y, at.r); e.rotation.set(0, side * 0.12, 0) } else put(e, { ...at, x: side * x + pose.look.x * size * 0.3, y: at.y + pose.look.y * size * 0.26 })
+    const [ball, shut, cap] = e.children as [THREE.Object3D, THREE.Object3D, THREE.Object3D]
+    const closed = pose.eyes < 0.4 && (pose.joy > 0.4 || pose.nap > 0.4)
+    shut.visible = closed
+    shut.rotation.z = pose.nap > pose.joy ? Math.PI : 0
+    if (lid) {
+      const [, pupil] = ball.children as [THREE.Object3D, THREE.Object3D]
+      ball.scale.setScalar(wide)
+      pupil.position.set(pose.look.x * size * 0.4, pose.look.y * size * 0.36, size * 0.62)
+      cap.rotation.x = -0.75 + 2.2 * (1 - pose.eyes)
+      cap.scale.setScalar(wide)
+    } else { ball.visible = !closed; ball.scale.set(wide, Math.max(0.1, pose.eyes) * wide, 1) }
   }))
-  const dot = white ? size * 0.55 : size
-  const pupil = <group><mesh material={INK} scale={[1, 1.18, 0.5]}><sphereGeometry args={[dot, 20, 16]} /></mesh><mesh material={SPARK} position={[dot * 0.32, dot * 0.45, dot * 0.5]}><sphereGeometry args={[dot * 0.26, 10, 8]} /></mesh></group>
-  return <group ref={both} position={position}>{[0, 1].map((i) => <group key={i}>{white && <mesh material={ball}><sphereGeometry args={[size, 24, 18]} /></mesh>}{pupil}</group>)}</group>
+  return (
+    <group ref={both}>{[0, 1].map((i) => (
+      <group key={i}>
+        {lid
+          ? <group><mesh material={white}><sphereGeometry args={[size, 32, 24]} /></mesh><mesh material={dark} scale={[size * 0.6, size * 0.7, size * 0.42]}><sphereGeometry args={[1, 28, 20]} /></mesh></group>
+          : <group><mesh material={dark} scale={[size * 0.86, size * 1.12, size * 0.4]}><sphereGeometry args={[1, 32, 24]} /></mesh></group>}
+        <mesh geometry={curve} material={line} position={[0, 0, lid ? size * 1.04 : size * 0.06]} />
+        {lid ? <mesh material={skin}><sphereGeometry args={[size * 1.07, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh> : <group />}
+      </group>
+    ))}</group>
+  )
+}
+
+/** Two soft spots of colour. */
+export function Cheeks({ at, size = 0.1, color = '#ff6f55', strength = 0.5 }: { at: Spot; size?: number; color?: string; strength?: number }) {
+  const pose = usePose()
+  const both = useRef<THREE.Group>(null)
+  const m = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, k: { value: 0 } }, vertexShader: FLAT, fragmentShader: `varying vec2 p; uniform vec3 color; uniform float k; void main() { gl_FragColor = vec4(color, k * smoothstep(1.0, 0.15, length(p))); }` }), [color])
+  useFrame(() => { m.uniforms.k.value = strength * (1 + 0.5 * pose.joy); both.current?.children.forEach((c, i) => put(c, { ...at, x: (i ? 1 : -1) * (at.x ?? 0) }, 0.012)) })
+  return <group ref={both}>{[0, 1].map((i) => <mesh key={i} material={m} renderOrder={1}><planeGeometry args={[size * 2.3, size * 1.7]} /></mesh>)}</group>
 }
 
 /** A smile that opens when there is something to say. */
-export function Mouth({ position, size = 0.09, color = '#12181a' }: { position: [number, number, number]; size?: number; color?: string }) {
+export function Mouth({ at, size = 0.09 }: { at: Spot; size?: number }) {
   const pose = usePose()
+  const all = useRef<THREE.Group>(null)
   const smile = useRef<THREE.Mesh>(null)
   const open = useRef<THREE.Mesh>(null)
-  const m = useClay(color, 0.4)
-  const inside = useClay('#c4473f', 0.6)
+  const m = useClay(INK, 0.35, 0, 0.8)
+  const geo = useMemo(() => {
+    const s = new THREE.Shape()
+    s.moveTo(-0.92, 0.12).quadraticCurveTo(-1.04, 0.3, -0.8, 0.3).quadraticCurveTo(0, 0.12, 0.8, 0.3).quadraticCurveTo(1.04, 0.3, 0.92, 0.12).bezierCurveTo(0.8, -1.25, -0.8, -1.25, -0.92, 0.12)
+    return { smile: arc(size).rotateZ(Math.PI), open: new THREE.ShapeGeometry(s, 20) }
+  }, [size])
+  const inside = useMemo(() => new THREE.ShaderMaterial({ vertexShader: `varying vec2 q; void main() { q = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: `varying vec2 q; void main() { float d = length((q - vec2(0.0, -1.02)) * vec2(0.9, 1.0)); gl_FragColor = vec4(mix(vec3(0.95, 0.42, 0.4), vec3(0.32, 0.08, 0.11), smoothstep(0.55, 0.6, d)), 1.0); }` }), [])
   useFrame(() => {
     const said = Math.max(pose.joy, pose.alarm * (0.6 + 0.4 * Math.sin(pose.t * 17)), pose.mood === 'poked' ? 1 - Math.min(1, pose.age) : 0, pose.hang * 0.7)
-    if (smile.current) smile.current.visible = said < 0.2 && pose.nap < 0.5
-    if (open.current) { open.current.visible = said >= 0.2; open.current.scale.set(0.9 + 0.2 * pose.joy, 0.35 + 0.9 * said, 0.4) }
+    if (all.current) put(all.current, { ...at, x: (at.x ?? 0) + pose.look.x * size * 0.2 }, 0.014)
+    if (smile.current) { smile.current.visible = said < 0.2; smile.current.scale.set(1 - 0.45 * pose.nap, 1 - 0.55 * pose.nap, 0.6) }
+    if (open.current) { open.current.visible = said >= 0.2; open.current.scale.set(size * (0.85 + 0.3 * pose.joy - 0.25 * pose.alarm), size * (0.35 + 0.8 * said), 1) }
   })
-  return (
-    <group position={position}>
-      <mesh ref={smile} material={m} rotation-z={Math.PI * 1.15}><torusGeometry args={[size, size * 0.17, 8, 20, Math.PI * 0.7]} /></mesh>
-      <mesh ref={open} material={inside} position={[0, -size * 0.55, 0]}><sphereGeometry args={[size * 0.8, 18, 14]} /></mesh>
-    </group>
-  )
+  return <group ref={all}><mesh ref={smile} geometry={geo.smile} material={m} /><mesh ref={open} geometry={geo.open} material={inside} position={[0, 0.01, 0]} /></group>
 }
 
 /** What it is holding tells you what sort of signal came in, before you have read a word. */
@@ -99,12 +196,12 @@ export function Held({ position }: { position: [number, number, number] }) {
   const pose = usePose()
   const all = useRef<THREE.Group>(null)
   const shake = useRef<THREE.Group>(null)
-  const paper = useClay('#fffaf0', 0.8)
-  const line = useClay('#d8c9a8', 0.8)
-  const red = useClay('#e4413a', 0.5)
-  const gold = useClay('#ffc23d', 0.3, 0.35)
-  const card = useClay('#c99a63', 0.85)
-  const cloud = useClay('#f4f9fb', 0.9)
+  const paper = useClay('#fffaf0', 0.7, 0, 0.1)
+  const line = useClay('#e9dcc0', 0.7, 0, 0.1)
+  const red = useClay('#ea4a3f', 0.4)
+  const gold = useClay('#ffc23d', 0.26, 0.3)
+  const card = useClay('#d2a36b', 0.75, 0, 0.1)
+  const cloud = useClay('#f7fbfd', 0.6, 0, 0.3)
   const dark = useClay('#1c2a33', 0.5)
   const star = useMemo(() => {
     const s = new THREE.Shape()

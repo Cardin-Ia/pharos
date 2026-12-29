@@ -74,7 +74,8 @@ details[open] > summary { margin-bottom: 10px; }
 .buddy-grid button:hover { background: var(--well-2); }
 .buddy-grid img { grid-row: span 2; width: 72px; height: 72px; object-fit: contain; transition: transform var(--t); }
 .buddy-grid button:hover img { transform: translateY(-3px) rotate(-3deg); }
-.buddy-grid em { color: var(--dim); font-size: 0.78rem; }
+.buddy-grid b { align-self: end; }
+.buddy-grid em { align-self: start; color: var(--dim); font-size: 0.78rem; }
 .buddy-grid small { grid-column: 1 / -1; margin-top: 6px; color: var(--dim); }
 .buddy-grid .off { opacity: 0.6; }
 

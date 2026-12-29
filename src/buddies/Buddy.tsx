@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { Arrival } from '../app/Arrivals'
 import { useLook } from '../app/theme'
 import { alone, pace, ratio } from '../backgrounds/pace'
@@ -45,10 +46,25 @@ function feel(pose: Pose, b: Brain, dt: number, calm: boolean, look: { x: number
 
 function Rig({ brain, still, children }: { brain: RefObject<Brain>; still: boolean; children: React.ReactNode }) {
   const pose = usePose()
-  const { theme } = useLook()
+  const { theme, low } = useLook()
+  const { gl, scene } = useThree()
   const all = useRef<THREE.Group>(null)
   const shade = useRef<THREE.Mesh>(null)
   const dark = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0.3 } }, vertexShader: `varying vec2 p; void main() { p = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: `varying vec2 p; uniform float k; void main() { gl_FragColor = vec4(0.0, 0.02, 0.04, k * smoothstep(1.0, 0.1, length(p))); }` }), [])
+  // A photo studio around it, which is where the reflections come from.
+  useLayoutEffect(() => {
+    const maker = new THREE.PMREMGenerator(gl)
+    const room = new RoomEnvironment()
+    const light = maker.fromScene(room, 0.03)
+    scene.environment = light.texture
+    return () => { scene.environment = null; light.dispose(); room.dispose(); maker.dispose() }
+  }, [gl, scene])
+  useLayoutEffect(() => {
+    gl.shadowMap.enabled = !low
+    gl.shadowMap.type = THREE.PCFShadowMap
+    all.current!.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.castShadow = o.receiveShadow = !low })
+  }, [gl, low])
+  useLayoutEffect(() => { scene.environmentIntensity = theme.dark ? 0.62 : 0.8 }, [scene, theme])
   useFrame(() => {
     const b = brain.current
     const g = all.current!
@@ -66,9 +82,9 @@ function Rig({ brain, still, children }: { brain: RefObject<Brain>; still: boole
   })
   return (
     <>
-      <hemisphereLight args={['#ffffff', theme.dark ? '#35565c' : '#b8c4c8', theme.dark ? 1.9 : 2.1]} />
-      <directionalLight position={[-3, 5, 5]} intensity={2.35} color="#fff8ec" />
-      <directionalLight position={[4, 2.5, -3]} intensity={2.4} color={theme.colors.accent} />
+      <hemisphereLight args={['#ffffff', theme.dark ? '#28484f' : '#c3ccd0', theme.dark ? 0.55 : 0.8]} />
+      <directionalLight position={[-3, 5.5, 5]} intensity={2.5} color="#fff6e8" castShadow={!low} shadow-mapSize={[1024, 1024]} shadow-camera-left={-1.9} shadow-camera-right={1.9} shadow-camera-top={2} shadow-camera-bottom={-2} shadow-camera-near={2} shadow-camera-far={12} shadow-radius={5} shadow-bias={-0.0005} shadow-normalBias={0.025} />
+      <directionalLight position={[4, 2.5, -3.5]} intensity={2.6} color={theme.colors.accent} />
       <mesh ref={shade} material={dark} position={[0, 0.005, 0.05]} rotation-x={-Math.PI / 2}><planeGeometry args={[2, 1.5]} /></mesh>
       <group ref={all}>{children}</group>
     </>
@@ -89,7 +105,7 @@ function Crank({ turn, least }: { turn: (dt: number) => void; least: () => numbe
 export function Figure({ id, brain, pose, turn, least, still }: { id: keyof typeof BODY; brain: RefObject<Brain>; pose: Pose; turn: (dt: number) => void; least: () => number; still: boolean }) {
   const Body = BODY[id]
   return (
-    <Canvas frameloop="never" flat gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }} camera={{ position: [0, 1.62, 6.2], fov: 31, near: 1, far: 20 }} onCreated={({ camera }) => camera.lookAt(0, 1.24, 0)} style={{ pointerEvents: 'none' }} tabIndex={-1}>
+    <Canvas frameloop="never" gl={{ alpha: true, antialias: true, powerPreference: 'low-power', toneMapping: THREE.NeutralToneMapping }} camera={{ position: [0, 1.62, 6.2], fov: 31, near: 1, far: 20 }} onCreated={({ camera }) => camera.lookAt(0, 1.24, 0)} style={{ pointerEvents: 'none' }} tabIndex={-1}>
       <PoseNow value={pose}><Rig brain={brain} still={still}><Body /></Rig></PoseNow>
       <Crank turn={turn} least={least} />
     </Canvas>
