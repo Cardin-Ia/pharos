@@ -40,7 +40,7 @@ export function createGmail({ fetch, open, load, save, patience = 180_000 }: Dep
         const timer = setTimeout(() => no(new Error('Nobody finished the sign-in, so it was closed.')), patience)
         stop = () => { clearTimeout(timer); no(new Error('A newer sign-in replaced this one.')) }
         server.on('request', (req, res) => {
-          const q = new URL(req.url ?? '/', redirect).searchParams
+          const q = new URLSearchParams(req.url?.split('?')[1])
           const mine = q.get('state') === state
           res.writeHead(mine ? 200 : 400, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'", connection: 'close' })
           res.end(mine ? '<title>Pharos</title><p>You can close this tab and go back to Pharos.' : '<title>Pharos</title><p>This is not the sign-in Pharos started.')

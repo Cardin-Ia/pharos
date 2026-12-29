@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { request } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { createGmail } from '../electron/gmail'
 
@@ -29,6 +30,16 @@ function setup(visit: (back: (q: Record<string, string>) => Promise<Response>, s
 }
 
 describe('gmail', () => {
+  it('survives a visit that is not a proper address', async () => {
+    const t = setup(async (back, state) => {
+      const { port } = new URL(t.asked().searchParams.get('redirect_uri')!)
+      const status = await new Promise((yes, no) => { request({ host: '127.0.0.1', port, path: '//' }, (r) => { r.resume(); yes(r.statusCode) }).on('error', no).end() })
+      expect(status).toBe(400)
+      await back({ state, code: 'good' })
+    })
+    expect(await t.gmail.connect('id', 'secret')).toEqual({ ok: true, data: true })
+  })
+
   it('asks to read only, proves the sign-in is its own, and keeps the long token', async () => {
     let forged = 0
     const t = setup(async (back, state) => { forged = (await back({ state: 'someone-else', code: 'evil' })).status; await back({ state, code: 'good' }) })

@@ -31,6 +31,8 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
   const phone = createPhone({ page: phonePage, press, host: phoneHost, store: { load: devices.load, save: devices.save } })
   let phoneServer: Server | null = null
   let phoneAt: string | undefined
+  /** Set while the phone deck should be up, also when the network is away and it cannot be. */
+  let phonePort: number | null = null
   let webhook: Server | null = null
   let busy: Promise<unknown> = Promise.resolve()
 
@@ -55,22 +57,25 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
     return server
   }
 
+  /** Follows the computer to another network, and tries again when there was none, as when it starts before the Wi-Fi does. */
+  function mend() {
+    busy = busy.then(async () => {
+      if (!phonePort || (phoneServer && lanAddress() === phoneAt)) return
+      await phoneServer?.close()
+      phoneServer = null
+      phoneServer = await openPhone(phonePort)
+    }).catch(() => {})
+    return busy
+  }
+  const mending = setInterval(() => void mend(), 30_000)
+
   return {
     secrets,
     media, stats,
     phone: {
       ...phone,
-      /** Settings asks while the page is open, so a new network is noticed there and the address shown is one that works. */
       async info(fresh: boolean) {
-        const run = busy.then(async () => {
-          if (!phoneServer || lanAddress() === phoneAt) return
-          const { port } = phoneServer
-          await phoneServer.close()
-          phoneServer = null
-          phoneServer = await openPhone(port)
-        })
-        busy = run.catch(() => {})
-        await busy
+        await mend()
         return phone.info(fresh)
       },
     },
@@ -79,6 +84,7 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
     /** One change at a time, so two quick clicks cannot leave a server behind. */
     serve(s: DesktopSettings) {
       const run = busy.then(async () => {
+        phonePort = s.phone.enabled ? s.phone.port : null
         if (s.webhook.enabled && !token()) throw new Error('This computer has no safe place for the webhook token.')
         webhook = await match(webhook, s.webhook, (port) => startWebhook({ port, token: () => secrets.own.get('webhook'), incoming }))
         phoneServer = await match(phoneServer, s.phone, openPhone)
@@ -87,6 +93,6 @@ export function createParts({ data, vault, self, fetch, incoming, press, phoneHo
       return run
     },
     erase: async () => { secrets.erase(); phone.erase() },
-    stop: () => { media.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close() },
+    stop: () => { clearInterval(mending); media.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close() },
   }
 }
