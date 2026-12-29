@@ -1,4 +1,5 @@
 /* The page on a phone: a bar under the thumb, pages that follow the finger, and sheets that come up from below. */
+.linked { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; }
 .deck-there { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .deck-there .deck { height: auto; }
 .deck-there .pp-boards:empty { display: none; }

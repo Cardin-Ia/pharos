@@ -188,7 +188,9 @@ try {
     await two.getByRole('navigation').getByRole('button', { name: 'Today' }).click()
     await two.getByRole('textbox', { name: 'Add a task' }).fill('Bring the umbrella')
     await two.keyboard.press('Enter')
-    check('a task added on the phone comes back from the computer', await two.getByRole('checkbox', { name: 'Bring the umbrella' }).waitFor({ timeout: 6000 }).then(() => true, () => false))
+    const back = await two.getByRole('checkbox', { name: 'Bring the umbrella' }).waitFor({ timeout: 6000 }).then(() => true, () => false)
+    if (!back && shots) await two.screenshot({ path: join(shots, 'phone-failed.png') })
+    check('a task added on the phone comes back from the computer', back)
     check('nothing of it can be read on the wire', wire.length > 5 && !wire.some(([, t]) => /umbrella|Quiet|press|dnd/.test(t)), wire.length)
     // Somebody who recorded a press and sends it again.
     const said = wire.filter(([u, t]) => u.endsWith('/link/say') && t.includes('"n"')).at(-1)
@@ -215,6 +217,14 @@ try {
     site.on('pageerror', (e) => problems.push(e.message))
     const loud = []
     site.on('console', (m) => { if (m.type() === 'error') loud.push(m.text()) })
+    if (shots) {
+      await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: true, port: 42727 } }))
+      await page.getByRole('button', { name: 'Change mode' }).click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+      await page.getByRole('button', { name: 'Settings' }).first().click()
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click(); await page.waitForTimeout(1500); await shot('settings-phone')
+      await page.keyboard.press('Escape')
+      await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
+    }
     const pairSite = async () => {
       await site.goto(`${at}/pharos/`)
       const skip = site.getByRole('button', { name: /skip|start with|empty/i }).first()
@@ -248,6 +258,17 @@ try {
     if (shots) await site.screenshot({ path: join(shots, 'site-deck.png') })
     await sw.click()
     await until(async () => await sw.getAttribute('aria-pressed') === 'false')
+    // The whole phone view on top of the page, and back.
+    await site.getByRole('button', { name: 'Change mode' }).click(); await site.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+    await site.getByRole('button', { name: 'Settings' }).first().click()
+    await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
+    await site.getByText(/^Connected to 127/).waitFor({ timeout: 8000 })
+    await site.getByRole('button', { name: 'Open', exact: true }).click()
+    const seen = site.locator('.pp').getByText('Bring the umbrella')
+    check('the browser shows what the computer has', await seen.waitFor({ timeout: 8000 }).then(() => true, () => false))
+    if (shots) await site.screenshot({ path: join(shots, 'site-view.png') })
+    await site.getByRole('button', { name: 'Back to Pharos on this device' }).click()
+    check('and goes back to its own page', await site.locator('.pp').count() === 0)
     // Another website gets nowhere, with the same permission.
     const evil = await browser.newContext()
     await evil.route('https://evil.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>hello' }))
@@ -292,7 +313,10 @@ try {
   // The browser tool behind these checks keeps pages awake, so this figure is only shown. The strict one is at the end.
   await rest('hidden, kept awake by this test', Infinity)
   check('nothing broke on the way', !problems.length, problems.slice(0, 3).join(' | ').slice(0, 400))
-} catch (e) { check('the run finished', false, e.message.slice(0, 500)) }
+} catch (e) {
+  await shot('failed').catch(() => {})
+  check('the run finished', false, e.message.slice(0, 500))
+}
 await app.evaluate(({ app }) => app.quit()).catch(() => {})
 await app.close().catch(() => {})
 

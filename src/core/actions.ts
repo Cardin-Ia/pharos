@@ -1,4 +1,5 @@
 import { stepsOf, stripHeaders } from './secrets'
+import { minutesAt as slideMinutes } from '../link/words'
 import type { Action, Deck, Shows, Slot, SlideOf, Step, StepType } from './types'
 
 /** Steps the operating system or network carries out. These need approval in the desktop app. */
@@ -21,8 +22,7 @@ export const SLIDES: Record<SlideOf, { name: string; text(v: number): string }> 
   dim: { name: 'How dark the background is', text: (v) => `${Math.round(v * 100)} %` },
   timer: { name: 'A timer of up to two hours', text: (v) => (slideMinutes(v) ? `${slideMinutes(v)} min` : 'Off') },
 }
-/** Two hours from end to end, in steps of five minutes. */
-export const slideMinutes = (v: number) => Math.round(v * 24) * 5
+export { slideMinutes }
 
 const DESTRUCTIVE = [
   /\brm\s+(-\w+\s+)*[^\s]/i, /\brmdir\b/i, /\bdel(ete)?\b/i, /\berase\b/i, /\bformat\b/i, /\bmkfs/i, /\bdd\s+if=/i,

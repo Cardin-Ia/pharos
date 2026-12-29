@@ -20,6 +20,8 @@
 .key:hover > .key-cap { filter: brightness(1.05); }
 .key:active { box-shadow: 0 3px 6px -4px rgb(0 0 0 / 0.8); }
 .key:active > .key-cap, .key:active > .key-label, .key.busy > .key-cap, .key.busy > .key-label { translate: 0 calc(var(--lift) - 1px); }
+.key.ok { font-weight: inherit; }
+.key.ok::before { content: none; }
 .key.ok > .key-cap::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px #fff, 0 0 26px var(--key); animation: key-ok 700ms ease-out both; }
 @keyframes key-ok { from { opacity: 1; } to { opacity: 0; } }
 .key.busy > .key-cap svg { animation: key-busy 600ms ease-in-out infinite alternate; }
@@ -53,7 +55,7 @@
 
 /* Switches: dim while off, full colour with a bright edge while on. A dashed edge is only what was pressed last. */
 .key-now { display: block; margin-top: 1px; font-size: 0.68rem; font-weight: 600; opacity: 0.86; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-.key.switch > .key-cap, .key.slide > .key-cap { position: relative; padding-bottom: 32px; }
+.key.two-way > .key-cap, .key.slide > .key-cap { position: relative; padding-bottom: 32px; }
 .key.dark { color: var(--ink); background: color-mix(in oklab, var(--key) 22%, var(--surface)); }
 .key.dark > .key-cap { background: color-mix(in oklab, var(--key) 20%, var(--surface)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px var(--hair); }
 .key.lit > .key-cap::before { content: ''; position: absolute; inset: 3px; border: 2px solid color-mix(in oklab, var(--key-ink) 72%, transparent); border-radius: min(calc(var(--r) - 3px), 15px); }

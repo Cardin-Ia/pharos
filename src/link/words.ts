@@ -8,7 +8,7 @@ export interface Key { id: string; kind: 'button' | 'switch' | 'slider' | 'folde
 export interface Board { id: string; name: string; parent?: string; keys: Key[] }
 export type Doing = 'busy' | 'asks' | 'ok' | 'no'
 /** How a key is right now. `soft` means nobody can know and it only says what was pressed last. */
-export interface KeyNow { on?: boolean; soft?: true; value?: number; text?: string; /** Until when, for a timer. */ until?: number; off?: true; doing?: Doing }
+export interface KeyNow { on?: boolean; soft?: true; value?: number; /** This slider counts minutes. */ mins?: true; text?: string; /** Until when, for a timer. */ until?: number; off?: true; doing?: Doing }
 export type CardType = 'next' | 'timer' | 'tasks' | 'dates' | 'reminders' | 'notes' | 'playing' | 'signals' | 'weather' | 'deck'
 export const CARDS: Record<CardType, { name: string; icon: string }> = {
   next: { name: 'Up next', icon: 'clock' }, timer: { name: 'Timer', icon: 'timer' }, tasks: { name: 'Tasks', icon: 'list-checks' }, dates: { name: 'Dates', icon: 'calendar' },
@@ -88,7 +88,7 @@ const CLEAN: { [K in Part]: (v: unknown) => Hub[K] } = {
   front: id,
   keys: (v) => Object.fromEntries(Object.entries(rec(v)).slice(0, 2000).flatMap(([k, x]): [string, KeyNow][] => {
     const r = rec(x)
-    return id(k) && k !== '__proto__' ? [[k, { ...(typeof r.on === 'boolean' && { on: r.on }), ...(r.soft === true && { soft: true as const }), ...(share(r.value) && { value: r.value }), ...(typeof r.text === 'string' && { text: r.text.slice(0, 80) }), ...(when(r.until) && { until: r.until }), ...(r.off === true && { off: true as const }), ...(DOING.includes(r.doing as string) && { doing: r.doing as Doing }) }]] : []
+    return id(k) && k !== '__proto__' ? [[k, { ...(typeof r.on === 'boolean' && { on: r.on }), ...(r.soft === true && { soft: true as const }), ...(share(r.value) && { value: r.value }), ...(r.mins === true && { mins: true as const }), ...(typeof r.text === 'string' && { text: r.text.slice(0, 80) }), ...(when(r.until) && { until: r.until }), ...(r.off === true && { off: true as const }), ...(DOING.includes(r.doing as string) && { doing: r.doing as Doing }) }]] : []
   })),
   tasks: (v) => rows(v, 200, (r) => named<Hub['tasks'][number]>(r, { done: r.done === true, ...(when(r.due) && { due: r.due }), ...(r.dueDay === true && { dueDay: true }) })),
   dates: (v) => rows(v, 100, (r) => (when(r.at) ? named<Hub['dates'][number]>(r, { at: r.at, kind: r.kind === 'event' ? 'event' : 'deadline', ...(when(r.end) && { end: r.end }), ...(r.allDay === true && { allDay: true }), ...(r.done === true && { done: true }), ...(typeof r.where === 'string' && r.where && { where: r.where.slice(0, 120) }) }) : null)),
@@ -146,3 +146,5 @@ export function cleanVerb(v: unknown): Verb | null {
     default: return null
   }
 }
+/** A slider for a timer is two hours from end to end, in steps of five minutes. */
+export const minutesAt = (v: number) => Math.round(v * 24) * 5

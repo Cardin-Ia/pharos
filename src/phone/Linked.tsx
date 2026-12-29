@@ -1,6 +1,6 @@
 import { Monitor, Smartphone, Unlink } from 'lucide-react'
 import qr from 'qrcode'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isDemo } from '../platform/storage'
 import { onApple, useInstall } from '../platform/install'
 import { useData } from '../store/data'
@@ -22,8 +22,11 @@ export function LinkedDeck() {
 /** The same view a phone gets from the computer, on top of this page. */
 export function LinkedView() {
   const link = useLinkedHub()
+  const box = useRef<HTMLDialogElement>(null)
+  useEffect(() => { box.current?.showModal() }, [])
+  const close = () => useLinked.setState({ open: false })
   if (!link.paired) return null
-  return <Companion url={link.paired.url} link={link} close={() => useLinked.setState({ open: false })} gone={() => setLinked(null)} />
+  return <dialog ref={box} className="linked" aria-label="Your computer" onCancel={(e) => { if (e.target === box.current) { e.preventDefault(); close() } }}><Companion url={link.paired.url} link={link} close={close} gone={() => setLinked(null)} /></dialog>
 }
 
 const HERE = 'http://127.0.0.1:4273'

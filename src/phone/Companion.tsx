@@ -48,7 +48,10 @@ export function Companion({ url, link, gone, extra, close }: { url: string; link
     if (!r.ok) { buzz('bad'); setNote({ text: r.error, bad: true }) } else if (done) setNote({ text: done })
     return r.ok
   }
+  /** Where a tap is taking it. The pages passed on the way there are not where it is, and a finger takes over. */
+  const going = useRef<string | null>(null)
   const go = (id: string, smooth = true) => {
+    going.current = id
     const el = rail.current?.children[pages.findIndex((p) => p.id === id)] as HTMLElement | undefined
     if (el) rail.current!.scrollTo({ left: el.offsetLeft, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
     setAt(id)
@@ -60,6 +63,8 @@ export function Companion({ url, link, gone, extra, close }: { url: string; link
   const moved = () => {
     const r = rail.current!
     const p = pages[Math.round(r.scrollLeft / Math.max(1, r.clientWidth))]
+    if (going.current && p?.id !== going.current) return
+    going.current = null
     if (p && p.id !== at) setAt(p.id)
   }
   const l = hub.look
@@ -76,7 +81,7 @@ export function Companion({ url, link, gone, extra, close }: { url: string; link
           <button type="button" className="pp-round" aria-label="More" onClick={() => setSheet('more')}><Ellipsis size={20} aria-hidden /></button></span>
         </header>
         {!on && <p className="pp-looking" role="status"><i aria-hidden /><span>{hub.look ? 'Looking for your computer. This is how things were a moment ago.' : 'Looking for your computer.'}</span><button type="button" onClick={wake}>Try now</button></p>}
-        <main className="pp-rail" ref={rail} onScroll={moved}>
+        <main className="pp-rail" ref={rail} onScroll={moved} onPointerDown={() => { going.current = null }} onWheel={() => { going.current = null }}>
           {pages.map((p) => <section key={p.id} className={`pp-page ${p.cards.length === 1 ? 'one' : ''}`} aria-label={p.name} inert={p.id !== page.id}>{p.cards.map((c) => <Card key={c} type={c} />)}{!p.cards.length && <p className="pp-nil">Nothing here yet. Choose cards under More, Arrange.</p>}</section>)}
         </main>
         {note && <p className={`pp-note ${note.bad ? 'bad' : ''}`} role="status">{note.text}</p>}

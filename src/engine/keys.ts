@@ -43,7 +43,7 @@ export function keyNow(a: Pick<Action, 'id' | 'shows' | 'slide'>): KeyNow | null
     const t = useData.getState().timer
     const v = a.slide === 'volume' ? volume?.value : a.slide === 'sounds' ? (s.sound.on ? s.sound.volume : 0) : a.slide === 'dim' ? s.backgroundDim
       : sliding ?? (t ? Math.min(1, (t.endsAt ? Math.max(0, t.endsAt - Date.now()) : (t.left ?? 0)) / 7200e3) : 0)
-    return v === undefined ? { off: true } : { value: Math.min(1, Math.max(0, v)), text: SLIDES[a.slide].text(v) }
+    return v === undefined ? { off: true } : { value: Math.min(1, Math.max(0, v)), ...(a.slide === 'timer' && { mins: true as const }), text: SLIDES[a.slide].text(v) }
   }
   const x = a.shows
   if (!x) return null
