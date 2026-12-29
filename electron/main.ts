@@ -19,7 +19,7 @@ const mac = process.platform === 'darwin'
 const pages = join(__dirname, '../dist-desktop')
 const iconFile = (name: string) => join(__dirname, '../build', name)
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', json: 'application/json', webmanifest: 'application/manifest+json', glb: 'model/gltf-binary', webp: 'image/webp', jpg: 'image/jpeg' }
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self' blob:; frame-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // A separate folder can be given for tests, so they never touch real data.
 const testing = !app.isPackaged && !!process.env.PHAROS_DATA
