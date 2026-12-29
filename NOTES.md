@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:24:40Z
+Heartbeat: 2026-12-29T12:31:45Z
 Status: IN PROGRESS
 
 ## Exact next step
-Phase 0 merged to main; watch CI and live site, then merge into phase-1 with the offline branch
+phase-1-wrap: browser check of per-widget settings and phase 1, then take in phase-1-words and buddies, merge
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -14,6 +14,7 @@ Phase 0 merged to main; watch CI and live site, then merge into phase-1 with the
 - Phase 1 core: repeats, rules, statistics, search, sums, keys (tests green)
 - Phase 0 review done, no blockers
 - Phase 0 review fixes done and merged to main
+- Phase 1: per-widget settings, my review findings fixed (500 tests)
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
