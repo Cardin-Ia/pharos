@@ -1067,10 +1067,6 @@ async function world() {
   await c.close()
 }
 
-const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
-const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
-// The second one starts a little later: without a graphics card two first pages at once leave no time for a click.
-await Promise.all([run(), new Promise((r) => setTimeout(r, 8000)).then(run)])
 async function today() {
   const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
   await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
