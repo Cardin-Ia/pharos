@@ -81,7 +81,7 @@ function Editor({ board, id }: { board: string; id: string | null }) {
     const bad = clean.findIndex((s) => !s)
     if (bad >= 0) { setError(`Step ${bad + 1} is missing something.`); return }
     const a: Action = { id: actionId || uid(), label: label.trim().slice(0, 40), icon, color, steps: clean as Step[], confirm, phone: phone || undefined, hotkey: hotkey || undefined }
-    if (await saveAction(board, old?.id ?? null, a, old?.kind === 'action' ? old.action : undefined)) close()
+    if (await saveAction(board, old?.id ?? null, a)) close()
     else setError('Not saved, because it was not approved.')
   }
   const change = (i: number, s: Step) => setSteps(steps.map((x, j) => (j === i ? s : x)))

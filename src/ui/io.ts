@@ -3,12 +3,13 @@ import { deckForExport } from '../core/secrets'
 import { cleanPrice, type Price } from '../core/tokens/pricing'
 import type { Deadline, Deck, Note, Reminder, Task } from '../core/types'
 import { caps, platform } from '../platform'
+import { say } from '../platform/channel'
 import { PREFIX } from '../platform/storage'
 import { dropMedia } from '../backgrounds/media'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
-import { uid } from '../store/persist'
+import { clearSaved, transact, uid } from '../store/persist'
 import { settings, useSettings, type Settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 import { cleanTheme, THEMES, type Theme } from '../theme/themes'
@@ -93,7 +94,11 @@ export function planImport(j: any): Plan {
   const themes: Theme[] = []
   for (const t of list(j.themes).map(cleanTheme)) if (t && themes.length < 100 && ![...THEMES, ...themes].some((x) => x.id === t.id)) themes.push(t)
   lose(list(j.themes).length - themes.length, 'theme')
-  if (themes.length) { patch.customThemes = [...mine.customThemes.filter((x) => !themes.some((t) => t.id === x.id)), ...themes]; has.push(count(themes.length, 'theme')) }
+  if (themes.length) {
+    const kept = mine.customThemes.filter((x) => !themes.some((t) => t.id === x.id))
+    patch.customThemes = [...kept, ...themes]; has.push(count(themes.length, 'theme'))
+    if (kept.length < mine.customThemes.length) replaces.push(count(mine.customThemes.length - kept.length, 'theme'))
+  }
   const given = j.settings && typeof j.settings === 'object' ? j.settings : {}
   const known = [...THEMES, ...mine.customThemes, ...themes].map((t) => t.id)
   let badSettings = 0
@@ -107,7 +112,11 @@ export function planImport(j: any): Plan {
   const prices = new Map<string, Price>()
   for (const p of list(j.prices).slice(0, 1000)) { const c = cleanPrice(p); if (c) prices.set(c.id, c) }
   lose(list(j.prices).length - prices.size, 'price')
-  if (prices.size) { patch.prices = [...mine.prices.filter((p) => !prices.has(p.id)), ...prices.values()]; has.push(count(prices.size, 'price')) }
+  if (prices.size) {
+    const kept = mine.prices.filter((p) => !prices.has(p.id))
+    patch.prices = [...kept, ...prices.values()]; has.push(count(prices.size, 'price'))
+    if (kept.length < mine.prices.length) replaces.push(count(mine.prices.length - kept.length, 'price'))
+  }
 
   const profiles = cleanProfiles(j.layouts?.profiles)
   const layouts = profiles && { profiles, active: profiles.some((p) => p.id === j.layouts.active) ? (j.layouts.active as string) : profiles[0]!.id }
@@ -120,6 +129,8 @@ export function planImport(j: any): Plan {
   if (got) {
     has.push(count(allActions(got.deck).length, 'button')); replaces.push('deck')
     lose(got.skipped, 'button or folder', 'buttons or folders')
+    lose(got.pages, 'deck page')
+    lose(got.keys, 'private header value', 'private header values')
   } else if (j.deck) left.push('the deck')
 
   let content: Plan['content'] = null
@@ -154,25 +165,22 @@ export function planImport(j: any): Plan {
   return { settings: patch as Partial<Settings>, layouts, deck: got?.deck ?? null, content, has, replaces, left }
 }
 
-/** Puts a checked file in place. All of it lands, or none of it does. */
-export function commitImport(p: Plan) {
-  const stores = [useSettings, useLayout, useData, useDeck] as const
-  const before = stores.map((s) => s.getState())
-  const probe = `${PREFIX}room`
-  try { localStorage.setItem(probe, JSON.stringify([p.settings, p.layouts, p.content, p.deck])) } catch { throw new Error('There is not enough room here for that file. Nothing was changed.') } finally { localStorage.removeItem(probe) }
+/** Puts a checked file in place, in one transaction: all of it lands, or none of it does. */
+export async function commitImport(p: Plan): Promise<void> {
   try {
-    if (Object.keys(p.settings).length) useSettings.setState(p.settings)
-    if (p.layouts) useLayout.getState().replaceAll(p.layouts.profiles, p.layouts.active)
-    if (p.content) useData.setState(p.content)
-    // Last, because it also forgets key values that belonged to the old buttons.
-    if (p.deck) useDeck.getState().importDeck(p.deck)
-  } catch {
-    stores.forEach((s, i) => (s.setState as (x: unknown, all: true) => void)(before[i], true))
-    throw new Error('Something in that file did not fit. Nothing was changed.')
+    await transact([useSettings, useLayout, useData, useDeck], () => [[
+      Object.keys(p.settings).length ? p.settings : null,
+      p.layouts,
+      p.content,
+      // Approvals go with the old buttons. Nothing from a file runs until it has been read here.
+      p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} },
+    ], null])
+  } catch (e) {
+    throw new Error((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is not enough room here for that file. Nothing was changed.' : 'That could not be saved. Nothing was changed.')
   }
 }
 
-export const applyImport = (j: unknown): Plan => { const p = planImport(j); commitImport(p); return p }
+export const applyImport = async (j: unknown): Promise<Plan> => { const p = planImport(j); await commitImport(p); return p }
 
 const listed = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x.at(-1)}`)
 
@@ -188,7 +196,7 @@ export async function importFile() {
       code: plan.left.length ? `Not coming along, because they could not be used here:\n${plan.left.join('\n')}` : undefined,
     })
     if (!ok) return
-    commitImport(plan)
+    await commitImport(plan)
     toast(`Brought in ${listed(plan.has)}.`, 'good')
     if (plan.deck && allActions(useDeck.getState()).some((a) => !isTrusted(a) && (caps.commands || !needsDesktop(a)))) ui({ sheet: 'review' })
   } catch (e) {
@@ -200,8 +208,8 @@ export async function eraseAll() {
   await platform.erase()
   for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith(PREFIX)) s.removeItem(k)
   await dropMedia()
+  await clearSaved()
   // Other windows and tabs still hold copies in memory. This tells them to start over too.
-  localStorage.setItem(`${PREFIX}erased`, String(Date.now()))
-  localStorage.removeItem(`${PREFIX}erased`)
+  say({ erased: true })
   location.reload()
 }

@@ -221,3 +221,47 @@ describe('calendar files', () => {
     expect(e.map((x) => x.title)).toEqual(['Sync, moved'])
   })
 })
+
+describe('repeats that are hard to get right', () => {
+  const cal = (...events: string[][]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
+  const day = (d: number, h = 0) => Date.UTC(2026, 11, d, h)
+  it('"this and all after" moves the later ones and adds none', () => {
+    const text = cal(
+      ['UID:a', 'SUMMARY:Lab', 'DTSTART:20261201T100000Z', 'DTEND:20261201T110000Z', 'RRULE:FREQ=DAILY;COUNT=4'],
+      ['UID:a', 'SUMMARY:Lab, new room', 'RECURRENCE-ID;RANGE=THISANDFUTURE:20261203T100000Z', 'DTSTART:20261203T120000Z', 'DTEND:20261203T130000Z'],
+    )
+    const e = parseICal(text, day(1), day(10))
+    expect(e.map((x) => new Date(x.start).toISOString().slice(8, 13))).toEqual(['01T10', '02T10', '03T12', '04T12'])
+    expect(e.map((x) => x.title)).toEqual(['Lab', 'Lab', 'Lab, new room', 'Lab, new room'])
+    expect(new Set(e.map((x) => x.uid)).size).toBe(4)
+  })
+  it('a repeat by the minute is found months later, on the right minutes, without a long wait', () => {
+    const text = cal(['UID:m', 'SUMMARY:Sample', 'DTSTART:20260101T000300Z', 'DTEND:20260101T000400Z', 'RRULE:FREQ=MINUTELY;INTERVAL=7;BYHOUR=9'])
+    const from = day(20)
+    const began = performance.now()
+    const got = parseICal(text, from, day(22)).map((x) => x.start)
+    expect(performance.now() - began).toBeLessThan(400)
+    // The same thing worked out by counting every seventh minute since the start.
+    const want: number[] = []
+    for (let t = Date.UTC(2026, 0, 1, 0, 3); t <= day(22); t += 7 * 60e3) if (t + 60e3 >= from && new Date(t).getUTCHours() === 9) want.push(t)
+    expect(want.length).toBeGreaterThan(10)
+    expect(got).toEqual(want)
+  })
+  it('says which event has too many copies to show', () => {
+    const cut: string[] = []
+    const got = parseICal(cal(['UID:m', 'SUMMARY:Every minute', 'DTSTART:20261201T000000Z', 'DTEND:20261201T000100Z', 'RRULE:FREQ=MINUTELY']), day(1), day(20), undefined, (t) => cut.push(t))
+    expect(got).toHaveLength(3000)
+    expect(cut).toEqual(['Every minute'])
+  })
+})
+
+describe('times that make no sense', () => {
+  const now = new Date(2026, 11, 29, 10)
+  it('are turned down instead of quietly becoming nine in the morning', () => {
+    for (const s of ['remind me to eat tomorrow at 12:7', 'remind me to eat tomorrow at 25:00', 'remind me to call friday at 5', 'deadline essay jan 14 at 9:5']) expect(parseCapture(s, now), s).toBeNull()
+  })
+  it('a day without a time is still nine in the morning, and numbers in a title are left alone', () => {
+    expect(parseCapture('remind me to buy 12 eggs tomorrow', now)).toMatchObject({ title: 'buy 12 eggs', at: new Date(2026, 11, 30, 9).getTime() })
+    expect(parseCapture('remind me to read chapter 3 tomorrow at 18:30', now)).toMatchObject({ title: 'read chapter 3', at: new Date(2026, 11, 30, 18, 30).getTime() })
+  })
+})

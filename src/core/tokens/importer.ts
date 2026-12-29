@@ -1,7 +1,7 @@
 import { Decompress } from 'fzstd'
 import { UsageCollector } from './collector'
 import { LogReader } from './reader'
-import type { UsageBucket } from './types'
+import type { UsageBucket, UsageRecord } from './types'
 
 export interface ImportResult {
   buckets: UsageBucket[]
@@ -22,12 +22,14 @@ const words = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math
 async function readOne(f: File, all: UsageCollector, limit: number): Promise<number> {
   const log = new LogReader(f.name)
   const text = new TextDecoder()
-  const found = []
+  const found: UsageRecord[] = []
+  // One at a time: a big file holds more rows than a function call can take at once.
+  const keep = (rs: UsageRecord[]) => { for (const r of rs) found.push(r) }
   let size = 0
   const take = (bytes: Uint8Array, last?: boolean) => {
     size += bytes.length
     if (size > limit) throw new Error(`Holds more than ${words(limit)}`)
-    found.push(...log.push(text.decode(bytes, { stream: !last })))
+    keep(log.push(text.decode(bytes, { stream: !last })))
   }
   const packed = /\.zst$/i.test(f.name) ? new Decompress(take) : null
   const stream = f.stream().getReader()
@@ -39,7 +41,7 @@ async function readOne(f: File, all: UsageCollector, limit: number): Promise<num
       if (done) break
     }
   } finally { void stream.cancel().catch(() => {}) }
-  found.push(...log.end())
+  keep(log.end())
   if (!log.provider) throw new Error('Not a Claude Code or Codex log')
   // Only counted once the whole file has been read, so half a file never slips in.
   all.addAll(found)

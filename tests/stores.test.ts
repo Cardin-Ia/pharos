@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** One window or tab: its own copy of every module, sharing storage with the others. */
 const openWindow = async () => {
   vi.resetModules()
-  return {
+  const w = {
     data: (await import('../src/store/data')).useData,
     notifs: (await import('../src/store/notifs')).useNotifs,
     settings: (await import('../src/store/settings')).settings,
@@ -14,47 +16,129 @@ const openWindow = async () => {
     engine: await import('../src/engine/index'),
     platform: (await import('../src/platform')).platform,
     ui: await import('../src/store/ui'),
+    run: await import('../src/engine/run'),
   }
+  await w.persist.ready()
+  return w
 }
+type Win = Awaited<ReturnType<typeof openWindow>>
+/** Until every change made in these windows is on disk and has reached the others. */
+const calm = async (...ws: Win[]) => { for (let i = 0; i < 3; i++) { for (const w of ws) await w.persist.settled(); await new Promise((r) => setTimeout(r, 5)) } }
 const titles = (w: Awaited<ReturnType<typeof openWindow>>) => w.data.getState().tasks.map((t) => t.title).sort()
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); globalThis.indexedDB = new IDBFactory() })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('two windows', () => {
   it('neither loses what the other saved', async () => {
     const a = await openWindow()
     const b = await openWindow()
+    // All in one go, so neither has heard of the other's change when it makes its own.
     a.data.getState().addTask('from a')
     b.data.getState().addTask('from b')
     a.data.getState().addTask('from a again')
+    await calm(a, b)
     expect(titles(a)).toEqual(['from a', 'from a again', 'from b'])
+    expect(titles(b)).toEqual(titles(a))
     expect(titles(await openWindow())).toEqual(titles(a))
   })
-  it('setState also picks up the other window first', async () => {
+  it('changes to the same thing both stay, whichever is saved first', async () => {
+    const a = await openWindow()
+    a.data.getState().addNote('one')
+    a.data.getState().addDeadline({ title: 'Essay', at: 1e12 })
+    await calm(a)
+    const b = await openWindow()
+    const d = a.data.getState()
+    a.data.getState().editNote(d.notes[0]!.id, { tint: 4 })
+    b.data.getState().editNote(d.notes[0]!.id, { text: 'one, longer' })
+    b.data.getState().editDeadline(d.deadlines[0]!.id, { at: 2e12 })
+    a.data.getState().addDeadline({ title: 'Lab', at: 1.5e12 })
+    await calm(a, b)
+    for (const w of [a, b]) {
+      expect(w.data.getState().notes).toMatchObject([{ text: 'one, longer', tint: 4 }])
+      expect(w.data.getState().deadlines.map((x) => x.title)).toEqual(['Lab', 'Essay'])
+    }
+  })
+  it('keep the ids they showed first, so an edit made straight away still finds its item', async () => {
+    const a = await openWindow()
+    const b = await openWindow()
+    b.data.getState().addTask('from b')
+    a.data.getState().addTask('from a')
+    const id = a.data.getState().tasks[0]!.id
+    a.data.getState().toggleTask(id)
+    await calm(a, b)
+    expect(b.data.getState().tasks.find((t) => t.id === id)).toMatchObject({ title: 'from a', done: true })
+  })
+  it('setState also builds on what the other window saved', async () => {
     const a = await openWindow()
     const b = await openWindow()
     a.data.getState().addTask('from a')
     b.data.setState({ timer: null })
+    await calm(a, b)
     expect(titles(b)).toEqual(['from a'])
   })
-  it('hears about storage being cleared and starts over', async () => {
+  it('a change made before anything was read lands on top of it', async () => {
     const a = await openWindow()
     a.data.getState().addTask('old')
-    localStorage.clear()
-    window.dispatchEvent(new StorageEvent('storage', { key: null }))
-    expect(titles(a)).toEqual([])
-    expect(localStorage.getItem('pharos:data')).toBeNull()
+    await calm(a)
+    vi.resetModules()
+    const late = (await import('../src/store/data')).useData
+    late.getState().addTask('early bird')
+    const persist = await import('../src/store/persist')
+    await persist.ready(); await persist.settled()
+    expect(late.getState().tasks.map((t) => t.title)).toEqual(['early bird', 'old'])
   })
-  it('says so when there is no room to save', async () => {
+  it('says so when there is no room to save, keeps the change, and saves it once there is', async () => {
     const a = await openWindow()
     const told = vi.fn()
     a.persist.onSaveFailed(told)
-    const room = localStorage
-    vi.stubGlobal('localStorage', { getItem: (k: string) => room.getItem(k), setItem: () => { throw new DOMException('full', 'QuotaExceededError') }, removeItem: () => {} })
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
     a.data.getState().addTask('kept in memory')
-    expect(told).toHaveBeenCalled()
+    await a.persist.settled()
+    expect(told.mock.calls[0]![0].name).toBe('QuotaExceededError')
     expect(titles(a)).toEqual(['kept in memory'])
+    expect(titles(await openWindow())).toEqual([])
+    full.mockRestore()
+    a.data.getState().addTask('next')
+    await calm(a)
+    expect(titles(await openWindow())).toEqual(['kept in memory', 'next'])
+  })
+  it('a window that has not heard about a new timer does not end it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 12) })
+    const lead = await openWindow()
+    lead.data.getState().startTimer(5, 'work', 'old')
+    await calm(lead)
+    // Cut off from the news, as a window is for the moment before the message reaches it.
+    const deaf = await openWindow()
+    vi.setSystemTime(Date.now() + 6 * 60e3)
+    const quiet = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(() => {})
+    deaf.data.getState().startTimer(25, 'work', 'new')
+    await deaf.persist.settled()
+    expect(lead.data.getState().timer!.label).toBe('old')
+    await lead.engine.checkTimer(Date.now())
+    await lead.persist.settled()
+    for (const w of [lead, await openWindow()]) {
+      expect(w.data.getState().timer).toMatchObject({ label: 'new', total: 25 * 60e3 })
+      expect(w.data.getState().focusLog).toEqual([])
+      expect(w.notifs.getState().list).toEqual([])
+    }
+    quiet.mockRestore()
+  })
+  it('ending a timer, logging it and announcing it happen together or not at all', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 12) })
+    const w = await openWindow()
+    w.data.getState().startTimer(5, 'work', 'essay')
+    await calm(w)
+    vi.setSystemTime(Date.now() + 6 * 60e3)
+    let n = 0
+    const put = IDBObjectStore.prototype.put
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...x: Parameters<typeof put>) { if (++n === 2) throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, x) })
+    await expect(w.engine.checkTimer(Date.now())).rejects.toThrow()
+    full.mockRestore()
+    for (const x of [w, await openWindow()]) expect([x.data.getState().timer?.label, x.data.getState().focusLog.length, x.notifs.getState().list.length]).toEqual(['essay', 0, 0])
+    await w.engine.checkTimer(Date.now())
+    const again = await openWindow()
+    expect([again.data.getState().timer, again.data.getState().focusLog.length, again.notifs.getState().list.map((x) => x.title)]).toEqual([null, 1, ['Focus block done']])
   })
 })
 
@@ -76,6 +160,25 @@ describe('one-time alerts', () => {
     expect(notifs.getState().list).toHaveLength(400)
     expect(push('first')).toBeNull()
   })
+  it('a budget alert goes out once however much mail comes in after it', async () => {
+    const { notifs } = await openWindow()
+    const push = (k: string) => notifs.getState().push({ title: k, source: 's', kind: 'money', priority: 'normal', dedupeKey: k })
+    push('budget:month:2026-12-01:100:80')
+    const now = Date.now()
+    notifs.setState((s) => ({ sent: { ...Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`mail:m${i}`, now])), ...s.sent } }))
+    push('mail:new')
+    expect(Object.keys(notifs.getState().sent).length).toBeLessThan(3100)
+    expect(push('budget:month:2026-12-01:100:80')).toBeNull()
+  })
+  it('one put off until later is still there after hundreds of newer ones', async () => {
+    const { notifs } = await openWindow()
+    const push = (k: string) => notifs.getState().push({ title: k, source: 's', kind: 'info', priority: 'normal' })!
+    const kept = push('call back')
+    notifs.getState().snooze(kept.id, Date.now() + 1000)
+    for (let i = 0; i < 420; i++) push(`k${i}`)
+    notifs.getState().wake(Date.now() + 2000)
+    expect(notifs.getState().list.filter((n) => n.title === 'call back' && !n.snoozedUntil)).toHaveLength(1)
+  })
   it('a script can use its own key again once the last one was dismissed', async () => {
     const { notifs } = await openWindow()
     const push = () => notifs.getState().push({ title: 'Build', source: 'ci', kind: 'info', priority: 'normal', dedupeKey: 'hook:ci:build' })
@@ -87,30 +190,33 @@ describe('one-time alerts', () => {
 })
 
 describe('new things from an account', () => {
-  const item = (i: number) => ({ id: `n${i}`, title: `Item ${i}`, url: 'https://x.dev/' })
+  const item = (i: number) => ({ id: `n${i}`, title: `Item ${i}` })
+  const send = (w: Win, items: { id: string; title: string }[]) => w.engine.deliver('t', items,
+    (x) => ({ title: x.title, source: 's', kind: 'code', priority: 'normal', dedupeKey: `gh:${x.id}` }), (more) => ({ title: `${more.length} more`, source: 's', kind: 'code', priority: 'normal' }))
+  const got = (w: Win) => w.notifs.getState().list.map((n) => n.title)
   it('takes stock first, then signals only what is new', async () => {
-    const { engine } = await openWindow()
-    const send = vi.fn(); const rest = vi.fn()
-    engine.deliver('t', [item(1), item(2)], send, rest)
-    expect(send).not.toHaveBeenCalled()
-    engine.deliver('t', [item(3), item(2), item(1)], send, rest)
-    expect(send.mock.calls.map(([x]) => x.id)).toEqual(['n3'])
+    const w = await openWindow()
+    await send(w, [item(1), item(2)])
+    expect(got(w)).toEqual([])
+    await send(w, [item(3), item(2), item(1)])
+    expect(got(w)).toEqual(['Item 3'])
   })
   it('sums up a burst without losing any of it', async () => {
-    const { engine } = await openWindow()
-    const send = vi.fn(); const rest = vi.fn()
-    engine.deliver('t', [], send, rest)
-    engine.deliver('t', Array.from({ length: 12 }, (_, i) => item(i)), send, rest)
-    expect(send).toHaveBeenCalledTimes(4)
-    expect(rest.mock.calls[0]![0]).toHaveLength(8)
+    const w = await openWindow()
+    await send(w, [])
+    await send(w, Array.from({ length: 12 }, (_, i) => item(i)))
+    expect(got(w)).toEqual(['8 more', 'Item 3', 'Item 2', 'Item 1', 'Item 0'])
   })
-  it('tries again when handing one over failed', async () => {
-    const { engine } = await openWindow()
-    engine.deliver('t', [], vi.fn(), vi.fn())
-    expect(() => engine.deliver('t', [item(1)], () => { throw new Error('x') }, vi.fn())).toThrow()
-    const send = vi.fn()
-    engine.deliver('t', [item(1)], send, vi.fn())
-    expect(send).toHaveBeenCalledOnce()
+  it('tries again when it could not be saved, even after a restart', async () => {
+    const w = await openWindow()
+    await send(w, [])
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+    await expect(send(w, [item(1)])).rejects.toThrow()
+    full.mockRestore()
+    expect(got(w)).toEqual([])
+    const later = await openWindow()
+    await send(later, [item(1)])
+    expect(got(later)).toEqual(['Item 1'])
   })
 })
 
@@ -138,6 +244,27 @@ describe('feeds', () => {
     await first
     expect(w.live.useLive.getState().github.data).toBeNull()
   })
+  it('disconnecting in one window clears it in the others too, late answers included', async () => {
+    const a = await openWindow()
+    a.settings().set({ githubUser: 'octo' })
+    await calm(a)
+    const b = await openWindow()
+    const slow = later<any>()
+    vi.spyOn(a.platform, 'github').mockReturnValueOnce(slow.p)
+    const first = a.feeds.refresh('github', true)
+    b.settings().set({ githubUser: '' })
+    await b.feeds.reload('github')
+    await calm(a, b)
+    slow.ok({ ok: true, data: { login: 'octo' } })
+    await first
+    expect(a.live.useLive.getState().github.data).toBeNull()
+  })
+  it('a feed this version cannot load comes to rest instead of loading forever', async () => {
+    const w = await openWindow()
+    await w.feeds.refresh('mail')
+    expect(w.live.useLive.getState().mail).toMatchObject({ busy: false, error: '' })
+    expect(w.live.useLive.getState().mail.at).toBeGreaterThan(0)
+  })
   it('a failed refresh keeps the last copy and the time it was good', async () => {
     const w = await openWindow()
     w.settings().set({ githubUser: 'octo' })
@@ -154,7 +281,9 @@ describe('feeds', () => {
 
 describe('demo mode', () => {
   it('touches no site, no key and no real data', async () => {
-    localStorage.setItem('pharos:data', JSON.stringify({ state: { tasks: [{ id: 'r', title: 'Real task', done: false, createdAt: 1 }] }, version: 1 }))
+    const real0 = await openWindow()
+    real0.data.getState().addTask('Real task')
+    await calm(real0)
     localStorage.setItem('pharos:secret:github', 'REAL-KEY')
     localStorage.setItem('pharos:demo', '1')
     const real = Object.fromEntries(Object.entries(localStorage))
@@ -172,6 +301,10 @@ describe('demo mode', () => {
     expect(went).not.toHaveBeenCalled()
     expect(opened).not.toHaveBeenCalled()
     for (const [k, v] of Object.entries(real)) expect(localStorage.getItem(k), k).toBe(v)
+    await calm(w)
+    localStorage.removeItem('pharos:demo')
+    expect(titles(await openWindow())).toEqual(['Real task'])
+    localStorage.setItem('pharos:demo', '1')
     expect(Object.keys(localStorage).filter((k) => !(k in real)).every((k) => k.startsWith('pharos-demo:'))).toBe(true)
   })
 })

@@ -56,18 +56,15 @@ interface DeckState extends Deck {
   removePage: (id: string) => void
   trust: (a: Action) => void
   untrust: (id: string) => void
-  /** Brings in a deck from a file. Nothing in it can run until it has been reviewed. */
-  importDeck: (d: Deck) => void
   /** Adds the ready-made buttons, because the person asked for them. */
   addStarters: () => void
 }
 
 export const useDeck = saved<DeckState>('deck', (set) => {
   const editBoard = (id: string, fn: (b: Board) => Board) => set((s) => (s.boards[id] ? { boards: { ...s.boards, [id]: fn(s.boards[id]) } } : s))
-  /** Takes boards out whole, along with every approval and stored header value their buttons had. */
-  const without = (s: DeckState, gone: Set<string>, extra: Action[] = []): Partial<DeckState> => {
+  /** Takes boards out whole, along with every approval their buttons had. */
+  const without = (s: DeckState, gone: Set<string>, extra: Action[] = []): Pick<DeckState, 'boards' | 'trusted'> => {
     const dead = [...extra, ...[...gone].flatMap((b) => s.boards[b]?.slots.flatMap((x) => (x.kind === 'action' ? [x.action] : [])) ?? [])]
-    for (const k of dead.flatMap(savedKeys)) void platform.secrets.clear(k)
     const ids = new Set(dead.map((a) => a.id))
     return { boards: Object.fromEntries(Object.entries(s.boards).filter(([k]) => !gone.has(k))), trusted: Object.fromEntries(Object.entries(s.trusted).filter(([k]) => !ids.has(k))) }
   }
@@ -97,10 +94,6 @@ export const useDeck = saved<DeckState>('deck', (set) => {
     removePage: (id) => set((s) => (s.pages.length < 2 || !s.pages.includes(id) ? s : { ...without(s, boardsUnder(s, id)), pages: s.pages.filter((p) => p !== id) })),
     trust: (a) => set((s) => ({ trusted: { ...s.trusted, [a.id]: fingerprint(a) } })),
     untrust: (id) => set((s) => ({ trusted: Object.fromEntries(Object.entries(s.trusted).filter(([k]) => k !== id)) })),
-    importDeck: (d) => set((s) => {
-      without(s, new Set(Object.keys(s.boards)))
-      return { pages: d.pages, boards: d.boards, trusted: {} }
-    }),
     addStarters: () => set((s) => {
       const d = starterDeck()
       const have = new Set(allActions(s).map((a) => a.id))
@@ -114,10 +107,19 @@ export const useDeck = saved<DeckState>('deck', (set) => {
       }
     }),
   }
+}, {
+  // A stored header value goes once the button it belonged to is gone from disk, and never before.
+  after: (was, is) => {
+    if (was.boards === is.boards) return
+    const kept = new Set(allActions(is).flatMap(savedKeys))
+    for (const k of new Set(allActions(was).flatMap(savedKeys))) if (!kept.has(k)) void platform.secrets.clear(k)
+  },
 })
 
+const prints = new WeakMap<Action, string>()
+const printOf = (a: Action) => { let p = prints.get(a); if (!p) prints.set(a, (p = fingerprint(a))); return p }
 /** Approved exactly as it stands now, and the only button with its id. */
 export const isTrusted = (a: Action) => {
   const s = useDeck.getState()
-  return Object.hasOwn(s.trusted, a.id) && s.trusted[a.id] === fingerprint(a) && findAction(s, a.id) !== null
+  return Object.hasOwn(s.trusted, a.id) && s.trusted[a.id] === printOf(a) && findAction(s, a.id) !== null
 }

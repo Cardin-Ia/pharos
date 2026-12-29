@@ -34,41 +34,46 @@ function flow(cells: LayoutItem[], cols: number): LayoutItem[] {
   return out
 }
 
-export function page(name: string, cells: Cell[]): Page {
+export function page(name: string, cells: Cell[], newId = uid): Page {
   const items: Item[] = []
   const lg: LayoutItem[] = []
   for (const [type, x, y, w, h] of cells) {
-    const id = uid()
-    items.push({ id, active: 0, widgets: (Array.isArray(type) ? type : [type]).map((t) => ({ id: uid(), type: t })) })
+    const id = newId()
+    items.push({ id, active: 0, widgets: (Array.isArray(type) ? type : [type]).map((t) => ({ id: newId(), type: t })) })
     lg.push({ i: id, x, y, w, h })
   }
-  return { id: uid(), name, items, layouts: { lg, md: flow(lg, COLS.md), sm: flow(lg, COLS.sm), xs: flow(lg, COLS.xs) } }
+  return { id: newId(), name, items, layouts: { lg, md: flow(lg, COLS.md), sm: flow(lg, COLS.sm), xs: flow(lg, COLS.xs) } }
 }
 
 const profile = (id: string, name: string, icon: string, pages: Page[]): Profile => ({ id, name, icon, pages, page: pages[0]!.id })
 
-export const defaultProfiles = (): Profile[] => [
-  profile('work', 'Work', 'briefcase', [
-    page('Today', [
-      ['clock', 0, 0, 6, 4], ['weather', 6, 0, 3, 4], ['focus', 9, 0, 3, 4],
-      ['deadlines', 0, 4, 4, 5], ['calendar', 4, 4, 4, 5], ['tasks', 8, 4, 4, 5],
-      ['deck', 0, 9, 5, 4], ['tokens', 5, 9, 7, 4],
+/** The same ids every time, so two windows opened on a new install are looking at the same page. */
+export const defaultProfiles = (): Profile[] => {
+  let n = 0
+  const id = () => `first-${++n}`
+  return [
+    profile('work', 'Work', 'briefcase', [
+      page('Today', [
+        ['clock', 0, 0, 6, 4], ['weather', 6, 0, 3, 4], ['focus', 9, 0, 3, 4],
+        ['deadlines', 0, 4, 4, 5], ['calendar', 4, 4, 4, 5], ['tasks', 8, 4, 4, 5],
+        ['deck', 0, 9, 5, 4], ['tokens', 5, 9, 7, 4],
+      ], id),
+      page('Build', [
+        ['tokens', 0, 0, 8, 6], ['github', 8, 0, 4, 6],
+        ['deck', 0, 6, 4, 4], [['stats', 'media'], 4, 6, 4, 4], ['notes', 8, 6, 4, 4],
+      ], id),
     ]),
-    page('Build', [
-      ['tokens', 0, 0, 8, 6], ['github', 8, 0, 4, 6],
-      ['deck', 0, 6, 4, 4], [['stats', 'media'], 4, 6, 4, 4], ['notes', 8, 6, 4, 4],
+    profile('school', 'School', 'graduation-cap', [
+      page('Classes', [
+        ['clock', 0, 0, 5, 3], ['deadlines', 5, 0, 7, 6], ['calendar', 0, 3, 5, 6],
+        ['tasks', 5, 6, 4, 5], ['focus', 9, 6, 3, 5], ['inbox', 0, 9, 5, 4],
+      ], id),
     ]),
-  ]),
-  profile('school', 'School', 'graduation-cap', [
-    page('Classes', [
-      ['clock', 0, 0, 5, 3], ['deadlines', 5, 0, 7, 6], ['calendar', 0, 3, 5, 6],
-      ['tasks', 5, 6, 4, 5], ['focus', 9, 6, 3, 5], ['inbox', 0, 9, 5, 4],
+    profile('chill', 'Chill', 'sofa', [
+      page('Evening', [['clock', 0, 0, 8, 5], ['weather', 8, 0, 4, 5], [['media', 'streak'], 0, 5, 4, 4], ['notes', 4, 5, 4, 4], ['deck', 8, 5, 4, 4]], id),
     ]),
-  ]),
-  profile('chill', 'Chill', 'sofa', [
-    page('Evening', [['clock', 0, 0, 8, 5], ['weather', 8, 0, 4, 5], [['media', 'streak'], 0, 5, 4, 4], ['notes', 4, 5, 4, 4], ['deck', 8, 5, 4, 4]]),
-  ]),
-]
+  ]
+}
 
 interface LayoutState {
   profiles: Profile[]
@@ -86,10 +91,9 @@ interface LayoutState {
   addWidget: (type: string, size: { w: number; h: number }) => string
   removeWidget: (item: string, widget: string) => void
   stack: (from: string, onto: string) => void
-  unstack: (item: string, widget: string) => void
+  unstack: (item: string, widget: string, id?: string) => void
   flip: (item: string, to: number) => void
   nudge: (item: string, bp: Bp, d: { x?: number; y?: number; w?: number; h?: number }) => void
-  replaceAll: (profiles: Profile[], active: string) => void
 }
 
 export const activeProfile = (s: Pick<LayoutState, 'profiles' | 'active'>) => s.profiles.find((p) => p.id === s.active) ?? s.profiles[0]!
@@ -153,7 +157,8 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     setLayouts: (id, layouts) => editPage((p) => ({ ...p, layouts: { ...p.layouts, ...layouts } }), id),
     addWidget: (type, size) => {
       const id = uid()
-      editPage((p) => ({ ...p, items: [...p.items, { id, active: 0, widgets: [{ id: uid(), type }] }], layouts: place(p, id, size) }))
+      const w = { id: uid(), type }
+      editPage((p) => ({ ...p, items: [...p.items, { id, active: 0, widgets: [w] }], layouts: place(p, id, size) }))
       return id
     },
     removeWidget: (item, widget) => editPage((p) => {
@@ -171,11 +176,10 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
         return { ...next, items: next.items.map((x) => (x.id === onto ? { ...x, active: x.widgets.length, widgets: [...x.widgets, ...a.widgets] } : x)) }
       })
     },
-    unstack: (item, widget) => editPage((p) => {
+    unstack: (item, widget, id = uid()) => editPage((p) => {
       const it = p.items.find((x) => x.id === item)
       const w = it?.widgets.find((x) => x.id === widget)
       if (!it || !w || it.widgets.length < 2) return p
-      const id = uid()
       const size = p.layouts.lg?.find((c) => c.i === item) ?? { w: 4, h: 4 }
       return {
         ...p, layouts: place(p, id, { w: size.w, h: size.h }),
@@ -197,7 +201,6 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
         }),
       },
     })),
-    replaceAll: (profiles, active) => set({ profiles, active }),
   }
 })
 

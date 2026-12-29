@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { allActions } from '../src/core/actions'
 import type { Action } from '../src/core/types'
@@ -18,6 +20,10 @@ const load = async () => ({
   notify: await import('../src/core/notify'),
   themes: await import('../src/theme/themes'),
   platform: await import('../src/platform'),
+  persist: await import('../src/store/persist'),
+  engine: await import('../src/engine/index'),
+  secrets: await import('../src/core/secrets'),
+  actions: await import('../src/core/actions'),
 })
 type App = Awaited<ReturnType<typeof load>>
 let app: App
@@ -32,7 +38,9 @@ beforeEach(async () => {
   localStorage.clear()
   sessionStorage.clear()
   opened.mockClear()
+  globalThis.indexedDB = new IDBFactory()
   app = await load()
+  await app.persist.ready()
 })
 
 describe('only buttons the person made can run', () => {
@@ -108,7 +116,7 @@ describe('importing a file', () => {
     const mine = site('d-github')
     await app.run.approveAction(mine)
     put(mine)
-    expect(app.io.applyImport(file()).replaces).toContain('deck')
+    expect((await app.io.applyImport(file())).replaces).toContain('deck')
     // The trusted button is gone, and the one from the file has a name of its own and no approval.
     expect(await app.run.runAction('d-github')).toBe(false)
     const [theirs] = allActions(app.deck.useDeck.getState())
@@ -121,27 +129,27 @@ describe('importing a file', () => {
     const mine = site('d-github')
     await app.run.approveAction(mine)
     put(mine)
-    app.io.applyImport(file({ trusted: { 'd-github': app.deck.useDeck.getState().trusted['d-github'] }, deck: { ...file().deck, trusted: { 'd-github': 'x' } } }))
+    await app.io.applyImport(file({ trusted: { 'd-github': app.deck.useDeck.getState().trusted['d-github'] }, deck: { ...file().deck, trusted: { 'd-github': 'x' } } }))
     expect(app.deck.useDeck.getState().trusted).toEqual({})
   })
-  it('refuses other files and survives nonsense', () => {
-    expect(() => app.io.applyImport({})).toThrow()
-    expect(() => app.io.applyImport(null)).toThrow()
+  it('refuses other files and survives nonsense', async () => {
+    await expect(app.io.applyImport({})).rejects.toThrow()
+    await expect(app.io.applyImport(null)).rejects.toThrow()
     for (const junk of [{ settings: 5 }, { themes: 'x' }, { layouts: { profiles: [null, 3] } }, { deck: { pages: [1], boards: { a: null } } }, { content: { tasks: [null, { id: 1 }] } }, { prices: [{ id: 'x' }] }]) {
       const before = everything()
       // Nothing usable inside: it says so in words a person can read, and changes nothing.
-      expect(() => app.io.applyImport({ app: 'pharos', ...junk }), JSON.stringify(junk)).toThrow('There is nothing in that file Pharos can use.')
+      await expect(app.io.applyImport({ app: 'pharos', ...junk }), JSON.stringify(junk)).rejects.toThrow('There is nothing in that file Pharos can use.')
       expect(everything()).toBe(before)
     }
     // The same nonsense next to something good does not stop the good part.
-    app.io.applyImport({ app: 'pharos', settings: { clock24: true, quiet: 5 }, themes: 'x', layouts: { profiles: [null, 3] }, deck: { pages: [1] }, content: { tasks: [null, { id: 1 }, { title: 'Real' }] } })
+    await app.io.applyImport({ app: 'pharos', settings: { clock24: true, quiet: 5 }, themes: 'x', layouts: { profiles: [null, 3] }, deck: { pages: [1] }, content: { tasks: [null, { id: 1 }, { title: 'Real' }] } })
     expect(app.settings.settings().clock24).toBe(true)
     expect(app.data.useData.getState().tasks.map((t) => t.title)).toEqual(['Real'])
     expect(app.layout.activePage(app.layout.useLayout.getState()).items.length).toBeGreaterThan(0)
   })
-  it('never turns off safety settings with the wrong kind of value', () => {
+  it('never turns off safety settings with the wrong kind of value', async () => {
     const before = app.settings.settings().quiet
-    app.io.applyImport({ app: 'pharos', settings: { clock24: true, quiet: 'off', budget: null, dnd: true, mode: 'tray', welcomed: false } })
+    await app.io.applyImport({ app: 'pharos', settings: { clock24: true, quiet: 'off', budget: null, dnd: true, mode: 'tray', welcomed: false } })
     expect(app.settings.settings().clock24).toBe(true)
     expect(app.settings.settings().quiet).toEqual(before)
     expect(app.settings.settings().dnd).toBe(false)
@@ -152,20 +160,41 @@ describe('importing a file', () => {
     expect(p.settings).toEqual({ deckColumns: 5 })
     expect(p.left).toEqual(['5 settings'])
   })
-  it('changes nothing until it is told to, and nothing at all when a part fails', () => {
-    const p = app.io.planImport(file({ settings: { clock24: true }, content: { tasks: [{ title: 'New' }] } }))
+  it('changes nothing until it is told to, and nothing at all when a part fails', async () => {
+    const mine = button('mine', [{ type: 'request', method: 'GET', url: 'https://x.dev/', headers: 'Authorization: Bearer keepkeepkeep' }])
+    await app.run.saveAction('home', null, mine)
+    app.data.useData.getState().addTask('Old')
+    await app.persist.settled()
+    const [key] = app.secrets.savedKeys(allActions(app.deck.useDeck.getState())[0]!)
+    expect(localStorage.getItem(`pharos:secret:${key}`)).toBe('Bearer keepkeepkeep')
+    const { profiles, active } = app.layout.useLayout.getState()
+    const p = app.io.planImport(file({ settings: { clock24: true }, layouts: { profiles, active }, content: { tasks: [{ title: 'New' }] } }))
     const before = everything()
     app.io.planImport(file({ settings: { clock24: true } }))
     expect(everything()).toBe(before)
-    const real = app.deck.useDeck.getState().importDeck
-    app.deck.useDeck.setState({ importDeck: () => { throw new Error('broken') } })
-    expect(() => app.io.commitImport(p)).toThrow('Nothing was changed')
-    app.deck.useDeck.setState({ importDeck: real })
-    expect(everything()).toBe(before)
+    // The disk fills up at each of the four writes in turn.
+    for (let at = 1; at <= 4; at++) {
+      const put = IDBObjectStore.prototype.put
+      let n = 0
+      const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...x: Parameters<typeof put>) { if (++n === at) throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, x) })
+      await expect(app.io.commitImport(p), `write ${at}`).rejects.toThrow('Nothing was changed')
+      full.mockRestore()
+      expect(everything(), `write ${at}`).toBe(before)
+      expect(localStorage.getItem(`pharos:secret:${key}`)).toBe('Bearer keepkeepkeep')
+      // And the same after a restart.
+      vi.resetModules()
+      app = await load()
+      await app.persist.ready()
+      expect(everything(), `restart after write ${at}`).toBe(before)
+    }
+    await app.io.commitImport(p)
+    expect(app.data.useData.getState().tasks.map((t) => t.title)).toEqual(['New'])
+    // Only now that the new deck is saved does the old button's key go.
+    expect(localStorage.getItem(`pharos:secret:${key}`)).toBeNull()
   })
-  it('leaves lists alone that the file does not have', () => {
+  it('leaves lists alone that the file does not have', async () => {
     app.data.useData.getState().addNote('My own note')
-    const p = app.io.applyImport({ app: 'pharos', content: { tasks: [{ title: 'New' }], notes: [], reminders: 'x' } })
+    const p = await app.io.applyImport({ app: 'pharos', content: { tasks: [{ title: 'New' }], notes: [], reminders: 'x' } })
     expect(p.replaces).toEqual(['tasks'])
     expect(app.data.useData.getState().notes.map((n) => n.text)).toEqual(['My own note'])
   })
@@ -183,7 +212,7 @@ describe('importing a file', () => {
     expect(new Set([...p.content!.tasks!, ...p.content!.notes!].map((x) => x.id)).size).toBe(3)
     expect(p.left).toEqual(['1 task, note or other entry'])
   })
-  it('reads back its own export', () => {
+  it('reads back its own export', async () => {
     app.deck.useDeck.getState().addStarters()
     app.data.useData.getState().addTask('Keep me')
     const { file: f, removed } = app.io.buildExport(true)
@@ -191,7 +220,7 @@ describe('importing a file', () => {
     const front = () => { const d = app.deck.useDeck.getState(); return d.boards[d.pages[0]!]!.slots.map((s) => (s.kind === 'action' ? s.action.label : s.label)) }
     const names = () => allActions(app.deck.useDeck.getState()).map((a) => a.label).sort()
     const before = [front(), names()]
-    const p = app.io.applyImport(JSON.parse(JSON.stringify(f)))
+    const p = await app.io.applyImport(JSON.parse(JSON.stringify(f)))
     expect(p.left).toEqual([])
     expect([front(), names()]).toEqual(before)
     expect(app.deck.useDeck.getState().trusted).toEqual({})
@@ -212,8 +241,26 @@ describe('erasing everything', () => {
     expect(localStorage.getItem('someone-else')).toBe('x')
     // A window that still has the old copy in memory must not write it back.
     app.data.useData.getState().addTask('Later')
+    await app.persist.settled()
     expect(app.data.useData.getState().tasks.map((t) => t.title)).toEqual(['Later'])
+    expect(app.settings.settings().clock24).toBe(true)
+    vi.resetModules()
+    app = await load()
+    await app.persist.ready()
+    expect(app.data.useData.getState().tasks.map((t) => t.title)).toEqual(['Later'])
+    expect(app.settings.settings().clock24).toBe(false)
     again.mockRestore()
+  })
+  it('tells every other tab to drop the keys it kept for itself', async () => {
+    const other = new BroadcastChannel('pharos:windows')
+    const again = vi.spyOn(location, 'reload').mockImplementation(() => {})
+    sessionStorage.setItem('pharos:secret:github', 'S')
+    sessionStorage.setItem('someone-else', 'x')
+    other.postMessage({ erased: true })
+    await vi.waitFor(() => expect(again).toHaveBeenCalled())
+    expect(sessionStorage.getItem('pharos:secret:github')).toBeNull()
+    expect(sessionStorage.getItem('someone-else')).toBe('x')
+    other.close(); again.mockRestore()
   })
 })
 
@@ -253,6 +300,52 @@ describe('changing a button while it is in use', () => {
   })
 })
 
+describe('while a question is open', () => {
+  it('deleting the button means a yes no longer counts', async () => {
+    const sent = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', sent)
+    const a = button('post', [{ type: 'request', method: 'POST', url: 'https://x.dev/' }])
+    await app.run.approveAction(a); put(a)
+    const r = app.run.runAction('post')
+    await vi.waitFor(() => { if (!app.ui.useUi.getState().ask) throw new Error('no question yet') })
+    app.deck.useDeck.getState().removeSlot('home', 'post')
+    await answer(true)
+    expect(await r).toBe(false)
+    expect(sent).not.toHaveBeenCalled()
+    vi.unstubAllGlobals(); vi.stubGlobal('open', opened)
+  })
+  it('a hotkey only runs a button that has one', async () => {
+    const a = site('plain')
+    const b = site('quick', { hotkey: 'Alt+1' })
+    for (const x of [a, b]) { await app.run.approveAction(x); put(x) }
+    expect(await app.run.runAction('plain', 'hotkey')).toBe(false)
+    expect(opened).not.toHaveBeenCalled()
+    expect(await app.run.runAction('quick', 'hotkey')).toBe(true)
+  })
+})
+
+describe('what asks first', () => {
+  const asks = (s: Action['steps'][number], confirm?: boolean) => app.actions.mustConfirm({ steps: [s], confirm })
+  it('anything that runs and cannot be read from its name', () => {
+    for (const target of ['C:\\Tools\\cleanup.exe', 'C:\\x\\uninstall.exe', '/opt/x/deploy.sh', 'C:\\x\\go.bat']) expect(asks({ type: 'app', target }), target).toBe(true)
+    for (const path of ['C:\\x\\cleanup.bat', 'C:\\x\\setup.exe', 'C:\\x\\Some App.lnk', '/Users/me/run.command', 'C:\\x\\fix.reg']) expect(asks({ type: 'file', path }), path).toBe(true)
+    expect(asks({ type: 'app', target: 'notepad.exe', args: '/p notes.txt' })).toBe(true)
+  })
+  it('opening a program or a document does not', () => {
+    for (const target of ['Spotify', 'C:\\Program Files\\Code\\Code.exe', '/Applications/Safari.app', 'notepad.exe']) expect(asks({ type: 'app', target }), target).toBe(false)
+    for (const path of ['C:\\x\\thesis.docx', '/Users/me/notes.md', 'C:\\Users\\me\\Pictures']) expect(asks({ type: 'file', path }), path).toBe(false)
+  })
+  it('a step that is known to destroy something always does, even when told not to', () => {
+    expect(asks({ type: 'command', command: 'rm -rf build' }, false)).toBe(true)
+    expect(asks({ type: 'request', method: 'DELETE', url: 'https://x.dev/1' }, false)).toBe(true)
+    expect(asks({ type: 'command', command: 'npm test' }, false)).toBe(false)
+  })
+  it('the review names everything a step does', () => {
+    expect(app.actions.describeStep({ type: 'notify', title: 'Hi', body: 'All of this too' })).toContain('All of this too')
+    expect(app.actions.describeStep({ type: 'command', command: 'ls', showOutput: true })).toContain('show what it prints')
+  })
+})
+
 describe('a webhook payload', () => {
   it('can only become text in the list', () => {
     const deck = JSON.stringify(app.deck.useDeck.getState().boards)
@@ -267,6 +360,7 @@ describe('a webhook payload', () => {
 })
 
 describe('an export', () => {
+  const steps = (...x: Action['steps']) => { put(button('b', x)); const { file: f, removed } = app.io.buildExport(true); return { text: JSON.stringify(f), removed } }
   it('leaves keys and tokens out', async () => {
     sessionStorage.setItem('pharos:secret:github', 'SECRET-A')
     localStorage.setItem('pharos:secret:ical', 'SECRET-B')
@@ -279,5 +373,50 @@ describe('an export', () => {
     vi.stubGlobal('open', opened)
     expect(text).toContain('"app": "pharos"')
     expect(text).not.toMatch(/SECRET/)
+  })
+  it('leaves out keys in an address, in any private header, and passwords of several words', () => {
+    const { text, removed } = steps(
+      { type: 'request', method: 'POST', url: 'https://me:PASSONE@x.dev/hook/T0aB1cD2eF3gH4iJ5kL6mN?key=KEYTWO&page=2', headers: 'X-Private: PRIVTHREE\nContent-Type: application/json', body: '{"password":"PWFOUR two three"}' },
+      { type: 'command', command: `tool --password "PWFIVE two three" --out "a b"; export TOKEN='PWSIX two'; curl -u me:PWSEVEN https://x.dev` },
+      { type: 'notify', title: 'Hi', body: 'the password: PWEIGHT two three' },
+    )
+    expect(text).not.toMatch(/PASSONE|KEYTWO|PRIVTHREE|PWFOUR|PWFIVE|PWSIX|PWSEVEN|PWEIGHT|two three|T0aB1cD2/)
+    expect(text).toContain('page=2')
+    expect(text).toContain('application/json')
+    expect(text).toContain('--out')
+    // Three in the address, one header, one in the body, three in the command, one in the notification.
+    expect(removed).toBe(9)
+  })
+  it('leaves ordinary buttons as they are', () => {
+    const plain: Action['steps'] = [
+      { type: 'url', url: 'https://docs.google.com/document/d/1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT/edit' }, { type: 'url', url: 'https://www.amazon.com/s?k=usb+cable' },
+      { type: 'command', command: 'git checkout -b feature/new-token-tracker && npm run build' }, { type: 'notify', title: 'Stand up', body: 'It is 10:30' },
+    ]
+    const { text, removed } = steps(...plain)
+    expect(removed).toBe(0)
+    for (const s of plain) expect(text).toContain(JSON.stringify(Object.values(s)[1]).slice(1, -1))
+  })
+})
+
+describe('what a file can and cannot bring', () => {
+  const file = (action: object, x: object = {}) => ({ app: 'pharos', deck: { pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [{ kind: 'action', id: 'a', action }] } } }, ...x })
+  it('a key written in a header is not taken over, and it says so', () => {
+    const p = app.io.planImport(file(button('a', [{ type: 'request', method: 'GET', url: 'https://x.dev/', headers: 'Authorization: Bearer abcdefgh12345\nAccept: text/plain' }])))
+    expect(JSON.stringify(p.deck)).not.toContain('abcdefgh')
+    expect(JSON.stringify(p.deck)).toContain('text/plain')
+    expect(p.left).toEqual(['1 private header value'])
+  })
+  it('an icon named after something every object has is swapped for a real one', () => {
+    for (const icon of ['__proto__', 'constructor', 'toString']) expect(allActions(app.io.planImport(file(button('a', [], { icon }))).deck!)[0]!.icon).toBe('zap')
+  })
+  it('counts the pages that did not fit', () => {
+    const boards = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`p${i}`, { id: `p${i}`, name: `P${i}`, slots: [] }]))
+    expect(app.io.planImport({ app: 'pharos', deck: { pages: Object.keys(boards), boards } }).left).toEqual(['1 deck page'])
+  })
+  it('names the themes and prices it takes the place of', () => {
+    const [t] = app.themes.THEMES
+    const price = { id: 'x-1', provider: 'claude', input: 1, output: 2, cacheRead: 0, cacheWriteShort: 1, cacheWriteLong: 1 }
+    app.settings.useSettings.setState({ customThemes: [{ ...t!, id: 'mine', name: 'Mine' }], prices: [price as any] })
+    expect(app.io.planImport({ app: 'pharos', themes: [{ ...t, id: 'mine', name: 'Theirs' }], prices: [{ ...price, input: 9 }] }).replaces).toEqual(['1 theme', '1 price'])
   })
 })

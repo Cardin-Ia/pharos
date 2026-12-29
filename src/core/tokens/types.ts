@@ -19,11 +19,14 @@ export interface UsageRecord {
   fast: boolean
   /** Request id, when the log has one. Two copies of a reply only differ if both have one and they disagree. */
   req?: string
+  /** Other keys this same reply is known under. A file that was copied half way may only have one of those. */
+  also?: string[]
   /**
-   * Set on rows a forked Codex session copied from its parent. `lineage` lists the ancestors, nearest first,
-   * and `sig` is what identifies the row inside a session.
+   * Set on count rows in a forked Codex session, which may be its own work or history written out again.
+   * `lineage` lists the ancestors, nearest first, and `sig` is what identifies the row inside a session.
+   * `burst` says the row came in the unbroken run of writing that starts a fork.
    */
-  copied?: { session: string; lineage: string[]; sig: string }
+  fork?: { session: string; lineage: string[]; sig: string; started: number; burst: boolean }
 }
 
 export interface UsageBucket {

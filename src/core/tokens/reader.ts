@@ -17,8 +17,7 @@ export function rowProvider(line: string): Provider | null {
 /** Reads one log file piece by piece, so size is never a problem. */
 export class LogReader {
   provider: Provider | null
-  /** Rows that should have held usage but were cut off or garbled. */
-  broken = 0
+  private lost = 0
   private tail = ''
   private n = 0
   private early: string[] = []
@@ -28,6 +27,9 @@ export class LogReader {
     this.provider = provider
     this.codex = new CodexParser(file)
   }
+
+  /** Rows that hold usage but were cut off, garbled, or say an impossible time. */
+  get broken() { return this.lost + this.codex.bad }
 
   push(chunk: string): UsageRecord[] {
     const parts = (this.tail + chunk).split('\n')
@@ -53,8 +55,9 @@ export class LogReader {
 
   private read(l: string): UsageRecord[] {
     const n = this.n++
-    const out = this.provider === 'claude' ? parseClaudeLine(l, { file: this.file, line: n }) : this.codex.line(l, n)
-    if (!out.length && /"usage"|"token_/.test(l)) try { JSON.parse(l) } catch { this.broken++ }
+    if (this.provider === 'codex') this.codex.line(l, n)
+    const out = this.provider === 'claude' ? parseClaudeLine(l, { file: this.file, line: n, bad: () => { this.lost++ } }) : []
+    if (!out.length && /"usage"|"token_/.test(l)) try { JSON.parse(l) } catch { this.lost++ }
     return out
   }
 }

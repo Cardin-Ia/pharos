@@ -21,7 +21,7 @@ export const ICONS: Record<string, LucideIcon> = {
 
 /** Draws a built-in icon, an emoji, or a small uploaded picture. */
 export function Icon({ name, size = 18, stroke = 2 }: { name: string; size?: number; stroke?: number }) {
-  const C = ICONS[name]
+  const C = Object.hasOwn(ICONS, name) ? ICONS[name] : null
   if (C) return <C size={size} strokeWidth={stroke} aria-hidden />
   if (name.startsWith('data:')) return <img src={name} alt="" width={size} height={size} style={{ borderRadius: size / 5, objectFit: 'cover' }} />
   return <span aria-hidden style={{ fontSize: size * 0.95, lineHeight: 1 }}>{name}</span>

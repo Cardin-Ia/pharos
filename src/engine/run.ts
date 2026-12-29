@@ -1,5 +1,5 @@
 import { describeStep, findAction, isPrivileged, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
-import { savedKeys, splitSecrets } from '../core/secrets'
+import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
 import type { Action, Step } from '../core/types'
 import { caps, platform } from '../platform'
@@ -56,7 +56,8 @@ async function local(s: Step): Promise<void> {
 export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' = 'deck'): Promise<boolean> {
   const a = findAction(useDeck.getState(), id)
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
-  if (from === 'phone' && !a.phone) return false
+  // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
+  if ((from === 'phone' && !a.phone) || (from === 'hotkey' && !a.hotkey)) return false
   if (!a.steps.length) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
   if (needsDesktop(a) && !caps.commands) { toast(`"${a.label}" needs the desktop app.`); return false }
   if (!isTrusted(a)) {
@@ -77,8 +78,8 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
     run = r.data
   }
   for (const [i, s] of a.steps.entries()) {
-    // Deleted, changed or erased while it was waiting: the rest of it no longer has a yes.
-    if (i && !isTrusted(a)) return false
+    // Deleted, changed or erased while a question was open or a step was running: it no longer has a yes.
+    if (!isTrusted(a)) return false
     try {
       if (caps.commands && isPrivileged(s)) {
         const r = await platform.deck.runStep(run, i)
@@ -108,7 +109,7 @@ export async function approveAction(a: Action): Promise<boolean> {
 }
 
 /** Saves a button from the editor. Keys typed into headers go to the key store first, so the deck never holds them. */
-export async function saveAction(board: string, slot: string | null, draft: Action, old?: Action): Promise<boolean> {
+export async function saveAction(board: string, slot: string | null, draft: Action): Promise<boolean> {
   const { action, secrets } = splitSecrets(draft, uid)
   for (const [k, v] of Object.entries(secrets)) {
     const r = await platform.secrets.set(k as `deck.${string}`, v, true)
@@ -116,7 +117,5 @@ export async function saveAction(board: string, slot: string | null, draft: Acti
   }
   if (!(await approveAction(action))) { for (const k of Object.keys(secrets)) void platform.secrets.clear(k); return false }
   useDeck.getState().putSlot(board, { kind: 'action', id: slot ?? action.id, action })
-  const kept = new Set(savedKeys(action))
-  for (const k of old ? savedKeys(old) : []) if (!kept.has(k)) void platform.secrets.clear(k)
   return true
 }

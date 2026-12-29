@@ -1,5 +1,5 @@
 import { Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { localDay } from '../core/tokens/collector'
 import type { FromWorker } from '../core/tokens/import.worker'
 import type { ImportResult } from '../core/tokens/importer'
@@ -36,19 +36,21 @@ function Cost({ t, none = 'No data' }: { t: Totals; none?: string }) {
 const costWords = (t: Totals) => ({ none: 'no use', unknown: 'no price', partial: `${money(t.cost)} or more`, full: money(t.cost) })[worth(t)]
 
 /** Reads the files away from the page, so a big log never freezes it. */
-const readLogs = (files: File[], say: (done: number, name: string) => void) => new Promise<ImportResult>((ok, no) => {
+const readLogs = (files: File[], say: (done: number, name: string) => void, stop: AbortSignal) => new Promise<ImportResult | null>((ok, no) => {
   const w = new Worker(new URL('../core/tokens/import.worker.ts', import.meta.url), { type: 'module' })
   w.onmessage = (e: MessageEvent<FromWorker>) => { if ('result' in e.data) { w.terminate(); ok(e.data.result) } else say(e.data.done, e.data.name) }
   w.onerror = () => { w.terminate(); no(new Error('Those files could not be read.')) }
+  stop.addEventListener('abort', () => { w.terminate(); ok(null) })
   w.postMessage(files)
 })
 
 /** Reads log files picked by hand. They are parsed on this device and only the daily totals are kept. */
-async function addLogs(say: (text: string | null) => void) {
+async function addLogs(say: (text: string | null) => void, stop: AbortSignal) {
   const files = await pickFile('.jsonl,.zst,.json', true)
   if (!files.length) return
   try {
-    const r = await readLogs(files, (done, name) => say(`Reading ${name}, ${done + 1} of ${files.length}`))
+    const r = await readLogs(files, (done, name) => say(`Reading ${name}, ${done + 1} of ${files.length}`), stop)
+    if (!r) { toast('Stopped. Nothing was changed.'); return }
     const why = r.rejected.map((x) => `${x.name}: ${x.why}`).join('\n')
     if (!r.replies) {
       await confirmBox({ title: 'No usage in those files', body: useBulk.getState().imported ? 'What you added before is still here.' : 'Nothing was added.', code: why || undefined, yes: 'OK' })
@@ -56,13 +58,15 @@ async function addLogs(say: (text: string | null) => void) {
     }
     if (r.rejected.length && !(await confirmBox({ title: `${r.rejected.length} of ${files.length} files could not be read`, body: `The other ${r.files} hold ${r.replies.toLocaleString()} replies. ${useBulk.getState().imported ? 'Using them replaces what you added before.' : 'You can use those on their own.'}`, code: why, yes: 'Use those' }))) return
     useBulk.setState({ imported: { buckets: r.buckets, files: r.files, at: Date.now() } })
-    toast(`Read ${r.replies.toLocaleString()} replies from ${r.files} file${r.files === 1 ? '' : 's'}.${r.broken ? ` ${r.broken} damaged rows were skipped.` : ''}`, 'good')
+    toast(`Read ${r.replies.toLocaleString()} replies from ${r.files} file${r.files === 1 ? '' : 's'}.${r.broken ? ` ${r.broken} row${r.broken === 1 ? ' was' : 's were'} damaged and left out.` : ''}`, 'good')
   } catch (e) { toast((e as Error).message, 'bad') } finally { say(null) }
 }
 function AddLogs({ link }: { link?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null)
-  if (busy) return <span className="quiet" role="status">{busy}</span>
-  return link ? <button type="button" className="link" onClick={() => void addLogs(setBusy)}>Add log files</button> : <Button small onClick={() => void addLogs(setBusy)}><Upload size={14} /> Add log files</Button>
+  const job = useRef<AbortController | null>(null)
+  if (busy) return <span className="quiet" role="status">{busy} <button type="button" className="link" onClick={() => job.current?.abort()}>Stop</button></span>
+  const go = () => void addLogs(setBusy, (job.current = new AbortController()).signal)
+  return link ? <button type="button" className="link" onClick={go}>Add log files</button> : <Button small onClick={go}><Upload size={14} /> Add log files</Button>
 }
 
 const NoData = () => {
@@ -77,12 +81,14 @@ const NoData = () => {
 function Bars({ points, byProvider, height, axis }: { points: SeriesPoint[]; byProvider: (p: SeriesPoint) => { claude: Totals; codex: Totals }; height?: number; axis?: boolean }) {
   const [on, setOn] = useState<number | null>(null)
   const rows = useMemo(() => points.map(byProvider), [points, byProvider])
-  const max = Math.max(0.01, ...rows.map((r) => r.claude.cost + r.codex.cost))
+  const top = Math.max(0, ...rows.map((r) => r.claude.cost + r.codex.cost))
+  const max = Math.max(0.01, top)
+  const used = rows.some((r) => r.claude.tokens + r.codex.tokens > 0)
   const nice = [1, 2, 2.5, 5, 10].map((k) => k * 10 ** Math.floor(Math.log10(max))).find((v) => v >= max)!
   const p = on === null ? null : (points[on] ?? null)
   return (
     <div className="bars-wrap">
-      <div className="bars" style={{ height }} role="group" aria-roledescription="chart" aria-label={`Estimated API value over ${points.length} periods, highest ${money(max)}. Arrow keys read each one.`} onPointerLeave={() => setOn(null)} {...chartKeys(points.length, on, setOn)}>
+      <div className="bars" style={{ height }} role="group" aria-roledescription="chart" aria-label={`Estimated API value over ${points.length} periods. ${top ? `Highest ${money(top)}.` : used ? 'None of the use has a price.' : 'No use in any of them.'} Arrow keys read each one.`} onPointerLeave={() => setOn(null)} {...chartKeys(points.length, on, setOn)}>
         {axis && <><span className="grid" style={{ bottom: '100%' }}><small>{money(nice)}</small></span><span className="grid" style={{ bottom: '50%' }}><small>{money(nice / 2)}</small></span></>}
         {points.map((x, i) => (
           <span key={x.key} className={cx('bar', on === i && 'on', on !== null && on !== i && 'off')} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>

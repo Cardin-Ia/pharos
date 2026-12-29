@@ -1,4 +1,4 @@
-import { forgetSaved } from './secrets'
+import { stripHeaders } from './secrets'
 import type { Action, Deck, Slot, Step, StepType } from './types'
 
 /** Steps the operating system or network carries out. These need approval in the desktop app. */
@@ -27,11 +27,26 @@ export function isDestructive(s: Step): boolean {
   return false
 }
 
-/** What a command, a script or a web request that sends something will do cannot be known from its text. */
-export const isUnknowable = (s: Step) => s.type === 'command' || s.type === 'script' || (s.type === 'request' && s.method !== 'GET')
+/** Files that run when they are opened, instead of being shown. */
+const RUNS = /\.(exe|com|scr|msi|msix|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|reg|jar|lnk|pif|cpl|sh|bash|zsh|fish|command|tool|workflow|scpt|applescript|app|pkg|run|py|pyw|rb|pl|php)["']?\s*$/i
+/** Programs are opened by name all day long, so of those only scripts and names like these count. */
+const SCRIPT = /\.(bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|hta|reg|sh|bash|zsh|command|scpt|py|rb|pl)["']?\s*$/i
+const HARSH = /(clean(er|up)?|uninstall|unins\d*|wipe|purge|delete|remove|erase|reset|format|destroy|nuke|kill|shutdown|reboot|restart|factory)/i
+const baseName = (p: string) => p.trim().replace(/["']/g, '').split(/[\\/]/).filter(Boolean).at(-1) ?? p
+
+/** What these steps will do cannot be known from what they say: commands, scripts, files that run, and requests that send something. */
+export function isUnknowable(s: Step): boolean {
+  switch (s.type) {
+    case 'command': case 'script': return true
+    case 'request': return s.method !== 'GET'
+    case 'file': return RUNS.test(s.path)
+    case 'app': return SCRIPT.test(s.target) || HARSH.test(baseName(s.target)) || !!s.args
+    default: return false
+  }
+}
 
 /**
- * Known destructive steps always ask. Commands, scripts and sending requests ask too, until the person
+ * Known destructive steps always ask. Everything whose effect cannot be known asks too, until the person
  * who made the button turns that off for it.
  */
 export const mustConfirm = (a: Pick<Action, 'steps' | 'confirm'>) => a.steps.some(isDestructive) || (a.confirm ?? a.steps.some(isUnknowable))
@@ -41,14 +56,14 @@ export function describeStep(s: Step): string {
     case 'app': return `Open app: ${s.target}${s.args ? ` ${s.args}` : ''}`
     case 'url': return `Open website: ${s.url}`
     case 'file': return `Open: ${s.path}`
-    case 'command': return `Run command: ${s.command}${s.cwd ? `\nin folder: ${s.cwd}` : ''}`
+    case 'command': return `Run command: ${s.command}${s.cwd ? `\nin folder: ${s.cwd}` : ''}${s.showOutput ? '\nand show what it prints' : ''}`
     case 'script': return `Run script: ${s.path}${s.args ? ` ${s.args}` : ''}`
     case 'request': return [`${s.method} request to ${s.url}`, s.headers && `with headers:\n${s.headers}`, s.body && `with body:\n${s.body}`].filter(Boolean).join('\n')
     case 'sound': return `Play sound: ${s.sound}`
     case 'theme': return `Change theme to ${s.theme}`
     case 'mode': return `Switch to ${s.mode} mode`
     case 'timer': return `Start a ${s.minutes} minute timer${s.label ? `: ${s.label}` : ''}`
-    case 'notify': return `Show notification: ${s.title}`
+    case 'notify': return `Show notification: ${s.title}${s.body ? `\nsaying: ${s.body}` : ''}`
     case 'dnd': return s.value === 'toggle' ? 'Toggle do not disturb' : `Turn do not disturb ${s.value}`
     case 'profile': return `Switch layout to ${s.profile}`
     case 'wait': return `Wait ${s.ms} ms`
@@ -120,7 +135,7 @@ export function cleanStep(x: unknown): Step | null {
 export function cleanIcon(v: unknown, fallback: string): string {
   if (typeof v !== 'string' || !v) return fallback
   if (v.startsWith('data:')) return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 60_000 ? v : fallback
-  return v.length <= 40 && !/[<>]/.test(v) ? v : fallback
+  return v.length <= 40 && !/[<>]/.test(v) && !(v in {}) ? v : fallback
 }
 
 export const MAX_STEPS = 30
@@ -149,13 +164,14 @@ export function cleanAction(x: unknown): Action | null {
  * already here. Hotkeys, phone sharing and "do not ask" are left behind: only the person here can grant those.
  * Folders are walked from the pages down, so loops and boards nobody can reach never make it in.
  */
-export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID()): { deck: Deck; skipped: number } | null {
+export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID()): { deck: Deck; skipped: number; pages: number; keys: number } | null {
   if (!x || typeof x !== 'object') return null
   const d = x as Record<string, any>
   if (!Array.isArray(d.pages) || !d.boards || typeof d.boards !== 'object') return null
   const boards: Deck['boards'] = {}
   const seen = new Set<string>()
   let skipped = 0
+  let keys = 0
   const take = (old: unknown, parent?: string): string | null => {
     if (typeof old !== 'string' || !Object.hasOwn(d.boards, old) || seen.has(old) || seen.size >= 100) return null
     const raw = d.boards[old]
@@ -169,7 +185,8 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
       if (s?.kind === 'action') {
         const a = cleanAction(s.action)
         if (!a) { skipped++; continue }
-        const steps = a.steps.map((q) => (q.type === 'request' ? { ...q, headers: forgetSaved(q.headers) } : q))
+        // A key written out in a file is not taken over. It belongs in the key store, typed in by the person.
+        const steps = a.steps.map((q) => { if (q.type !== 'request' || !q.headers) return q; const h = stripHeaders(q.headers); keys += h.removed; return { ...q, headers: h.text } })
         const action: Action = { ...a, steps, id: id(), confirm: a.confirm || undefined, hotkey: undefined, phone: undefined }
         board.slots.push({ kind: 'action', id: action.id, action })
       } else if (s?.kind === 'folder') {
@@ -181,7 +198,7 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
     return me
   }
   const pages = d.pages.slice(0, 30).map((p: unknown) => take(p)).filter((p: string | null): p is string => !!p)
-  return pages.length ? { deck: { pages, boards }, skipped } : null
+  return pages.length ? { deck: { pages, boards }, skipped, pages: d.pages.length - pages.length, keys } : null
 }
 
 /** A board and everything inside its folders. */
@@ -192,10 +209,17 @@ export function boardsUnder(d: Deck, root: string, into = new Set<string>()): Se
   return into
 }
 
+/** Boards are never changed in place, so looking them over once per version is enough. */
+const byId = new WeakMap<Deck['boards'], Map<string, Action | null>>()
 /** The one action with this id. Two with the same id means something is wrong, so neither runs. */
 export function findAction(d: Deck, id: string): Action | null {
-  const hits = allActions(d).filter((a) => a.id === id)
-  return hits.length === 1 ? hits[0]! : null
+  let all = byId.get(d.boards)
+  if (!all) {
+    all = new Map()
+    for (const a of allActions(d)) all.set(a.id, all.has(a.id) ? null : a)
+    byId.set(d.boards, all)
+  }
+  return all.get(id) ?? null
 }
 
 export const allActions = (d: Deck): Action[] =>

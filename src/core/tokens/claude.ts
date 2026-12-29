@@ -40,7 +40,7 @@ function toRecord(u: ClaudeUsage, base: { key: string; ts: number; model: string
 }
 
 /** Claude Code writes one JSON object per line; usage sits on assistant messages. */
-export function parseClaudeLine(line: string, where: { file: string; line: number }): UsageRecord[] {
+export function parseClaudeLine(line: string, where: { file: string; line: number; bad?: () => void }): UsageRecord[] {
   if (!line.includes('"usage"') || !line.includes('"assistant"')) return []
   let row: any
   try {
@@ -53,7 +53,7 @@ export function parseClaudeLine(line: string, where: { file: string; line: numbe
   const msg = holder?.message
   if (!msg?.usage || typeof msg.model !== 'string' || msg.model === '<synthetic>') return []
   const ts = Date.parse(holder.timestamp ?? row.timestamp ?? '')
-  if (!Number.isFinite(ts)) return []
+  if (!Number.isFinite(ts)) { where.bad?.(); return [] }
   const id = typeof msg.id === 'string' ? msg.id : null
   const req = typeof holder.requestId === 'string' ? holder.requestId : typeof row.requestId === 'string' ? row.requestId : undefined
   const key = id ? `claude:${id}` : `claude:${where.file}:${where.line}`

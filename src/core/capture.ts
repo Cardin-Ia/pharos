@@ -49,6 +49,8 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
     }
   }
   const tm = take(/\s(?:at\s+|by\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s)/i) ?? take(/\s(?:at\s+|by\s+)?(\d{1,2}):(\d{2})()(?=\s)/)
+  // Something that looks like a time but is not one. Guessing would put the alert at the wrong hour.
+  if (!tm && /\s\d{1,2}:\d|\s(?:at|by)\s+\d{1,2}(?=\s)/i.test(s)) return null
   if (!day && !tm) return null
   const at = day ?? new Date(base)
   if (tm) {

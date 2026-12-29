@@ -4,14 +4,14 @@ import { playSound } from '../core/sound'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
-import type { Notif } from '../core/types'
+import type { NewNotif, Notif, Reminder } from '../core/types'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
-import { useBulk, useData } from '../store/data'
+import { useBulk, useData, type Timer } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
-import { onSaveFailed } from '../store/persist'
+import { onSaveFailed, transact } from '../store/persist'
 import { useLive } from '../store/live'
-import { notify, onArrival, useNotifs } from '../store/notifs'
+import { fresh, land, notify, onArrival, useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { refresh } from './feeds'
 import { runAction } from './run'
@@ -21,19 +21,22 @@ const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '
 
 const BURST = 4
 /**
- * Sends a signal for each item that was not there last time. The first look after connecting an account only
- * takes stock, so it does not set off a flood. A burst becomes a few signals and one that sums up the rest.
- * Items count as seen only once they have been handed over.
+ * Puts a signal on the list for each item that was not there last time. The first look after connecting an account
+ * only takes stock, so it does not set off a flood. A burst becomes a few signals and one that sums up the rest.
+ * What counts as seen is saved together with the signals, so nothing can be marked as seen and then lost.
  */
-export function deliver<T extends { id: string; title: string; url: string }>(name: string, items: T[], send: (x: T) => void, rest: (more: T[]) => void) {
-  const key = `${PREFIX}seen:${name}`
-  const raw = localStorage.getItem(key)
-  const seen = new Set<string>(raw ? JSON.parse(raw) : [])
-  const news = raw ? items.filter((i) => !seen.has(i.id)) : []
-  const one = news.length > BURST + 1 ? news.slice(0, BURST) : news
-  one.forEach(send)
-  if (one.length < news.length) rest(news.slice(one.length))
-  localStorage.setItem(key, JSON.stringify([...items.map((i) => i.id), ...seen].slice(0, 1000)))
+export async function deliver<T extends { id: string; title: string }>(name: string, items: T[], one: (x: T) => NewNotif, rest: (more: T[]) => NewNotif): Promise<void> {
+  const known = useNotifs.getState().seen[name]
+  if (known && items.every((i) => known.includes(i.id))) return
+  await transact([useNotifs], (s) => {
+    const old = s.seen[name]
+    const had = new Set(old)
+    const news = old ? items.filter((i) => !had.has(i.id)) : []
+    const few = news.length > BURST + 1 ? news.slice(0, BURST) : news
+    let next: Pick<typeof s, 'list' | 'sent'> = { list: s.list, sent: s.sent }
+    for (const n of [...few.map(one), ...(few.length < news.length ? [rest(news.slice(few.length))] : [])]) next = land(next, fresh(n)) ?? next
+    return [[{ ...next, seen: { ...s.seen, [name]: [...new Set([...items.map((i) => i.id), ...had])].slice(0, 1000) } }], null]
+  })
 }
 const listed = (x: { title: string }[]) => x.slice(0, 4).map((i) => i.title).join(', ') + (x.length > 4 ? ` and ${x.length - 4} more` : '')
 
@@ -48,25 +51,38 @@ export function dueWords(at: number, now: number): string {
   return h > 14 && a.toDateString() === t.toDateString() ? 'is tomorrow' : `is in ${h} hours`
 }
 
-function checkTimer(now: number) {
-  const d = useData.getState()
-  const t = d.timer
-  if (!t?.endsAt || t.endsAt > now) return
-  d.stopTimer()
-  if (t.kind === 'work') {
-    d.logFocus({ at: now, minutes: Math.round(t.total / 60e3), label: t.label })
-    notify({ title: 'Focus block done', body: `${Math.round(t.total / 60e3)} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.`, source: 'Focus', kind: 'focus', priority: 'high' })
-    cheer()
-  } else notify({ title: t.kind === 'break' ? 'Break is over' : (t.label ?? 'Timer finished'), body: t.kind === 'break' ? 'Ready when you are.' : undefined, source: 'Focus', kind: 'focus', priority: 'high' })
+/**
+ * Timers and reminders are taken off and announced in one transaction, going by what is saved at that moment. A timer
+ * that another window has just stopped or replaced is left alone.
+ */
+export async function checkTimer(now: number) {
+  const over = (t: Timer | null) => (t?.endsAt && t.endsAt <= now ? { ...t, endsAt: t.endsAt } : null)
+  if (!over(useData.getState().timer)) return
+  const done = await transact([useData, useNotifs], (d, n) => {
+    const t = over(d.timer)
+    if (!t) return [[null, null], null]
+    const minutes = Math.round(t.total / 60e3)
+    const work = t.kind === 'work'
+    const say: NewNotif = work
+      ? { title: 'Focus block done', body: `${minutes} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.`, source: 'Focus', kind: 'focus', priority: 'high' }
+      : { title: t.kind === 'break' ? 'Break is over' : (t.label ?? 'Timer finished'), body: t.kind === 'break' ? 'Ready when you are.' : undefined, source: 'Focus', kind: 'focus', priority: 'high' }
+    return [[{ timer: null, ...(work && { focusLog: [...d.focusLog, { at: t.endsAt, minutes, label: t.label }].slice(-2000) }) }, land(n, fresh(say, now), now)], t.kind]
+  })
+  if (done === 'work') cheer()
 }
 
-function checkReminders(now: number) {
+async function checkReminders(now: number) {
+  const due = (r: Reminder) => !r.firedAt && r.at <= now
+  if (!useData.getState().reminders.some(due)) return
+  await transact([useData, useNotifs], (d, n) => {
+    let next: Pick<typeof n, 'list' | 'sent'> = n
+    for (const r of d.reminders.filter(due)) next = land(next, fresh({ title: r.title, body: now - r.at > 5 * 60e3 ? `Was due at ${clock(r.at)}` : undefined, source: 'Reminders', kind: 'info', priority: r.priority }, now), now) ?? next
+    return [[{ reminders: d.reminders.map((r) => (due(r) ? { ...r, firedAt: now } : r)) }, { list: next.list, sent: next.sent }], null]
+  })
+}
+
+function checkDue(now: number) {
   const d = useData.getState()
-  for (const r of d.reminders) {
-    if (r.firedAt || r.at > now) continue
-    d.fired(r.id)
-    notify({ title: r.title, body: now - r.at > 5 * 60e3 ? `Was due at ${clock(r.at)}` : undefined, source: 'Reminders', kind: 'info', priority: r.priority })
-  }
   const steps = [[86400e3, 'normal'], [3600e3, 'high'], [0, 'urgent']] as const
   for (const x of d.deadlines) {
     const left = x.at - now
@@ -130,16 +146,26 @@ function checkBrief(now: Date) {
   if (body) notify({ title: 'First light', body, source: 'Pharos', kind: 'info', priority: 'low', dedupeKey: `brief:${localDay(now.getTime())}` })
 }
 
+let told = 0
+/** Says that something could not be saved, but not over and over. */
+export function trouble(e: unknown) {
+  if (Date.now() - told < 30_000) return
+  told = Date.now()
+  toast((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is no room left to save. Remove an old import or a big note.' : 'Pharos cannot save here. What you change now is gone when you close it.', 'bad')
+}
+
 let last = 0
 function tick() {
   const now = Date.now()
   if (now - last < 900) return
   last = now
   const s = settings()
-  if (s.dnd && s.dndUntil && s.dndUntil <= now) s.set({ dnd: false, dndUntil: undefined })
+  if (s.dnd && s.dndUntil && s.dndUntil <= now) useSettings.setState((x) => (x.dnd && x.dndUntil && x.dndUntil <= now ? { dnd: false, dndUntil: undefined } : {}))
   useNotifs.getState().wake(now)
-  checkTimer(now)
-  checkReminders(now)
+  // One that could not be saved is still there at the next tick, and the person has been told.
+  void checkTimer(now).catch(trouble)
+  void checkReminders(now).catch(trouble)
+  checkDue(now)
   checkEvents(now)
 }
 
@@ -149,10 +175,10 @@ async function slow() {
   checkBudget()
   if (isDemo) return
   const live = useLive.getState()
-  if (live.github.data) deliver('github', live.github.data.notices, (n) => notify({ title: n.title, body: `${n.repo} · ${n.reason}`, source: 'GitHub', kind: 'code', url: n.url, dedupeKey: `gh:${n.id}`, priority: /review|mention|assign/.test(n.reason) ? 'high' : 'normal' }),
-    (more) => notify({ title: `${more.length} more on GitHub`, body: listed(more), source: 'GitHub', kind: 'code', url: 'https://github.com/notifications' }))
-  if (live.mail.data) deliver('mail', live.mail.data.filter((x) => x.unread).map((m) => ({ ...m, title: m.subject })), (m) => notify({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` }),
-    (more) => notify({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
+  if (live.github.data) await deliver('github', live.github.data.notices, (n) => ({ title: n.title, body: `${n.repo} · ${n.reason}`, source: 'GitHub', kind: 'code', url: n.url, dedupeKey: `gh:${n.id}`, priority: /review|mention|assign/.test(n.reason) ? 'high' : 'normal' }),
+    (more) => ({ title: `${more.length} more on GitHub`, body: listed(more), source: 'GitHub', kind: 'code', priority: 'normal', url: 'https://github.com/notifications' }))
+  if (live.mail.data) await deliver('mail', live.mail.data.filter((x) => x.unread).map((m) => ({ ...m, title: m.subject })), (m) => ({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` }),
+    (more) => ({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
 }
 
 /** Runs in exactly one place: the main desktop window, or one browser tab. */
@@ -160,13 +186,14 @@ export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
   onArrival(announce)
   tick()
-  void slow()
+  void slow().catch(trouble)
   setInterval(tick, 1000)
-  setInterval(() => void slow(), 60e3)
-  platform.on('tick', () => { tick(); void slow() })
+  setInterval(() => void slow().catch(trouble), 60e3)
+  platform.on('tick', () => { tick(); void slow().catch(trouble) })
   platform.on('incoming', (body) => { const n = parseWebhook(body); if (!('error' in n)) notify(n) })
   platform.on('press', (id) => void runAction(id, 'phone'))
-  platform.on('hotkey', (id) => void runAction(id, 'hotkey'))
+  // Ids that start with @ belong to the window itself, like opening the palette.
+  platform.on('hotkey', (id) => { if (!id.startsWith('@')) void runAction(id, 'hotkey') })
   const keys = () => {
     if (!caps.hotkeys) return
     const s = settings()
@@ -190,8 +217,7 @@ function announce(n: Notif) {
 
 let started = false
 export function startEngine() {
-  let told = 0
-  onSaveFailed(() => { if (Date.now() - told > 30_000) { told = Date.now(); toast('There is no room left to save. Remove an old import or a big note.', 'bad') } })
+  onSaveFailed(trouble)
   if (started || platform.role !== 'main') return
   started = true
   if (caps.desktop || !navigator.locks) lead()

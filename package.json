@@ -67,6 +67,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "playwright": "^1.63.0",
     "png-to-ico": "^3.0.2",

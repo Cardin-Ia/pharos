@@ -38,13 +38,13 @@ function General() {
   const s = useSettings()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<PlaceHit[] | null>(null)
-  const search = async () => { try { setHits(await findPlaces(q)) } catch (e) { toast((e as Error).message, 'bad') } }
+  const search = async () => { if (isDemo) { toast('Demo mode does not search for places.'); return } try { setHits(await findPlaces(q)) } catch (e) { toast((e as Error).message, 'bad') } }
   return (
     <>
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
-          <IconButton label="Use where I am" onClick={() => navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad'))}><MapPin size={15} /></IconButton></form>
+          <IconButton label="Use where I am" onClick={() => (isDemo ? toast('Demo mode does not ask where you are.') : navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad')))}><MapPin size={15} /></IconButton></form>
         {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void reload('weather') }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
       </Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
@@ -203,7 +203,7 @@ function YourData() {
   return (
     <>
       <p className="fine">Everything is kept on this {caps.desktop ? 'computer' : 'browser'}. There is no account and no server.</p>
-      <Row title="Save a copy" hint="Layouts, themes, deck and settings. Your keys are never in it, and values in buttons that look like one are blanked."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks and notes too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
+      <Row title="Save a copy" hint="Layouts, themes, prices, deck and settings. Connected accounts and private header values are never in it. Anything else in a button that looks like a key is blanked, but read through the file before you give it to someone."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks, notes, deadlines, reminders and focus history too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
       <Row title="Bring in a copy" hint="Shows what is in the file before anything changes. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
       <Row title="Review buttons" hint="See any buttons that are waiting for your approval."><Button small onClick={() => ui({ sheet: 'review' })}>Open</Button></Row>
       <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => setDemo(!isDemo)}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>

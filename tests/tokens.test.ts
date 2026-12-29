@@ -149,6 +149,58 @@ describe('forked and copied sessions', () => {
   })
 })
 
+describe('copies that do not hold the same rows', () => {
+  /** The same files in every order they could be read in. */
+  const orders = <T,>(x: T[]): T[][] => (x.length < 2 ? [x] : x.flatMap((v, i) => orders([...x.slice(0, i), ...x.slice(i + 1)]).map((r) => [v, ...r])))
+  const each = (files: string[], want: number[]) => { for (const o of orders(files)) expect(sum(...o)).toEqual(want) }
+  const total = (n: number, s: number) => ({ type: 'event_msg', timestamp: iso(s), payload: { type: 'token_count', info: { total_token_usage: usage(n) } } })
+  it('a rollout copied before its response row was written is still one request', () => {
+    each([jl(meta('s', 0), turn, cnt(100, 100, 5)), jl(meta('s', 0), turn, cnt(100, 100, 5), rec('r1', 100, 5.2))], [100, 1])
+    each([jl(meta('s', 0), turn, cnt(100, 100, 5)), jl(meta('s', 0), turn, rec('r1', 100, 5), cnt(100, 100, 5.2))], [100, 1])
+  })
+  it('a row with only a running total adds what the rows before it did not', () => {
+    each([jl(meta('s', 0), turn, rec('r1', 100, 5), total(125, 9))], [125, 2])
+    each([jl(meta('s', 0), turn, rec('r1', 100, 5), total(100, 5.2), total(125, 9))], [125, 2])
+    each([jl(meta('s', 0), turn, rec('r1', 100, 5), rec('r2', 40, 6), cnt(100, 100, 6.1), total(140, 6.2), total(150, 9))], [150, 3])
+    each([jl(meta('s', 0), turn, rec('r1', 100, 5), cnt(25, 125, 8), total(225, 12))], [225, 3])
+  })
+  const parent = jl(meta('a', 0), turn, cnt(100, 100, 5))
+  const fork = (id: string, at: number, copy: number, own: number) => jl(meta(id, at, 'a'), meta('a', at), cnt(100, 100, at + copy), cnt(25, 125, at + own))
+  it('a fork that answers within a second still counts its own work', () => {
+    each([parent, fork('b', 100, 0.05, 1), fork('c', 200, 0.05, 1)], [150, 3])
+  })
+  it('a fork that takes long to copy its history does not count it again', () => {
+    each([parent, fork('b', 100, 2.1, 60), fork('c', 200, 9, 60)], [150, 3])
+    // With the first file gone, rows that follow each other without a pause are one copy, however long it took.
+    const slow = (id: string, at: number) => jl(meta(id, at, 'a'), meta('a', at), ...Array.from({ length: 30 }, (_, i) => ({ type: 'response_item', timestamp: iso(at + i / 10), payload: {} })), cnt(100, 100, at + 3), cnt(25, 125, at + 60))
+    each([slow('b', 100), slow('c', 200)], [150, 3])
+  })
+  it('work the parent did after a fork is not mistaken for the copied part', () => {
+    each([jl(meta('a', 0), turn, cnt(100, 100, 5), cnt(25, 125, 500)), fork('b', 100, 0.05, 1)], [150, 3])
+  })
+  it('a fork of a fork counts every request once', () => {
+    const b = jl(meta('b', 100, 'a'), meta('a', 100), cnt(100, 100, 100.1), cnt(25, 125, 160))
+    const c = jl(meta('c', 300, 'b'), meta('b', 300), meta('a', 300), cnt(100, 100, 300.1), cnt(25, 125, 300.2), cnt(7, 132, 360))
+    each([parent, b, c], [132, 3])
+    each([b, c], [132, 3])
+  })
+  it('two copies of history whose own file is gone are charged to the earlier day', () => {
+    const day = 86400
+    const files = [fork('b', day, 0.1, 60), fork('c', 2 * day, 0.1, 60)]
+    const days = orders(files).map((o) => { const c = new UsageCollector(); o.forEach((f, i) => c.addAll(parseCodexText(f, `f${i}`))); return JSON.stringify(c.buckets().map((b) => [b.day, b.input])) })
+    expect(new Set(days).size).toBe(1)
+    expect(JSON.parse(days[0]!)[0][1]).toBe(125)
+  })
+  it('a Claude copy without a request id joins the reply it is a copy of', () => {
+    const r = (req: string | undefined, output: number) => JSON.stringify({ type: 'assistant', timestamp: iso(0), cwd: '/p', ...(req && { requestId: req }), message: { id: 'm', model: 'claude-opus-5-6', usage: { input_tokens: 0, output_tokens: output } } })
+    for (const o of orders([r('A', 10), r('B', 100), r(undefined, 100)])) {
+      const c = new UsageCollector(); o.forEach((x, i) => c.addAll(parseClaudeText(x, `f${i}`)))
+      const t = totals(c.buckets(), prices)
+      expect([t.output, t.requests]).toEqual([110, 2])
+    }
+  })
+})
+
 describe('money and dates', () => {
   const bucket = (x: Partial<UsageBucket> = {}): UsageBucket => ({ day: '2026-12-29', provider: 'claude', model: 'claude-opus-5-6', project: 'p', ctx: 0, fast: false, input: 0, output: 0, cacheRead: 0, cacheWriteShort: 0, cacheWriteLong: 0, reasoning: 0, requests: 1, ...x })
   const now = new Date(2026, 11, 29, 12)
@@ -210,6 +262,19 @@ describe('adding log files by hand', () => {
     const r = await importLogs([raw('.jsonl')], undefined, 50)
     expect(r.rejected[0]!.why).toMatch(/more than/)
     expect(r.replies).toBe(0)
+  })
+  it('reads a file with more than a hundred thousand requests', async () => {
+    const rows = Array.from({ length: 130_000 }, (_, i) => JSON.stringify(cnt(1, i + 1, i)))
+    const r = await importLogs([file('big.jsonl', [JSON.stringify(meta('s', 0)), JSON.stringify(turn), ...rows].join('\n'))])
+    expect(r.rejected).toEqual([])
+    expect(r.replies).toBe(130_000)
+  }, 30_000)
+  it('says how many rows had no usable time instead of dropping them quietly', async () => {
+    const r = await importLogs([
+      file('c.jsonl', `${JSON.stringify({ type: 'assistant', sessionId: 's', timestamp: 'soon', message: { id: 'm', model: 'claude-opus-5-6', usage: { input_tokens: 5, output_tokens: 5 } } })}\n`),
+      file('x.jsonl', jl(meta('s', 0), turn, { ...rec('r1', 100, 5), timestamp: 'soon' }, rec('r2', 100, 5))),
+    ])
+    expect([r.replies, r.broken]).toEqual([1, 2])
   })
   it('counts rows that were cut off', async () => {
     const good = jl(meta('s', 0), turn, rec('r1', 100, 5))

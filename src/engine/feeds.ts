@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { parseICal } from '../core/ical'
 import { fetchWeather } from '../core/weather'
 import { caps, platform } from '../platform'
+import { hear, say } from '../platform/channel'
 import { isDemo } from '../platform/storage'
 import type { Result } from '../platform/types'
 import { useBulk } from '../store/data'
@@ -28,7 +29,8 @@ const loaders: Record<FeedName, Loader> = {
     const { from, to } = reach
     const file = useBulk.getState().icsFile
     const wrap = (events: CalEvent[], note?: string) => ({ ok: true as const, data: { events, from, to }, note })
-    const fromFile = (note?: string) => { try { return wrap(parseICal(file!.text, from, to), note) } catch { return { ok: false as const, error: 'That .ics file could not be read.' } } }
+    const cut: string[] = []
+    const fromFile = (note?: string) => { try { const events = parseICal(file!.text, from, to, undefined, (t) => cut.push(t)); return wrap(events, [note, cut.length && `${cut.join(', ')} repeats too often to show in full.`].filter(Boolean).join(' ') || undefined) } catch { return { ok: false as const, error: 'That .ics file could not be read.' } } }
     if ((await platform.secrets.present()).ical) {
       const r = await platform.calendar(from, to)
       if (r.ok) return wrap(r.data)
@@ -75,6 +77,7 @@ export function refresh(k: FeedName, force = false): Promise<void> {
   const current = () => busy.get(k)?.run === run
   const done = (async () => {
     setFeed(k, { busy: true } as Partial<LiveState[typeof k]>)
+    await null
     let r: Result<any>
     if (isDemo) r = await import('./demo').then((d) => d.demoFeed(k))
     else if (!supported(k)) r = { ok: false, error: '' }
@@ -91,12 +94,13 @@ export function refresh(k: FeedName, force = false): Promise<void> {
   return done
 }
 
-/** For when the account, place or link behind a feed changes: what was shown goes at once, then it loads again. */
+const restart = (k: FeedName) => { busy.delete(k); clearFeed(k); return refresh(k, true) }
+/** For when the account, place or link behind a feed changes: what was shown goes at once, in every window, then it loads again. */
 export function reload(k: FeedName): Promise<void> {
-  busy.delete(k)
-  clearFeed(k)
-  return refresh(k, true)
+  say({ reload: k })
+  return restart(k)
 }
+hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void restart(w.reload as FeedName) })
 
 /** Keeps a feed fresh for as long as something on screen uses it. */
 export function useFeed<K extends FeedName>(k: K): LiveState[K] {
