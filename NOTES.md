@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T23:52:17Z
+Heartbeat: 2026-12-29T23:53:14Z
 Status: IN PROGRESS
 
 ## Exact next step
-helpers fix review 51 (fix-phone2, fix-rest); user said: do my own review if B is slow, so review the diffs myself, merge, push, then proofs and release
+wait for fix-phone2 and fix-rest, merge into phase-6, full tests, push main, check live, then version 2.0.0, proofs, release
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -42,6 +42,7 @@ helpers fix review 51 (fix-phone2, fix-rest); user said: do my own review if B i
 - Astra review 51 done (25 findings, list in scratchpad/astra/review-51.md); README for version 2 written
 - Phase 6 build on GitHub finished, see ci-p6.txt
 - main afe1f93 pushed (new README, tap fix, buddy check fix)
+- own review of the review-51 fixes so far: electron, engine, link, phone, undo, photos, logs, Today: no findings. Brief phases 0 to 6 compared with the code: nothing missing
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
