@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T11:34:20Z
+Heartbeat: 2026-12-29T12:10:29Z
 Status: IN PROGRESS
 
 ## Exact next step
-Phase 1 on branch phase-1: core and screens written, now styles, pictures, engine tests. Helper builds offline/backups on phase-1-offline (worktree pharos-b). Reviewer reads phase-0 in pharos-r.
+12:12 UTC limit reset, both helpers resumed. Checking pictures of the Phase 1 screens; second engineer comes in at about 13:00 UTC, first job: review everything built meanwhile
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
