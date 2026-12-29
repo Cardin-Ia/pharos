@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:42:03Z
+Heartbeat: 2026-12-29T12:48:20Z
 Status: IN PROGRESS
 
 ## Exact next step
-phase-3-base: connector system; reviewer checks my phase 1 fixes on phase-1-words; then merge phase 1 to main
+phase-3-base: facts and dates into questions, alerts, statistics; then sources split
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -16,6 +16,7 @@ phase-3-base: connector system; reviewer checks my phase 1 fixes on phase-1-word
 - Phase 0 review fixes done and merged to main
 - Phase 1: per-widget settings, my review findings fixed (500 tests)
 - Phase 1: wording and sums fixes merged (522 tests)
+- Connection system with setup screen, News, Canvas, 15 tests
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
