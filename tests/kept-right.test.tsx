@@ -38,14 +38,11 @@ describe('what is written stays', () => {
     expect(both('', 'mine', 'theirs')).toBe('theirs\nmine'); expect(both('note', 'note abc', 'note xyz')).toBe('note xyz\nnote abc'); expect(both('a', 'a', 'b')).toBe('b'); expect(both('a', 'b', 'a')).toBe('b')
   })
   it('a note goes where it was typed, also when the widget turns into another one first', () => {
-    vi.useFakeTimers(); const kept: Record<string, string> = { a: 'A', b: 'B' }; const box = (id: string) => <Writing key={id} text={kept[id]!} label="Note" hint="" save={(t) => { kept[id] = t }} />
+    vi.useFakeTimers(); const kept: Record<string, string> = { a: 'A', b: 'B' }; const box = (id: string) => <Writing of={id} text={kept[id]!} label="Note" hint="" save={(t) => { kept[id] = t }} />
     const v = show(box('a')); type(v.box.querySelector('textarea')!, 'A more'); v.again(box('b')); act(() => { vi.advanceTimersByTime(1000) }); expect(kept).toEqual({ a: 'A more', b: 'B' })
-    // The same without a key: the save still belongs to the one it was typed in.
-    const bare = (id: string) => <Writing text={kept[id]!} label="Note" hint="" save={(t) => { kept[id] = t }} />
-    const w = show(bare('b')); type(w.box.querySelector('textarea')!, 'B more'); w.again(bare('a')); act(() => { vi.advanceTimersByTime(1000) }); expect(kept).toEqual({ a: 'A more', b: 'B more' })
   })
   it('text that comes in from another window while typing is not lost', () => {
-    vi.useFakeTimers(); let kept = 'milk'; const box = () => <Writing text={kept} label="Note" hint="" save={(t) => { kept = t }} />
+    vi.useFakeTimers(); let kept = 'milk'; const box = () => <Writing of="a" text={kept} label="Note" hint="" save={(t) => { kept = t }} />
     const v = show(box()); type(v.box.querySelector('textarea')!, 'milk, eggs'); kept = 'bread, milk'; v.again(box()); act(() => { vi.advanceTimersByTime(1000) }); expect(kept).toBe('bread, milk, eggs')
   })
   it('a form that was open for a while only saves what was changed in it', () => {

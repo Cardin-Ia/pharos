@@ -126,7 +126,9 @@ export function LeftOver({ list, use, bin }: { list: { id: string; name: string 
 export const DayInput = ({ value, set, label, required }: { value?: string; set: (v: string | undefined) => void; label?: string; required?: boolean }) => <input type="date" aria-label={label} required={required} value={value ?? ''} onChange={(e) => set(e.target.value || undefined)} />
 
 /** A box that saves after a short pause in typing, and right away when it is left or closed. */
-export function Writing({ text, save, label, hint, mono }: { text: string; save: (t: string) => void; label: string; hint: string; mono?: boolean }) {
+export const Writing = (p: Text & { /** The id of what is written. Another one gets a box of its own. */ of: string }) => <Box key={p.of} {...p} />
+interface Text { text: string; save: (t: string) => void; label: string; hint: string; mono?: boolean }
+function Box({ text, save, label, hint, mono }: Text) {
   const [v, setV] = useState(text)
   const wait = useRef<{ t: ReturnType<typeof setTimeout>; text: string; base: string; save: typeof save } | null>(null)
   const theirs = useRef(text)
