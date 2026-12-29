@@ -15,7 +15,9 @@ const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) {
 // Made-up logs with a total worked out by hand in docs/token-check.md. Real logs on this computer are never read here.
 const home = mkdtempSync(join(tmpdir(), 'pharos-logs-'))
 for (const [from, to] of [['home/.claude', '.claude'], ['home/.codex', '.codex'], ['extra/gemini', '.gemini'], ['extra/grok', '.grok']]) cpSync(join('tests/fixtures', from), join(home, to), { recursive: true })
-const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], env: { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), GEMINI_CLI_HOME: home, GROK_HOME: join(home, '.grok'), PHAROS_PHONE_HOST: '127.0.0.1', PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
+const args = ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])]
+const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), GEMINI_CLI_HOME: home, GROK_HOME: join(home, '.grok'), PHAROS_PHONE_HOST: '127.0.0.1', PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) }
+const app = await _electron.launch({ args, env })
 const problems = []
 app.on('window', (w) => { w.on('pageerror', (e) => problems.push(e.message)); w.on('console', (m) => m.type() === 'error' && problems.push(m.text())) })
 const page = await app.firstWindow()
@@ -165,6 +167,29 @@ try {
   if (buddy) await shot('buddy', buddy)
   await page.evaluate(() => window.pharos.setMode('dashboard'))
   check('going back closes the floating windows', await until(async () => (await roles()).length === 1 && (await has('main')).shown))
+
+  // A pop-out is a real window that stays on top, remembers its place and is gone for good once closed.
+  const popWindow = (n) => app.evaluate(({ BrowserWindow }, n) => { const w = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(`show=${n}`)); return w && { shown: w.isVisible(), top: w.isAlwaysOnTop(), size: w.isResizable(), move: w.isMovable(), box: w.getBounds() } }, encodeURIComponent(n))
+  await page.evaluate(() => window.pharos.pop.open('m:island', { width: 420, height: 480 }))
+  check('a mode pops out on top', await until(async () => { const w = await popWindow('m:island'); return w?.shown && w.top && w.size && w.move }))
+  const pop = await until(async () => app.windows().find((x) => x.url().includes('role=pop')))
+  await pop.locator('.island-do').waitFor(); await pop.waitForTimeout(600); await shot('pop', pop)
+  check('a pop-out may not touch settings or approvals', await pop.evaluate(async () => { const no = (p) => p.then(() => false, () => true); return await no(window.pharos.settings.get()) && await no(window.pharos.deck.approve({})) && await no(window.pharos.secrets.present()) }))
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('role=pop')).setBounds({ x: 90, y: 110, width: 500, height: 520 }) }); await page.waitForTimeout(700)
+  await pop.getByRole('button', { name: 'Close this window' }).click()
+  check('closed, nothing of it is left', await until(async () => !(await popWindow('m:island')) && (await roles()).length === 1))
+  await page.evaluate(() => window.pharos.pop.open('m:island', { width: 420, height: 480 }))
+  check('it comes back where it was', await until(async () => { const b = (await popWindow('m:island'))?.box; return b && b.width === 500 && b.height === 520 && Math.abs(b.x - 90) < 40 && Math.abs(b.y - 110) < 60 }), JSON.stringify((await popWindow('m:island'))?.box))
+  await page.evaluate(() => window.pharos.pop.close('m:island')); await until(async () => !(await popWindow('m:island')))
+  await page.evaluate(() => window.pharos.pop.open('javascript:alert(1)', {})); await page.waitForTimeout(500); check('and only shows what Pharos has', (await roles()).length === 1)
+  // Figures only the main window may read reach a widget in a window of its own.
+  const command = async (q) => { await page.keyboard.press('Control+k'); await page.locator('.palette input').fill(q); await page.waitForTimeout(400); await page.keyboard.press('Enter') }
+  await page.getByRole('button', { name: 'Change mode' }).first().click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+  await page.getByRole('button', { name: 'Edit layout' }).click(); await page.getByRole('button', { name: 'Add a widget' }).click(); await page.getByLabel('Find a widget').fill('memory'); await page.locator('.picker button').first().click(); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.locator('.w-stats').first().waitFor()
+  await command('pop out: system'); const sys = await until(async () => app.windows().find((x) => x.url().includes('role=pop') && x.url().includes('w%3A')))
+  check('a widget in a pop-out gets its figures from the main window', !!sys && await sys.locator('.w-stats').getByText(/GB/).first().waitFor({ timeout: 12000 }).then(() => true, () => false)); if (sys) { await shot('pop-stats', sys); await sys.getByRole('button', { name: 'Close this window' }).click() }
+  await until(async () => (await roles()).length === 1)
+
   await page.evaluate(() => window.pharos.win('close'))
   check('closing hides to the tray instead of quitting', await until(async () => !(await has('main')).shown))
   // Hidden in the tray, it should be close to asleep. The first reading only starts the count.
@@ -182,10 +207,21 @@ try {
   check('turning the buddy off closes its window', await until(async () => !(await has('buddy'))))
   // The browser tool behind these checks keeps pages awake, so this figure is only shown. The strict one is at the end.
   await rest('hidden, kept awake by this test', Infinity)
+  // Started again in island mode, the island stands in for the main window from the first moment.
+  await page.evaluate(() => window.pharos.win('show')); await until(async () => (await has('main')).shown); await page.keyboard.press('Control+k'); await page.locator('.palette input').fill('mode island'); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await until(async () => (await has('island'))?.shown); await page.waitForTimeout(600)
   check('nothing broke on the way', !problems.length, problems.slice(0, 3).join(' | ').slice(0, 400))
-} catch (e) { check('the run finished', false, e.message.slice(0, 500)) }
+} catch (e) { await shot('stuck').catch(() => {}); check('the run finished', false, e.message.slice(0, 500)) }
 await app.evaluate(({ app }) => app.quit()).catch(() => {})
 await app.close().catch(() => {})
+
+const again = await _electron.launch({ args, env }).catch(() => null)
+if (again) {
+  const look = () => again.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => `${new URL(w.webContents.getURL()).searchParams.get('role')}${w.isVisible() ? '' : ' hidden'}`).sort().join())
+  // The buddy was switched off above for that run only.
+  check('started in island mode, only the island and the buddy are in sight', await until(async () => (await look()) === 'buddy,island,main hidden'), await look())
+  await new Promise((r) => setTimeout(r, 5000)); check('and it stays that way', (await look()) === 'buddy,island,main hidden', await look())
+  await again.evaluate(({ app }) => app.quit()).catch(() => {}); await again.close().catch(() => {})
+}
 
 // The same app once more, on its own. See rest-hook.cjs.
 const alone = await new Promise((done) => execFile(createRequire(import.meta.url)('electron'), ['-r', './scripts/rest-hook.cjs', '.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], { timeout: 90000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), GEMINI_CLI_HOME: home, GROK_HOME: join(home, '.grok'), PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } }, (e, out) => {

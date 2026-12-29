@@ -41,6 +41,7 @@ const bridge: Platform = {
   phone: { info: (fresh) => call('phone.info', fresh), revoke: (id) => call('phone.revoke', id), publish: (s) => tell('phone.publish', s) },
   notify: (n) => tell('notify', n),
   win: (cmd) => tell('win', cmd),
+  pop: { open: (show, size) => call('pop.open', show, size), close: (show) => call('pop.close', show) },
   solid: (on) => tell('solid', on),
   on: (event: string, cb: (x: any) => void) => {
     if (!EVENTS.includes(event)) return () => {}

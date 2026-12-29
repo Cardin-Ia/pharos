@@ -33,7 +33,7 @@ else void app.whenReady().then(start)
 function start() {
   const data = (name: string) => join(app.getPath('userData'), name)
   if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
-  const windows = createWindows(iconFile('icon.png'))
+  const windows = createWindows(iconFile('icon.png'), jsonFile(data('pops.json'), {}))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
   const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, nativeNotifications: true }
   let settings: DesktopSettings = { ...defaults, ...settingsFile.load() }
@@ -150,6 +150,8 @@ function start() {
       else if (cmd === 'close') w?.close()
       else if (cmd === 'quit') app.quit()
     },
+    'pop.open': (_, show, size) => windows.pop(show, size),
+    'pop.close': (_, show) => windows.closePop(show),
     solid: (role, on) => windows.solid(role, on === true),
     'deck.begin': (_, id: string) => {
       const o = origins.get(id)
@@ -161,7 +163,7 @@ function start() {
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
-    erase: async () => { gmail.forget(); deck.erase(); await parts.erase(); await change(defaults) },
+    erase: async () => { gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
     ask: (_, link, ask) => links.ask(link, ask),
@@ -207,6 +209,7 @@ function start() {
     const page = e.senderFrame && e.senderFrame === e.sender.mainFrame && e.senderFrame.url.startsWith('app://pharos/')
     const run = Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
     if (!role || !page || !run) throw new Error('Not allowed.')
+    if (role === 'pop' && name === 'win' && args[0] === 'close') return windows.closeSelf(e.sender)
     return run(role, ...args)
   })
 
