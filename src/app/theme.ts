@@ -11,6 +11,14 @@ export interface Look { theme: Theme; background: BackgroundId; calm: boolean; l
 export const LookNow = createContext<Look>({ theme: findTheme(DEFAULT_THEME, []), background: 'none', calm: false, low: false, depth: '3d' })
 export const useLook = () => useContext(LookNow)
 
+/** Hands a click that landed on nothing to what is there now. */
+function pass(e: MouseEvent) {
+  const el = e.target === document.documentElement ? document.elementFromPoint(e.clientX, e.clientY) : null
+  if (!el || el === document.documentElement) return
+  el.closest<HTMLElement>('button, a, input, textarea, select, [tabindex]')?.focus()
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }))
+}
+
 /** Low when asked for, or when Auto has seen frames drop on this device. */
 export const useLow = () => {
   const p = useSettings((s) => s.performance)
@@ -44,10 +52,21 @@ export function useThemeOnPage(): Look {
     }
     if ((shown.theme.id === theme.id && shown.depth === depth) || calm || low || platform.role !== 'main' || document.hidden || !document.startViewTransition) { queueMicrotask(put); return }
     sweeping.current?.skipTransition()
+    // It turns round the lamp of the theme that is leaving. The next scene may have its lamp elsewhere, so the place is kept.
+    const root = document.documentElement, at = getComputedStyle(root)
+    for (const k of ['x', 'y']) root.style.setProperty(`--sweep-${k}`, at.getPropertyValue(`--lamp-${k}`))
     const t = (sweeping.current = document.startViewTransition(put))
     // A transition that gets skipped rejects. The new theme is on the page either way.
     t.ready.catch(() => {})
     t.finished.catch(() => {})
+    // Nobody has to wait for it. The first key or click ends it.
+    const skip = (e: Event) => {
+      t.skipTransition()
+      // The picture of the page took this press. What lies under it still gets the click.
+      if (e.type === 'pointerdown' && e.target === root) addEventListener('click', pass, { capture: true, once: true })
+    }
+    addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true)
+    void t.finished.catch(() => {}).then(() => { removeEventListener('pointerdown', skip, true); removeEventListener('keydown', skip, true) })
     // `want` is rebuilt on every render, and `key` changes exactly when something in it does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])

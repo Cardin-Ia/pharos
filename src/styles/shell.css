@@ -2,7 +2,7 @@
 .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(168deg, var(--bg) 20%, var(--bg2)); }
 .backdrop[data-bg='none'] { background: var(--bg); }
 .backdrop > img, .backdrop > video, .backdrop > canvas, .backdrop > .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.backdrop > .scene { animation: scene-in 900ms ease-out; }
+.backdrop > .scene { animation: scene-in 380ms ease-out; }
 @keyframes scene-in { from { opacity: 0; } }
 .dimmer { position: absolute; inset: 0; background: var(--bg); }
 
@@ -113,8 +113,8 @@
 /* A new theme comes in the way the light does: swept round from the lamp. */
 @property --sweep { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 ::view-transition-old(root) { animation: none; z-index: 0; }
-::view-transition-new(root) { z-index: 1; animation: sweep 900ms cubic-bezier(0.5, 0, 0.3, 1) both; mix-blend-mode: normal; mask-image: conic-gradient(from 120deg at 50% 0%, #000 var(--sweep), rgb(0 0 0 / 0.35) calc(var(--sweep) + 5deg), transparent calc(var(--sweep) + 14deg)); }
-@keyframes sweep { from { --sweep: -14deg; } to { --sweep: 125deg; } }
+::view-transition-new(root) { z-index: 1; animation: sweep 380ms cubic-bezier(0.4, 0, 0.3, 1) both; mix-blend-mode: normal; mask-image: conic-gradient(from 250deg at var(--sweep-x, 50%) var(--sweep-y, 0%), #000 var(--sweep), rgb(0 0 0 / 0.35) calc(var(--sweep) + 5deg), transparent calc(var(--sweep) + 14deg)); }
+@keyframes sweep { from { --sweep: -14deg; } to { --sweep: 360deg; } }
 
 /* The buddy walks along the bottom edge, on top of the page. Only its body takes clicks. */
 .buddy { transition: none; position: fixed; z-index: 46; left: 0; bottom: calc(env(safe-area-inset-bottom) - 14px); pointer-events: none; will-change: transform; }

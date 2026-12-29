@@ -1,6 +1,7 @@
 import { Canvas, useThree, type RootState } from '@react-three/fiber'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLook } from '../app/theme'
+import { useWorld } from '../world/now'
 import { canDraw } from './can'
 import { pace, ratio } from './pace'
 
@@ -17,14 +18,15 @@ function Crank({ still, at }: { still: boolean; at: number }) {
     fit()
     if (!still) {
       const from = clock.current
-      return pace((s) => { clock.current = from + s; advance(at + clock.current) }, fit)
+      return pace((s) => { clock.current = from + s; advance(at + clock.current) }, fit, undefined, true)
     }
     const once = () => advance(at + clock.current)
     // Twice, because some materials only finish compiling after the first picture.
     once()
     const soon = setTimeout(once, 120)
     const often = setInterval(() => { if (!document.hidden) once() }, 300_000)
-    return () => { clearTimeout(soon); clearInterval(often) }
+    const off = useWorld.subscribe(once)
+    return () => { clearTimeout(soon); clearInterval(often); off() }
   }, [advance, setDpr, still, at, size, theme])
   return null
 }

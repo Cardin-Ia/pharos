@@ -94,7 +94,7 @@ function Around({ n, r, y, geometry, material }: { n: number; r: number; y: numb
 const Rail = ({ r, y, w, m }: { r: number; y: number; w: number; m: THREE.Material }) => <mesh material={m} position={[0, y, 0]} rotation-x={Math.PI / 2}><torusGeometry args={[r, w, 8, 72]} /></mesh>
 
 /** Three towers in one: square, then eight-sided, then round, as at Alexandria. The light turns with `lens`. */
-export function Tower({ s, lens }: { s: Stone; lens: React.RefObject<THREE.Group | null> }) {
+export function Tower({ s, lens, lamp, told }: { s: Stone; lens: React.RefObject<THREE.Group | null>; /** The color of the light, and how much of it shows in the glass itself. */ lamp: { value: THREE.Color }; told: { value: number } }) {
   const g = useMemo(() => {
     // The ring lens inside the lamp room, cut into ridges like the real ones.
     const ridges = [new THREE.Vector2(0.1, 0)]
@@ -113,10 +113,11 @@ export function Tower({ s, lens }: { s: Stone; lens: React.RefObject<THREE.Group
   }, [])
   const glass = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffe0a0', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }), [])
   const fire = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: { lamp, told },
     vertexShader: `varying vec3 n, v, p; void main() { p = position; vec4 m = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); v = normalize(-m.xyz); gl_Position = projectionMatrix * m; }`,
     // Every ridge of the glass has a hot side and an amber side, so the lamp reads as cut glass and not as a white block.
-    fragmentShader: `varying vec3 n, v, p; void main() { float f = max(dot(normalize(n), normalize(v)), 0.0); float ridge = 0.5 + 0.5 * sin(p.y * 76.0); float mid = exp(-pow((p.y - 0.48) * 3.2, 2.0)); vec3 c = mix(vec3(0.98, 0.6, 0.22), vec3(1.0, 0.89, 0.58), f * (0.55 + 0.45 * ridge)); gl_FragColor = vec4(mix(c, vec3(1.0, 0.98, 0.92), mid * pow(f, 2.0) * (0.65 + 0.35 * ridge)), 1.0); }`,
-  }), [])
+    fragmentShader: `varying vec3 n, v, p; uniform vec3 lamp; uniform float told; void main() { float f = max(dot(normalize(n), normalize(v)), 0.0); float ridge = 0.5 + 0.5 * sin(p.y * 76.0); float mid = exp(-pow((p.y - 0.48) * 3.2, 2.0)); vec3 c = mix(vec3(0.98, 0.6, 0.22), vec3(1.0, 0.89, 0.58), f * (0.55 + 0.45 * ridge)); c = mix(c, mix(lamp * 0.92, mix(lamp, vec3(1.0), 0.45), f * (0.55 + 0.45 * ridge)), told); gl_FragColor = vec4(mix(c, vec3(1.0, 0.98, 0.92), mid * pow(f, 2.0) * (0.65 + 0.35 * ridge) * (1.0 - 0.45 * told)), 1.0); }`,
+  }), [lamp, told])
   return (
     <group position={[0, 1.7, 0]}>
       {([['foot', s.wall], ['base', s.wall], ['mid', s.wall], ['top', s.wall], ['brim', s.trim], ['rim', s.trim], ['deck', s.trim], ['sill', s.trim], ['cap', s.trim]] as const).map(([k, m]) => <mesh key={k} geometry={g[k]} material={m} castShadow receiveShadow />)}

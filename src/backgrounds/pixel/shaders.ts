@@ -1,7 +1,7 @@
 /** The great lens from the front: rings of cut glass around a flame, each catching the light a little later than the last. */
 export const LENS2 = /* glsl */ `// flat fields
 void main() {
-  vec3 lamp = lampColor();
+  vec3 lamp = lampColor(lampTint);
   vec2 p = (gl_FragCoord.xy - vec2(0.71, 0.6) * size) / size.y; float d = length(p); float a = atan(p.y, p.x);
   vec3 c = mix(bg2, bg, smoothstep(0.1, 0.95, d));
   float w = 0.092; float i = floor((d - 0.13) / w); float f = fract((d - 0.13) / w);
@@ -34,7 +34,7 @@ void main() {
   float ray = smoothstep(0.42, 0.78, slow * 0.62 + fine * 0.42 + 0.3 * hit * exp(-hitAge * 0.9));
   float ray2 = smoothstep(0.5, 0.8, noise(vec2(a * 9.0 + t * 0.04, 9.0 + t * 0.06)));
   vec3 c = mix(bg2, bg, smoothstep(0.1, 1.5, d)); float fade = exp(-d * 0.95);
-  vec3 lamp = lampColor();
+  vec3 lamp = lampColor(accent);
   c = mix(c, support, ray2 * fade * mix(0.2, 0.3, dark));
   c = mix(c, mix(mix(accent, vec3(1.0), 0.35), lamp, dark), ray * fade * mix(0.5, 0.78, dark));
   o = vec4(mix(c, mix(lamp, vec3(1.0), 0.3), exp(-d * 3.6) * 0.7), 1.0);

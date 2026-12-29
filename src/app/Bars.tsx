@@ -16,7 +16,7 @@ import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
 import { Guard, part } from '../ui/Guard'
 import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
-import { Mark } from '../ui/Mark'
+import { LampMark } from '../world/Lamp'
 import { BuddySlot } from '../buddies/Slot'
 import { QuietBadge } from '../ui/Quiet'
 import { MODES } from '../ui/modes-list'
@@ -86,7 +86,7 @@ export function TopBar() {
   const editing = useUi((s) => s.editing)
   return (
     <header className="top">
-      <div className="top-left"><span className="brand"><Mark size={28} /><b>Pharos</b></span><ProfileMenu />{buddy && <BuddySlot />}</div>
+      <div className="top-left"><LampMark /><ProfileMenu />{buddy && <BuddySlot />}</div>
       <Pages />
       <div className="top-do">
         <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>

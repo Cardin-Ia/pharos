@@ -34,6 +34,7 @@ import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
+import { LampSpot } from '../world/Lamp'
 
 const LinkedView = part(() => import('../phone/Linked').then((m) => m.LinkedView))
 const Buddy = lazy(() => import('../buddies/Buddy'))
@@ -147,7 +148,7 @@ function Main() {
       <DemoLabel />
       <div className="stage" data-mode={view}>
         {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
-        {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /></>}
+        {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /><LampSpot /></>}
         {(view === 'island' || view === 'dock') && <>
           {view === 'island' ? <div className="island-place"><Island /></div> : <Dock />}
           <main className="page beneath" data-side={view === 'dock' ? dock : undefined}><Offer place={view} /><Dashboard /></main>

@@ -7,6 +7,8 @@ import { DEFAULT_THEME, type BackgroundId, type Theme } from '../theme/themes'
 import { saved } from './persist'
 
 export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob'
+/** What the scenes react to. */
+export interface WorldSetting { lamp: boolean; weather: boolean; focus: boolean; day: boolean }
 export interface Place { name: string; lat: number; lon: number }
 
 export interface Settings {
@@ -24,6 +26,7 @@ export interface Settings {
   /** Everything with depth, or everything flat with pixel art. */
   depth: '3d' | '2d'
   tilt: boolean
+  world: WorldSetting
   clock24: boolean
   celsius: boolean
   place: Place | null
@@ -70,7 +73,7 @@ export interface Settings {
 export const defaults: Settings = {
   welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, customThemes: [], background: null, backgroundDim: 0.15,
   gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
-  performance: 'auto', motion: 'system', depth: '3d', tilt: true, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
+  performance: 'auto', motion: 'system', depth: '3d', tilt: true, world: { lamp: true, weather: true, focus: true, day: true }, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 }, talk: HABITS, voice: VOICE, lyrics: false, mini: false,
   sound: { on: false, volume: 0.5 }, ring: true,

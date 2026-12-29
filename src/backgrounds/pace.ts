@@ -26,13 +26,19 @@ export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState(
 /** How lively the theme's Movement setting makes things. */
 export const tempo = { now: 1 }
 
+/** The scenes slow down while somebody concentrates, and pick up again after it. Never at once. */
+const slow = { from: 1, to: 1, at: -1e9 }
+export const slowness = (now = performance.now()) => { const k = Math.min(1, Math.max(0, (now - slow.at) / 2600)); return slow.from + (slow.to - slow.from) * k * k * (3 - 2 * k) }
+export const slowTo = (to: number) => { if (to !== slow.to) Object.assign(slow, { from: slowness(), to, at: performance.now() }) }
+
 /**
  * Calls `draw` as often as is useful: up to 60 times a second while someone is there, slower when nobody has touched
  * anything for a while, not at all when the window is hidden. If frames keep coming late it first asks for fewer pixels,
  * and when that is not enough it switches the whole app to its low power look. `least` is for something that can do
  * with fewer frames right now: the shortest wait between two, in milliseconds. `seconds` counts only time that was drawn.
+ * `scene` marks what belongs to the world behind the page, which goes along when that slows down.
  */
-export function pace(draw: (seconds: number, dt: number) => void, softer?: () => void, least?: () => number): () => void {
+export function pace(draw: (seconds: number, dt: number) => void, softer?: () => void, least?: () => number, scene = false): () => void {
   let raf = 0
   let last = 0
   let before = 0
@@ -46,12 +52,14 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     const gap = now - before
     before = now
     const quiet = now - Math.max(touched, pulse.at)
-    const every = Math.max(least?.() ?? 0, quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0)
+    const rate = scene ? slowness(now) : 1
+    // At a slow pace half the pictures look the same as all of them.
+    const every = Math.max(least?.() ?? 0, rate < 0.6 ? 33 : 0, quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0)
     // Fast screens skip frames too. More than about 60 a second costs power and shows nothing new here.
     if (now - last < (every ? every - 4 : 10.5)) return
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
-    seconds += dt * tempo.now
+    seconds += dt * tempo.now * rate
     draw(seconds, dt)
     // Judged only while drawing at full speed, and not while things are still loading.
     if (every || gap > 400 || now - born < 2500) return
