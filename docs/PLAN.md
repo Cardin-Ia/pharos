@@ -47,7 +47,7 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *Command bar.* It looks for a question first, then for a clear command. For anything else it offers choices, and Enter does nothing until one is picked.
 - *Dragging widgets.* The page is always worked out from how it was when the card was picked up. Several places near the pointer are tried, and the one that moves the fewest others and leaves the fewest holes wins. What shows while dragging is what stays.
 - *Undo* lasts until the app closes. It is kept in memory, not saved. It only takes back its own step: what another window added or removed since stays that way.
-- *Buddy.* It stands only on a stretch of floor as wide as its body with nothing on it. Without one it waits, small, in the bar at the top, where a place is kept free for it. If that place is taken too, it steps out of sight and still brings what comes in.
+- *Buddy.* It stands where nothing is: on a clear stretch of floor, or on top of a widget with empty space there. Without either it waits, small, in the bar at the top. If that place is taken too, it steps out of sight and still brings what comes in.
 - *Demo.* The label is a strip that takes its own room above the page. Connections shows the real page, switched off.
 - *Setup.* Five steps, each can be passed over, and each choice counts at once. At the end it offers to leave out widgets that have nothing to show yet.
 
@@ -61,3 +61,20 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *Backups* stay on the device: one for each of the last seven days, one made by hand, and one from right before an import or a restore. Keys are never in them.
 - *Settings of a widget* are kept only when they differ from how it comes. Closing the panel makes one step to undo.
 - *Shortcuts* that belong to a browser or the system cannot be picked.
+
+**Phase 2, decided along the way**
+
+- *What a buddy says* comes only from what is saved or loaded, and it says each thing once. What is not connected is named, never guessed at. It says less when it was sent away and nothing in quiet hours.
+- *Pointing.* It walks to the widget it talks about and lights it up, but never scrolls by itself. It offers "Show me" when the widget is further down.
+- *Voices* are the ones on the device, off until switched on. A voice that sends words over the internet is only used when it is picked by hand, and a copied file can never switch speaking on.
+- *Asking for a pause.* A water or break nudge can come after a while without a mouse move in Pharos, because most work happens in other windows. It then stays quiet until there is a sign of somebody.
+
+**Phase 3, decided along the way**
+
+- *Connections only read.* A page can name a connection and an address, never send a change. The few things that change something, like pausing music, are written into the app.
+- *Keys* go only to the host and port they were saved for. A key is tried under a name of its own, so a wrong one never replaces one that works. If an answer repeats a key, it is taken out before anything else sees the answer.
+- *Not known is not zero.* A missing score, price change or train time is left out. A part that fails is named, and its last good copy stays up. After half an hour without an answer nothing is told as true right now.
+- *One window asks* a service for all of them, and they share the answer.
+- *Private addresses* of feeds, services and web pages stay out of files. So do pictures.
+- *Two windows, one text.* Changes in different places are both kept. In the same place both versions stay, one after the other.
+- *Command bar.* The full name of a command always means that command. After that a direct answer comes first.
