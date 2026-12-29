@@ -72,14 +72,23 @@ try {
   const opener = { id: 'e2e-app', label: 'Open it', icon: 'zap', color: '#ffaa00', steps: [{ type: 'app', target: target[0], args: target[1] }] }
   await page.evaluate((b) => window.pharos.deck.sync([b]), opener)
   await page.evaluate((b) => window.pharos.deck.approve(b), opener)
-  const opened = await run(opener)
-  const inSight = () => new Promise((yes) => {
-    if (process.platform === 'linux') return yes(existsSync(mark))
-    const [file, args] = process.platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-Command', "if (Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 }) { 'yes' }"]] : ['/usr/bin/pgrep', ['-x', 'Calculator']]
-    execFile(file, args, (_, out) => yes(!!String(out).trim()))
-  })
-  check('a button opens an app, with its window in sight', opened.ok && await until(inSight), JSON.stringify(opened))
-  if (process.platform === 'win32') execFile('taskkill', ['/im', 'notepad.exe', '/f'], () => {}); else if (process.platform === 'darwin') execFile('/usr/bin/pkill', ['-x', 'Calculator'], () => {})
+  const ask = (file, args) => new Promise((done) => execFile(file, args, { timeout: 20000 }, (e, out, err) => done(String(out).trim() || String(err).trim().slice(0, 200))))
+  const ps = (script) => ask('powershell.exe', ['-NoProfile', '-Command', script])
+  const inSight = async () => process.platform === 'linux' ? existsSync(mark)
+    : process.platform === 'darwin' ? /^\d+/.test(await ask('/usr/bin/pgrep', ['-x', 'Calculator']))
+      : (await ps("if (Get-Process notepad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) { 'yes' }")) === 'yes'
+  // More than once on Windows, so a fault that only shows now and then is caught here. How long each took is told too.
+  const took = []
+  let seen = true, opened
+  for (let i = 0; i < (process.platform === 'win32' ? 5 : 1) && seen; i++) {
+    const began = Date.now()
+    opened = await run(opener)
+    seen = opened.ok && await until(inSight, 45000)
+    took.push(`${((Date.now() - began) / 1000).toFixed(1)}s`)
+    if (!seen && process.platform === 'win32') took.push(await ps("Get-Process notepad, powershell -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, MainWindowHandle, StartTime, Responding | Out-String"))
+    if (process.platform === 'win32') await ask('taskkill', ['/im', 'notepad.exe', '/f']); else if (process.platform === 'darwin') await ask('/usr/bin/pkill', ['-x', 'Calculator'])
+  }
+  check('a button opens an app, with its window in sight', seen, `${JSON.stringify(opened)} ${took.join(' ')}`)
   await app.evaluate(({ shell }) => { globalThis.sites = []; shell.openExternal = async (u) => { globalThis.sites.push(u) } })
   await page.evaluate(() => { window.pharos.openUrl('https://example.com/'); window.pharos.openUrl('file:///etc/passwd'); window.pharos.openUrl('javascript:alert(1)') })
   check('websites go to the normal browser, and nothing else does', await until(() => app.evaluate(() => globalThis.sites.length > 0)) && await app.evaluate(() => globalThis.sites.join()) === 'https://example.com/')
