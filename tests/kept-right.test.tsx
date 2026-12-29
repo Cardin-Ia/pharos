@@ -102,7 +102,7 @@ describe('widgets in use', () => {
 })
 
 describe('days and hours', () => {
-  const inZone = (tz: string, job: () => void) => { const old = process.env.TZ; process.env.TZ = tz; try { job() } finally { if (old === undefined) delete process.env.TZ; else process.env.TZ = old } }
+  const inZone = (tz: string, job: () => void) => { /* Windows does not go back to its own zone when TZ is taken away, so that one is named. */ const old = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone; process.env.TZ = tz; try { job() } finally { process.env.TZ = old } }
   it('a class in the hour that spring leaves out still has a length', () => inZone('America/New_York', () => {
     const [s] = onDay([{ id: 'c', title: 'Night lab', days: [0], from: 150, to: 195, tint: 0 }], new Date(2026, 2, 8, 12).getTime()); expect((s!.end - s!.start) / 60e3).toBe(45)
   }))

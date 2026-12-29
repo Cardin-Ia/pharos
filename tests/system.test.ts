@@ -68,5 +68,6 @@ describe('what is running', () => {
     const r = await createRunning(2)()
     if (!r.ok) throw new Error(r.error)
     expect(r.data.length).toBeGreaterThan(0)
-  })
+    // Two real looks at everything that runs. A Windows machine that just started takes its time.
+  }, 30_000)
 })

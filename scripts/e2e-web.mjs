@@ -9,7 +9,8 @@ import { under } from './check-buddy.mjs'
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 const PORT = +(process.env.PORT ?? 4173)
-const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' })
+// By number: where a machine takes localhost for its newer address, the sign-in pages that come back to 127.0.0.1 would find nobody.
+const server = await preview({ preview: { host: '127.0.0.1', port: PORT, strictPort: true }, logLevel: 'error' })
 const browser = await chromium.launch()
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
@@ -713,8 +714,8 @@ async function modes() {
 
   // One widget, a page and the buddy.
   await command('pop out: this page'); f = await out(); check('a whole page pops out', !!f && await f.locator('.part-grid .card').count() > 5); await outShot('pop-page')
-  await command('pop out: tasks'); await p.waitForTimeout(600); f = await out(); check('one widget takes its place', c.pages().length === 2 && !!f && await f.locator('.card').count() === 1 && await f.locator('.w-tasks').count() === 1); await outShot('pop-widget')
-  await command('pop out: your buddy'); await p.waitForTimeout(600); f = await out(); check('the buddy pops out and leaves the tab', !!f && await f.locator('.buddy').waitFor({ timeout: 20_000 }).then(() => true, () => false) && await until(async () => !(await p.locator('.buddy').count()))); await outShot('pop-buddy')
+  await command('pop out: tasks'); check('one widget takes its place', await until(async () => { f = await out(); return c.pages().length === 2 && !!f && await f.locator('.card').count().catch(() => 0) === 1 && await f.locator('.w-tasks').count().catch(() => 0) === 1 })); await outShot('pop-widget')
+  await command('pop out: your buddy'); check('the buddy pops out and leaves the tab', await until(async () => { f = await out(); return !!f && await f.locator('.buddy').count().catch(() => 0) > 0 }, 20_000) && await until(async () => !(await p.locator('.buddy').count()))); await outShot('pop-buddy')
   await c.pages().find((x) => x !== p).close(); check('closed by hand, it comes back to the tab', await p.locator('.buddy').waitFor({ timeout: 20_000 }).then(() => true, () => false))
 
   // A player is never in two places.

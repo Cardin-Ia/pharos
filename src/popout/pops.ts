@@ -68,6 +68,13 @@ export async function popOut(show: Show): Promise<boolean> {
   const top = floating()
   if (top) {
     try {
+      // The one that is out goes first. Swapped by the browser, both are there for a moment, and some browsers trip over that.
+      if (mine && navigator.userActivation?.isActive) {
+        const old = mine.w
+        const shut = new Promise((ok) => { old.addEventListener('pagehide', ok, { once: true }); setTimeout(ok, 400) })
+        old.close()
+        await shut
+      }
       const w = await top.requestWindow(size)
       const f = w.document.createElement('iframe')
       f.src = address(show, 'top'); f.title = 'Pharos'
