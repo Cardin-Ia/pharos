@@ -145,7 +145,7 @@ export function RulesSheet() {
         <>
           {rules.length ? <ul className="rules">{rules.map((r) => (
             <li key={r.id}>
-              <button type="button" className="rule-words" onClick={() => setEdit(r)}><b>{r.name}</b><small>{whenText(r.when, clock24)}, {r.then.map((e) => thenText(e, names)).join(', then ')}.</small><small>{ran[r.id] && ran[r.id]! > 0 ? `Last ran ${ago(ran[r.id]!, now)}` : 'Has not run yet'}</small></button>
+              <button type="button" className="rule-words" onClick={() => setEdit(r)}><b>{r.name}</b><small>{whenText(r.when, clock24)}, {r.then.map((e) => thenText(e, names)).join(', then ')}.</small><small>{ran[r.id] && ran[r.id]! > 0 ? `Last ran ${ago(ran[r.id]!, now)}` : 'Has not run yet'}{r.on && r.away && '. Switched on from a paired device'}</small></button>
               <Button small onClick={() => void tryOut(r, { title: 'Example', source: 'Test', artist: 'Someone', left: 'is in 3 hours' })}>Try it</Button>
               <Switch label={`${r.name} on`} on={r.on} set={(on) => { turn(r.id, on) }} />
             </li>
