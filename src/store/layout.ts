@@ -134,11 +134,15 @@ export function ownPages(profiles: Profile[]): Profile[] {
   })
 }
 
+/** The page a pop-out took its widget from. Copies of a layout have widgets with the same ids, so an edit in there goes to this page first. */
+let closest: string | undefined
+export const stayBy = (page: string | undefined) => { closest = page }
+
 export const useLayout = saved<LayoutState>('layout', (set, get) => {
   const editProfile = (id: string, fn: (p: Profile) => Profile) => set((s) => ({ profiles: s.profiles.map((p) => (p.id === id ? fn(p) : p)) }))
   const editPage = (fn: (p: Page) => Page, id = activePage(get()).id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? fn(x) : x)) }))
   /** The page something is on. A pop-out may show a page that is not the open one. */
-  const homeOf = (has: (x: Item) => boolean) => { const here = activePage(get()); return (here.items.some(has) ? here : get().profiles.flatMap((p) => p.pages).find((p) => p.items.some(has)))?.id }
+  const homeOf = (has: (x: Item) => boolean) => { const all = get().profiles.flatMap((p) => p.pages); return [...all.filter((p) => p.id === closest), activePage(get()), ...all].find((p) => p.items.some(has))?.id }
   const place = (p: Page, i: string, size: { w: number; h: number }): Layouts => {
     const out: Layouts = {}
     for (const bp of Object.keys(COLS) as Bp[]) {

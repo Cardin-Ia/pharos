@@ -11,9 +11,11 @@ export interface ImportResult {
   duplicates: number
   /** Rows inside good files that were cut off or garbled. */
   broken: number
+  /** The files those rows are in. */
+  torn: string[]
   /** Bare usage files may include child sessions already counted by a parent. */
   unverifiedGrokSessions: number
-  rejected: { name: string; why: string }[]
+  rejected: { name: string; path: string; why: string }[]
 }
 
 /** Enough for years of logs. A small packed file that unfolds past this is a mistake or a trap. */
@@ -59,15 +61,16 @@ async function readOne(f: File, path: string, all: UsageCollector, limit: number
 export async function importLogs(files: LogFile[], progress: (done: number, name: string) => void = () => {}, limit = MOST_BYTES): Promise<ImportResult> {
   const all = new UsageCollector()
   const rejected: ImportResult['rejected'] = []
+  const torn: string[] = []
   let broken = 0
   for (const [i, x] of files.entries()) {
     const f = 'file' in x ? x.file : x
     const path = 'file' in x ? x.path : x.webkitRelativePath || x.name
     progress(i, f.name)
-    try { broken += await readOne(f, path, all, limit) } catch (e) {
+    try { const rows = await readOne(f, path, all, limit); broken += rows; if (rows) torn.push(f.name) } catch (e) {
       const why = (e as Error)?.message ?? ''
-      rejected.push({ name: f.name, why: /^(Holds|Not a)/.test(why) ? why : 'Damaged or not finished' })
+      rejected.push({ name: f.name, path, why: /^(Holds|Not a)/.test(why) ? why : 'Damaged or not finished' })
     }
   }
-  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, unverifiedGrokSessions: all.unverifiedGrokSessions, broken, rejected }
+  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, unverifiedGrokSessions: all.unverifiedGrokSessions, broken, torn, rejected }
 }

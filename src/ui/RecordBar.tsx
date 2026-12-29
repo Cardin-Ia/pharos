@@ -1,7 +1,8 @@
 import { Plus, Square, X } from 'lucide-react'
-import { MAX_STEPS, describeStep } from '../core/actions'
+import { MAX_STEPS } from '../core/actions'
 import type { Step } from '../core/types'
 import { finish, record, useRecorder } from '../engine/recorder'
+import { sayStep } from '../engine/run'
 import { useDeck } from '../store/deck'
 import { ui } from '../store/ui'
 import { Button, IconButton, Menu } from './kit'
@@ -17,7 +18,7 @@ export function RecordBar() {
   return (
     <div className="rec-bar" role="region" aria-label="Recording">
       <i aria-hidden />
-      <p role="status"><b>{steps.length ? `${steps.length} step${steps.length === 1 ? '' : 's'}` : `Recording for ${name}`}</b><small>{last ? describeStep(last).split('\n')[0] : 'Press buttons, open pages, change the look or start a timer.'}</small></p>
+      <p role="status"><b>{steps.length ? `${steps.length} step${steps.length === 1 ? '' : 's'}` : `Recording for ${name}`}</b><small>{last ? sayStep(last).split('\n')[0] : 'Press buttons, open pages, change the look or start a timer.'}</small></p>
       <Menu className="btn small" label="Add a step by hand" trigger={<><Plus size={14} /> Add</>} items={[
         { label: 'Open an app', disabled: steps.length >= MAX_STEPS, run: () => ask('Which app?', (target) => ({ type: 'app', target })) },
         { label: 'Open a file or folder', run: () => ask('Which file or folder?', (path) => ({ type: 'file', path })) },

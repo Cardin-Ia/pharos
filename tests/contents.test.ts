@@ -60,6 +60,21 @@ describe('undo for a mode', () => {
     redo()
     expect(types('island')).not.toContain('@signals'); expect(types('island')).toContain('notes')
   })
+  it('goes field by field, and leaves the order alone when that is not what it changed', () => {
+    const s = useContents.getState()
+    s.put('dock', [{ ...part('web', 'webpage'), set: { url: 'https://a.example/', title: 'Old' } }, part('two', 'notes'), part('three', 'tasks')])
+    changeMode('Resize Web player', 'dock', () => s.resize('dock', 'web', 'l'))
+    setWidget('web', { url: 'https://b.example/' }); s.move('dock', 'three', 'web')
+    undo()
+    expect(here('dock').map((x) => x.id)).toEqual(['three', 'web', 'two'])
+    expect(here('dock')[1]).toEqual({ ...part('web', 'webpage'), set: { url: 'https://b.example/', title: 'Old' } })
+    changeMode('Change', 'dock', () => setWidget('web', { title: 'New', accent: '#ffffff' }))
+    setWidget('web', { url: 'https://c.example/' }); s.resize('dock', 'web', 's')
+    undo()
+    expect(here('dock')[1]).toEqual({ ...part('web', 'webpage'), size: 's', set: { url: 'https://c.example/', title: 'Old' } })
+    changeMode('Move', 'dock', () => s.move('dock', 'web', 'three')); undo()
+    expect(here('dock').map((x) => x.id)).toEqual(['three', 'web', 'two'])
+  })
 })
 
 describe('contents from a file', () => {

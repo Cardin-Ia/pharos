@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import type { FromWorker } from '../core/tokens/import.worker'
 import type { ImportResult, LogFile } from '../core/tokens/importer'
+import type { UsageBucket } from '../core/tokens/types'
 import { caps } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
 import { useBulk } from '../store/data'
 import { keepInDrawer, takeFromDrawer } from '../store/pictures'
-import { toast } from '../store/ui'
+import { confirmBox, toast } from '../store/ui'
 
 /** Reads the files away from the page, so a big log never freezes it. */
 export const readLogs = (files: LogFile[], say: (done: number, name: string) => void, stop?: AbortSignal) => new Promise<ImportResult | null>((ok, no) => {
@@ -33,27 +34,32 @@ const SKIP = new Set(['node_modules', '.git'])
 const DEEP = 10, MANY = 50_000
 const AGAIN = 30 * 60e3
 
-/** The logs in a folder, with where they were in it. Names do for telling them apart from the rest. */
-export async function listLogs(root: Folder): Promise<{ file: File; path: string }[]> {
+/** The logs in a folder, with where they were in it. Names do for telling them apart from the rest. `lost` gets the ones that are there and cannot be opened. */
+export async function listLogs(root: Folder, lost: string[] = []): Promise<{ file: File; path: string }[]> {
   const out: { file: File; path: string }[] = []
   const walk = async (at: Folder, path: string, deep: number) => {
     for await (const x of at.values()) {
       if (out.length >= MANY) throw new Error('There are more files in that folder than Pharos can follow. Pick the one with only the logs.')
       if (x.kind === 'directory') { if (deep < DEEP && !SKIP.has(x.name)) await walk(x, `${path}/${x.name}`, deep + 1) }
       // One that goes away while the folder is being read is simply not there.
-      else if (LOG.test(x.name)) { const file = await x.getFile().catch(() => null); if (file) out.push({ file, path: `${path}/${x.name}` }) }
+      else if (LOG.test(x.name)) { const file = await x.getFile().catch((e: Error) => { if (e?.name !== 'NotFoundError') lost.push(`${path}/${x.name}`); return null }); if (file) out.push({ file, path: `${path}/${x.name}` }) }
     }
   }
   await walk(root, root.name, 0)
   return out
 }
 
-/** `asks`: the browser forgot the yes and only gives it back after a click. */
-export const useFolders = create<{ names: string[]; asks: boolean; busy: string | null }>(() => ({ names: [], asks: false, busy: null }))
+/** `asks`: the browser forgot the yes and only gives it back after a click. `trouble`: what the totals miss, or why they are still the ones from before. */
+export const useFolders = create<{ names: string[]; asks: boolean; busy: string | null; trouble: string | null }>(() => ({ names: [], asks: false, busy: null, trouble: null }))
 const kept = async () => (canFollow ? ((await takeFromDrawer(KEY).catch(() => null)) as Folder[] | null) ?? [] : [])
 
 /** What the logs looked like when they were last counted, so a visit without news reads nothing. */
 const SEEN = `${PREFIX}logs-seen`
+/** Files that cannot be read and that somebody chose to do without. One that has changed since counts as new. */
+const LEFT = `${PREFIX}logs-left`
+const leftOut = (): string[] => { try { const x = JSON.parse(localStorage.getItem(LEFT) ?? '[]'); return Array.isArray(x) ? x : [] } catch { return [] } }
+const some = (names: string[]) => (names.length > 2 ? `${names[0]} and ${names.length - 1} more files` : names.join(' and '))
+const sum = (all: UsageBucket[] = []) => all.reduce((n, b) => n + b.input + b.output + b.cacheRead + b.cacheWriteShort + b.cacheWriteLong, 0)
 let last = 0
 /** Reads every followed folder and puts the totals in place of the old ones. `ask` is for a click, which may ask for a yes. */
 export async function readFolders(ask: boolean) {
@@ -66,18 +72,35 @@ export async function readFolders(ask: boolean) {
   if (asks) return
   try {
     useFolders.setState({ busy: 'Looking for logs' })
-    const files = (await Promise.all(all.map(listLogs))).flat()
+    const lost: string[] = []
+    const files = (await Promise.all(all.map((f) => listLogs(f, lost)))).flat()
     last = Date.now()
     const now = `${files.length} ${files.reduce((n, f) => n + f.file.size, 0)} ${files.reduce((n, f) => Math.max(n, f.file.lastModified), 0)}`
-    if (!ask && now === localStorage.getItem(SEEN)) return
+    if (!ask && !lost.length && now === localStorage.getItem(SEEN)) { useFolders.setState({ trouble: null }); return }
     const r = await readLogs(files, (n) => { if (n % 20 === 0) useFolders.setState({ busy: `Reading file ${n + 1} of ${files.length}` }) })
     if (!r) return
-    localStorage.setItem(SEEN, now)
+    // Other files in the folder are no logs at all, so nothing is missing without them.
+    const bad = [...lost.map((path) => ({ name: path.split('/').at(-1)!, path, why: 'Could not be opened' })), ...r.rejected.filter((x) => !x.why.startsWith('Not a '))]
+    const mark = (x: { path: string }) => `${x.path} ${files.find((f) => f.path === x.path)?.file.size ?? ''}`
+    const had = useBulk.getState().imported
+    const known = new Set(leftOut())
+    const fresh = bad.filter((x) => !known.has(mark(x)))
+    // A row that was cut off years ago is no reason to stop counting. A total that shrinks because of one is.
+    const torn = r.torn.length && sum(r.buckets) < sum(had?.buckets) ? r.torn : []
+    if (had && (fresh.length || torn.length)) {
+      const names = [...new Set([...fresh.map((x) => x.name), ...torn])]
+      const rest = ask && r.replies > 0 && (await confirmBox({ title: `${names.length === 1 ? 'One file' : `${names.length} files`} could not be read in full`, body: `What could be read holds ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'}. Using it replaces the totals you have now.`, code: [...fresh.map((x) => `${x.name}: ${x.why}`), ...torn.map((n) => `${n}: Some rows are damaged`)].join('\n'), yes: 'Use that' }))
+      if (!rest) { useFolders.setState({ trouble: `${some(names)} could not be read, so these are still the totals from before.` }); return }
+      localStorage.setItem(LEFT, JSON.stringify(bad.map(mark)))
+    }
+    useFolders.setState({ trouble: bad.length ? `${some(bad.map((x) => x.name))} could not be read and ${bad.length === 1 ? 'is' : 'are'} not in these totals.` : null })
+    // With something missing it looks again next time.
+    if (!bad.length) localStorage.setItem(SEEN, now)
     // A folder that has just been emptied does not wipe what was counted.
     if (!r.replies) { if (ask) toast(files.length ? 'There is no usage in those logs yet.' : 'There are no logs from Claude Code, Codex, Gemini CLI or Grok Build in there.'); return }
     useBulk.setState({ imported: { buckets: r.buckets, files: r.files, at: Date.now(), looseGrok: r.unverifiedGrokSessions } })
     if (ask) toast(`Read ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'} from ${r.files} file${r.files === 1 ? '' : 's'}.`, 'good')
-  } catch (e) { if (ask) toast((e as Error).message, 'bad') } finally { useFolders.setState({ busy: null }) }
+  } catch (e) { useFolders.setState({ trouble: 'The logs could not be read this time, so nothing new was counted.' }); if (ask) toast((e as Error).message, 'bad') } finally { useFolders.setState({ busy: null }) }
 }
 
 export async function addFolder() {
@@ -90,9 +113,9 @@ export async function addFolder() {
 }
 
 export async function forgetFolders() {
-  localStorage.removeItem(SEEN)
+  localStorage.removeItem(SEEN); localStorage.removeItem(LEFT)
   if (canFollow) await keepInDrawer(KEY, null).catch(() => {})
-  useFolders.setState({ names: [], asks: false })
+  useFolders.setState({ names: [], asks: false, trouble: null })
 }
 
 /** Looks again at the start, and every half hour while somebody can see the page. Only the page that leads does this. */

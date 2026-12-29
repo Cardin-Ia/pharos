@@ -19,6 +19,9 @@ export type Happening =
 export const fromOutside = (t: Trigger) => t.type !== 'time' && t.type !== 'open'
 export const mayRun = (t: Trigger, a: Pick<Action, 'steps' | 'off'>) => !fromOutside(t) || !stepsOf(a).some((s) => isPrivileged(s) || s.type === 'request' || s.type === 'url' || s.type === 'rule')
 
+/** The buttons a rule presses by itself. */
+export const pressedBy = (r: Pick<Rule, 'then'>) => r.then.flatMap((e) => (e.type === 'button' ? [e.id] : []))
+
 const has = (text: string, words?: string) => {
   const want = (words ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const t = text.toLowerCase()

@@ -64,7 +64,8 @@ export const placeOf = (id: string) => PLACES.find((p) => partsOf(useContents.ge
 /** Settings of one widget or part, on whichever page or mode it is. */
 export const setWidget = (id: string, patch: Record<string, Value | undefined>) => (placeOf(id) ? useContents.getState().setPart(id, patch) : useLayout.getState().setWidget(id, patch))
 
-const MOST = 40
+/** As many as a mode holds. */
+export const MOST = 40
 export const patched = <W extends WidgetRef>(w: W, patch: Record<string, Value | undefined>): W => {
   const { set, ...rest } = w
   const next = Object.fromEntries(Object.entries({ ...set, ...patch }).filter((e): e is [string, Value] => e[1] !== undefined))

@@ -706,6 +706,11 @@ async function modes() {
   await shot(p, 'contents')
   await drawer.getByRole('radio', { name: 'Side dock' }).click(); await drawer.getByLabel('Find something to add').fill('notes'); await drawer.locator('.picker button', { hasText: 'Quick colored' }).click()
   check('each mode has its own', !(await rows()).includes('Tasks') && (await rows()).includes('Notes'), (await rows()).join())
+  // At the limit nothing can be added, and nothing says it was.
+  await drawer.getByRole('radio', { name: 'Minimal' }).click(); const add = drawer.locator('.picker button', { has: p.getByText('Notes', { exact: true }) })
+  for (let i = 0; i < 40 && await add.isEnabled(); i++) await add.click()
+  check('a full mode says so and takes nothing more', (await rows()).length === 40 && await add.isDisabled() && await drawer.getByText('This mode is full.').isVisible(), `${(await rows()).length} in it`); await drawer.getByText('This mode is full.').scrollIntoViewIfNeeded(); await shot(p, 'contents-full')
+  await drawer.getByRole('button', { name: 'Start over' }).click(); check('and has room again after that', await add.isEnabled())
   await drawer.getByRole('button', { name: 'Done' }).click()
 
   // Picking the island is a click, so it opens in its own window at once.
@@ -739,6 +744,8 @@ async function modes() {
   // One widget, a page and the buddy.
   await command('pop out: this page'); f = await out(); check('a whole page pops out', !!f && await f.locator('.part-grid .card').count() > 5); await outShot('pop-page')
   await command('pop out: tasks'); check('one widget takes its place', await until(async () => { f = await out(); return c.pages().length === 2 && !!f && await f.locator('.card').count().catch(() => 0) === 1 && await f.locator('.w-tasks').count().catch(() => 0) === 1 })); await outShot('pop-widget')
+  await command('pop out: deck'); check('the deck pops out with its buttons', await until(async () => { f = await out(); return !!f && await f.locator('.deck .key').count().catch(() => 0) > 3 })); await outShot('pop-deck')
+  if (f) { await f.locator('.deck').getByRole('button', { name: 'Edit', exact: true }).click(); check('recording is not offered there, because the editor is in the tab', await f.locator('.deck').getByRole('button', { name: 'Done' }).isVisible() && !(await f.getByRole('button', { name: 'Record' }).count())) }
   await command('pop out: your buddy'); check('the buddy pops out and leaves the tab', await until(async () => { f = await out(); return !!f && await f.locator('.buddy').count().catch(() => 0) > 0 }, 20_000) && await until(async () => !(await p.locator('.buddy').count()))); await outShot('pop-buddy')
   await c.pages().find((x) => x !== p).close(); check('closed by hand, it comes back to the tab', await p.locator('.buddy').waitFor({ timeout: 20_000 }).then(() => true, () => false))
 
@@ -850,6 +857,11 @@ async function follow() {
   check('and read again by itself on the next visit', await until(async () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos:state'); r.onsuccess = () => { const d = r.result, out = []; const names = [...d.objectStoreNames]; if (!names.length) { d.close(); ok(false); return } const t = d.transaction(names); for (const n of names) t.objectStore(n).getAll().onsuccess = (e) => out.push(...e.target.result); t.oncomplete = () => { d.close(); ok(JSON.stringify(out).includes('"files":2') || JSON.stringify(out).includes('\\"files\\":2')) } } }))))
   await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('token'); await p.waitForTimeout(400); await p.locator('.palette [cmdk-item]', { hasText: /token/i }).first().click(); await log.waitFor()
   check('with both files counted', await log.getByText('3K tokens').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+  // One that cannot be read any more: the totals stay, and it says which file it is.
+  await p.evaluate(async () => { const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('logs')).getDirectoryHandle('projects'); await dir.removeEntry('two.jsonl'); const w = await (await dir.getFileHandle('two.jsonl.zst', { create: true })).createWritable(); await w.write(new Uint8Array([40, 181, 47, 253, 1, 2, 3])); await w.close() })
+  await log.getByRole('button', { name: 'Read again' }).click(); const lost = p.locator('dialog[open]', { hasText: 'could not be read' }); await lost.waitFor(); await shot(p, 'follow-damaged')
+  await lost.getByRole('button', { name: 'Cancel' }).click()
+  check('a damaged log leaves the totals as they were and is named', await log.getByText('two.jsonl.zst could not be read').waitFor().then(() => true, () => false) && await log.getByText('3K tokens').first().isVisible())
   await log.getByRole('radio', { name: 'Official figures' }).click()
   check('what a browser cannot ask for says so', await log.locator('.official', { hasText: 'Anthropic' }).getByText('does not let a browser').isVisible())
   await log.locator('.official', { hasText: 'OpenAI' }).getByRole('button', { name: 'Add a key' }).click()

@@ -113,6 +113,15 @@ describe('only buttons the person made can run', () => {
     expect(app.ui.useUi.getState().sheet).toBe('none')
     expect(await app.run.runAction('shared', 'phone')).toBe(true)
   })
+  it('asks for both halves of a switch when one of them must', async () => {
+    const a = button('half', [{ type: 'url', url: 'https://example.com/' }], { shows: { of: 'last' }, confirm: false, off: [{ type: 'request', method: 'DELETE', url: 'https://example.com/' }] })
+    await app.run.approveAction(a)
+    put(a)
+    const r = app.run.runAction('half')
+    await answer(false)
+    expect(await r).toBe(false)
+    expect(opened).not.toHaveBeenCalled()
+  })
   it('refuses system commands in the browser', async () => {
     const a = button('cmd', [{ type: 'command', command: 'echo hi' }])
     await app.run.approveAction(a)

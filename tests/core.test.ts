@@ -91,9 +91,9 @@ describe('deck actions', () => {
     expect(findAction({ pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [s('a'), s('b')] } } }, 'twin')).toBeNull()
   })
   it('leaves hotkeys, phone sharing and "do not ask" out of an import', () => {
-    const { deck: d } = cleanDeck({ pages: ['p'], boards: { p: { name: 'P', slots: [{ kind: 'action', action: act([{ type: 'command', command: 'ls' }], { hotkey: 'F9', phone: true, confirm: false }) }] } } })!
+    const { deck: d } = cleanDeck({ pages: ['p'], boards: { p: { name: 'P', slots: [{ kind: 'action', action: act([{ type: 'command', command: 'ls' }], { hotkey: 'F9', phone: true, phoneFree: true, confirm: false }) }] } } })!
     const a = d.boards[d.pages[0]!]!.slots[0]!
-    expect(a.kind === 'action' && [a.action.hotkey, a.action.phone, a.action.confirm]).toEqual([undefined, undefined, undefined])
+    expect(a.kind === 'action' && [a.action.hotkey, a.action.phone, a.action.phoneFree, a.action.confirm]).toEqual([undefined, undefined, undefined, undefined])
   })
   it('survives loops, inherited names and boards nobody can reach', () => {
     const f = (board: string) => ({ kind: 'folder', board, label: 'F' })
@@ -117,7 +117,7 @@ describe('deck actions', () => {
   })
   it('a change of hotkey, phone sharing or asking needs a new yes', () => {
     const a = act([{ type: 'command', command: 'ls' }])
-    for (const x of [{ hotkey: 'F9' }, { phone: true }, { confirm: false }]) expect(fingerprint({ ...a, ...x }), JSON.stringify(x)).not.toBe(fingerprint(a))
+    for (const x of [{ hotkey: 'F9' }, { phone: true }, { phoneFree: true }, { confirm: false }]) expect(fingerprint({ ...a, ...x }), JSON.stringify(x)).not.toBe(fingerprint(a))
   })
   it('describes a request in full, body and headers included', () => {
     const t = describeStep({ type: 'request', method: 'POST', url: 'https://x.dev/', headers: 'X-Mode: wipe', body: '{"all":true}' })

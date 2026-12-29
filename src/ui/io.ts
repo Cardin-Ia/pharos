@@ -8,7 +8,7 @@ import { cleanRepeat } from '../core/repeat'
 import { cleanRule } from '../core/rules'
 import { CARRIED, cleanThings, MANY, type Carried } from '../core/things'
 import { cleanPrice, priceKey, type Price } from '../core/tokens/pricing'
-import type { Deadline, Deck, DoneEntry, Note, Reminder, Rule, Task } from '../core/types'
+import type { Action, Deadline, Deck, DoneEntry, Note, Reminder, Rule, Step, Task } from '../core/types'
 import { caps, platform } from '../platform'
 import { say } from '../platform/channel'
 import { PREFIX } from '../platform/storage'
@@ -18,7 +18,7 @@ import { BackupFailed, importSaved } from '../store/backup'
 import { cleanContents, PLACES, useContents, type Contents } from '../store/contents'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
-import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
+import { cleanProfiles, countWidgets, useLayout, type Profile, type WidgetRef } from '../store/layout'
 import { cleanLinks, useLinks } from '../store/links'
 import { useRules } from '../store/rules'
 import { clearSaved, patchSaved, uid } from '../store/persist'
@@ -60,15 +60,19 @@ export function buildExport(withContent: boolean) {
   const l = useLayout.getState()
   let { deck, removed } = deckForExport(useDeck.getState())
   // What is connected goes along, so it is quick to set up again. The keys stay here.
-  const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { if (SOURCES[source]?.own?.includes(k) && looksPrivate(String(v))) { removed++; return [k, ''] } const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
+  const links = useLinks.getState().links.map(({ source, name, set }, i) => ({ id: `link-${i + 1}`, source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { if (SOURCES[source]?.own?.includes(k) && looksPrivate(String(v))) { removed++; return [k, ''] } const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
+  // Their ids stay here as well, so what points at one says which in the list it is.
+  const nth = (id: string) => { const i = useLinks.getState().links.findIndex((l) => l.id === id); return i < 0 ? id : `link-${i + 1}` }
+  deck = { ...deck, boards: Object.fromEntries(Object.entries(deck.boards).map(([k, b]) => [k, { ...b, slots: b.slots.map((s) => (s.kind === 'action' && s.action.shows?.of === 'link' ? { ...s, action: { ...s.action, shows: { of: 'link' as const, id: nth(s.action.shows.id) } } } : s)) }])) }
   // The settings of a widget can hold an address that opens something for whoever has it.
   const plain = (v: unknown) => { if (typeof v !== 'string') return v; if (looksPrivate(v)) { removed++; return '' } if (/^https?:\/\/\S+$/.test(v)) return v; const b = blankText(v); removed += b.found; return b.text }
-  const profiles = l.profiles.map((p) => ({ ...p, pages: p.pages.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, widgets: i.widgets.map((w) => (w.set ? { ...w, set: Object.fromEntries(Object.entries(w.set).map(([k, v]) => [k, plain(v)])) as typeof w.set } : w)) })) })) }))
+  const outward = (set: NonNullable<WidgetRef['set']>) => Object.fromEntries(Object.entries(set).map(([k, v]) => [k, plain(k === 'from' && typeof v === 'string' ? nth(v) : v)])) as typeof set
+  const profiles = l.profiles.map((p) => ({ ...p, pages: p.pages.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, widgets: i.widgets.map((w) => (w.set ? { ...w, set: outward(w.set) } : w)) })) })) }))
   // Pictures stay on this device. What was copied may well hold a password.
   const t = useThings.getState()
   const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
   const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
-  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: Object.fromEntries(Object.entries(w.set).map(([k, v]) => [k, plain(v)])) } : w))]))
+  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: outward(w.set) } : w))]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
@@ -217,29 +221,43 @@ export function planImport(j: any): Plan {
     }
     lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
-  const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => {
+  /** The new id of what had an old one in the file. Two with the same old id cannot be told apart, so that leads nowhere. */
+  const note = (m: Map<string, string | null>, old: unknown, id: string) => { if (typeof old === 'string' && old) m.set(old, m.has(old) ? null : id) }
+  const now = (m: Map<string, string | null>, old: string) => (m.has(old) ? m.get(old) ?? uid() : old)
+  const [ruleIds, linkIds] = [new Map<string, string | null>(), new Map<string, string | null>()]
+  const rules = list(j.rules).slice(0, 200).flatMap((o): (Rule & { old: unknown })[] => {
     const r = cleanRule(o)
     if (!r) return []
     for (const e of r.then) {
       if (e.type === 'button') e.id = got?.buttons.get(e.id) ?? e.id
       if (e.type === 'notify' && e.button) e.button = got?.buttons.get(e.button) ?? e.button
     }
-    return [{ ...r, id: uid() }]
+    return [{ ...r, id: uid(), old: o.id }]
   })
   lose(list(j.rules).length - rules.length, 'rule')
   // The same file twice, or a copy of what is here, adds nothing.
   const same = (r: Rule) => { const c = cleanRule(r) ?? r; return JSON.stringify([c.name, c.when, c.then]) }
-  const had = new Set(useRules.getState().rules.map(same))
-  const news = rules.filter((r) => { const k = same(r); return !had.has(k) && !!had.add(k) })
+  const had = new Map(useRules.getState().rules.map((r) => [same(r), r.id]))
+  const news = rules.flatMap(({ old, ...r }): Rule[] => { const k = same(r); const is = had.get(k); note(ruleIds, old, is ?? r.id); if (!is) had.set(k, r.id); return is ? [] : [r] })
   if (rules.length && !news.length) has.push('rules you already have')
   if (news.length) has.push(`${count(news.length, 'rule')}, switched off`)
   const alike = (l: Pick<Link, 'source' | 'name' | 'set'>) => JSON.stringify([l.source, l.name ?? '', Object.entries(l.set).sort()])
-  const linked = new Set(useLinks.getState().links.map(alike))
-  const links = cleanLinks(j.links, uid)
+  const linked = new Map(useLinks.getState().links.map((l) => [alike(l), l.id]))
+  const links = list(j.links).slice(0, 60).flatMap((o) => { const [l] = cleanLinks([o], uid); if (l) note(linkIds, o.id, linked.get(alike(l)) ?? l.id); return l ?? [] })
   lose(list(j.links).length - links.length, 'connection')
   const more = links.filter((l) => !linked.has(alike(l)))
   if (links.length && !more.length) has.push('connections you already have')
   if (more.length) has.push(`${count(more.length, 'connection')}, switched off and without keys`)
+  // Rules, connections and deck pages got ids of their own, so whatever points at one goes along.
+  const names = new Map([...useRules.getState().rules, ...news].map((r) => [r.id, r.name || 'A rule']))
+  const aim = (s: Step): Step => { if (s.type !== 'rule') return s; const rule = now(ruleIds, s.rule); return { ...s, rule, name: names.get(rule) } }
+  const aimed = (a: Action): Action => ({ ...a, steps: a.steps.map(aim), ...(a.off && { off: a.off.map(aim) }), ...(a.shows?.of === 'rule' && { shows: { of: 'rule', id: now(ruleIds, a.shows.id) } }), ...(a.shows?.of === 'link' && { shows: { of: 'link', id: now(linkIds, a.shows.id) } }) })
+  for (const b of Object.values(got?.deck.boards ?? {})) b.slots = b.slots.map((s) => (s.kind === 'action' ? { ...s, action: aimed(s.action) } : s))
+  for (const w of [...(profiles ?? []).flatMap((p) => p.pages).flatMap((p) => p.items).flatMap((i) => i.widgets), ...Object.values(modes ?? {}).flat()] as WidgetRef[]) {
+    const { page, from } = w.set ?? {}
+    if ((w.type === 'deck' || w.type === '@keys') && typeof page === 'string' && got?.places.has(page)) w.set = { ...w.set, page: got.places.get(page)! }
+    if (typeof from === 'string' && linkIds.has(from)) w.set = { ...w.set, from: now(linkIds, from) }
+  }
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
   return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, modes, deck: got?.deck ?? null, content, things, rules: news, links: more, has, replaces, left }
 }

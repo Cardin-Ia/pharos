@@ -1,5 +1,5 @@
 import { Bell, BellOff, Command, LayoutDashboard, Pause, PictureInPicture2, Play, SlidersHorizontal, Square, Timer as TimerIcon, X } from 'lucide-react'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { needsDesktop } from '../core/actions'
 import { valuesOf } from '../core/options'
 import { runAction, setMode, toggleDnd } from '../engine/run'
@@ -10,7 +10,7 @@ import { useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { useSettings } from '../store/settings'
 import { ui } from '../store/ui'
-import { DeckKey } from '../ui/Deck'
+import { DeckGrid, DeckKey } from '../ui/Deck'
 import { Button, cx, Empty, IconButton, timeOf } from '../ui/kit'
 import { Mark } from '../ui/Mark'
 import { SignalList } from '../ui/Signals'
@@ -57,6 +57,20 @@ function Next({ count }: { count: number }) {
   return list.length > 0 && <ul className="island-list">{list.map((x) => <li key={x.id}><b>{x.title}</b><small>{x.when}</small></li>)}</ul>
 }
 
+/** Every page and folder of the deck, on the big screen and in a window of its own. */
+function BigDeck() {
+  const { deckColumns } = useSettings()
+  const [cols, setCols] = useState(3)
+  useEffect(() => {
+    // As many columns as fit with keys no smaller than a thumb wants, up to the number picked in Settings.
+    const fit = () => setCols(Math.max(2, Math.min(innerWidth > innerHeight ? Math.max(deckColumns, 5) : deckColumns, Math.floor(innerWidth / 104))))
+    fit()
+    addEventListener('resize', fit)
+    return () => removeEventListener('resize', fit)
+  }, [deckColumns])
+  return <DeckGrid big columns={cols} />
+}
+
 /** Everything in a mode, in its own order. Buttons next to each other share a row, and widgets next to each other a grid. */
 export function Parts({ place, close = () => {}, own }: { place: Place; close?: () => void; /** For a mode that draws a part in its own way. */ own?: (p: Part) => ReactNode | undefined }) {
   const list = useContents((s) => partsOf(s, place))
@@ -74,6 +88,7 @@ export function Parts({ place, close = () => {}, own }: { place: Place; close?: 
   const one = (p: Part) => {
     const mine = own?.(p)
     if (mine !== undefined) return mine
+    if (p.type === '@deck') return <BigDeck />
     if (p.type === '@next') return <Next count={setOf(p).count || 2} />
     if (p.type === '@signals') return <div className="island-signals"><SignalList limit={setOf(p).count || 3} /></div>
     if (p.type === '@keys') { const k = keys(p, 5); return k.length > 0 && <div className="island-keys">{k.map((s) => <DeckKey key={s.id} slot={s} onPress={() => void runAction(s.action.id)} />)}</div> }

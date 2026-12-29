@@ -14,6 +14,7 @@ import { speak, toast } from '../store/ui'
 import { findTheme } from '../theme/themes'
 import { dueWords } from './index'
 import { heard, listen, nowOn, onMusic } from './player'
+import { quietly } from './recorder'
 import { runAction, setMode, toggleDnd } from './run'
 
 /** A rule may act this often in a minute. More than that is two things setting each other off. */
@@ -60,6 +61,8 @@ async function act(r: Rule, said: Record<string, string>, own: boolean, now: num
   // Somebody who is trying a rule out is looking, and wants to be told each time.
   const gone = (what: string, id: string) => lost(r, what, trying ? `${id}:${now}` : id)
   for (const e of r.then) {
+    // Nobody pressed this, so it is not part of what somebody is recording.
+    const loud = e.type === 'button' ? () => {} : quietly()
     switch (e.type) {
       case 'notify': notify({ title: fill(e.title, said) || r.name, body: e.body && fill(e.body, said), source: 'Rules', kind: 'info', priority: e.priority, own, rule: true, button: e.button }); break
       case 'say': if (own || !quietNow(settings(), new Date(now))) speak(fill(e.text, said)); break
@@ -75,6 +78,7 @@ async function act(r: Rule, said: Record<string, string>, own: boolean, now: num
         else notify({ title: isTrusted(a) ? `${r.name}: ready to press "${a.label}"` : `${r.name}: look at "${a.label}" before it can run`, body: said.title, source: 'Rules', kind: 'info', priority: 'high', rule: true, button: a.id })
       }
     }
+    loud()
   }
 }
 

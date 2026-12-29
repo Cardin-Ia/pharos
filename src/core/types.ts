@@ -84,6 +84,8 @@ export interface Action {
   hotkey?: string
   /** Shown on paired phones. */
   phone?: boolean
+  /** Commands, scripts and files in it also run from a paired device without a yes at the computer. */
+  phoneFree?: boolean
   /** Makes it a switch, which shows how something is right now. */
   shows?: Shows
   /** What a switch does when it is on. Without this it always does the same. */

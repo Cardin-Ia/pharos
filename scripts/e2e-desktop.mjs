@@ -122,6 +122,11 @@ try {
   }
   await edit.locator('.steps input, .steps textarea').first().fill('echo macro-ran')
   await edit.getByRole('switch', { name: 'Show on paired phones' }).click()
+  const free = edit.getByRole('switch', { name: 'Also run it from my phone without asking' })
+  check('a shared command asks here for a press on a phone, and that has a switch of its own', await free.isDisabled() && await free.getAttribute('aria-checked') === 'false')
+  await edit.getByRole('switch', { name: 'Ask before running' }).click()
+  check('which only counts once pressing it here does not ask', await free.isEnabled() && await free.getAttribute('aria-checked') === 'false')
+  await edit.getByRole('switch', { name: 'Ask before running' }).click()
   await page.waitForTimeout(400); await shot('editor')
   await edit.getByRole('button', { name: /^Save/ }).click()
   await edit.waitFor({ state: 'detached' })
