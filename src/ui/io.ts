@@ -44,6 +44,7 @@ const CARRY = {
   backgroundDim: num(0, 0.8), gradient: shape({ from: hex, to: hex, angle: num(0, 360) }), performance: one('auto', 'high', 'low'), motion: one('system', 'full', 'reduced'),
   depth: one('3d', '2d'), tilt: flag, world: shape({ lamp: flag, weather: flag, focus: flag, day: flag }), clock24: flag, celsius: flag, buddy: shape({ on: flag, id: one('wick', 'gus', 'pinch', 'bob'), size: num(0.6, 1.8), x: num(0, 1) }),
   talk: shape({ chat: one('quiet', 'normal', 'chatty'), brief: flag, point: flag, sit: flag }), voice: shape({ on: flag, volume: num(0, 1), uri: (v) => v === null || text(300)(v) }), sound: shape({ on: flag, volume: num(0, 1) }), ring: flag,
+  sounds: shape({ signals: flag, done: flag, focus: flag, deck: flag, panels: flag, sea: flag }),
   quiet: shape({ enabled: flag, from: whole(0, 1439), to: whole(0, 1439) }), urgentBreaksThrough: flag, eventLead: whole(0, 60), brief: flag,
   budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
   codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),

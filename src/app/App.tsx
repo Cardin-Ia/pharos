@@ -46,6 +46,9 @@ const ThemeSheet = part(() => import('../ui/Themes').then((m) => m.ThemeSheet))
 const NumbersSheet = part(() => import('../ui/Numbers').then((m) => m.NumbersSheet))
 const ContentsSheet = part(() => import('../modes/Contents').then((m) => m.ContentsSheet))
 const RulesSheet = part(() => import('../ui/Rules').then((m) => m.RulesSheet))
+const Today = part(() => import('../today/Today').then((m) => m.default))
+const Shortcuts = part(() => import('../keys/Shortcuts').then((m) => m.default))
+const Share = part(() => import('../share/Share').then((m) => m.default))
 const Welcome = lazy(() => import('../ui/Welcome'))
 const DeckEditor = part(() => import('../ui/DeckEditor').then((m) => m.DeckEditor))
 const ReviewSheet = part(() => import('../ui/DeckEditor').then((m) => m.ReviewSheet))
@@ -72,7 +75,7 @@ function Sheets() {
     <>
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
-        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}
+        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
         {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -96,7 +99,7 @@ function useKeys() {
         e.preventDefault()
         // A key held down is one press.
         if (e.repeat) return
-        if (id === 'signals' || id === 'numbers' || id === 'rules') ui({ sheet: id })
+        if (id === 'signals' || id === 'numbers' || id === 'rules' || id === 'today' || id === 'shortcuts') ui({ sheet: id })
         if (id === 'looks') ui({ sheet: 'themes' })
         if (id === 'settings') openSettings('general')
         if (id === 'edit' && board) ui((s) => ({ editing: !s.editing }))
@@ -170,7 +173,7 @@ function Main() {
 }
 
 /** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
-const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes'] satisfies Sheet[]
+const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts'] satisfies Sheet[]
 function useSheetsInMain() {
   useEffect(() => (platform.role === 'main'
     ? hearAsked((w) => {

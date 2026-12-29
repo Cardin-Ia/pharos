@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Action, Step } from '../core/types'
 import { hear, say } from '../platform/channel'
 
-export type Sheet = 'none' | 'numbers' | 'rules' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief' | 'modes'
+export type Sheet = 'none' | 'numbers' | 'rules' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief' | 'modes' | 'today' | 'share' | 'shortcuts'
 export interface Ask { title: string; body: string; code?: string; yes: string; danger?: boolean; done: (ok: boolean) => void }
 export interface AskText { title: string; value: string; yes: string; /** How long it may be, 40 letters unless it says otherwise. */ max?: number; done: (v: string | null) => void }
 export interface Toast { id: number; text: string; tone: 'info' | 'good' | 'bad'; action?: { label: string; run: () => void } }
@@ -10,6 +10,8 @@ export interface Toast { id: number; text: string; tone: 'info' | 'good' | 'bad'
 interface Ui {
   sheet: Sheet
   settingsTab: string
+  /** A code for a theme or a layout that came with a link. It is only looked at until somebody says yes. */
+  shared: string
   palette: boolean
   editing: boolean
   ask: Ask | null
@@ -31,7 +33,7 @@ interface Ui {
 }
 
 export const useUi = create<Ui>(() => ({
-  sheet: 'none', settingsTab: 'general', palette: false, editing: false, ask: null, askText: null, toasts: [], editSlot: null, editWidget: null, connect: null, again: false, cheer: 0, spoken: null, lowPower: false, output: null,
+  sheet: 'none', settingsTab: 'general', shared: '', palette: false, editing: false, ask: null, askText: null, toasts: [], editSlot: null, editWidget: null, connect: null, again: false, cheer: 0, spoken: null, lowPower: false, output: null,
 }))
 export const ui = useUi.setState
 export const openSettings = (tab: string) => ui({ sheet: 'settings', settingsTab: tab })

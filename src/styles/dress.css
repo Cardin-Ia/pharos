@@ -1,5 +1,5 @@
 /* Widgets with a color or a photo of their own. The colors come from src/ui/useSkin.ts. */
-.card[data-skin] { color: var(--ink); backdrop-filter: none; }
+.card[data-skin] { --bad: light-dark(#a02015, #ff9d8d); --good: light-dark(#085c34, #79dca8); --warm: light-dark(#7a4300, #ffbd66); color: var(--ink); backdrop-filter: none; }
 .card[data-skin='color']:not(.bare) { background: var(--fill); }
 .card[data-skin='photo']:not(.bare) { background: var(--photo) center / cover; }
 .card[data-skin='photo'] :is(b, h2, .big, .clock-time) { text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }

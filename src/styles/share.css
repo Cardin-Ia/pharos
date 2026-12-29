@@ -1,0 +1,34 @@
+.share-two { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+.share-side { display: grid; gap: 15px; }
+.share-side h3 { margin-bottom: 4px; }
+.share-side p:not(.fine) { color: var(--dim); font-size: 0.84rem; }
+.share textarea { font: 0.72rem/1.55 'Martian Mono Variable', ui-monospace, monospace; resize: none; word-break: break-all; }
+.share-qr { display: flex; align-items: center; gap: 14px; }
+.share-qr img { border-radius: min(var(--r-in), 8px); }
+.share-qr.tall { flex-direction: column; align-items: start; gap: 8px; }
+.share-qr figcaption { font-size: 0.78rem; color: var(--dim); }
+.share-kinds { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 0.8rem; }
+.share-kinds li { display: flex; align-items: center; gap: 6px; }
+.share-kinds svg, .share-kinds small { color: var(--dim); }
+.share-line { margin-top: 14px; justify-content: space-between; }
+
+.share-theme { display: grid; align-content: center; gap: 16px; min-height: 340px; padding: 26px clamp(16px, 9cqw, 64px); border-radius: var(--r-in); overflow: hidden; background: linear-gradient(165deg, var(--bg) 20%, var(--bg2)); color: var(--ink); font-family: var(--font-body); }
+/* These are worked out from the theme, so they have to be worked out again in here. */
+.share-theme { --r: var(--radius); --r-in: min(calc(var(--r) * 0.62), 16px); --r-ctl: min(calc(var(--r) * 0.7), 14px); --well-2: color-mix(in oklab, var(--ink) 13%, transparent); --hair: color-mix(in oklab, var(--line) 80%, transparent); }
+.share-theme .card { height: auto; transform: none; }
+.share-theme .card-in { container: none; height: auto; display: grid; gap: 9px; padding: 16px; }
+.share-theme h2 { font-size: 2.6rem; }
+.share-theme ul { display: grid; gap: 8px; }
+.share-theme li { display: flex; align-items: center; gap: 10px; }
+.share-theme [data-on] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.share-theme .card:last-child .card-in { grid-template-columns: 1fr auto auto; align-items: end; }
+
+.share-plans { display: grid; gap: 16px; }
+.share-plans figcaption { margin-bottom: 6px; font-size: 0.78rem; color: var(--dim); }
+.share-plan { display: grid; grid-template: repeat(var(--rows), 21px) / repeat(12, minmax(0, 1fr)); gap: 5px; padding: 10px; border-radius: var(--r-in); background: var(--well); }
+.share-plan span { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; min-width: 0; padding: 4px; overflow: hidden; border-radius: min(var(--r-ctl), 8px); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); text-align: center; }
+.share-plan svg { color: var(--accent); }
+.share-plan b { max-width: 100%; font-size: 0.72rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-plan small { font-size: 0.66rem; color: var(--dim); }
+.share-plan .slim b { display: none; }
+@container dialog (max-width: 700px) { .share-two { grid-template-columns: minmax(0, 1fr); gap: 18px; } .share-side { order: -1; } .share-theme { min-height: 270px; } }

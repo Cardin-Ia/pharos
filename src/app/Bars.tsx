@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, Grid3x3, House, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, Grid3x3, House, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, Share2, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { setMode } from '../engine/run'
@@ -18,6 +18,7 @@ import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
 import { LampMark } from '../world/Lamp'
 import { BuddySlot } from '../buddies/Slot'
+import { DayButton } from '../today/DayButton'
 import { QuietBadge } from '../ui/Quiet'
 import { MODES } from '../ui/modes-list'
 
@@ -33,6 +34,7 @@ function ProfileMenu() {
     { label: 'New layout', icon: <Plus size={15} />, run: async () => { const n = await nameBox('Name the new layout', '', 'Create'); if (n) s.addProfile(n, false) } },
     { label: `Copy ${p.name}`, icon: <Copy size={14} />, run: async () => { const n = await nameBox('Name the copy', `${p.name} 2`, 'Copy'); if (n) s.addProfile(n, true) } },
     { label: `Rename ${p.name}`, icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this layout', p.name); if (n) s.renameProfile(p.id, n) } },
+    { label: `Share ${p.name}`, icon: <Share2 size={14} />, run: () => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }) },
     { label: `Delete ${p.name}`, icon: <Trash2 size={14} />, danger: true, disabled: s.profiles.length < 2, run: async () => { if (await confirmBox({ title: `Delete the ${p.name} layout?`, body: 'Its pages and widget places go. Your tasks, notes and dates stay.', yes: 'Delete', danger: true })) s.removeProfile(p.id) } },
   ]
   return <Menu className="profile" align="start" label={`Layout: ${p.name}`} trigger={<><Icon name={p.icon} size={16} /><span>{p.name}</span><ChevronDown size={13} aria-hidden /></>} items={items} />
@@ -86,7 +88,7 @@ export function TopBar() {
   const editing = useUi((s) => s.editing)
   return (
     <header className="top">
-      <div className="top-left"><LampMark /><ProfileMenu />{buddy && <BuddySlot />}</div>
+      <div className="top-left"><LampMark /><ProfileMenu /><DayButton />{buddy && <BuddySlot />}</div>
       <Pages />
       <div className="top-do">
         <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>

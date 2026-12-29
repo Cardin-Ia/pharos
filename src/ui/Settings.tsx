@@ -2,6 +2,7 @@ import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
 import { SOUNDS, playSound } from '../core/sound'
+import { SoundRows } from '../sound/SoundRows'
 import { quietNow } from '../core/notify'
 import { findPlaces, type PlaceHit } from '../core/weather'
 import { dueText } from '../core/when'
@@ -158,6 +159,7 @@ function Alerts() {
       <Row title="Quiet hours" hint="The same, on a schedule. When they end you get one summary of what was held."><span className="btn-line"><input type="time" aria-label="Quiet hours start" value={mins(s.quiet.from)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, from: fromTime(e.target.value) } })} /><span>to</span><input type="time" aria-label="Quiet hours end" value={mins(s.quiet.to)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, to: fromTime(e.target.value) } })} /><Switch label="Quiet hours" on={s.quiet.enabled} set={(enabled) => s.set({ quiet: { ...s.quiet, enabled } })} /></span></Row>
       <Row title="Let urgent signals through" hint="Even during quiet hours and do not disturb."><Switch label="Let urgent signals through" on={s.urgentBreaksThrough} set={(urgentBreaksThrough) => s.set({ urgentBreaksThrough })} /></Row>
       <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
+      <SoundRows />
       <Row title="Sound for reminders and timers" hint="Rings even when other sounds are off. A browser only allows sound after you have clicked on the page once."><Switch label="Sound for reminders and timers" on={s.ring} set={(ring) => { s.set({ ring }); if (ring) playSound('bell', s.sound.volume) }} /></Row>
       <Sources />
       <SystemAlerts />

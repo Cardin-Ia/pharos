@@ -1067,11 +1067,143 @@ async function world() {
   await c.close()
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 // The second one starts a little later: without a graphics card two first pages at once leave no time for a click.
 await Promise.all([run(), new Promise((r) => setTimeout(r, 8000)).then(run)])
+async function today() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  // The setup has to be saved as done before the page is loaded again.
+  await p.locator('dialog[open]').waitFor({ state: 'detached' }); await p.waitForTimeout(500)
+  await p.clock.install({ time: new Date('2027-03-10T14:20:00-08:00') })
+  await p.reload(); await p.waitForSelector('.stage')
+  await p.getByRole('button', { name: /^Your day, Wednesday/ }).click()
+  const day = p.locator('dialog.today'), line = day.locator('.tl-track')
+  await day.getByText('Nothing is planned today').waitFor()
+  check('an empty day says so and shows no made-up weather', !(await day.locator('.tl-hours span').count()) && await day.getByText('No calendar is connected.').isVisible())
+  await shot(p, 'today-empty')
+  const box = day.getByLabel('Add something for today')
+  for (const t of ['call home 6pm', 'read chapter 3', 'buy stamps', 'focus on thesis 4pm for 50 min']) { await box.fill(t); await box.press('Enter') }
+  const at = (t) => line.locator('li').filter({ hasText: t })
+  check('what is typed lands where it belongs', /6:00\sPM/.test(await at('call home').innerText()) && /4:00\sPM to 4:50\sPM/.test(await at('thesis').innerText()) && await day.locator('.td-list').getByText('read chapter 3').isVisible())
+  check('and it says how long until the next thing', /in 1 h 40 min/.test(await day.locator('.td-next').innerText()), (await day.locator('.td-next').innerText()).replace(/\n+/g, ' '))
+  // With the keyboard: its clock, three steps down, Enter.
+  await day.getByRole('button', { name: 'Give read chapter 3 a time' }).focus(); await p.keyboard.press('Enter')
+  const ghost = day.getByRole('slider', { name: /Time for read chapter 3/ }); await ghost.waitFor()
+  check('a time is picked with the keyboard', await ghost.evaluate((e) => e === document.activeElement))
+  await p.keyboard.press('Escape')
+  check('Escape leaves it as it was and the day stays open', !(await ghost.count()) && await day.isVisible())
+  await day.getByRole('button', { name: 'Give read chapter 3 a time' }).click(); await ghost.waitFor()
+  for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown']) await p.keyboard.press(k)
+  await p.keyboard.press('Enter')
+  check('and Enter puts it there', /3:15\sPM/.test(await at('read chapter 3').innerText()), (await at('read chapter 3').innerText()).replace(/\n+/g, ' '))
+  // With the mouse, from the list onto the line.
+  const row = day.locator('.td-list.can li').filter({ hasText: 'buy stamps' }), from = await row.locator('b').boundingBox(), to = await day.locator('.tl-hours time', { hasText: /^5 PM$/ }).boundingBox(), t = await line.boundingBox()
+  await p.mouse.move(from.x + 20, from.y + 8); await p.mouse.down(); await p.mouse.move(from.x - 60, from.y + 20, { steps: 4 }); await p.mouse.move(t.x + 200, to.y + 5, { steps: 6 }); await shot(p, 'today-drag'); await p.mouse.up()
+  check('a task is dragged onto the line', /5:00\sPM/.test(await at('buy stamps').innerText().catch(() => '')))
+  await p.locator('.toasts').getByRole('button', { name: 'Undo' }).last().click()
+  check('and can be put back', await row.waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await at('call home').getByRole('checkbox').click()
+  check('ticking it off works from the line', await at('call home').getByRole('checkbox').getAttribute('aria-checked') === 'true')
+  await shot(p, 'today-day')
+  await day.getByRole('button', { name: /^Thursday, March 11/ }).click()
+  check('tomorrow is one step away', await day.getByRole('heading', { name: 'Tomorrow' }).isVisible() && await day.getByText('Nothing is planned tomorrow').isVisible())
+  // The clocks go forward on this Sunday, so there is no 2 AM.
+  await day.getByRole('button', { name: /^Sunday, March 14/ }).click(); await day.getByRole('button', { name: 'Show the whole day' }).click()
+  const hours = await day.locator('.tl-hours time').allInnerTexts()
+  check('the day the clocks change has 23 hours', hours.length === 24 && !hours.includes('2\u202fAM') && !hours.includes('2 AM'), hours.slice(0, 4).join(' '))
+  await p.keyboard.press('Escape'); await day.waitFor({ state: 'detached' })
+  // The next day the focus that never started and the task that was not done are loose ends.
+  await p.clock.setSystemTime(new Date('2027-03-11T09:00:00-08:00')); await p.reload(); await p.waitForSelector('.stage')
+  await p.keyboard.press('a'); await day.getByText('Left from before').waitFor()
+  await shot(p, 'today-left')
+  await day.getByRole('button', { name: 'Bring read chapter 3 to today' }).click()
+  check('loose ends are brought to today', await day.locator('.td-list.can').getByText('read chapter 3').waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await day.getByRole('button', { name: 'Start thesis now' }).click()
+  check('a planned block starts from here', await line.locator('[data-kind=running]').waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300)
+  const wide = await day.evaluate((e) => [...e.querySelectorAll('button, input')].filter((x) => x.offsetParent && (x.getBoundingClientRect().right > innerWidth + 1 || x.getBoundingClientRect().left < -1)).length)
+  check('on a phone nothing sticks out', wide === 0); await shot(p, 'today-phone')
+  await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('your day'); await p.waitForTimeout(300)
+  check('the command bar has it', await p.locator('.palette').getByRole('option', { name: 'Your day', exact: true }).first().isVisible())
+  await p.context().close()
+}
+
+async function share() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  const sheet = p.locator('dialog.share'), run = async (q, name) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.locator('.palette').getByRole('option', { name, exact: true }).click(); await sheet.waitFor() }
+  await run('share this theme', 'Share this theme'); await sheet.locator('.share-qr img').waitFor(); await shot(p, 'share-theme')
+  await sheet.getByRole('radio', { name: 'Your layout' }).click(); await sheet.locator('.share-plan').first().waitFor()
+  const layout = await sheet.getByLabel('The code').inputValue(); await shot(p, 'share-layout')
+  check('a layout code has no page names in it', !/Today|Build|Work/.test(Buffer.from(layout.split('.')[1], 'base64url').toString()))
+  await sheet.getByRole('radio', { name: 'Use a code' }).click()
+  await sheet.getByLabel('Code or link').fill(layout.slice(0, -7))
+  check('a broken code says so and offers nothing', await sheet.getByRole('alert').isVisible() && !(await sheet.getByRole('button', { name: 'Use it' }).count()))
+  await p.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
+  // Somebody else's theme, by link, on this very page.
+  const theme = `pharos1.${Buffer.from(JSON.stringify({ k: 'theme', t: { dark: false, look: 'puff', background: 'none', colors: { bg: '#f7e3ec', bg2: '#dfe9fb', surface: '#ffffff', ink: '#2b2140', dim: '#6a5f80', line: '#e6dcef', accent: '#7a4fd0', accentInk: '#ffffff', support: '#2f8f8a' }, radius: 28, run: 'calc.exe' } })).toString('base64url')}`
+  await p.evaluate((c) => { location.hash = `share=${c}` }, theme); await sheet.getByRole('button', { name: 'Use it' }).waitFor()
+  const bg = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
+  const was = await bg()
+  check('a link only opens a preview', was !== '#7a4fd0' && !p.url().includes('share')); await shot(p, 'share-use')
+  await sheet.getByRole('button', { name: 'Use it' }).click()
+  check('the theme is on after a yes', await until(async () => await bg() === '#7a4fd0'))
+  await p.locator('.toasts').getByRole('button', { name: 'Undo' }).click()
+  check('and off again with undo', await until(async () => await bg() === was))
+  // The layout, on a device that was never set up. The setup comes first.
+  const q = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
+  await q.goto("about:blank"); await q.goto(`http://localhost:${PORT}/#share=${layout}`); await q.waitForSelector('.stage')
+  await q.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  await q.getByRole('button', { name: 'Use it' }).waitFor({ timeout: 8000 }); await shot(q, 'share-phone')
+  await q.getByRole('button', { name: 'Use it' }).click()
+  check('a layout is added next to the ones that are there', await until(async () => /Shared layout/.test(await q.locator('.profile').innerText())))
+  await q.locator('.profile').click()
+  check('and those stay', await q.getByRole('menuitemradio').count() === 4)
+  await q.keyboard.press('Escape'); await q.locator('.toasts').getByRole('button', { name: 'Undo' }).click()
+  check('undo takes it off', await until(async () => /Work/.test(await q.locator('.profile').innerText())))
+  await q.context().close(); await p.context().close()
+}
+
+async function keys() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  // Counts what is made to sound, as nothing can be heard here.
+  await p.addInitScript(() => { window.__tones = 0; const s = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__tones++; return s.apply(this, a) } }); await p.reload(); await p.waitForSelector('.stage')
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  const sheet = p.locator('dialog.shortcuts'), tones = () => p.evaluate(() => window.__tones)
+  await p.keyboard.press('?'); await sheet.waitFor()
+  check('? shows all keys', await sheet.getByText('Your day', { exact: true }).isVisible())
+  await p.keyboard.down('n')
+  check('a key that is pressed lights up and says what it does', await sheet.locator('li.now', { hasText: 'Signals' }).locator('.cap.lit').isVisible() && /Signals/.test(await sheet.getByRole('status').first().innerText())); await shot(p, 'keys')
+  await p.keyboard.up('n')
+  check('and does nothing else', !(await p.locator('dialog[open]').count() > 1))
+  await sheet.getByLabel('Find a key').fill('focus'); check('the search leaves what fits', await sheet.locator('li').count() === 1)
+  await sheet.getByRole('button', { name: 'Change keys' }).click()
+  // Changed in Settings, and then the sheet shows the new one.
+  const set = p.getByRole('dialog', { name: 'Settings' }); await set.waitFor()
+  await set.locator('.row', { hasText: 'Statistics' }).getByRole('button').click(); await p.keyboard.press('w'); await p.keyboard.press('Escape'); await set.waitFor({ state: 'detached' })
+  await p.keyboard.press('?'); check('it shows keys as they are set now', /W/.test(await sheet.locator('li', { hasText: 'Statistics' }).innerText()))
+  await p.setViewportSize({ width: 390, height: 844 }); await shot(p, 'keys-phone'); await p.setViewportSize({ width: 1360, height: 900 })
+  await p.keyboard.press('?'); await sheet.waitFor({ state: 'detached' })
+  check('nothing makes a sound at first', await tones() === 0)
+  await p.keyboard.press(','); await set.waitFor(); await set.getByRole('tab', { name: 'Alerts' }).or(set.getByRole('button', { name: 'Alerts', exact: true })).first().click()
+  await set.getByRole('switch', { name: 'Sounds', exact: true }).click(); await set.getByRole('switch', { name: 'Quiet sea while you focus' }).click()
+  await set.getByRole('group', { name: 'What makes a sound' }).scrollIntoViewIfNeeded(); await shot(p, 'sounds')
+  // Quiet hours would keep everything still when this runs at night.
+  await set.getByRole('switch', { name: /quiet hours/i }).first().evaluate((e) => { if (e.getAttribute('aria-checked') === 'true') e.click() })
+  await set.getByRole('group', { name: 'What makes a sound' }).getByRole('button', { name: 'Opening and closing' }).click()
+  await p.keyboard.press('Escape'); await set.waitFor({ state: 'detached' }); const t = await tones()
+  await p.keyboard.press('n'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(200)
+  check('a group that is off stays silent', await tones() === t)
+  await p.keyboard.press('f'); check('a focus block starts with a sound and the sea', await until(async () => await tones() >= t + 5), `${await tones() - t} tones`)
+  await p.context().close()
+}
+
+const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys }
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
+const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
+await Promise.all([run(), run()])
 check('nothing broke on the way', !problems.length, [...new Set(problems)].slice(0, 3).join(' | ').slice(0, 500))
 await browser.close()
 await server.close()

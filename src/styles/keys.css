@@ -1,0 +1,15 @@
+.sound-groups .btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+.cap-groups { columns: 2; column-gap: 40px; outline: none; }
+.cap-groups section { break-inside: avoid; margin-bottom: 22px; }
+.cap-groups h3 { margin-bottom: 4px; }
+.cap-groups li { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; border-bottom: 1px solid var(--hair); }
+.cap-groups li:last-child { border: 0; }
+.cap-groups li > span:first-child { min-width: 0; transition: color var(--t); }
+.cap-groups li.now > span:first-child { color: var(--accent); font-weight: 640; }
+.caps, .caps > span { display: flex; align-items: center; gap: 5px; flex: none; }
+.caps small { color: var(--dim); }
+/* A key has a rim below that is gone while it is held down, and then the lamp is on. */
+.cap { display: grid; place-items: center; min-width: 30px; height: 28px; padding: 0 7px; border-radius: min(var(--r-ctl), 8px); background: color-mix(in oklab, var(--ink) 9%, var(--surface)); box-shadow: inset 0 0 0 1px var(--hair), 0 3px 0 color-mix(in oklab, var(--ink) 26%, var(--surface)); color: var(--ink); font: 600 0.78rem/1 var(--font-body); transition: translate 90ms, box-shadow 90ms, background 90ms, color 90ms; }
+.cap.long { font-size: 0.7rem; }
+.cap.lit { translate: 0 3px; background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 calc(18px * var(--glow)) var(--accent); }
+@container dialog (max-width: 640px) { .cap-groups { columns: 1; } }

@@ -155,6 +155,7 @@ export function Palette() {
             {([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => <Command.Item key={c} value={`${name} music song pause`} onSelect={go(() => void command(c).then((why) => { if (why) toast(why, 'bad') }))}><Icon name={icon} size={16} />{name}</Command.Item>)}
           </Command.Group>}
           <Command.Group heading="Do">
+            <Command.Item value="your day today timeline agenda schedule plan tomorrow week" onSelect={go(() => ui({ sheet: 'today' }))}><Icon name="sunrise" size={16} />Your day</Command.Item>
             <Command.Item value="show the mini player hide put the mini player away music bar" onSelect={go(() => useSettings.setState((s) => ({ mini: !s.mini })))}><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</Command.Item>
             <Command.Item value="what is in each mode island dock deck taskbar contents customize" onSelect={go(() => ui({ sheet: 'modes', settingsTab: 'island' }))}><Icon name="layout-grid" size={16} />What is in each mode</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'signals' }))}><Icon name="bell" size={16} />Open signals</Command.Item>
@@ -166,6 +167,10 @@ export function Palette() {
             <Command.Item onSelect={go(() => toggleDnd('toggle'))}><Icon name="bell-off" size={16} />Toggle do not disturb</Command.Item>
             <Command.Item value={depth === '2d' ? 'switch to 3d look' : 'switch to 2d look pixel sprites flat'} onSelect={go(() => useSettings.getState().set({ depth: depth === '2d' ? '3d' : '2d' }))}><Icon name="sparkles" size={16} />Switch to {depth === '2d' ? '3D' : '2D'}</Command.Item>
             <Command.Item value="statistics numbers review streak" onSelect={go(() => ui({ sheet: 'numbers' }))}><Icon name="chart-column" size={16} />Statistics and weekly review</Command.Item>
+            <Command.Item value="all keys keyboard shortcuts hotkeys help" onSelect={go(() => ui({ sheet: 'shortcuts' }))}><Icon name="key" size={16} />All keys</Command.Item>
+            <Command.Item value="share this theme code link qr" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'theme', shared: '' }))}><Icon name="share-2" size={16} />Share this theme</Command.Item>
+            <Command.Item value="share this layout code link qr" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }))}><Icon name="share-2" size={16} />Share this layout</Command.Item>
+            <Command.Item value="use a code for a theme or layout paste shared" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'code', shared: '' }))}><Icon name="share-2" size={16} />Use a code for a theme or layout</Command.Item>
             <Command.Item value="rules automation when then" onSelect={go(() => ui({ sheet: 'rules' }))}><Icon name="zap" size={16} />Rules</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'tokens' }))}><Icon name="chart-column" size={16} />Token log and costs</Command.Item>
             <Command.Item value="make a calendar file export ics reminders deadlines" onSelect={go(() => void toCalendar())}><Icon name="calendar" size={16} />Make a file for my calendar</Command.Item>

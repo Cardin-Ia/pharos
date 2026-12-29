@@ -29,7 +29,7 @@ export function useSkin(w: WidgetRef) {
       Object.assign(style, {
         '--surface': s.from, '--card': s.from, '--fill': `linear-gradient(160deg, ${s.from}, ${s.to})`, '--ink': s.ink, '--dim': s.dim, '--line': s.line, '--accent': s.accent, '--accent-ink': s.accentInk, '--support': s.support, '--lamp': s.accent,
         '--hair': `color-mix(in oklab, ${s.line} 80%, transparent)`, '--well': `color-mix(in oklab, ${s.ink} 8%, transparent)`, '--well-2': `color-mix(in oklab, ${s.ink} 15%, transparent)`,
-        color: s.ink, colorScheme: s.dark ? 'dark' : 'light',
+        color: s.ink,
       })
       VIZ[s.dark ? 'dark' : 'light'].forEach((c, i) => { style[`--viz-${i + 1}`] = c })
       if (url) style['--photo'] = `linear-gradient(rgb(0 0 0 / ${VEIL}), rgb(0 0 0 / ${VEIL})), url("${url}")`
@@ -39,6 +39,6 @@ export function useSkin(w: WidgetRef) {
     if (f?.body) Object.assign(style, { '--font-body': FONTS[f.body], fontFamily: FONTS[f.body] })
     const r = CORNERS[look.corners]?.r
     if (r !== undefined) Object.assign(style, { '--r': `${r}px`, '--r-in': `${Math.min(16, Math.round(r * 0.62))}px`, '--r-ctl': `${Math.min(14, Math.round(r * 0.7))}px` })
-    return { bare, loose: bare && !def?.bare, title: look.title.trim(), attrs: { style: style as CSSProperties, 'data-skin': s ? (url ? 'photo' : 'color') : undefined } }
+    return { bare, loose: bare && !def?.bare, title: look.title.trim(), attrs: { style: style as CSSProperties, 'data-skin': s ? (url ? 'photo' : 'color') : undefined, 'data-tone': s ? (s.dark ? 'dark' : 'light') : undefined } }
   }, [theme.look, look, url, w.type])
 }
