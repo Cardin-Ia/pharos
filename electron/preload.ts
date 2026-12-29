@@ -37,7 +37,7 @@ const bridge: Platform = {
   mail: { connect: (id, secret) => call('mail.connect', id, secret), fetch: (q) => call('mail.fetch', q) },
   tokens: () => call('tokens'),
   officialUsage: (p, days, team) => call('officialUsage', p, days, team),
-  stats: () => call('stats'),
+  stats: () => call('stats'), running: () => call('running'),
   media: { read: () => call('media.read'), send: (c, value) => call('media.send', c, value) },
   settings: { get: () => call('settings.get'), set: (p) => call('settings.set', p) },
   hotkeys: (list) => call('hotkeys', list),

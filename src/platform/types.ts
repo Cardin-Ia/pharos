@@ -24,7 +24,9 @@ export interface Caps {
   usageApi: boolean
 }
 
-export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number } }
+export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number }; /** Each part of the processor, 0 to 1. */ cores?: number[]; /** Bytes a second. Null while that is not known. */ net?: { down: number; up: number } | null }
+/** A program, with all its processes together. `cpu` is its part of the whole processor, 0 to 1. */
+export interface Running { name: string; cpu: number; mem: number; count: number }
 export type PlayerCommand = 'toggle' | 'next' | 'previous' | 'seek' | 'volume'
 export interface NowPlaying {
   title: string
@@ -112,6 +114,8 @@ export interface Platform {
   /** `team` is only for xAI, whose billing address holds the team's ID. */
   officialUsage(provider: OfficialProvider, days: number, team?: string): Promise<Result<OfficialUsage>>
   stats(): Promise<Result<Stats>>
+  /** What is running, the ones that use the most. Only the desktop app can see that. */
+  running?(): Promise<Result<Running[]>>
   media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: PlayerCommand, value?: number): Promise<void> }
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }
   hotkeys(list: { id: string; keys: string }[]): Promise<string[]>

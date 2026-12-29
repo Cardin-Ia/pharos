@@ -2,23 +2,29 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import { statfs } from 'node:fs/promises'
 import * as os from 'node:os'
 import { parse } from 'node:path'
+import { createTraffic, memoryUsed } from './system'
 import type { NowPlaying, PlayerCommand, Result, Stats } from '../src/platform/types'
 
 /** Processor and memory of Pharos itself, from Electron. */
 export interface Self { cpu: number; mem: number }
 
 export function createStats({ self, folder }: { self(): Self; folder: string }) {
-  const sum = () => os.cpus().reduce((a, c) => { const t = c.times; const all = t.user + t.nice + t.sys + t.idle + t.irq; return { all: a.all + all, idle: a.idle + t.idle } }, { all: 0, idle: 0 })
-  let before = sum()
+  const traffic = createTraffic()
+  const each = () => os.cpus().map(({ times: t }) => ({ all: t.user + t.nice + t.sys + t.idle + t.irq, idle: t.idle }))
+  const whole = (a: { all: number; idle: number }[]) => a.reduce((x, c) => ({ all: x.all + c.all, idle: x.idle + c.idle }), { all: 0, idle: 0 })
+  const busy = (a: { all: number; idle: number }, b: { all: number; idle: number }) => (b.all > a.all ? Math.min(1, Math.max(0, 1 - (b.idle - a.idle) / (b.all - a.all))) : 0)
+  let before = each()
   let cpu = 0
+  let cores: number[] = []
   return async (): Promise<Result<Stats>> => {
     try {
-      const now = sum()
+      const now = each()
       // Two looks in the same instant say nothing, so the last answer stays.
-      if (now.all - before.all > 200) { cpu = 1 - (now.idle - before.idle) / (now.all - before.all); before = now }
-      const disk = await statfs(parse(folder).root)
+      if (whole(now).all - whole(before).all > 200) { cpu = busy(whole(before), whole(now)); cores = now.map((c, i) => (before[i] ? busy(before[i], c) : 0)); before = now }
+      const [disk, net] = await Promise.all([statfs(parse(folder).root), traffic()])
       const memTotal = os.totalmem()
-      return { ok: true, data: { cpu: Math.min(1, Math.max(0, cpu)), memUsed: memTotal - os.freemem(), memTotal, diskUsed: (disk.blocks - disk.bfree) * disk.bsize, diskTotal: disk.blocks * disk.bsize, uptime: os.uptime(), self: self() } }
+      const memUsed = Math.min(memTotal, await memoryUsed(memTotal - os.freemem()))
+      return { ok: true, data: { cpu, cores, net, memUsed, memTotal, diskUsed: (disk.blocks - disk.bfree) * disk.bsize, diskTotal: disk.blocks * disk.bsize, uptime: os.uptime(), self: self() } }
     } catch { return { ok: false, error: 'This computer did not give its figures.' } }
   }
 }

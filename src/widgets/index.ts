@@ -4,7 +4,7 @@ import { DeckGrid } from '../ui/Deck'
 import { SignalList } from '../ui/Signals'
 import { caps } from '../platform'
 import { Clock, Deadlines, Focus, Notes, Streak, Tasks, Weather } from './basic'
-import { Calendar, GitHub, Inbox, Stats } from './feeds'
+import { Calendar, GitHub, Inbox } from './feeds'
 import type { Shelf } from './extra'
 import { MORE } from './more'
 import { useOptions } from './options'
@@ -42,7 +42,7 @@ const FIRST: Record<BuiltIn, WidgetDef> = {
   github: { shelf: 'Code', name: 'GitHub', icon: 'git-branch', about: 'Your activity and unread count', size: { w: 4, h: 6 }, view: GitHub },
   inbox: { shelf: 'School and work', name: 'Replies', icon: 'mail', about: 'Internship and application replies from Gmail', size: { w: 5, h: 4 }, desktop: true, view: Inbox },
   tokens: { shelf: 'Code', name: 'Token tracker', icon: 'chart-column', about: 'Claude, Codex, Gemini and Grok use, with estimated value', size: { w: 7, h: 4 }, view: Tokens },
-  stats: { shelf: 'Handy', name: 'System', icon: 'cpu', about: 'Processor, memory and disk', size: { w: 4, h: 4 }, desktop: true, view: Stats },
+  stats: { shelf: 'Handy', name: 'System', icon: 'cpu', about: 'Processor, memory, network, disk and battery, and what is using them', size: { w: 4, h: 4 }, desktop: true, view: lazy(() => import('./system')) },
   media: { shelf: 'Music and video', name: 'Now playing', icon: 'music', about: 'What is on, with its cover, controls and lyrics', size: { w: 4, h: 3 }, view: lazy(() => import('./player')) },
   deck: { shelf: 'Handy', name: 'Shortcuts deck', icon: 'layout-grid', about: 'Your buttons and macros', size: { w: 4, h: 4 }, view: Deck },
   signals: { shelf: 'Pharos', name: 'Signals', icon: 'bell', about: 'The notification list, always open', size: { w: 4, h: 6 }, view: Signals },

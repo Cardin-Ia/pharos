@@ -50,7 +50,17 @@ try {
   const used = await page.evaluate(async () => { const r = await window.pharos.tokens(); return r.ok ? r.data.buckets.reduce((a, b) => a + b.input + b.output + b.cacheRead + b.cacheWriteShort + b.cacheWriteLong, 0) : r.error })
   check('the token total is the one worked out by hand', used === 1012750, String(used))
   const stats = await page.evaluate(() => window.pharos.stats())
-  check('computer figures are there', stats.ok && stats.data.memTotal > 0)
+  check('computer figures are there', stats.ok && stats.data.memTotal > 0 && stats.data.memUsed > 0 && stats.data.memUsed < stats.data.memTotal)
+  await page.waitForTimeout(2500)
+  const later = await page.evaluate(() => window.pharos.stats())
+  // A test computer without a real network card has no speed to tell.
+  check('each core and the network are measured', later.ok && later.data.cores.length > 0 && later.data.cores.every((c) => c >= 0 && c <= 1) && (process.platform === 'linux' || (later.data.net?.down >= 0 && later.data.net?.up >= 0)), JSON.stringify(later.data?.net))
+  const running = await page.evaluate(() => window.pharos.running())
+  check('what is running is known, and Pharos is in it', running.ok && running.data.length > 3 && running.data.every((r) => r.name && r.mem >= 0 && r.cpu >= 0 && r.cpu <= 1) && running.data.some((r) => /electron|pharos/i.test(r.name)), running.ok ? running.data.slice(0, 5).map((r) => `${r.name} ${(r.cpu * 100).toFixed(1)}%`).join(', ') : running.error)
+  if (process.platform !== 'linux') {
+    const player = await page.evaluate(() => window.pharos.media.read())
+    check('the music player of the computer answers', player.ok, JSON.stringify(player).slice(0, 300))
+  }
 
   // The system dialogs are answered here, and what they would have shown is kept.
   const answer = (n) => app.evaluate(({ dialog }, n) => { globalThis.shown ??= []; dialog.showMessageBox = async (...a) => { globalThis.shown.push(a.at(-1)); return { response: n } } }, n)

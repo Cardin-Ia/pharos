@@ -95,7 +95,9 @@ export function refresh(k: FeedName, force = false): Promise<void> {
     const at = Date.now()
     setFeed(k, (r.ok ? { data: r.data, error: null, note: r.note ?? null, busy: false, at, okAt: at } : { error: r.error, busy: false, at, ...(r.error === '' && { data: null, note: null }) }) as Partial<LiveState[typeof k]>)
     if (k === 'stats' && r.ok) {
-      useLive.setState((s) => ({ history: { cpu: [...s.history.cpu, r.data.cpu].slice(-60), mem: [...s.history.mem, r.data.memUsed / r.data.memTotal].slice(-60) } }))
+      const d = r.data
+      const on = (all: number[], v: number | undefined) => (v === undefined ? all : [...all, v].slice(-60))
+      useLive.setState(({ history: h }) => ({ history: { cpu: on(h.cpu, d.cpu), mem: on(h.mem, d.memUsed / d.memTotal), down: on(h.down, d.net?.down), up: on(h.up, d.net?.up) } }))
     }
   })()
   busy.set(k, { run, done })

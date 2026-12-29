@@ -18,6 +18,10 @@
 [data-look='flag'] .w-focus .fill { stroke: #ffd400; }
 [data-look='flag'] .w-focus .btn.main { background: #ffd400; color: #0a0a0a; }
 [data-look='flag'] .w-media .icon-btn.main { background: #ffd400; color: #0a0a0a; }
+[data-look='flag'] .w-media { --accent-ink: #0a0a0a; }
+[data-look='flag'] .w-media .p-far i, [data-look='flag'] .w-media .drawn[data-kind='0'] rect { background: #ffd400; fill: #ffd400; }
+[data-look='flag'] .w-media .drawn[data-kind='1'] path { stroke: #ffd400; }
+[data-look='flag'] .w-media .drawn[data-kind='1'] :is(.ray, circle) { fill: #ffd400; }
 [data-look='flag'] .w-media .disc { background: radial-gradient(circle, #ffd400 0 17%, #fff 17.5% 20%, transparent 20.5%), repeating-radial-gradient(circle, #14181b 0 2px, #20262a 3px 4px); }
 [data-look='flag'] :is(.btn, .segmented, .segmented button, .switch, .switch i, .menu, .profile, .ask-bar, .ask-bar kbd, .count, .sig, .glyph, .note, .top .icon-btn, .edit-bar, .phone-bar, .tick, .toasts p, .demo-label, .demo-label button) { border-radius: 0; }
 [data-look='flag'] .btn:not(.link) { box-shadow: inset 0 0 0 2px var(--line); text-transform: uppercase; font-weight: 800; letter-spacing: 0; }

@@ -191,6 +191,7 @@ function start() {
     tokens: () => parts.tokens(),
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
+    running: () => parts.running(),
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),
