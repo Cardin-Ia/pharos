@@ -1,0 +1,137 @@
+import { create } from 'zustand'
+import { findAction, halfOf, mustConfirm } from '../core/actions'
+import type { Slot } from '../core/types'
+import { describeWeather } from '../core/weather'
+import type { Board, Doing, Hub, Key, Verb } from '../link/words'
+import { caps, platform } from '../platform'
+import { useData } from '../store/data'
+import { isTrusted, useDeck } from '../store/deck'
+import { useKeys, useSystem } from '../store/keys'
+import { useLinks, useBrought } from '../store/links'
+import { useLive } from '../store/live'
+import { useNotifs } from '../store/notifs'
+import { usePhone } from '../store/phone'
+import { useRules } from '../store/rules'
+import { settings, useSettings } from '../store/settings'
+import { useLayout } from '../store/layout'
+import { toast } from '../store/ui'
+import { findTheme } from '../theme/themes'
+import { alsoDated, alsoOn } from './everyday'
+import { refresh } from './feeds'
+import { frontPage, keyNow } from './keys'
+import { runAction, slideAction } from './run'
+
+/** What became of a press from a paired device, for a moment. The device shows it on the key. */
+const useDoing = create<Record<string, Doing>>(() => ({}))
+
+/** The boards with only what was shared: the look of each button and its id. Never what it does. */
+function sharedDeck(): Hub['deck'] {
+  const deck = useDeck.getState()
+  const boards = new Map<string, Board>()
+  const keyOf = (s: Slot, seen: string[]): Key | null => {
+    if (s.kind === 'folder') return take(s.board, seen) ? { id: s.id, kind: 'folder', label: s.label, icon: s.icon, color: s.color, to: s.board } : null
+    const a = s.action
+    if (!a.phone || !isTrusted(a)) return null
+    return { id: a.id, kind: a.slide ? 'slider' : a.shows ? 'switch' : 'button', label: a.label, icon: a.icon, color: a.color }
+  }
+  const take = (id: string, seen: string[] = []): boolean => {
+    const b = deck.boards[id]
+    if (!b || seen.includes(id)) return false
+    const keys = b.slots.flatMap((s) => keyOf(s, [...seen, id]) ?? [])
+    if (keys.length) boards.set(id, { id, name: b.name, ...(b.parent && { parent: b.parent }), keys })
+    return keys.length > 0
+  }
+  return { pages: deck.pages.filter((p) => take(p)), boards: [...boards.values()] }
+}
+
+const allDates = (now: number): Hub['dates'] => {
+  const mine = useLive.getState().calendar.data?.events ?? []
+  const today = new Date(now).setHours(0, 0, 0, 0)
+  return [
+    ...[...mine, ...alsoOn(mine)].filter((e) => e.end > now).map((e) => ({ id: `${e.uid}:${e.start}`, title: e.title, at: e.start, end: e.end, kind: 'event' as const, ...(e.allDay && { allDay: true }), ...(e.location && { where: e.location }) })),
+    ...useData.getState().deadlines.filter((d) => !d.doneAt || d.doneAt > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, ...(d.doneAt && { done: true }) })),
+    ...alsoDated().filter((d) => d.at > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const })),
+  ].sort((a, b) => a.at - b.at).slice(0, 60)
+}
+
+export function hubNow(now = Date.now()): Hub {
+  const s = settings()
+  const d = useData.getState()
+  const t = findTheme(s.theme, s.customThemes)
+  const c = t.colors
+  const m = useLive.getState().media.data
+  const w = useLive.getState().weather.data
+  const today = new Date(now).setHours(0, 0, 0, 0)
+  const deck = sharedDeck()
+  const doing = useDoing.getState()
+  const keys = Object.fromEntries(deck.boards.flatMap((b) => b.keys).flatMap((k) => {
+    const a = k.kind === 'folder' ? null : findAction(useDeck.getState(), k.id)
+    const is = a && { ...keyNow(a), ...(doing[k.id] && { doing: doing[k.id]! }) }
+    return is && Object.keys(is).length ? [[k.id, is]] : []
+  }))
+  return {
+    look: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent, dark: t.dark, time24: s.clock24 },
+    deck, front: frontPage(useDeck.getState(), useSystem.getState().front), keys,
+    tasks: [...d.tasks.filter((x) => !x.done), ...d.tasks.filter((x) => x.done && (x.doneAt ?? 0) >= today)].slice(0, 100).map((x) => ({ id: x.id, title: x.title, done: x.done, ...(x.due && { due: x.due }), ...(x.dueDay && { dueDay: true }) })),
+    dates: allDates(now),
+    reminders: d.reminders.filter((r) => !r.firedAt).slice(0, 40).map((r) => ({ id: r.id, title: r.title, at: r.at })),
+    notes: d.notes.slice(0, 20).map((n) => ({ id: n.id, text: n.text })),
+    timer: d.timer && { label: d.timer.label ?? '', total: d.timer.total, ...(d.timer.endsAt ? { endsAt: d.timer.endsAt } : { left: d.timer.left ?? 0 }) },
+    signals: useNotifs.getState().list.filter((n) => !n.dismissedAt && !n.snoozedUntil).slice(0, 40).map((n) => ({ id: n.id, title: n.title, source: n.source, ts: n.ts, read: n.read, ...(n.body && { body: n.body }), ...(n.priority === 'urgent' && { urgent: true }) })),
+    playing: m ? { title: m.title, artist: m.artist, app: m.app, playing: m.playing } : null,
+    weather: w && s.place ? { place: s.place.name, temp: `${Math.round(s.celsius ? w.now.temp : w.now.temp * 1.8 + 32)}°`, ...describeWeather(w.now.code) } : null,
+    pages: usePhone.getState().pages,
+  }
+}
+
+async function press(id: string) {
+  const a = findAction(useDeck.getState(), id)
+  // One that is still running, or waiting for a yes, is not started a second time.
+  if (!a || useDoing.getState()[id] === 'busy' || useDoing.getState()[id] === 'asks') return
+  const say = (d?: Doing) => useDoing.setState((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== id)), ...(d && { [id]: d }) }), true)
+  say(mustConfirm({ ...a, steps: halfOf(a, a.off && keyNow(a)?.on ? 'off' : undefined) }) ? 'asks' : 'busy')
+  const ok = await runAction(id, 'phone').catch(() => false)
+  say(ok ? 'ok' : 'no')
+  setTimeout(() => say(), 1500)
+}
+
+/** What a paired device may do besides pressing. Each of these is something the person could do here with one tap. */
+export function obey(v: Verb) {
+  const d = useData.getState()
+  switch (v.do) {
+    case 'press': void press(v.id); return
+    case 'slide': slideAction(v.id, v.value, 'phone'); return
+    case 'task': d.addTask(v.text); return
+    case 'tick': {
+      const t = d.tasks.find((x) => x.id === v.id)
+      if (t) { if (t.done !== v.done) d.toggleTask(t.id) } else if (d.deadlines.some((x) => x.id === v.id && !!x.doneAt !== v.done)) d.toggleDeadline(v.id)
+      return
+    }
+    case 'note': d.addNote(v.text); return
+    case 'remind': d.addReminder({ title: v.text, at: v.at, priority: 'high' }); return
+    case 'timer': d.startTimer(v.minutes, 'work'); return
+    case 'stop': d.stopTimer(); return
+    case 'pause': d.pauseTimer(); return
+    case 'resume': d.resumeTimer(); return
+    case 'done': useNotifs.getState().dismiss([v.id]); return
+    case 'later': useNotifs.getState().snooze(v.id, Date.now() + v.minutes * 60e3); return
+    case 'read': useNotifs.getState().read(useNotifs.getState().list.filter((n) => !n.read).map((n) => n.id)); return
+    case 'media': void platform.media.send(v.cmd).then(() => refresh('media', true)); return
+    case 'pages': usePhone.setState({ pages: v.pages }); return
+  }
+}
+
+/** Runs where the engine runs. Tells paired devices what changed, and does what they ask. */
+export function servePhones() {
+  platform.on('press', (id) => void press(id))
+  platform.on('verb', obey)
+  platform.on('joined', (name) => toast(`${name} is paired. You can remove it in Settings, under Phone.`, 'good'))
+  if (!caps.phone) return
+  let soon: ReturnType<typeof setTimeout> | null = null
+  const tell = () => { soon ??= setTimeout(() => { soon = null; platform.phone.publish(hubNow()) }, 100) }
+  for (const store of [useDeck, useSettings, useData, useNotifs, useLive, useKeys, useSystem, useDoing, useRules, useLayout, useLinks, useBrought, usePhone]) (store.subscribe as (f: () => void) => void)(tell)
+  tell()
+  // Dates pass by themselves.
+  setInterval(tell, 60e3)
+  setInterval(() => { if (useSystem.getState().phones) { void refresh('calendar'); void refresh('weather'); if (caps.nowPlaying) void refresh('media') } }, 5000)
+}

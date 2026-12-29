@@ -1,16 +1,21 @@
-import { describeStep, findAction, fingerprint, isPrivileged, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
+import { describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop } from '../core/actions'
 import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
 import type { Action, Step } from '../core/types'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
 import { isTrusted, useDeck, withSlot } from '../store/deck'
+import { useKeys, useSystem } from '../store/keys'
 import { useLayout } from '../store/layout'
 import { notify } from '../store/notifs'
 import { quietNow } from '../core/notify'
 import { transact, uid } from '../store/persist'
+import { useRules } from '../store/rules'
 import { settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
+import { refresh } from './feeds'
+import { keyNow, setVolume } from './keys'
+import { recordRun } from './recorder'
 
 export function setMode(mode: ReturnType<typeof settings>['mode']): boolean {
   if (mode === 'tray' && !caps.tray) { toast('Hiding in the tray needs the desktop app.'); return false }
@@ -68,6 +73,20 @@ async function local(s: Step, how: { own?: true; rule?: true }): Promise<void> {
       return
     }
     case 'wait': await new Promise((r) => setTimeout(r, s.ms)); return
+    case 'stop': useData.getState().stopTimer(); return
+    case 'media': await platform.media.send(s.cmd); void refresh('media', true); return
+    case 'volume': await setVolume({ value: s.to / 100 }); return
+    case 'mute': await setVolume({ muted: s.value === 'toggle' ? !(await setVolume()).muted : s.value === 'on' }); return
+    case 'rule': {
+      const { rules, turn } = useRules.getState()
+      const r = rules.find((x) => x.id === s.rule) ?? rules.find((x) => x.name.toLowerCase() === s.rule.toLowerCase())
+      if (!r) throw new Error('That rule is gone.')
+      const on = s.value === 'toggle' ? !r.on : s.value === 'on'
+      turn(r.id, on)
+      toast(`${r.name || 'The rule'} is ${on ? 'on' : 'off'}`)
+      return
+    }
+    case 'copy': try { await navigator.clipboard.writeText(s.text) } catch { throw new Error('This browser did not let Pharos copy that.') } return
     case 'request': { const r = await platform.request(s); if (!r.ok) throw new Error(r.error); return }
     default: throw new Error('This step needs the desktop app.')
   }
@@ -82,43 +101,80 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
   if ((from === 'phone' && !a.phone) || (from === 'hotkey' && !a.hotkey)) return false
-  if (!a.steps.length) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
+  if (a.slide) { toast('This is a slider. Move it on the deck.'); return false }
+  // A switch that is on does its other half, when it has one.
+  const was = a.shows && keyNow(a)
+  const half = a.off && was?.on ? 'off' : undefined
+  const steps = halfOf(a, half)
+  if (!steps.length) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
   if (needsDesktop(a) && !caps.commands) { toast(`"${a.label}" needs the desktop app.`); return false }
   if (!isTrusted(a)) {
     if (from === 'phone' || from === 'rule') return false
     ui({ sheet: 'review' })
     return false
   }
-  const native = caps.commands && needsApproval(a)
-  if (mustConfirm(a) && !native) {
-    const ok = await confirmBox({ title: `Run "${a.label}"?`, body: 'This one asks first every time.', code: a.steps.map(describeStep).join('\n'), yes: 'Run it', danger: true })
+  const native = caps.commands && steps.some(isPrivileged)
+  if (mustConfirm({ ...a, steps }) && !native) {
+    // The question has to be in sight, also when the press came from a phone.
+    if (from === 'phone' || from === 'hotkey') platform.win('show')
+    const ok = await confirmBox({ title: `Run "${a.label}"?`, body: 'This one asks first every time.', code: steps.map(describeStep).join('\n'), yes: 'Run it', danger: true })
     if (!ok) return false
   }
   let run = ''
   if (native) {
     // The desktop side keeps its own copy of approved steps and asks about destructive ones itself.
-    const r = await platform.deck.begin(a.id)
+    const r = await platform.deck.begin(a.id, half)
     if (!r.ok) { if (r.error) toast(r.error, 'bad'); return false }
     run = r.data
   }
-  for (const [i, s] of a.steps.entries()) {
-    // Deleted, changed or erased while a question was open or a step was running: it no longer has a yes.
-    if (!isTrusted(a)) return false
-    try {
-      if (caps.commands && isPrivileged(s)) {
-        const r = await platform.deck.runStep(run, i)
-        if (!r.ok) throw new Error(r.error)
-        if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
-      } else {
-        if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
-        await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true })
+  const done = recordRun(steps)
+  try {
+    for (const [i, s] of steps.entries()) {
+      // Deleted, changed or erased while a question was open or a step was running: it no longer has a yes.
+      if (!isTrusted(a)) return false
+      try {
+        if (caps.commands && isPrivileged(s)) {
+          const r = await platform.deck.runStep(run, i)
+          if (!r.ok) throw new Error(r.error)
+          if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
+        } else {
+          if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
+          await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true })
+        }
+      } catch (e) {
+        toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')
+        return false
       }
-    } catch (e) {
-      toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')
-      return false
     }
-  }
+  } finally { done() }
+  if (a.shows?.of === 'last') useKeys.getState().press(a.id, !was?.on)
   return true
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+/** Moves a slider. A phone sends where it is while it moves, so a timer waits until the finger rests. */
+export function slideAction(id: string, value: number, from: 'deck' | 'phone' = 'deck'): boolean {
+  const a = findAction(useDeck.getState(), id)
+  if (!a?.slide || !(value >= 0 && value <= 1) || (from === 'phone' && !a.phone) || !isTrusted(a)) return false
+  const s = settings()
+  switch (a.slide) {
+    case 'volume':
+      if (!caps.system) return false
+      void setVolume({ value }).catch((e: Error) => toast(e.message, 'bad'))
+      return true
+    case 'sounds': s.set({ sound: { on: value > 0, volume: value || s.sound.volume } }); return true
+    case 'dim': s.set({ backgroundDim: Math.round(value * 100) / 100 }); return true
+    case 'timer':
+      useSystem.setState({ sliding: value })
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        useSystem.setState({ sliding: null })
+        const d = useData.getState()
+        const m = slideMinutes(value)
+        if (m) d.startTimer(m, 'work', a.label); else d.stopTimer()
+      }, 500)
+      return true
+  }
 }
 
 /**

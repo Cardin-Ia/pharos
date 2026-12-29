@@ -14,7 +14,7 @@ const button = { id: 'desk', kind: 'button', label: 'Work', icon: 'zap', color: 
 const secret = { steps: [{ type: 'command', command: 'private' }], path: '/home/private' }
 const deck = (...keys: unknown[]) => ({ deck: { pages: ['home'], boards: [{ id: 'home', name: 'Home', keys }] } })
 /** Stands in for the computer's key store: whatever goes through it can no longer be read as it was. */
-const vault = { available: () => true, encrypt: (t: string) => Buffer.from(t).map((b) => b ^ 0x5a), decrypt: (b: Buffer) => Buffer.from(b.map((x) => x ^ 0x5a)).toString() }
+const vault = { available: () => true, encrypt: (t: string) => Buffer.from(Buffer.from(t).map((b) => b ^ 0x5a)), decrypt: (b: Buffer) => Buffer.from(b.map((x) => x ^ 0x5a)).toString() }
 interface Device { id: string; key: Uint8Array }
 interface Session { s: string; up: Uint8Array; down: Uint8Array; n: number }
 const stop: (() => Promise<void>)[] = []

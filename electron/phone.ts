@@ -5,7 +5,7 @@ import { isIPv4, type AddressInfo, type Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { Once, openAnswer, openAsked, pairAnswer, seal, streamKey, toBytes, toText, unseal, type By } from '../src/link/crypto'
 import { cleanHub, cleanVerb, PARTS, type Hub, type Part, type Verb } from '../src/link/words'
-import type { PhoneInfo, Platform } from '../src/platform/types'
+import type { Platform } from '../src/platform/types'
 
 type Kind = 'phone' | 'web'
 interface Device { id: string; name: string; kind: Kind; lastSeen: number; key: Uint8Array }

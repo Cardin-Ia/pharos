@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Action } from '../core/types'
+import type { Action, Step } from '../core/types'
 import { hear, say } from '../platform/channel'
 
 export type Sheet = 'none' | 'numbers' | 'rules' | 'signals' | 'settings' | 'themes' | 'widgets' | 'tokens' | 'review' | 'brief'
@@ -15,7 +15,7 @@ interface Ui {
   ask: Ask | null
   askText: AskText | null
   toasts: Toast[]
-  editSlot: { board: string; id: string | null; action?: Action } | null
+  editSlot: { board: string; id: string | null; action?: Action; /** What was recorded, for a new button. */ steps?: Step[] } | null
   /** The widget whose settings are open. */
   editWidget: { page: string; id: string } | null
   /** The connection that is being set up or looked at. */

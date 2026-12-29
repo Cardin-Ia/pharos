@@ -57,8 +57,21 @@ export type Step =
   | { type: 'dnd'; value: 'on' | 'off' | 'toggle' }
   | { type: 'profile'; profile: string }
   | { type: 'wait'; ms: number }
+  | { type: 'stop' }
+  | { type: 'media'; cmd: 'toggle' | 'next' | 'previous' }
+  | { type: 'volume'; to: number }
+  | { type: 'mute'; value: 'on' | 'off' | 'toggle' }
+  | { type: 'rule'; rule: string; value: 'on' | 'off' | 'toggle' }
+  | { type: 'copy'; text: string }
 
 export type StepType = Step['type']
+
+/** What a switch goes by. All but `last` are read from the app or the computer. `last` only knows what was pressed last. */
+export type Shows =
+  | { of: 'last' | 'dnd' | 'timer' | 'playing' | 'muted' }
+  | { of: 'theme' | 'profile' | 'rule' | 'link'; id: string }
+/** What a slider moves: the computer's volume, the sounds of Pharos, how dark the background is, or a timer. */
+export type SlideOf = 'volume' | 'sounds' | 'dim' | 'timer'
 
 export interface Action {
   id: string
@@ -71,6 +84,12 @@ export interface Action {
   hotkey?: string
   /** Shown on paired phones. */
   phone?: boolean
+  /** Makes it a switch, which shows how something is right now. */
+  shows?: Shows
+  /** What a switch does when it is on. Without this it always does the same. */
+  off?: Step[]
+  /** Makes it a slider. It has no steps then. */
+  slide?: SlideOf
 }
 
 export interface FolderSlot {
@@ -92,6 +111,8 @@ export interface Board {
   id: string
   name: string
   parent?: string
+  /** The apps this page goes with. It comes up by itself when one of them comes to the front. */
+  apps?: string[]
   slots: Slot[]
 }
 

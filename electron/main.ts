@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from 'electron'
+import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from 'electron'
 import { fetchGitHub } from '../src/core/github'
 import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
@@ -80,7 +80,7 @@ function start() {
 
   const deck = createDeckRegistry({
     store: jsonFile<Action[]>(data('approvals.json'), []),
-    execute: createExecutor({ os: process.platform, openPath: (p) => shell.openPath(p), request }),
+    execute: createExecutor({ os: process.platform, openPath: (p) => shell.openPath(p), request, copy: (t) => clipboard.writeText(t) }),
     async dialog(kind, detail) {
       const box: Electron.MessageBoxOptions = {
         type: 'warning', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1,

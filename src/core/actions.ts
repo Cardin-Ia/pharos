@@ -1,16 +1,28 @@
-import { stripHeaders } from './secrets'
-import type { Action, Deck, Slot, Step, StepType } from './types'
+import { stepsOf, stripHeaders } from './secrets'
+import type { Action, Deck, Shows, Slot, SlideOf, Step, StepType } from './types'
 
 /** Steps the operating system or network carries out. These need approval in the desktop app. */
-export const PRIVILEGED: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script', 'request'])
+export const PRIVILEGED: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script', 'request', 'copy'])
 /** Steps a browser tab cannot do at all. */
-export const DESKTOP_ONLY: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script'])
+export const DESKTOP_ONLY: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script', 'media', 'volume', 'mute'])
 
+export { stepsOf }
 export const isPrivileged = (s: Step) => PRIVILEGED.has(s.type)
 /** Steps for the computer itself and the tray need the desktop app. Everything else runs in a browser too, several in a row included. */
 export const stepNeedsDesktop = (s: Step) => DESKTOP_ONLY.has(s.type) || (s.type === 'mode' && s.mode === 'tray')
-export const needsDesktop = (a: Pick<Action, 'steps'>) => a.steps.some(stepNeedsDesktop)
-export const needsApproval = (a: Action) => a.steps.some(isPrivileged)
+export const needsDesktop = (a: Pick<Action, 'steps' | 'off' | 'slide'>) => a.slide === 'volume' || stepsOf(a).some(stepNeedsDesktop)
+export const needsApproval = (a: Pick<Action, 'steps' | 'off'>) => stepsOf(a).some(isPrivileged)
+/** The steps of one half of a switch, or all there are. */
+export const halfOf = (a: Pick<Action, 'steps' | 'off'>, half?: 'off') => (half === 'off' ? (a.off ?? []) : a.steps)
+/** What an approval, a phone and the screen call it. */
+export const SLIDES: Record<SlideOf, { name: string; text(v: number): string }> = {
+  volume: { name: "The computer's volume", text: (v) => `${Math.round(v * 100)} %` },
+  sounds: { name: 'The sounds of Pharos', text: (v) => `${Math.round(v * 100)} %` },
+  dim: { name: 'How dark the background is', text: (v) => `${Math.round(v * 100)} %` },
+  timer: { name: 'A timer of up to two hours', text: (v) => (slideMinutes(v) ? `${slideMinutes(v)} min` : 'Off') },
+}
+/** Two hours from end to end, in steps of five minutes. */
+export const slideMinutes = (v: number) => Math.round(v * 24) * 5
 
 const DESTRUCTIVE = [
   /\brm\s+(-\w+\s+)*[^\s]/i, /\brmdir\b/i, /\bdel(ete)?\b/i, /\berase\b/i, /\bformat\b/i, /\bmkfs/i, /\bdd\s+if=/i,
@@ -67,13 +79,21 @@ export function describeStep(s: Step): string {
     case 'dnd': return s.value === 'toggle' ? 'Toggle do not disturb' : `Turn do not disturb ${s.value}`
     case 'profile': return `Switch layout to ${s.profile}`
     case 'wait': return `Wait ${s.ms} ms`
+    case 'stop': return 'Stop the timer'
+    case 'media': return s.cmd === 'toggle' ? 'Play or pause the music' : s.cmd === 'next' ? 'Next song' : 'Previous song'
+    case 'volume': return `Set the volume to ${s.to} %`
+    case 'mute': return s.value === 'toggle' ? 'Mute or unmute the sound' : s.value === 'on' ? 'Mute the sound' : 'Unmute the sound'
+    case 'rule': return s.value === 'toggle' ? `Switch a rule on or off: ${s.rule}` : `Switch ${s.value} a rule: ${s.rule}`
+    case 'copy': return `Copy this text: ${s.text}`
   }
 }
 
 /** Two actions with the same fingerprint do the same thing and can be set off the same ways. Labels and colors do not count. */
 export function fingerprint(a: Action): string {
-  const norm = a.steps.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && v !== '').sort(([x], [y]) => (x < y ? -1 : 1))))
-  const text = JSON.stringify([a.id, norm, a.confirm ?? null, a.hotkey ?? null, !!a.phone])
+  const norm = (all: object[]) => all.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && v !== '').sort(([x], [y]) => (x < y ? -1 : 1))))
+  // Only a switch or a slider adds to it, so a plain button that was allowed before stays allowed.
+  const more = a.shows || a.off || a.slide ? [norm([a.shows ?? {}]), norm(a.off ?? []), !!a.off, a.slide ?? null] : []
+  const text = JSON.stringify([a.id, norm(a.steps), a.confirm ?? null, a.hotkey ?? null, !!a.phone, ...more])
   let h1 = 0xdeadbeef
   let h2 = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {
@@ -127,6 +147,21 @@ export function cleanStep(x: unknown): Step | null {
     case 'dnd': return s.value === 'on' || s.value === 'off' || s.value === 'toggle' ? { type: 'dnd', value: s.value } : null
     case 'profile': { const profile = str(s.profile, 60); return profile ? { type: 'profile', profile } : null }
     case 'wait': return typeof s.ms === 'number' && s.ms >= 0 && s.ms <= 600000 ? { type: 'wait', ms: s.ms } : null
+    case 'stop': return { type: 'stop' }
+    case 'media': return s.cmd === 'toggle' || s.cmd === 'next' || s.cmd === 'previous' ? { type: 'media', cmd: s.cmd } : null
+    case 'volume': return typeof s.to === 'number' && s.to >= 0 && s.to <= 100 ? { type: 'volume', to: Math.round(s.to) } : null
+    case 'mute': return s.value === 'on' || s.value === 'off' || s.value === 'toggle' ? { type: 'mute', value: s.value } : null
+    case 'rule': { const rule = str(s.rule, 80); return rule && (s.value === 'on' || s.value === 'off' || s.value === 'toggle') ? { type: 'rule', rule, value: s.value } : null }
+    case 'copy': { const text = str(s.text, 4000); return text ? { type: 'copy', text } : null }
+    default: return null
+  }
+}
+
+function cleanShows(v: unknown): Shows | null {
+  const s = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  switch (s.of) {
+    case 'last': case 'dnd': case 'timer': case 'playing': case 'muted': return { of: s.of }
+    case 'theme': case 'profile': case 'rule': case 'link': { const id = str(s.id, 80); return id ? { of: s.of, id } : null }
     default: return null
   }
 }
@@ -146,7 +181,10 @@ export function cleanAction(x: unknown): Action | null {
   const id = str(a.id, 80)
   const steps = Array.isArray(a.steps) ? a.steps.map(cleanStep) : []
   // A button is taken whole or not at all. Half a macro can do something nobody wrote.
-  if (!id || steps.length > MAX_STEPS || steps.some((s) => !s)) return null
+  const off = a.off === undefined ? undefined : Array.isArray(a.off) ? a.off.map(cleanStep) : [null]
+  const shows = a.shows === undefined ? undefined : cleanShows(a.shows)
+  if (!id || steps.length > MAX_STEPS || steps.some((s) => !s) || (off && (off.length > MAX_STEPS || off.some((s) => !s))) || shows === null) return null
+  if (a.slide !== undefined && (typeof a.slide !== 'string' || !Object.hasOwn(SLIDES, a.slide) || steps.length || off || shows)) return null
   return {
     id,
     label: str(a.label, 40) ?? 'Untitled',
@@ -156,6 +194,7 @@ export function cleanAction(x: unknown): Action | null {
     confirm: typeof a.confirm === 'boolean' ? a.confirm : undefined,
     hotkey: opt(a.hotkey, 60),
     phone: a.phone === true || undefined,
+    ...(shows && { shows }), ...(off && { off: off as Step[] }), ...(a.slide !== undefined && { slide: a.slide as SlideOf }),
   }
 }
 
@@ -179,7 +218,8 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
     if (!raw || !Array.isArray(raw.slots)) return null
     seen.add(old)
     const me = id()
-    const board = { id: me, name: str(raw.name, 40) ?? 'Page', parent, slots: [] as Slot[] }
+    const apps = Array.isArray(raw.apps) ? raw.apps.slice(0, 20).flatMap((n: unknown) => str(n, 80) ?? []) : []
+    const board = { id: me, name: str(raw.name, 40) ?? 'Page', parent, ...(apps.length && { apps }), slots: [] as Slot[] }
     boards[me] = board
     skipped += Math.max(0, raw.slots.length - 60)
     for (const s of raw.slots.slice(0, 60)) {
@@ -187,8 +227,8 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
         const a = cleanAction(s.action)
         if (!a) { skipped++; continue }
         // A key written out in a file is not taken over. It belongs in the key store, typed in by the person.
-        const steps = a.steps.map((q) => { if (q.type !== 'request' || !q.headers) return q; const h = stripHeaders(q.headers); keys += h.removed; return { ...q, headers: h.text } })
-        const action: Action = { ...a, steps, id: id(), confirm: a.confirm || undefined, hotkey: undefined, phone: undefined }
+        const strip = (q: Step): Step => { if (q.type !== 'request' || !q.headers) return q; const h = stripHeaders(q.headers); keys += h.removed; return { ...q, headers: h.text } }
+        const action: Action = { ...a, steps: a.steps.map(strip), ...(a.off && { off: a.off.map(strip) }), id: id(), confirm: a.confirm || undefined, hotkey: undefined, phone: undefined }
         // A rule cannot tell two buttons with the same old id apart.
         buttons.set(a.id, buttons.has(a.id) ? null : action.id)
         board.slots.push({ kind: 'action', id: action.id, action })

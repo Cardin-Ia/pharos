@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { cleanAction, describeStep, fingerprint, isPrivileged, MAX_STEPS, mustConfirm, needsApproval } from '../src/core/actions'
+import { cleanAction, describeStep, fingerprint, halfOf, isPrivileged, MAX_STEPS, mustConfirm, needsApproval } from '../src/core/actions'
 import type { Action, Step } from '../src/core/types'
 import type { Platform, Result } from '../src/platform/types'
 
@@ -17,6 +17,7 @@ interface Dependencies {
 
 interface Run {
   action: Action
+  steps: Step[]
   next: number
   busy: boolean
   expires: number
@@ -24,13 +25,13 @@ interface Run {
 
 /** Counted from the start of a run. The macro's own waits and the time its steps take come on top. */
 const lifetime = 5 * 60_000
-const waits = (a: Action) => a.steps.reduce((sum, s) => sum + (s.type === 'wait' ? s.ms : 0), 0)
+const waits = (steps: Step[]) => steps.reduce((sum, s) => sum + (s.type === 'wait' ? s.ms : 0), 0)
 const denied = (error: string): Result<string> => ({ ok: false, error })
 
 function snapshot(input: Action): Action | null {
-  if (!Array.isArray(input?.steps) || input.steps.length > MAX_STEPS) return null
+  if (!Array.isArray(input?.steps) || input.steps.length > MAX_STEPS || (Array.isArray(input.off) && input.off.length > MAX_STEPS)) return null
   // Rebuild the array so holes become invalid steps and input cannot shadow Array.map.
-  const action = cleanAction({ ...input, steps: [...input.steps] })
+  const action = cleanAction({ ...input, steps: [...input.steps], ...(Array.isArray(input.off) && { off: [...input.off] }) })
   return action && needsApproval(action) ? action : null
 }
 
@@ -45,7 +46,7 @@ function unique(actions: readonly Action[]) {
 // Fingerprints are for the UI. Compare the actual steps and permissions here.
 function matches(a: Action, b: Action | null | undefined) {
   return b && a.id === b.id && a.phone === b.phone && a.hotkey === b.hotkey &&
-    a.confirm === b.confirm && isDeepStrictEqual(a.steps, b.steps)
+    a.confirm === b.confirm && isDeepStrictEqual([a.steps, a.off, a.shows, a.slide], [b.steps, b.off, b.shows, b.slide])
 }
 
 function allowed(a: Action, source: DeckSource) {
@@ -55,14 +56,19 @@ function allowed(a: Action, source: DeckSource) {
   return source.kind === 'hotkey' && !!a.hotkey && source.keys === a.hotkey
 }
 
-function details(a: Action) {
+/** The whole button when it is allowed, or only the half that is about to run. */
+function details(a: Action, half?: 'on' | 'off') {
+  const list = (steps: Step[]) => steps.map((s, i) => `${i + 1}. ${describeStep(s)}`)
+  const both = a.off && !half
   return [
     JSON.stringify(a.label),
     `Paired phones: ${a.phone ? 'yes' : 'no'}`,
     `Hotkey: ${a.hotkey ? JSON.stringify(a.hotkey) : 'none'}`,
-    `Ask on every run: ${mustConfirm(a) ? 'yes' : 'no'}`,
+    `Ask on every run: ${mustConfirm(a) || (a.off && mustConfirm({ ...a, steps: a.off })) ? 'yes' : 'no'}`,
     '',
-    ...a.steps.map((s, i) => `${i + 1}. ${describeStep(s)}`),
+    ...(both ? ['When it is switched on:'] : []),
+    ...list(half === 'off' ? a.off! : a.steps),
+    ...(both ? ['', 'When it is switched off:', ...list(a.off!)] : []),
   ].join('\n').replace(/[\p{Bidi_Control}\r]/gu, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'))
 }
 
@@ -96,8 +102,8 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     ready = true
   }
 
-  async function ask(kind: 'approve' | 'run', a: Action) {
-    try { return (await dialog(kind, details(a))) === true } catch { return false }
+  async function ask(kind: 'approve' | 'run', a: Action, half?: 'on' | 'off') {
+    try { return (await dialog(kind, details(a, half))) === true } catch { return false }
   }
 
   async function approve(input: Action): Promise<boolean> {
@@ -130,18 +136,21 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     return Object.fromEntries([...approved].map(([id, a]) => [id, fingerprint(a)]))
   }
 
-  async function begin(id: string, source: DeckSource = 'local'): Promise<Result<string>> {
+  async function begin(id: string, source: DeckSource = 'local', half?: 'off'): Promise<Result<string>> {
     if (!ready) return denied('The saved deck is still loading.')
     const a = approved.get(id)
     if (!a || !allowed(a, source)) return denied('This button needs approval.')
-    if (mustConfirm(a) && !await ask('run', a)) return denied('')
+    if (half && !a.off) return denied('This button has only one half.')
+    const steps = halfOf(a, half)
+    if (!steps.some(isPrivileged)) return denied('Nothing here is for the desktop side.')
+    if (mustConfirm({ ...a, steps }) && !await ask('run', a, half ?? 'on')) return denied('')
     if (approved.get(id) !== a) return denied('This button changed.')
 
     const time = now()
     for (const [token, run] of runs) if (!run.busy && run.expires <= time) runs.delete(token)
     if (runs.size >= 256) return denied('Too many buttons are running.')
     const token = randomUUID()
-    runs.set(token, { action: a, next: a.steps.findIndex(isPrivileged), busy: false, expires: time + lifetime + waits(a) })
+    runs.set(token, { action: a, steps, next: steps.findIndex(isPrivileged), busy: false, expires: time + lifetime + waits(steps) })
     return { ok: true, data: token }
   }
 
@@ -159,7 +168,7 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     // Reserve the step before yielding, including while the executor is still starting.
     run.busy = true
     const started = now()
-    const steps = run.action.steps
+    const { steps } = run
     try {
       const result = await execute({ ...steps[index] })
       if (runs.get(token) !== run) return denied('This run has ended.')
@@ -183,5 +192,5 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     ready = true
   }
 
-  return { approve, approvals, begin, runStep, sync, erase } satisfies Platform['deck'] & { sync: typeof sync; erase: typeof erase }
+  return { approve, approvals, begin, runStep, sync, erase } satisfies Omit<Platform['deck'], 'begin'> & { begin: typeof begin; sync: typeof sync; erase: typeof erase }
 }

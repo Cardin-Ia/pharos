@@ -8,6 +8,7 @@ interface Dependencies {
   os: NodeJS.Platform
   openPath(path: string): Promise<string>
   request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
+  copy(text: string): void
 }
 interface Launch { file: string; args: string[]; shell?: boolean; cwd?: string }
 
@@ -87,7 +88,7 @@ export const ownPath = (shell = process.env.SHELL || '/bin/zsh') => (asked ??= n
 }))
 
 /** Runs one approved step. Only the registry calls this, with its own stored copy. */
-export function createExecutor({ os, openPath, request }: Dependencies) {
+export function createExecutor({ os, openPath, request, copy }: Dependencies) {
   return async (s: Step): Promise<Result<string>> => {
     if (os === 'darwin' && (s.type === 'command' || s.type === 'script')) await ownPath()
     // PowerShell takes a while to start, and ends by itself as soon as the app is open.
@@ -100,6 +101,7 @@ export function createExecutor({ os, openPath, request }: Dependencies) {
         return launch({ file: s.command, args: [], shell: true, cwd: s.cwd }, !!s.showOutput)
       case 'script': return existsSync(s.path) ? launch(scriptLaunch(os, s.path, s.args), false) : bad(`There is no file ${s.path}.`)
       case 'request': return request(s)
+      case 'copy': copy(s.text); return good()
       default: return bad('That step does not run here.')
     }
   }
