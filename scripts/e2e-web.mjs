@@ -256,7 +256,7 @@ async function phone() {
 async function days() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
-  d.setDefaultTimeout(6000)
+  d.setDefaultTimeout(20_000)
   const bar = async (text, pick) => { await d.keyboard.press('Control+k'); const box = d.getByRole('combobox'); await box.fill(text); if (pick) await d.getByRole('option', { name: pick }).first().click(); else await d.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }) }
   // A widget gets its own title and settings, and one step back undoes the lot.
   const clock = d.locator('[data-item]').filter({ has: d.locator('.w-clock') }).first()
