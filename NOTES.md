@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T10:51:04Z
+Heartbeat: 2026-12-29T10:51:46Z
 Status: IN PROGRESS
 
 ## Exact next step
-Phase 0, item 1 (page scroll over widgets), on branch `phase-0`.
+Phase 0 on branches phase-0 (A: scroll, reminders, command bar, grid, buddy, dates, setup) and phase-0-media (helper: music toggle, calendar speed, lighthouse check).
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
