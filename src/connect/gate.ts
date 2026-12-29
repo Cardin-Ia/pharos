@@ -13,7 +13,11 @@ export function openKey(text: string | null | undefined): KeptKey | null {
 export const isNear = (host: string) => /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[::1\]|[\w-]+\.local)$/.test(host)
 const HOLE = /\{\{([a-zA-Z]\w{0,30})\}\}/g
 
-export interface Ready { url: string; method: 'GET' | 'POST'; headers: Record<string, string>; body?: string; /** A key is in the headers or the body, so it must not follow a redirect to somewhere else. */ strict: boolean }
+export interface Ready { url: string; method: 'GET' | 'POST'; headers: Record<string, string>; body?: string; /** A key is in the headers or the body, so it must not follow a redirect to somewhere else. */ strict: boolean; /** The keys in it, so they can be taken out of what comes back. */ used?: string[] }
+/** What is tried before it is kept has its keys under a name of its own, so a wrong one never takes the place of one that works. */
+export const trial = (link: string) => `${link}-try`
+/** Requests that change something somewhere else. None are open to connections, whoever asks. */
+export const mayAsk = (ask: Ask) => { if (ask?.method && ask.method !== 'GET') throw new Trouble('Connections only read. A request that changes something has to be a saved button.') }
 /**
  * Puts the keys in, right before a request goes out. A key only ever goes to the hosts it was saved for, over https unless
  * that host is on this network. Both the page and the desktop app go through here.
@@ -21,7 +25,7 @@ export interface Ready { url: string; method: 'GET' | 'POST'; headers: Record<st
 export function ready(ask: Ask, link: string, get: (name: string) => string | null | undefined): Ready {
   const used: KeptKey[] = []
   const key = (name: string) => {
-    const k = openKey(get(keyName(link, name)))
+    const k = openKey(get(keyName(link, name))) ?? (link.endsWith('-try') ? openKey(get(keyName(link.slice(0, -4), name))) : null)
     if (!k) throw new Trouble('The key for this is not on this device. Open the connection and fill it in again.')
     used.push(k)
     return k.v
@@ -34,7 +38,6 @@ export function ready(ask: Ask, link: string, get: (name: string) => string | nu
   const text = fill(ask.url, whole ? (v) => v.replace(/^webcal:/i, 'https:') : encodeURIComponent)
   try { u = new URL(text) } catch { throw new Trouble('That is not a web address.') }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Trouble('Only plain http and https addresses work here.')
-  const before = used.length
   const headers: Record<string, string> = {}
   for (const [k, v] of Object.entries(ask.headers ?? {})) {
     if (!/^[\w-]{1,80}$/.test(k) || typeof v !== 'string') throw new Trouble(`"${k.slice(0, 40)}" cannot be the name of a header.`)
@@ -44,10 +47,10 @@ export function ready(ask: Ask, link: string, get: (name: string) => string | nu
   const method = ask.method === 'POST' ? 'POST' : 'GET'
   const body = method === 'POST' && ask.body !== undefined ? fill(ask.body, json ? (v) => JSON.stringify(v).slice(1, -1) : encodeURIComponent) : undefined
   for (const k of used) {
-    if (!k.hosts.includes(u.hostname)) throw new Trouble('The address changed since this key was saved. Type the key again to use it there.')
+    if (!k.hosts.includes(u.host)) throw new Trouble('The address changed since this key was saved. Type the key again to use it there.')
     if (u.protocol !== 'https:' && !isNear(u.hostname)) throw new Trouble('A key is only sent over https.')
   }
-  return { url: u.href, method, headers, body, strict: used.length > before }
+  return { url: u.href, method, headers, body, strict: used.length > (whole ? 1 : 0), used: used.map((k) => k.v) }
 }
 
 const MOST = 8_000_000
@@ -74,7 +77,9 @@ export async function send(r: Ready, fetcher: typeof fetch): Promise<Answer> {
   const said = /charset=["']?([\w-]+)/i.exec(headers['content-type'] ?? '')?.[1] ?? /^<\?xml[^>]*encoding=["']([\w-]+)/i.exec(new TextDecoder('latin1').decode(all.subarray(0, 200)))?.[1]
   let read = new TextDecoder()
   try { if (said) read = new TextDecoder(said) } catch { /* an unknown name, so UTF-8 it is */ }
-  return { status: a.status, text: read.decode(all), headers }
+  // Some services repeat the request in their answer. What is shown, kept or told to other windows never has the key in it.
+  const text = (r.used ?? []).reduce((t, k) => (k.length > 5 ? t.replaceAll(k, '(key)') : t), read.decode(all))
+  return { status: a.status, text, headers }
 }
 
 /** How long the other side asked to be left alone. */

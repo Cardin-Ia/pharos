@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SOURCES } from '../connect'
 import type { Link, Source } from '../connect/types'
 import { fit, valuesOf } from '../core/options'
+import { trial } from '../connect/gate'
 import { connect, disconnect, dropKeys, keepKeys, loadLink, tryLink } from '../engine/links'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
@@ -23,7 +24,7 @@ function Mine({ l, now }: { l: Link; now: number }) {
   const put = useLinks((x) => x.put)
   useEffect(() => { if (l.on) void loadLink(l.id) }, [l.id, l.on])
   if (!s) return null
-  const state = !l.on ? (l.keys.length || !Object.values(s.keys ?? {}).some((k) => !k.optional) ? 'Switched off' : 'Came from a file. Open it to finish connecting.') : f.error ? f.error : f.okAt ? `${s.found(f.data)}, ${ago(f.okAt, now)}` : f.busy ? 'Loading' : 'Not loaded yet'
+  const state = !l.on ? (l.keys.length || !Object.values(s.keys ?? {}).some((k) => !k.optional) ? 'Switched off' : 'Came from a file. Open it to finish connecting.') : f.error ? f.error : f.okAt ? `${s.found(f.data)}, ${ago(f.okAt, now)}${f.note ? `. ${f.note}` : ''}` : f.busy ? 'Loading' : 'Not loaded yet'
   return (
     <li className={cx('link-row', l.on && f.error && 'bad')}>
       <button type="button" className="link-open" aria-label={`Open ${nameOf(l)}`} onClick={() => ui({ connect: { source: l.source, link: l.id } })}><span className="glyph" aria-hidden><Icon name={s.icon} size={18} /></span><span><b>{nameOf(l)}</b><small aria-live="polite">{state}</small></span></button>
@@ -79,6 +80,9 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const kept = useRef<string[]>(old?.keys ?? [])
   const works = inBrowser(s)
   const close = () => ui({ connect: null })
+  /** Closed or disconnected while a test was still running. Its answer changes nothing then. */
+  const gone = useRef(false)
+  useEffect(() => { gone.current = false; return () => { gone.current = true } }, [])
   const typed = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v))
   const missing = [...(s.needs ?? []).filter((k) => !String(set[k] ?? '').trim()).map((k) => s.fields[k]!.name), ...Object.entries(s.keys ?? {}).filter(([k, x]) => !x.optional && !typed[k] && !kept.current.includes(k)).map(([, x]) => x.name)]
   const make = (): Link => ({ id, source: s.id, set, keys: [...new Set([...kept.current, ...Object.keys(typed)])], on: true, added: old?.added ?? Date.now(), ...(name.trim() && { name: name.trim() }) })
@@ -86,26 +90,35 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const go = async (anyway = false) => {
     setBusy(true); setSaid(null)
     const l = make()
-    const wrong = Object.keys(typed).length ? await keepKeys(l, typed, keep) : null
-    if (wrong) { setSaid({ ok: false, text: wrong }); setBusy(false); return }
-    const r = await tryLink(l)
+    const names = Object.keys(typed)
+    const stop = (text: string) => { setSaid({ ok: false, text }); setBusy(false) }
+    // The new key is tried under another name. The one that works stays until the new one does too.
+    const wrong = names.length ? await keepKeys(l, typed, false, trial(id)) : null
+    const r = wrong ? null : await tryLink(l)
+    if (names.length) await dropKeys(trial(id), names)
+    if (gone.current) return
+    if (!r) return stop(wrong!)
+    if (!r.ok && !anyway) return stop(r.error)
+    const unsaved = names.length ? await keepKeys(l, typed, keep) : null
+    if (gone.current) { if (!useLinks.getState().links.some((x) => x.id === id)) void dropKeys(id, names); return }
+    if (unsaved) return stop(unsaved)
     setBusy(false)
-    if (!r.ok && !anyway) { setSaid({ ok: false, text: r.error }); return }
     kept.current = l.keys
     connect(l, r.ok ? r.data : undefined)
     toast(r.ok ? `${nameOf(l)} is connected. ${r.found}.` : `${nameOf(l)} is saved. Pharos keeps trying.`, r.ok ? 'good' : 'info')
     close()
   }
-  const leave = () => { if (!old) void dropKeys(id, Object.keys(s.keys ?? {})); close() }
+  const leave = close
   const cut = async () => {
     if (!(await confirmBox({ title: `Disconnect ${name || s.name}?`, body: 'Its key is deleted from this device, and its widgets are empty until you connect it again.', yes: 'Disconnect', danger: true }))) return
+    gone.current = true
     await disconnect(id); toast(`${name || s.name} is disconnected.`); close()
   }
   return (
     <Dialog open onClose={leave} title={old ? nameOf(old) : `Connect ${s.name}`} className="drawer connect" footer={works && !isDemo ? <>{old && <Button tone="danger" onClick={() => void cut()}>Disconnect</Button>}<span className="grow" />
       {said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}<Button tone="main" disabled={busy || missing.length > 0} onClick={() => void go()}>{busy ? 'Testing' : old ? 'Test and save' : 'Test and connect'}</Button></> : undefined}>
       <p>{s.about}</p>
-      {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}.</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> Check now</button></p>}
+      {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> Check now</button></p>}
       {isDemo && <p className="demo-note">The demo shows made-up data. Leave it to connect your own.</p>}
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); if (!busy && !missing.length) void go() }}>

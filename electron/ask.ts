@@ -1,4 +1,4 @@
-import { KEY_NAME, packKey, ready, send } from '../src/connect/gate'
+import { KEY_NAME, mayAsk, packKey, ready, send } from '../src/connect/gate'
 import { Trouble, type Answer, type Ask } from '../src/connect/types'
 import type { Result } from '../src/platform/types'
 
@@ -10,6 +10,7 @@ export function createAsk({ fetch, get, set }: Dependencies) {
     async ask(link: unknown, ask: Ask): Promise<Result<Answer>> {
       try {
         if (typeof link !== 'string') return { ok: false, error: 'That connection does not exist.' }
+        mayAsk(ask)
         return { ok: true, data: await send(ready(ask, link, get), fetch) }
       } catch (e) {
         if (e instanceof Trouble) return { ok: false, error: e.message }

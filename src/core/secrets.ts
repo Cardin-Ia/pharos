@@ -175,3 +175,17 @@ export function deckForExport(d: Deck): { deck: Deck; removed: number } {
   const boards = Object.fromEntries(Object.entries(d.boards).map(([k, b]) => [k, { ...b, slots: b.slots.map((s) => (s.kind === 'action' ? { ...s, action: { ...s.action, steps: s.action.steps.map(step) } } : s)) }]))
   return { deck: { pages: d.pages, boards }, removed }
 }
+
+const PLAIN = /^(channel_id|playlist_id|user|format|type|output|page|limit|per_page|lang|hl|gl|ceid|q|query|search|category|cat|tag|sort|feed|rss|units|lat|lon|latitude|longitude|symbol|topic|section)$/i
+/** An address that may open something for whoever has it, like the private feed of a podcast. Better one too many than one too few. */
+export function looksPrivate(address: string): boolean {
+  let u: URL
+  try { u = new URL(address) } catch { return false }
+  if (u.username || u.password) return true
+  if ([...u.searchParams].some(([k, v]) => v.length > 5 && !PLAIN.test(k))) return true
+  // A name or a title is made of words and numbers. A key is one long run, or pieces that are neither.
+  return u.pathname.split('/').some((s) => {
+    const parts = s.replace(/\.\w{2,5}$/, '').split(/[-_.]/)
+    return s.length > 15 && (parts.some((w) => w.length > 24) || parts.filter((w) => /^([A-Z]?[a-z]+|[A-Z]+|\d{1,8})$/.test(w)).length < parts.length / 2)
+  })
+}

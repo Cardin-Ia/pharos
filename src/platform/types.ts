@@ -25,7 +25,29 @@ export interface Caps {
 }
 
 export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number } }
-export interface NowPlaying { title: string; artist: string; app: string; playing: boolean }
+export type PlayerCommand = 'toggle' | 'next' | 'previous' | 'seek' | 'volume'
+export interface NowPlaying {
+  title: string
+  artist: string
+  app: string
+  playing: boolean
+  album?: string
+  /** An https address, or the picture itself as a data address. */
+  cover?: string
+  /** Milliseconds into the track, and when that was true. While it plays the rest is counted from there. */
+  position?: number
+  positionAt?: number
+  length?: number
+  /** 0 to 1. Null when the player does not say. */
+  volume?: number | null
+  /** What the player lets others do. A command that is left out here has no control on screen. */
+  can?: PlayerCommand[]
+  /** Why something cannot be done, in one sentence, like an account that does not include it. */
+  cannot?: string
+  /** Where it plays, like "Kitchen speaker", and where the track can be opened. */
+  device?: string
+  url?: string
+}
 export interface GitHubItem { id: string; title: string; repo: string; type: string; at: number; url: string }
 export interface GitHubData { login: string; items: GitHubItem[]; /** Set when GitHub's own limit cut the list short, so counts are a minimum. */
   partial: boolean; days: { day: string; count: number }[]; unread: number | null; unreadMore: boolean; notices: { id: string; title: string; repo: string; reason: string; url: string }[] }
@@ -71,6 +93,11 @@ export interface Platform {
   ask(link: string, ask: Ask): Promise<Result<Answer>>
   /** Keeps a key of a connection, together with the only hosts it may go to. */
   keep(name: string, value: string, hosts: string[], remember?: boolean): Promise<Result<true>>
+  /** Opens the sign-in page of a connection in the browser and waits for the answer. The tokens stay with the platform and are never returned. */
+  signIn?(link: string, source: string, client: string): Promise<Result<true>>
+  signOut?(link: string): Promise<void>
+  /** One of the few fixed things a connection may do besides reading, like pausing the music. What is sent for each is written in the app, never in the call. */
+  control?(link: string, source: string, command: PlayerCommand, value?: number): Promise<Result<true>>
   /** Sends one saved web request from the browser. The desktop app sends its own through runStep. */
   request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
   calendar(from: number, to: number): Promise<Result<CalEvent[]>>
@@ -83,7 +110,7 @@ export interface Platform {
   /** `team` is only for xAI, whose billing address holds the team's ID. */
   officialUsage(provider: OfficialProvider, days: number, team?: string): Promise<Result<OfficialUsage>>
   stats(): Promise<Result<Stats>>
-  media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: 'toggle' | 'next' | 'previous'): Promise<void> }
+  media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: PlayerCommand, value?: number): Promise<void> }
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }
   hotkeys(list: { id: string; keys: string }[]): Promise<string[]>
   webhookToken(rotate?: boolean): Promise<string | null>

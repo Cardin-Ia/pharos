@@ -1,3 +1,4 @@
+import type { NowPlaying, PlayerCommand } from '../platform/types'
 import type { Options, Settings } from '../core/options'
 import type { CalEvent, NotifKind, Priority } from '../core/types'
 
@@ -9,6 +10,26 @@ export interface Answer { status: number; text: string; /** Only the few headers
 export class Trouble extends Error {
   /** `wait` is how long to leave the other side alone, in milliseconds. */
   constructor(message: string, readonly wait?: number) { super(message) }
+}
+
+/** For an answer that came, but does not look the way it should. The last good copy stays up. */
+export const odd = (name: string) => new Trouble(`${name} answered in a way Pharos does not understand.`)
+
+/** Signing in with the browser, without a secret of our own. In a request, `{{signin}}` stands for the access token. */
+export interface SignIn {
+  authorize: string
+  token: string
+  scopes: string[]
+  /** The setting that holds the person's own client ID. */
+  client: string
+  /** The only hosts the access token may go to. */
+  hosts: string[]
+  /** Extra values for the sign-in address. */
+  more?: Record<string, string>
+  /** How a web page may do it: with a code, with a token that lasts an hour, or not at all. */
+  web: 'code' | 'token' | null
+  /** Fixed requests for what it may do besides reading. */
+  controls?: Partial<Record<PlayerCommand, (value: number, now: NowPlaying | null) => { url: string; method: 'PUT' | 'POST' }>>
 }
 
 export interface Io {
@@ -23,9 +44,13 @@ export interface Io {
   json<T = any>(ask: string | Ask): Promise<T>
   /** The answer as it came, also when it is a refusal. */
   ask(ask: string | Ask): Promise<Answer>
+  /** What the last good load brought, if any. */
+  had: any
+  /** A part the rest can do without. When it fails, that is said, and what is given last takes its place. */
+  part<T>(what: string, job: () => Promise<T>, instead: T): Promise<T>
 }
 
-export interface News { id: string; title: string; body?: string; url?: string; priority?: Priority; kind?: NotifKind }
+export interface News { id: string; /** For a value that goes up and down, like a grade: the start of all its ids. Only the last one counts as known. */ of?: string; title: string; body?: string; url?: string; priority?: Priority; kind?: NotifKind }
 export interface Dated { id: string; title: string; at: number; url?: string; done?: boolean; /** The course, team or place it belongs to. */ of?: string }
 /** One true sentence, for the buddies, the briefing and the command bar. Higher `weight` goes first, from 0 to 10. */
 export interface Fact { id: string; text: string; weight: number; url?: string }
@@ -56,12 +81,15 @@ export interface Source<D = any> {
   /** Fields that cannot stay empty. */
   needs?: string[]
   keys?: Record<string, { name: string; placeholder?: string; hint?: string; optional?: true }>
-  /** The hosts a key may be sent to. Fixed when the key is saved, so nothing that changes later can send it elsewhere. */
+  /** Fields with an address that can be a key by itself, like a private feed. One that looks like it stays out of files. */
+  own?: string[]
+  signIn?: SignIn
+  /** The hosts a key may be sent to, each with its port if it has one. Fixed when the key is saved, so nothing that changes later can send it elsewhere. */
   hosts?(set: Settings, keys: Record<string, string>): string[]
   /** How long a copy stays fresh, in milliseconds. */
   every: number
   /** The same, when the person can choose it. */
-  pace?(set: Settings): number
+  pace?(set: Settings, keys: string[]): number
   load(io: Io): Promise<D>
   /** What the test says when it worked, like "Found 4 courses and 12 assignments". Real numbers from the answer. */
   found(data: D): string
@@ -76,4 +104,4 @@ export interface Source<D = any> {
 }
 export const source = <D>(s: Source<D>) => s
 
-export interface Link { id: string; source: string; name?: string; set: Settings; /** Which keys were saved. */ keys: string[]; on: boolean; added: number }
+export interface Link { id: string; source: string; name?: string; set: Settings; /** Which keys were saved. */ keys: string[]; on: boolean; added: number; /** When it was last set up. An answer to an older setup does not count. */ rev?: number }

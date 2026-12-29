@@ -1,5 +1,6 @@
 import { onOff, text } from '../../core/options'
 import { safeUrl } from '../../core/notify'
+import { looksPrivate } from '../../core/secrets'
 import { source, Trouble } from '../types'
 import { readFeed, type Entry } from '../xml'
 
@@ -13,12 +14,13 @@ export default source<FeedData>({
     reader: onOff('Read it through rss2json.com', false, 'Many sites do not let a browser read their feed. This free service fetches it instead, and sees which feed you read but not who you are. Not needed in the desktop app.'),
     news: onOff('Signal for each new one', false),
   },
-  needs: ['url'],
+  needs: ['url'], own: ['url'],
   every: 15 * 60e3,
   async load(io) {
     const url = safeUrl(String(io.set.url).trim())
     if (!url) throw new Trouble('That is not a web address. It starts with https://')
     if (io.set.reader) {
+      if (looksPrivate(url)) throw new Trouble('This address looks like a private one, so it is not given to rss2json.com. Switch that off, or use the desktop app.')
       const r = await io.json(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`)
       if (r?.status !== 'ok' || !Array.isArray(r.items)) throw new Trouble('rss2json.com could not read that feed.')
       const entries = r.items.map((x: any): Entry => ({ id: String(x.guid || x.link || x.title), title: String(x.title ?? ''), at: Date.parse(`${String(x.pubDate).replace(' ', 'T')}Z`) || 0, ...(safeUrl(x.link) && { url: safeUrl(x.link) }), ...(x.author && { by: String(x.author) }), ...(safeUrl(x.thumbnail) && { image: safeUrl(x.thumbnail) }) }))

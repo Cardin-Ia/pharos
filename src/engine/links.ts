@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react'
 import { SOURCES } from '../connect'
-import { keyName, refuse } from '../connect/gate'
+import { keyName, refuse, trial } from '../connect/gate'
 import { Trouble, type Answer, type Ask, type Count, type Dated, type Fact, type Io, type Link, type Source } from '../connect/types'
 import type { CalEvent } from '../core/types'
 import { caps, platform } from '../platform'
 import { hear, say } from '../platform/channel'
-import { isDemo } from '../platform/storage'
+import { isDemo, PREFIX } from '../platform/storage'
 import { broughtBy, linkSet, nameOf, NOTHING, useBrought, useLinks } from '../store/links'
 import type { Feed } from '../store/live'
 import { settled } from '../store/persist'
@@ -16,24 +16,29 @@ export const allLinks = (): Link[] => (isDemo ? demoLinks : useLinks.getState().
 
 const put = (id: string, patch: Partial<Feed<any>>) => useBrought.setState((s) => ({ [id]: { ...(s[id] ?? NOTHING), ...patch } }))
 
-export function ioFor(l: Link, src: Source): Io {
+/** Parts that failed while the rest went well, and how long to wait because of them. */
+interface Notes { said: string[]; wait: number }
+export function ioFor(l: Link, src: Source, notes: Notes = { said: [], wait: 0 }, as = l.id): Io {
   const now = Date.now()
-  const ask = async (a: string | Ask): Promise<Answer> => { const r = await platform.ask(l.id, typeof a === 'string' ? { url: a } : a); if (!r.ok) throw new Trouble(r.error); return r.data }
+  const ask = async (a: string | Ask): Promise<Answer> => { const r = await platform.ask(as, typeof a === 'string' ? { url: a } : a); if (!r.ok) throw new Trouble(r.error); return r.data }
   const good = async (a: string | Ask) => { const r = await ask(a); if (r.status < 200 || r.status > 299) throw refuse(src.name, r, now); return r.text }
   return {
-    now, desktop: caps.desktop, set: linkSet(l), has: (k) => l.keys.includes(k), ask, text: good,
+    now, desktop: caps.desktop, set: linkSet(l), has: (k) => l.keys.includes(k), ask, text: good, had: broughtBy(l.id).data,
+    part: async (what, job, instead) => { try { return await job() } catch (e) { notes.said.push(`${what}: ${words(e, src)}`); notes.wait = Math.max(notes.wait, (e as Trouble).wait ?? 0); return instead } },
     json: async (a) => { const t = await good(a); try { return JSON.parse(t) } catch { throw new Trouble(`${src.name} did not answer with data. The address may be wrong.`) } },
   }
 }
 
-const words = (e: unknown, src: Source) => { if (e instanceof Trouble) return e.message; console.error(e); return `${src.name} answered in a way Pharos does not understand.` }
+/** The message of an error can have a piece of the answer in it, which is private. Where it happened is enough. */
+const logged = (name: string, e: unknown) => console.error(name, (e as Error)?.name, ((e as Error)?.stack ?? '').split('\n').filter((x) => /^\s+at |@/.test(x) && !/Error:/.test(x)).slice(0, 6).join('\n'))
+const words = (e: unknown, src: Source) => { if (e instanceof Trouble) return e.message; logged(src.name, e); return `${src.name} answered in a way Pharos does not understand.` }
 /** One try with what is in the form, before anything is kept. */
 export async function tryLink(l: Link): Promise<{ ok: true; found: string; data: unknown } | { ok: false; error: string }> {
   const src = SOURCES[l.source]!
-  try { const data = await src.load(ioFor(l, src)); return { ok: true, data, found: src.found(data) } } catch (e) { return { ok: false, error: words(e, src) } }
+  try { const data = await src.load(ioFor(l, src, undefined, trial(l.id))); return { ok: true, data, found: src.found(data) } } catch (e) { return { ok: false, error: words(e, src) } }
 }
 
-const paceOf = (l: Link) => { const s = SOURCES[l.source]!; return s.pace?.(linkSet(l)) ?? s.every }
+const paceOf = (l: Link) => { const s = SOURCES[l.source]!; return s.pace?.(linkSet(l), l.keys) ?? s.every }
 const busy = new Map<string, { run: number; done: Promise<void> }>()
 /** When each may be asked again after it asked for a pause or failed. Each failure in a row doubles the time. */
 const later = new Map<string, { at: number; fails: number }>()
@@ -53,10 +58,13 @@ export function loadLink(id: string, force = false): Promise<void> {
     put(id, { busy: true })
     await null
     let patch: Partial<Feed<any>>
+    const notes: Notes = { said: [], wait: 0 }
     try {
-      const data = isDemo ? src.demo(now) : await src.load(ioFor(l, src))
+      const data = isDemo ? src.demo(now) : await alone(id, () => (!force && broughtBy(id).okAt > now ? undefined : src.load(ioFor(l, src, notes))))
+      // Another window was at it, and it told this one what it got.
+      if (data === undefined) { if (busy.get(id)?.run === run) { busy.delete(id); put(id, { busy: false }) } return }
       const at = Date.now()
-      patch = { data, error: null, busy: false, at, okAt: at }
+      patch = { data, error: null, note: notes.said.join(' ') || null, busy: false, at, okAt: at }
     } catch (e) {
       const fails = (later.get(id)?.fails ?? 0) + 1
       later.set(id, { fails, at: Date.now() + Math.max((e as Trouble).wait ?? 0, Math.min(3600e3, Math.min(paceOf(l), 60e3) * 2 ** (fails - 1))) })
@@ -65,33 +73,45 @@ export function loadLink(id: string, force = false): Promise<void> {
     // Something newer was started, or it was disconnected in the meantime.
     if (busy.get(id)?.run !== run) return
     busy.delete(id)
-    if (!patch.error) later.delete(id)
+    // It was set up anew, here or in another window. What the old setup brought is not what was asked for.
+    if (!isDemo && allLinks().find((x) => x.id === id)?.rev !== l.rev) { put(id, { busy: false }); return }
+    if (!patch.error) { if (notes.wait) later.set(id, { fails: 0, at: Date.now() + notes.wait }); else later.delete(id) }
     put(id, patch)
-    if (!isDemo && patch.data !== undefined) say({ brought: id, data: patch.data, at: patch.okAt! })
+    if (!isDemo && patch.data !== undefined) say({ brought: id, rev: l.rev, data: patch.data, note: patch.note!, at: patch.okAt! })
   })()
   busy.set(id, { run, done })
   return done
+}
+/** One window at a time asks a service. The others wait, and take what the first one got. */
+async function alone<T>(id: string, job: () => T | Promise<T>): Promise<T> {
+  if (!globalThis.navigator?.locks) return job()
+  let first = true
+  return navigator.locks.request(`${PREFIX}link:${id}`, { ifAvailable: true }, async (lock) => { first = !!lock; return first ? await job() : undefined as T }).then((x) => (first ? x : navigator.locks.request(`${PREFIX}link:${id}`, async () => {
+    // What the other window says takes a moment to get here.
+    await new Promise((r) => setTimeout(r, 80))
+    return job()
+  })))
 }
 /** Forgets what a connection brought, here and in the other windows. */
 const drop = (id: string) => { busy.delete(id); later.delete(id); useBrought.setState((s) => { const { [id]: _, ...rest } = s; return rest }, true) }
 hear((w) => {
   // Another window just loaded this one, so there is no need to ask twice.
-  if ('brought' in w && useLinks.getState().links.some((l) => l.id === w.brought) && w.at > broughtBy(w.brought).okAt) put(w.brought, { data: w.data, error: null, busy: false, at: w.at, okAt: w.at })
+  if ('brought' in w && useLinks.getState().links.some((l) => l.id === w.brought && l.rev === w.rev) && w.at > broughtBy(w.brought).okAt) put(w.brought, { data: w.data, error: null, note: w.note, busy: false, at: w.at, okAt: w.at })
   if ('unlinked' in w) drop(w.unlinked)
 })
 
 /** Keeps the keys of a connection. They go to these hosts and nowhere else. */
-export async function keepKeys(l: Link, keys: Record<string, string>, remember: boolean): Promise<string | null> {
+export async function keepKeys(l: Link, keys: Record<string, string>, remember: boolean, as = l.id): Promise<string | null> {
   const src = SOURCES[l.source]!
   let hosts: string[]
   try { hosts = src.hosts?.(linkSet(l), keys) ?? [] } catch { return 'That is not a web address.' }
-  for (const [k, v] of Object.entries(keys)) { const r = await platform.keep(keyName(l.id, k), v, hosts, remember); if (!r.ok) return r.error }
+  for (const [k, v] of Object.entries(keys)) { const r = await platform.keep(keyName(as, k), v, hosts, remember); if (!r.ok) return r.error }
   return null
 }
 export const dropKeys = async (id: string, keys: string[]) => { for (const k of keys) await platform.secrets.clear(keyName(id, k)) }
 /** A connection as it is from now on. What the old one brought goes at once. */
 export function connect(l: Link, data?: unknown) {
-  useLinks.getState().put(l)
+  useLinks.getState().put({ ...l, rev: Date.now() })
   drop(l.id)
   if (data !== undefined) { const at = Date.now(); put(l.id, { data, at, okAt: at }) }
   void settled().then(() => say({ unlinked: l.id }))
@@ -122,21 +142,22 @@ export function useLinked<D = any>(source: string, only = ''): Linked<D>[] {
   return links.map((link) => ({ link, name: nameOf(link), feed: brought[link.id] ?? NOTHING }))
 }
 
-export interface Told<T> { link: Link; name: string; items: T[] }
+export interface Told<T> { link: Link; name: string; items: T[]; /** Set when it no longer answers: from when this copy is. */ asOf: number | null }
 /** What every connection has to say about one thing, going by what is loaded. One that breaks does not take the others with it. */
 export function gather<K extends 'news' | 'dates' | 'events' | 'facts' | 'counts'>(what: K, now = Date.now()): Told<any>[] {
   return allLinks().flatMap((link) => {
     const src = SOURCES[link.source]
-    const data = broughtBy(link.id).data
+    const { data, error, okAt } = broughtBy(link.id)
     if (!link.on || !src?.[what] || data === null) return []
-    try { return [{ link, name: nameOf(link), items: (src[what] as (d: unknown, s: unknown, n: number) => unknown[])(data, linkSet(link), now) }] } catch (e) { console.error(e); return [] }
+    try { return [{ link, name: nameOf(link), asOf: error ? okAt : null, items: (src[what] as (d: unknown, s: unknown, n: number) => unknown[])(data, linkSet(link), now) }] } catch (e) { logged(src.name, e); return [] }
   })
 }
-export const facts = (now = Date.now()) => (gather('facts', now) as Told<Fact>[]).flatMap((t) => t.items.map((f) => ({ ...f, from: t.name, id: `${t.link.id}:${f.id}` }))).sort((a, b) => b.weight - a.weight)
-export const dated = () => (gather('dates') as Told<Dated>[]).flatMap((t) => t.items.map((d) => ({ ...d, from: t.name, id: `${t.link.id}:${d.id}` }))).sort((a, b) => a.at - b.at)
+/** Said as true right now, so a copy that could not be refreshed for half an hour does not count. */
+export const facts = (now = Date.now()) => (gather('facts', now) as Told<Fact>[]).filter((t) => !t.asOf || now - t.asOf < 30 * 60e3).flatMap((t) => t.items.map((f) => ({ ...f, from: t.name, id: `${t.link.id}:${f.id}` }))).sort((a, b) => b.weight - a.weight)
+export const dated = () => (gather('dates') as Told<Dated>[]).flatMap((t) => t.items.map((d) => ({ ...d, from: t.name, asOf: t.asOf, id: `${t.link.id}:${d.id}` }))).sort((a, b) => a.at - b.at)
 export const counted = () => (gather('counts') as Told<Count>[]).flatMap((t) => t.items.map((c) => ({ ...c, from: t.name })))
 /** What is still due somewhere else, in the shape of a deadline, for everything that looks at both. */
-export const dueElsewhere = () => dated().filter((d) => !d.done).map((d) => ({ id: d.id, title: d.title, at: d.at, createdAt: 0, of: d.of, from: d.from, url: d.url }))
+export const dueElsewhere = () => dated().filter((d) => !d.done).map((d) => ({ id: d.id, title: d.title, at: d.at, createdAt: 0, of: d.of, from: d.from, asOf: d.asOf, url: d.url }))
 /** Events that connections bring, next to the ones in the calendar. */
 export const eventsElsewhere = () => (gather('events') as Told<CalEvent>[]).flatMap((t) => t.items.map((e) => ({ ...e, uid: `${t.link.id}:${e.uid}`, calendar: e.calendar ?? t.name })))
 /** Loads what has something to tell even when no widget shows it. */

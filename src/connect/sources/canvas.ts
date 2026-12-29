@@ -33,7 +33,7 @@ export default source<CanvasData>({
   fields: { host: text('Address of your Canvas', 120, 'canvas.school.edu'), grades: onOff('Signal when a grade changes', true) },
   needs: ['host'],
   keys: { token: { name: 'Access token', hint: 'It can do what you can do in Canvas. Pharos only ever reads.' } },
-  hosts: (set) => [new URL(base(set.host)).hostname],
+  hosts: (set) => [new URL(base(set.host)).host],
   every: 10 * 60e3,
   async load(io) {
     const at = base(io.set.host)
@@ -45,21 +45,23 @@ export default source<CanvasData>({
     })
     const codes = new Map(courses.map((c) => [c.id, c.code]))
     const plan = await pages(io, 'assignments', `${at}/api/v1/planner/items?start_date=${from}&per_page=100`)
-    const news = courses.length ? await pages(io, 'announcements', `${at}/api/v1/announcements?${courses.slice(0, 40).map((c) => `context_codes[]=course_${c.id}`).join('&')}&start_date=${from}&per_page=30`).catch((e) => { if (e instanceof Trouble) return []; throw e }) : []
+    const read = async (): Promise<CanvasData['notices']> => (await pages(io, 'announcements', `${at}/api/v1/announcements?${courses.slice(0, 40).map((c) => `context_codes[]=course_${c.id}`).join('&')}&start_date=${from}&per_page=30`)).map((x) => ({ id: String(x.id), title: plain(String(x.title), 140), course: codes.get(String(x.context_code ?? '').replace('course_', '')) ?? '', at: time(x.posted_at) ?? 0, ...(safeUrl(x.html_url) && { url: safeUrl(x.html_url) }) })).sort((a, b) => b.at - a.at)
+    const notices = courses.length ? await io.part('Announcements', read, (io.had as CanvasData | null)?.notices ?? []) : []
+    const link = (v: unknown) => { try { return safeUrl(new URL(String(v), at).href) } catch { return undefined } }
     return {
       courses,
       assignments: plan.filter((x) => /assignment|quiz|discussion_topic|sub_assignment/.test(x?.plannable_type ?? '') && (x.plannable?.due_at || x.plannable_type !== 'discussion_topic')).map((x): Assignment => ({
         id: `${x.plannable_type}:${x.plannable_id}`, title: plain(String(x.plannable?.title ?? x.plannable?.name ?? 'Assignment'), 140), course: codes.get(String(x.course_id)) ?? plain(String(x.context_name ?? ''), 40), at: time(x.plannable?.due_at ?? x.plannable_date),
-        ...(x.html_url && { url: new URL(x.html_url, at).href }), done: !!(x.submissions?.submitted || x.submissions?.graded || x.planner_override?.marked_complete), ...(x.submissions?.missing && { late: true }), ...(typeof x.plannable?.points_possible === 'number' && { points: x.plannable.points_possible }),
+        ...(x.html_url && link(x.html_url) && { url: link(x.html_url) }), done: !!(x.submissions?.submitted || x.submissions?.graded || x.planner_override?.marked_complete), ...(x.submissions?.missing && { late: true }), ...(typeof x.plannable?.points_possible === 'number' && { points: x.plannable.points_possible }),
       })).sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity)),
-      notices: news.map((x) => ({ id: String(x.id), title: plain(String(x.title), 140), course: codes.get(String(x.context_code ?? '').replace('course_', '')) ?? '', at: time(x.posted_at) ?? 0, ...(safeUrl(x.html_url) && { url: safeUrl(x.html_url) }) })).sort((a, b) => b.at - a.at),
+      notices,
     }
   },
   found: (d) => `Found ${d.courses.length} course${d.courses.length === 1 ? '' : 's'} and ${d.assignments.length} assignment${d.assignments.length === 1 ? '' : 's'}`,
   news: (d, set) => [
     ...d.notices.map((n) => ({ id: `a${n.id}`, title: n.title, body: `Announcement in ${n.course}`, url: n.url })),
     ...d.assignments.filter((a) => a.at).map((a) => ({ id: `w${a.id}`, title: `New: ${a.title}`, body: a.course, url: a.url })),
-    ...(set.grades ? d.courses.filter((c) => c.score !== null).map((c) => ({ id: `g${c.id}:${c.score}`, title: `${c.code} is now at ${c.score}%`, body: 'Your grade changed in Canvas', url: `${c.url}/grades` })) : []),
+    ...(set.grades ? d.courses.filter((c) => c.score !== null).map((c) => ({ id: `g${c.id}:${c.score}`, of: `g${c.id}:`, title: `${c.code} is now at ${c.score}%`, body: 'Your grade changed in Canvas', url: `${c.url}/grades` })) : []),
   ],
   dates: (d) => d.assignments.flatMap((a) => (a.at ? [{ id: a.id, title: a.title, at: a.at, of: a.course, url: a.url, done: a.done }] : [])),
   facts: (d) => {

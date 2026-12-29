@@ -1,6 +1,6 @@
 import { safeUrl } from '../../core/notify'
 import { text } from '../../core/options'
-import { source, Trouble } from '../types'
+import { odd, source, Trouble } from '../types'
 
 export interface DiscordData { name: string; online: number; invite?: string; rooms: { id: string; name: string; people: { id: string; name: string; status: string; image?: string; muted: boolean }[] }[]; people: { id: string; name: string; status: string; image?: string; game?: string }[] }
 export default source<DiscordData>({
@@ -18,9 +18,10 @@ export default source<DiscordData>({
     if (a.status === 404) throw new Trouble('Discord knows no server with that ID.')
     if (a.status > 299) throw new Trouble(`Discord answered ${a.status}.`, 5 * 60e3)
     const j = JSON.parse(a.text)
+    if (typeof j?.name !== 'string' || !Array.isArray(j.members) || !Array.isArray(j.channels)) throw odd('Discord')
     const people = (j.members ?? []).map((m: any) => ({ id: String(m.id), name: String(m.username), status: String(m.status), image: safeUrl(m.avatar_url), game: m.game?.name ? String(m.game.name) : undefined, room: m.channel_id ? String(m.channel_id) : null, muted: !!(m.self_mute || m.mute) }))
     return {
-      name: String(j.name), online: Number(j.presence_count) || people.length, invite: safeUrl(j.instant_invite),
+      name: String(j.name), online: typeof j.presence_count === 'number' ? j.presence_count : people.length, invite: safeUrl(j.instant_invite),
       rooms: (j.channels ?? []).sort((x: any, y: any) => x.position - y.position).map((c: any) => ({ id: String(c.id), name: String(c.name), people: people.filter((p: any) => p.room === String(c.id)) })), people,
     }
   },
