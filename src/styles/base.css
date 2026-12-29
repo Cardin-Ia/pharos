@@ -25,7 +25,7 @@
 * { margin: 0; }
 html { font-size: 16px; background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html[data-role]:not([data-role='main']):not([data-role='remote']) { background: none; }
-body { font: 400 0.875rem/1.45 var(--font-body, system-ui); color: var(--ink); min-height: 100dvh; overflow-x: clip; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+body { /* Some fonts have digits of uneven height, which would hang into the next line. */ font-variant-numeric: lining-nums; font: 400 0.875rem/1.45 var(--font-body, system-ui); color: var(--ink); min-height: 100dvh; overflow-x: clip; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 #root { isolation: isolate; min-height: 100dvh; }
 h2, h3 { font: var(--display-weight) 1.35rem/1.1 var(--font-display); font-stretch: var(--display-stretch); text-transform: var(--display-case); letter-spacing: -0.01em; text-wrap: balance; }
 h3 { font-size: 1.02rem; }

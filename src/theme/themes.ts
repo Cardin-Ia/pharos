@@ -155,7 +155,7 @@ export function applyTheme(t: Theme, opts: { calm: boolean; lowPower: boolean; d
   const set = (k: string, v: string | number) => s.setProperty(`--${k}`, String(v))
   for (const [k, v] of Object.entries(t.colors)) set(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v)
   // Mona Sans swaps in slashed zeros when asked for even figures, so its own are used as they are.
-  set('nums', t.fonts.display === 'Mona Sans' || t.fonts.body === 'Mona Sans' ? 'normal' : 'tabular-nums')
+  set('nums', t.fonts.display === 'Mona Sans' || t.fonts.body === 'Mona Sans' ? 'lining-nums' : 'lining-nums tabular-nums')
   // In 2D cards are flat paper: nearly solid, and nothing behind them is blurred.
   const flat = opts.lowPower || opts.depth === '2d'
   const solid = flat ? Math.max(t.opacity, 0.94) : t.opacity

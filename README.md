@@ -6,9 +6,9 @@ A lookout for your day: a notification center, a widget dashboard, a shortcut de
 
 ![The dashboard at night, with demo data](docs/screens/dashboard.jpg)
 
-| Pixel sprites and flat scenes in 2D mode | On a phone | The desktop app's phone deck |
-| --- | --- | --- |
-| ![2D mode](docs/screens/regatta-2d.jpg) | <img src="docs/screens/phone.jpg" width="200" alt="On a phone"> | <img src="docs/screens/phone-deck.jpg" width="200" alt="Phone deck"> |
+| The Aesthetic theme | Pixel sprites and flat scenes in 2D mode | On a phone | The desktop app's phone deck |
+| --- | --- | --- | --- |
+| ![The Aesthetic theme](docs/screens/aesthetic.jpg) | ![2D mode](docs/screens/regatta-2d.jpg) | <img src="docs/screens/phone.jpg" width="200" alt="On a phone"> | <img src="docs/screens/phone-deck.jpg" width="200" alt="Phone deck"> |
 
 There is no account and no server. What you put in stays on your device.
 
@@ -19,45 +19,77 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 - **Windows:** in the blue box, choose *More info*, then *Run anyway*.
 - **Mac:** open it once, then go to System Settings, Privacy & Security, and choose *Open Anyway*. Use the arm64 file for Apple chips and x64 for Intel.
 
+## New in version 2
+
+- **Buddies that help.** They read you the day in the morning and in the evening, walk to the widget that matters and point at it, and bring up signals with buttons such as Done, Later and Start focus. You choose how much they talk. A voice is there too, off at first.
+- **Connections** to music, calendars, mail, school, markets, news, trains, matches and any service with an address, listed below.
+- **Pop-outs.** Any widget, a buddy, the island, a music player or a video in a small window of its own.
+- **Every mode is yours to fill.** The island, dock, deck and tray panel each hold the widgets you choose, on every device.
+- **A phone that keeps up** with the desktop app over an encrypted link, or works alone as an app on the home screen.
+- **A better deck:** folders, switches that show how things are, sliders, pages that follow the app in front, and a recorder.
+- **A command bar** (Ctrl or ⌘ and K) that answers "what is due this week", does math and units, sets reminders and finds anything.
+- **Rules:** when a deadline comes close, a build fails or a song changes, let something happen.
+- **Your day** on one line, with planned focus blocks. Press A.
+- **A scene that follows your day.** The lamp shows how urgent things are, and the sky follows your weather.
+- **Looks:** three more themes, among them the pastel *Aesthetic*, and a color, photo, letters and corners for each widget. Themes and layouts can be shared as a code.
+- **Backups** by themselves on your device, undo, and full use without the internet.
+
 ## What it does
 
 | | Web | Desktop |
 | --- | --- | --- |
-| Widgets on a grid: clock, weather, tasks, notes, deadlines, calendar, focus timer, GitHub and more | yes | yes |
+| Widgets on a grid, 45 kinds, and a builder for your own | yes | yes |
 | Pages, stacks, layouts and profiles, with import and export | yes | yes |
 | Signals with snooze, quiet hours, grouping and history | yes | yes |
-| Eleven themes, a color, photo, font and corners for each widget, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
+| Eleven themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
 | Four buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
-| Dashboard, minimal, island, dock and deck modes | yes, and each can open in a small window on top of other tabs (Chrome and Edge) | yes, and pop-outs float on top |
-| Deck buttons: websites, web requests, timers, sounds, themes | yes | yes |
-| Your own widgets in the island, dock, deck and tray panel | yes | yes |
-| Deck buttons: apps, files, commands, scripts and macros with them | apps that have a link, like `spotify:` | yes |
+| Dashboard, minimal, island, dock and deck modes | yes | yes |
+| Pop-outs | one at a time, on top of other tabs in Chrome and Edge. Other browsers open an ordinary window that cannot stay on top | up to six, on top of other apps |
+| Music player | Spotify | Spotify, and whatever the system is playing |
+| Deck buttons: websites, web requests, timers, sounds, themes, rules, music | yes | yes |
+| Deck buttons: apps, files, commands, scripts | apps that have a link, like `spotify:`. The rest through the desktop app, when it runs on the same computer | yes |
 | Token use and cost for Claude, Codex, Gemini and Grok | from files you pick, or a folder it reads again (Chrome and Edge) | reads the logs by itself |
 | Official usage figures with your own admin key | OpenAI | OpenAI, Anthropic and xAI |
-| Tray or menu bar, global hotkeys, start at login, system notifications | | yes |
-| Processor, memory and disk, now playing, Gmail | | yes |
-| Phone as a deck and second screen, and a webhook for your scripts | | yes |
-| Buttons, switches and sliders, folders, and a recorder that turns what you do in Pharos into a button | yes | yes, with apps, files, commands and volume |
-| Deck of the desktop app in a browser on the same computer | with the desktop app running | |
+| Reminders while Pharos is closed | no, a browser stops the page | in the tray |
 
-Desktop features show a "Desktop app" badge in the browser.
+**Only on the desktop,** because a browser cannot do it: starting apps, files and commands, the tray or menu bar, hotkeys that work everywhere, start at login, processor and memory, the music of other apps, pages of the deck that follow the app in front, and the webhook. These carry a "Desktop app" badge in the browser.
 
 ## Connect your things
 
-Everything is optional and lives in Settings, under Connections and Desktop. Nothing is shared with anyone but the service it belongs to.
+Everything is optional and lives in Settings, under Connections. Each one shows its steps, a test button, when it was last read, and what went wrong if something did. Pharos only reads, except for the playback buttons of a music player. Nothing is shared with anyone but the service it belongs to.
 
 | | How | Web |
 | --- | --- | --- |
 | Weather | Type your town in Settings, General. No key is needed | yes |
-| Calendar | Paste your private iCal link. In Google Calendar it is under Settings, your calendar, Integrate calendar, *Secret address in iCal format*. Outlook and Apple have a similar link. Or open an .ics file | Most calendars refuse links in a browser, so open the file there |
-| GitHub | Type your user name. A classic token with `read:user` and `notifications` adds unread notifications, and `repo` adds private activity | yes |
-| Gmail replies | Needs your own free Google client. Settings walks through it in four steps, about five minutes. Pharos can only read | desktop app |
+| Google Calendar, Gmail | Make your own free Google client. Settings walks through it. Read only | yes |
+| Outlook and Microsoft 365 calendar | Make your own free app registration. A school or workplace may have to allow it | yes |
+| Apple and other calendars | Paste the calendar link, or open an .ics file | many calendars refuse links in a browser, so use the file there |
+| Canvas | An access token from Account, Settings, if your school allows them | the calendar file only, since Canvas does not let other websites read it |
+| Spotify | Make your own free Spotify app and sign in. No secret is needed. Playback buttons need Premium, and Spotify limits such an app to a few people | yes |
+| GitHub | Type your user name. Builds and notifications have a connection of their own. Public builds need no token | yes |
+| Stocks and crypto | Coins need nothing. Stocks need a free Finnhub key | yes. The desktop app also works without a key |
+| News, blogs, podcasts | The address of any RSS or Atom feed | feeds that allow it. The others work in the desktop app |
+| BART, sports, Valorant | Pick your station, league or teams | yes |
+| Discord | A server's public widget: who is online and who is in voice. Discord does not let other apps see more | yes |
+| Any web service | An address that answers with JSON, and a header if it needs one. Then pick the fields in the widget "My data" | services that allow it |
 | Claude, Codex, Gemini and Grok logs | The desktop app finds them by itself. It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` and `GROK_HOME`, and never changes a log | choose the files or their folder |
 | Official usage | An Anthropic or OpenAI **admin** key, or an xAI management key with your team ID. Personal accounts usually cannot make one | OpenAI only |
+| A model for the command bar | Off until you add a key for Anthropic, Gemini or any server that speaks the OpenAI format, such as Ollama on your own computer. Everything works without it | yes |
 | Your own scripts | The local webhook, below | desktop app |
-| Phone or tablet as a deck and second screen | Turn it on in Settings, Phone, then point the camera of a device on the same Wi-Fi at the code. Mark each button you want there with "Show on paired phones" | desktop app |
-| The website pressing buttons of the desktop app | In the desktop app, Settings, Phone, switch on "The website in a browser". In the browser, Settings, Phone, press Pair. Chrome, Edge and Firefox can do this, Safari cannot | both |
-| A copy of your tasks and dates on a phone, without the desktop app | Settings, Phone, Show the code, then scan it. It is a copy and does not stay in step | web app |
+
+The sign-ins for Google, Microsoft and Spotify, and the keys for Canvas, GitHub and the models, were built from the documentation and tested with stand-ins. They have not been tried with real accounts yet.
+
+## Pair a phone
+
+1. In the desktop app, open Settings, Phone, and switch on the phone deck.
+2. Point the camera of a phone or tablet on the same Wi-Fi at the code, or type the address and the six digits.
+3. Open a deck button for editing and switch on "Show on paired phones" for each one you want there.
+
+A button with a command, a script or a file asks at the computer when a phone presses it. You can switch that off for each button. What looks destructive always asks.
+
+**The website and the desktop app on one computer:** in the desktop app, Settings, Phone, switch on "The website in a browser". In the browser, Settings, Phone, press Pair. Chrome, Edge and Firefox can do this, Safari cannot.
+
+**Without a computer:** open the website on the phone and add it to the home screen. It works alone, also offline. To bring your tasks and dates along, press "Show the code" in Settings, Phone, and scan it. That is a copy and does not stay in step.
 
 ## Tokens and cost
 

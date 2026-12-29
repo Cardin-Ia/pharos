@@ -23,6 +23,7 @@ import { cleanLinks, useLinks } from '../store/links'
 import { useRules } from '../store/rules'
 import { clearSaved, patchSaved, uid } from '../store/persist'
 import { useThings } from '../store/things'
+import { type Plan as Block, usePlans } from '../today/plan'
 import { settings, useSettings, type Settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 import { cleanTheme, THEMES, type Theme } from '../theme/themes'
@@ -78,7 +79,7 @@ export function buildExport(withContent: boolean) {
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
     layouts: { profiles, active: l.active }, modes, deck,
-    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, things } }), rules: useRules.getState().rules, links,
+    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, plans: usePlans.getState().plans, things } }), rules: useRules.getState().rules, links,
   }
   return { file, removed }
 }
@@ -104,6 +105,8 @@ export interface Plan {
   content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[]; doneLog: DoneEntry[] }> | null
   /** What the everyday widgets hold. */
   things: Carried | null
+  /** Focus blocks planned for later. */
+  plans: Block[] | null
   /** They come in switched off. */
   rules: Rule[]
   links: Link[]
@@ -184,6 +187,7 @@ export function planImport(j: any): Plan {
 
   let content: Plan['content'] = null
   let things: Plan['things'] = null
+  let plans: Plan['plans'] = null
   if (j.content && typeof j.content === 'object') {
     let lost = 0
     const rows = <T,>(x: unknown, make: (o: any) => T | null): T[] => {
@@ -212,6 +216,8 @@ export function planImport(j: any): Plan {
       const names = { tasks: 'task', deadlines: 'deadline', notes: 'note', reminders: 'reminder', focusLog: 'focus session', doneLog: 'finished thing' }
       for (const [k, rs] of got) { has.push(count(rs.length, names[k])); replaces.push(`${names[k]}s`) }
     }
+    const blocks = rows(j.content.plans, (o): Block | null => (isNum(o.at) && num(1, 1440)(o.minutes) ? { id: id(o.id), at: o.at, minutes: o.minutes, ...(title(o.label) && { label: o.label.slice(0, 120) as string }), ...(validId(o.task) && { task: o.task }) } : null))
+    if (blocks.length) { plans = blocks; has.push(count(blocks.length, 'planned focus block')); replaces.push('planned focus blocks') }
     const more = cleanThings(j.content.things, uid)
     lost += more.lost
     const lists = (Object.keys(more.things) as (keyof typeof CARRIED)[]).map((k) => [k, more.things[k]!.length] as const)
@@ -259,7 +265,7 @@ export function planImport(j: any): Plan {
     if (typeof from === 'string' && linkIds.has(from)) w.set = { ...w.set, from: now(linkIds, from) }
   }
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, modes, deck: got?.deck ?? null, content, things, rules: news, links: more, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, modes, deck: got?.deck ?? null, content, things, plans, rules: news, links: more, has, replaces, left }
 }
 
 // Only the lists in the file change. A live task or deadline takes its old place back from the log.
@@ -285,6 +291,7 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
       ...patchSaved(now, useLinks, p.links.length ? (l) => ({ links: [...l.links, ...p.links] }) : null),
       // Pictures are not in a file, so the ones on the shelf stay.
       ...patchSaved(now, useThings, p.things && ((t) => ({ ...p.things, ...(p.things!.clips && { clips: [...t.clips.filter((c) => c.kind === 'picture'), ...p.things!.clips] }) }))),
+      ...patchSaved(now, usePlans, p.plans && { plans: p.plans }),
       ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
     }), withBackup)
   } catch (e) {

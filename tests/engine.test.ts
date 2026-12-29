@@ -231,6 +231,15 @@ describe('rules at work', () => {
     await a.io.applyImport({ ...file, content: { ...file.content, tasks: [{ id, title: 'Mine', done: true, createdAt: 1, doneAt: later }], focusLog: [{ at: later, minutes: 25 }] } }); await tick(a)
     expect(offers()).toBe(so); expect(opened).not.toHaveBeenCalled()
   })
+  it('takes planned focus blocks along in a file', async () => {
+    const a = await app(); const { usePlans } = await import('../src/today/plan')
+    usePlans.setState({ plans: [{ id: 'p', at: Date.now() + 3600e3, minutes: 50, label: 'Thesis', task: 't' }] })
+    const { file } = JSON.parse(JSON.stringify(a.io.buildExport(true))); const was = usePlans.getState().plans
+    expect(JSON.parse(JSON.stringify(a.io.buildExport(false))).file.content).toBeUndefined()
+    usePlans.setState({ plans: [] })
+    const p = await a.io.applyImport({ ...file, content: { ...file.content, plans: [...file.content.plans, { at: 'x', minutes: 5 }, { at: 1, minutes: 99999 }] } })
+    expect(p.has).toContain('1 planned focus block'); expect(usePlans.getState().plans).toEqual(was)
+  })
   it('says so when a layout or look is gone, and always lets you try', async () => {
     const a = await app()
     const id = a.rules.getState().put({ name: 'R', on: true, when: { type: 'open' }, then: [{ type: 'profile', profile: 'nope' }, { type: 'theme', theme: 'nope' }] })
