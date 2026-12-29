@@ -9,14 +9,18 @@ export function localDay(ts: number): string {
 
 const tokensOf = (r: UsageRecord) => r.input + r.output + r.cacheRead + r.cacheWriteShort + r.cacheWriteLong
 
-const text = (r: UsageRecord) => `${r.model}\u0000${r.project}\u0000${r.req ?? ''}\u0000${r.fast}`
+const text = (r: UsageRecord) => `${[r.cacheRead, r.cacheWriteShort, r.cacheWriteLong, r.input, r.reasoning].map((n) => String(n).padStart(16, '0')).join()}\u0000${r.model}\u0000${r.project}\u0000${r.req ?? ''}\u0000${r.fast}`
 /** The finished copy has the most output, then the most of everything else. The date is when the reply first showed up. */
 function better(a: UsageRecord, b: UsageRecord): UsageRecord {
   const gap = b.output - a.output || tokensOf(b) - tokensOf(a) || (text(b) < text(a) ? 1 : -1)
   const first = b.ts < a.ts || (b.ts === a.ts && b.project < a.project) ? b : a
   const also = [...new Set([...(a.also ?? []), ...(b.also ?? [])])]
-  return { ...(gap > 0 ? b : a), ts: first.ts, project: first.project, ...(also.length && { also }) }
+  const from = a.from ?? b.from
+  // What a count could not tie to a response. The copy of the file that explained the most of it knows best.
+  const less = !!a.count && !!b.count
+  return { ...(gap > 0 !== less ? b : a), ts: first.ts, project: first.project, ...(also.length && { also }), ...(from && { from }) }
 }
+const samePrompt = (a: UsageRecord, b: UsageRecord) => a.input === b.input && a.cacheRead === b.cacheRead && a.cacheWriteShort === b.cacheWriteShort && a.cacheWriteLong === b.cacheWriteLong
 
 /** Clocks in one file and the next can be a little apart. */
 const SLACK = 1000
@@ -59,10 +63,11 @@ export class UsageCollector {
       const named = [...g.values()].filter((r) => r.req).sort((a, b) => a.output - b.output || (a.req! < b.req! ? -1 : 1))
       const stray = g.get('')
       if (stray && named.length) {
-        // The request id got lost in this copy. It belongs to the smallest reply that holds all of it, or the largest one there is.
-        const i = named.findIndex((r) => r.output >= stray.output && r.input >= stray.input)
-        const at = i < 0 ? named.length - 1 : i
-        named[at] = { ...better(named[at]!, stray), req: named[at]!.req }
+        // The request id got lost in this copy. Copies of a reply share its prompt and can only be shorter, so it belongs to
+        // the shortest reply with that prompt that holds it, or else the longest. With no such prompt it adds nothing.
+        const own = named.filter((r) => samePrompt(r, stray))
+        const it = own.find((r) => r.output >= stray.output) ?? own.at(-1)
+        if (it) named[named.indexOf(it)] = { ...better(it, stray), req: it.req }
       } else if (stray) named.push(stray)
       named.forEach((r, i) => out.set(i ? `${key}:${r.req}` : key, r))
     }
@@ -70,16 +75,30 @@ export class UsageCollector {
     const when = new Map<string, number>()
     const seen = (k: string, ts: number) => when.set(k, Math.min(ts, when.get(k) ?? Infinity))
     const given = new Set<string>()
-    for (const r of out.values()) {
+    for (const [at, r] of out) {
       seen(r.key, r.ts)
       for (const k of r.also ?? []) { seen(k, r.ts); given.add(k) }
+      // The count may have been written just before midnight, and its response just after.
+      const ts = Math.min(r.ts, ...(r.also ?? []).map((k) => out.get(k)?.ts ?? Infinity))
+      if (ts < r.ts) out.set(at, { ...r, ts })
     }
-    const parents = new Map([...this.forks.values()].map((r) => [r.fork!.session, r.fork!.lineage]))
+    const parents = new Map([...out.values(), ...this.forks.values()].flatMap((r) => { const f = r.fork ?? r.from; return f ? [[f.session, f.lineage] as const] : [] }))
+    /** Every session this one goes back to, nearest first. */
+    const above = (session: string, lineage: string[]) => {
+      const line = [...lineage]
+      for (const id of line) for (const up of parents.get(id) ?? []) if (up !== session && !line.includes(up)) line.push(up)
+      return line
+    }
+    // A fork can carry a copy of the response for something its parent only counted.
+    for (const { from } of out.values()) for (const id of from ? above(from.session, from.lineage) : []) {
+      const k = `codex:c:${id}:${from!.sig}`
+      if ((when.get(k) ?? this.forks.get(`${id}\u0000${from!.sig}`)?.ts ?? Infinity) <= from!.started + SLACK) given.add(k)
+    }
     // A session can only be forked once it exists, so going by start time settles every parent before its forks.
     for (const { fork, ...r } of [...this.forks.values()].sort((a, b) => a.fork!.started - b.fork!.started || a.ts - b.ts || (a.fork!.session < b.fork!.session ? -1 : 1))) {
       const { session, sig, started, burst } = fork!
-      const line = [...fork!.lineage]
-      for (const id of line) for (const up of parents.get(id) ?? []) if (up !== session && !line.includes(up)) line.push(up)
+      const line = above(session, fork!.lineage)
+      if (given.has(`codex:c:${session}:${sig}`)) continue
       // An ancestor wrote the same total before this fork began, so this is its history and not new work.
       if (line.some((id) => (when.get(`codex:c:${id}:${sig}`) ?? Infinity) <= started + SLACK)) continue
       // History whose own file is gone still counts once, however many forks carry it.

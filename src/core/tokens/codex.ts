@@ -18,6 +18,12 @@ const minus = (a: CodexUsage, b: CodexUsage): CodexUsage => ({
   output_tokens: Math.max(0, num(a.output_tokens) - num(b.output_tokens)),
   reasoning_output_tokens: Math.max(0, num(a.reasoning_output_tokens) - num(b.reasoning_output_tokens)),
 })
+const plus = (a: CodexUsage, b: CodexUsage): CodexUsage => ({
+  input_tokens: num(a.input_tokens) + num(b.input_tokens),
+  cached_input_tokens: num(a.cached_input_tokens) + num(b.cached_input_tokens),
+  output_tokens: num(a.output_tokens) + num(b.output_tokens),
+  total_tokens: num(a.total_tokens) + (num(b.total_tokens) || num(b.input_tokens) + num(b.output_tokens)),
+})
 const usageSig = (u: CodexUsage) => [u.input_tokens, u.cached_input_tokens, u.output_tokens].map(num).join('/')
 
 const NONE: CodexUsage = {}
@@ -27,14 +33,17 @@ const fits = (a: CodexUsage, into: CodexUsage) => FIELDS.every((f) => num(a[f]) 
 
 /** History is written out again in one go when a fork starts. A pause this long means the fork is doing its own work. */
 const PAUSE = 500
+/** Leftover responses looked at for each count. Real files leave one or two. */
+const LOOK = 2000
+const placeOf = (u: CodexUsage) => `${num(u.total_tokens)}:${num(u.input_tokens)}:${num(u.cached_input_tokens)}:${num(u.output_tokens)}`
 
 /**
  * Codex rollouts. Two kinds of usage rows exist, and one file can hold both:
- *  - `token_usage_record`: one per response, with a response id. Preferred.
- *  - `event_msg` / `token_count`: older. Repeats itself, and carries both the last request and a running total.
- * When both describe the same request they carry the same usage, in either order, so they are paired up and the
- * record remembers the count's key: another copy of this file may have been made before the record was written.
- * A count with no partner is a request only the old row recorded, and is kept.
+ *  - `token_usage_record`: one per response, with a response id and, since late 2026, the turn and the running total.
+ *  - `event_msg` / `token_count`: older. Repeats itself, and carries the running total and usually the last request.
+ * A request is known by its response id. A count is known by the turn it happened in and the running total it reached,
+ * which stay the same wherever the row is copied to. A response that says both therefore names its own count.
+ * Files from before turns had ids are paired by size instead, within one turn, and forks of those by when they began.
  * OpenAI counts cached tokens inside `input_tokens`, so they are subtracted here.
  */
 export class CodexParser {
@@ -46,20 +55,21 @@ export class CodexParser {
   private burst = 0
   private project = 'unknown'
   private model = ''
+  private turn = ''
   private prevTotal: CodexUsage | null = null
   private prevInfo = ''
   private out: UsageRecord[] = []
-  /** Response records whose count row has not turned up yet. */
-  private unpaired: { sig: string; u: CodexUsage; r: UsageRecord }[] = []
-  /** Count rows whose response record may still be to come. */
-  private held = new Map<string, UsageRecord[]>()
+  /** Responses no running total has covered yet, oldest first. */
+  private open: { sig: string; place: string; u: CodexUsage; r: UsageRecord }[] = []
+  /** Counts of this turn whose response may still be to come. `whole` is one request, otherwise it can be several. */
+  private held: { sig: string; u: CodexUsage; r: UsageRecord; whole: boolean }[] = []
 
   constructor(private file: string) {}
 
   /** Takes one row. Everything found comes out of `end`, because later rows can still say more about earlier ones. */
   line(text: string, n: number) {
     if (this.burst) this.pace(text)
-    if (!/"(session_meta|turn_context|token_usage_record|token_count)"/.test(text)) return
+    if (!/"(session_meta|turn_context|task_started|token_usage_record|token_count)"/.test(text)) return
     let row: any
     try { row = JSON.parse(text) } catch { return }
     const p = row?.payload
@@ -76,7 +86,11 @@ export class CodexParser {
       } else if (id !== this.session && !this.lineage.includes(id)) this.lineage.push(id)
       return
     }
-    if (row.type === 'turn_context') {
+    const begins = row.type === 'turn_context' || (row.type === 'event_msg' && p.type === 'task_started')
+    if (begins) {
+      const id = typeof p.turn_id === 'string' ? p.turn_id : ''
+      if (id !== this.turn || !id) this.held = []
+      this.turn = id
       if (typeof p.model === 'string') this.model = p.model
       if (typeof p.cwd === 'string') this.project = p.cwd
       return
@@ -92,6 +106,16 @@ export class CodexParser {
     if (t > this.burst) this.burst = t - this.burst < PAUSE ? t : 0
   }
 
+  /** Rollout files are named after their session, which helps when its first row is missing. */
+  private get home() { return this.session || /([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl/i.exec(this.file)?.[1] || this.file }
+  private at(place: string, turn = this.turn) { return turn ? `codex:t:${turn}:${place}` : `codex:c:${this.home}:${place}` }
+
+  /** This response is what that count was about, so the count is not a request of its own. */
+  private pair(r: UsageRecord, key: string, place: string) {
+    r.also = [...(r.also ?? []), key]
+    if (key.startsWith('codex:c:') && this.lineage.length) r.from = { session: this.session, lineage: this.lineage, sig: place, started: this.started }
+  }
+
   private response(p: any, ts: number, n: number) {
     const u = p.usage as CodexUsage | undefined
     if (!u || !some(u)) return
@@ -99,51 +123,78 @@ export class CodexParser {
     const sig = usageSig(u)
     const key = typeof p.response_id === 'string' && p.response_id ? `codex:r:${p.response_id}` : `codex:${this.file}:${n}`
     const r = this.record(u, key, ts, typeof p.model === 'string' ? p.model : this.model)
-    const twin = this.held.get(sig)?.shift()
-    if (twin) { r.also = [twin.key]; twin.key = '' } else if (this.unpaired.push({ sig, u, r }) > 50) this.unpaired.shift()
     this.out.push(r)
+    const total = p.thread_token_usage as CodexUsage | undefined
+    const place = total && num(total.total_tokens) ? placeOf(total) : ''
+    if (place) {
+      this.pair(r, this.at(place, typeof p.turn_id === 'string' ? p.turn_id : this.turn), place)
+      const i = this.held.findIndex((x) => x.r.key === r.also![0])
+      if (i >= 0) this.held.splice(i, 1)[0]!.r.key = ''
+      else this.open.push({ sig, place, u, r })
+      return
+    }
+    const same = this.held.findIndex((x) => x.sig === sig)
+    // A bare running total can stand for several requests, so each one that turns up takes its share out of it.
+    const i = same >= 0 ? same : this.held.findIndex((x) => !x.whole && fits(u, x.u))
+    if (i < 0) { this.open.push({ sig, place, u, r }); return }
+    const h = this.held[i]!
+    if (h.sig === sig) {
+      const key = h.r.key
+      this.held.splice(i, 1)
+      h.r.key = ''
+      this.pair(r, key, key.split(':').slice(3).join(':'))
+      return
+    }
+    h.u = minus(h.u, u)
+    h.sig = usageSig(h.u)
+    Object.assign(h.r, this.record(h.u, h.r.key, h.r.ts, h.r.model))
   }
 
   private count(info: any, ts: number, n: number) {
     const total = info.total_token_usage as CodexUsage | undefined
     const last = info.last_token_usage as CodexUsage | undefined
+    // Checked first, so a garbled row cannot make the good copy after it look like a repeat.
+    if (!Number.isFinite(ts)) { if ((last && some(last)) || (total && some(total))) this.bad++; return }
     const same = JSON.stringify(info)
     const before = this.prevTotal
     const repeat = same === this.prevInfo || (!!total && !!before && num(total.total_tokens) === num(before.total_tokens) && num(total.total_tokens) > 0)
     this.prevInfo = same
     if (total) this.prevTotal = total
     if (repeat) return
-    const place = total ? `${num(total.total_tokens)}:${num(total.input_tokens)}:${num(total.cached_input_tokens)}:${num(total.output_tokens)}` : ''
-    const key = place ? `codex:c:${this.session}:${place}` : `codex:${this.file}:${n}`
+    const place = total ? placeOf(total) : ''
+    const key = place ? this.at(place) : `codex:${this.file}:${n}`
 
     // What the running total grew by since the last one, less the responses already counted in between.
     let rest = total ? minus(total, before ?? NONE) : NONE
     let paired = false
     if (last && some(last)) {
-      const i = this.unpaired.findIndex((x) => x.sig === usageSig(last))
-      if (i >= 0) { this.unpaired.splice(i, 1)[0]!.r.also = [key]; paired = true }
+      const near = this.open.slice(0, LOOK)
+      const exact = near.findIndex((x) => x.place && x.place === place)
+      const i = exact >= 0 ? exact : near.findIndex((x) => x.sig === usageSig(last))
+      if (i >= 0) { this.pair(this.open.splice(i, 1)[0]!.r, key, place); paired = true }
       rest = minus(rest, last)
     }
     let newest: UsageRecord | null = null
-    this.unpaired = this.unpaired.filter((x) => {
-      if (!some(rest) || !fits(x.u, rest)) return true
+    // Where the running total stood after each response. Another copy may have written that down as a count.
+    let stood = before ?? (this.lineage.length ? null : NONE)
+    for (let i = 0, looked = 0; i < this.open.length && looked < LOOK && some(rest); looked++) {
+      const x = this.open[i]!
+      if (!fits(x.u, rest)) { i++; continue }
       rest = minus(rest, x.u)
       newest = x.r
-      return false
-    })
+      if (stood) { stood = plus(stood, x.u); this.pair(x.r, this.at(placeOf(stood)), placeOf(stood)) }
+      this.open.splice(i, 1)
+    }
     const u = last ?? rest
     if (paired || !some(u)) {
-      if (!last && newest) (newest as UsageRecord).also = [key]
+      if (!last && newest) this.pair(newest, key, place)
       return
     }
-    if (!Number.isFinite(ts)) { this.bad++; return }
     const r = this.record(u, key, ts, typeof info.model === 'string' ? info.model : this.model)
-    if (place && this.lineage.length) r.fork = { session: this.session, lineage: this.lineage, sig: place, started: this.started, burst: this.burst > 0 || ts < this.started }
+    r.count = true
+    if (place && !this.turn && this.lineage.length) r.fork = { session: this.session, lineage: this.lineage, sig: place, started: this.started, burst: this.burst > 0 || ts < this.started }
     this.out.push(r)
-    const sig = usageSig(u)
-    const line = this.held.get(sig)
-    if (line) line.push(r)
-    else this.held.set(sig, [r])
+    this.held.push({ sig: usageSig(u), u, r, whole: !!last })
   }
 
   /** Call once after the last line. */

@@ -191,6 +191,66 @@ describe('copies that do not hold the same rows', () => {
     expect(new Set(days).size).toBe(1)
     expect(JSON.parse(days[0]!)[0][1]).toBe(125)
   })
+  it('a running total written before its responses is shared out among them', () => {
+    each([jl(meta('s', 0), turn, total(125, 5), rec('r1', 100, 5.1), rec('r2', 25, 5.2))], [125, 2])
+    each([jl(meta('s', 0), turn, total(125, 5), rec('r1', 100, 5.1))], [125, 2])
+  })
+  it('two copies that each explain a different part add up to the whole', () => {
+    each([jl(meta('s', 0), turn, rec('r1', 100, 5), total(125, 9)), jl(meta('s', 0), turn, total(125, 9))], [125, 2])
+    each([jl(meta('s', 0), turn, rec('r1', 100, 5), total(125, 9)), jl(meta('s', 0), turn, total(100, 5), total(125, 9))], [125, 2])
+  })
+  it('one running total can cover any number of responses', () => {
+    each([jl(meta('s', 0), turn, ...Array.from({ length: 300 }, (_, i) => rec(`r${i}`, 10, i / 10)), total(3000, 40))], [3000, 300])
+  })
+  it('requests of one size in two turns are two requests', () => {
+    each([jl(meta('s', 0), turn, cnt(100, 100, 5), turn, rec('r1', 100, 50))], [200, 2])
+  })
+  it('two files that do not name their session are two sessions', () => {
+    each([jl(turn, cnt(100, 100, 5)), jl(turn, cnt(100, 100, 5))], [200, 2])
+  })
+  it('a fork that kept the response for something its parent only counted adds nothing', () => {
+    const child = jl(meta('b', 100, 'a'), meta('a', 100), rec('r1', 100, 100.05), cnt(100, 100, 100.1))
+    each([parent, child], [100, 1])
+    each([jl(meta('b', 100, 'a'), meta('a', 100), cnt(100, 100, 100.1)), child], [100, 1])
+  })
+  it('a row with an impossible time does not hide the good copy after it', () => {
+    each([jl(meta('s', 0), turn, { ...cnt(100, 100, 5), timestamp: 'soon' }, cnt(100, 100, 5))], [100, 1])
+  })
+  it('a count just before midnight keeps its day when another copy also has the response', () => {
+    const s = (new Date(2026, 11, 20, 23, 59, 59).getTime() - T0) / 1000
+    for (const o of orders([jl(meta('s', s - 60), turn, cnt(100, 100, s)), jl(meta('s', s - 60), turn, cnt(100, 100, s), rec('r1', 100, s + 3))])) {
+      const c = new UsageCollector(); o.forEach((f, i) => c.addAll(parseCodexText(f, `f${i}`)))
+      expect(c.buckets().map((b) => [b.day, b.input])).toEqual([['2026-12-20', 100]])
+    }
+  })
+  /** Rows the way Codex 0.180 writes them, checked against real files: a turn id, and the running total on the response too. */
+  const named = (id: string, s: number) => ({ type: 'turn_context', timestamp: iso(s), payload: { turn_id: id, model: 'gpt-6.2-sol', cwd: '/p' } })
+  const full = (id: string, t: string, n: number, sum: number, s: number) => ({ type: 'token_usage_record', timestamp: iso(s), payload: { response_id: id, turn_id: t, model: 'gpt-6.2-sol', usage: usage(n), thread_token_usage: usage(sum) } })
+  it('with turn ids, copied history counts once and equal new work counts twice, whatever the timing', () => {
+    const kid = (id: string, at: number, pause: number, own: number, whole: boolean) => jl(meta(id, at, 'a'), meta('a', at), named('t1', at + pause), ...(whole ? [full('r1', 't1', 100, 100, at + pause)] : []), cnt(100, 100, at + pause), named(`t-${id}`, at + own), full(`r-${id}`, `t-${id}`, 25, 125, at + own), cnt(25, 125, at + own))
+    const top = jl(meta('a', 0), named('t1', 1), cnt(100, 100, 5))
+    for (const pause of [0.05, 0.6, 30]) for (const gap of [0.1, 0.4, 60]) for (const w of [true, false]) {
+      each([top, kid('b', 100, pause, pause + gap, w), kid('c', 200, pause, pause + gap, !w)], [150, 3])
+      each([kid('b', 100, pause, pause + gap, w), kid('c', 200, pause, pause + gap, !w)], [150, 3])
+    }
+  })
+  it('a fork that only points at its parent counts its own work', () => {
+    const kid = (id: string, at: number) => jl(meta(id, at, 'a'), named(`t-${id}`, at), full(`r-${id}`, `t-${id}`, 25, 125, at + 3), cnt(25, 125, at + 3.1))
+    each([jl(meta('a', 0), named('t1', 1), full('r1', 't1', 100, 100, 5), cnt(100, 100, 5.1)), kid('b', 100), kid('c', 200)], [150, 3])
+  })
+  it('a Claude copy without a request id goes to the reply with the same prompt', () => {
+    const r = (req: string | undefined, cached: number) => JSON.stringify({ type: 'assistant', timestamp: iso(0), cwd: '/p', ...(req && { requestId: req }), message: { id: 'm', model: 'claude-opus-5-6', usage: { input_tokens: 10, cache_read_input_tokens: cached, output_tokens: 5 } } })
+    for (const o of orders([r('A', 0), r('B', 100), r(undefined, 100)])) {
+      const c = new UsageCollector(); o.forEach((x, i) => c.addAll(parseClaudeText(x, `f${i}`)))
+      const t = totals(c.buckets(), prices)
+      expect([t.input, t.cacheRead, t.requests]).toEqual([20, 100, 2])
+    }
+  })
+  it('copies that disagree give the same answer in any order', () => {
+    const r = (input: number, cached: number) => JSON.stringify({ type: 'assistant', timestamp: iso(0), cwd: '/p', requestId: 'A', message: { id: 'm', model: 'claude-opus-5-6', usage: { input_tokens: input, cache_read_input_tokens: cached, output_tokens: 5 } } })
+    const got = orders([r(10, 100), r(110, 0)]).map((o) => { const c = new UsageCollector(); o.forEach((x, i) => c.addAll(parseClaudeText(x, `f${i}`))); return JSON.stringify(totals(c.buckets(), prices)) })
+    expect(new Set(got).size).toBe(1)
+  })
   it('a Claude copy without a request id joins the reply it is a copy of', () => {
     const r = (req: string | undefined, output: number) => JSON.stringify({ type: 'assistant', timestamp: iso(0), cwd: '/p', ...(req && { requestId: req }), message: { id: 'm', model: 'claude-opus-5-6', usage: { input_tokens: 0, output_tokens: output } } })
     for (const o of orders([r('A', 10), r('B', 100), r(undefined, 100)])) {
