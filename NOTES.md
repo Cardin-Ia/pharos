@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:48:20Z
+Heartbeat: 2026-12-29T12:57:22Z
 Status: IN PROGRESS
 
 ## Exact next step
-phase-3-base: facts and dates into questions, alerts, statistics; then sources split
+phase-3-base: sources (markets, sports, transit, builds, discord, any API); check live after CI; take in both review-*.md from the scratchpad
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -17,6 +17,7 @@ phase-3-base: facts and dates into questions, alerts, statistics; then sources s
 - Phase 1: per-widget settings, my review findings fixed (500 tests)
 - Phase 1: wording and sums fixes merged (522 tests)
 - Connection system with setup screen, News, Canvas, 15 tests
+- Phase 1 merged to main (633a83f)
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
