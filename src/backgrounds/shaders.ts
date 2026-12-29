@@ -18,7 +18,7 @@ void main() {
 }`
 
 /** A survey sheet: depth lines that drift like tides, every fifth one heavier, with soundings and a compass grid. */
-export const CONTOURS = /* glsl */ `
+export const CONTOURS = /* glsl */ `// flat fields
 void main() {
   vec2 uv = gl_FragCoord.xy / size; float px = size.y / 900.0; vec2 p = gl_FragCoord.xy / px / 430.0;
   vec2 lamp = vec2(0.76 * size.x, 0.66 * size.y) / px / 430.0; float d = length(p - lamp);
@@ -47,8 +47,8 @@ void main() {
   vec3 c = mix(bg, bg2, smoothstep(1300.0, 100.0, d));
   float reach = smoothstep(1150.0, 200.0, d);
   c += accent * pow(1.0 - behind, 5.0) * 0.24 * reach + accent * smoothstep(0.0035, 0.0, behind) * 0.5 * reach;
-  float r = abs(fract(d / 150.0) - 0.5) * 150.0; float rings = smoothstep(1.3, 0.2, abs(r - 75.0));
-  float spokes = smoothstep(1.2, 0.2, abs(sin(a * 6.0)) * d / 6.0) * step(40.0, d);
+  float r = abs(fract(d / 150.0) - 0.5) * 150.0; float rings = smoothstep(max(1.3, 0.75 / px), 0.2, abs(r - 75.0));
+  float spokes = smoothstep(max(1.2, 0.7 / px), 0.2, abs(sin(a * 6.0)) * d / 6.0) * step(40.0, d);
   float ticks = step(0.86, abs(fract(a / 6.2831853 * 180.0) - 0.5) * 2.0) * step(abs(d - 596.0), 5.0);
   c += accent * (rings * 0.2 + spokes * 0.1 + ticks * 0.42) * reach;
   for (int i = 0; i < 9; i++) {

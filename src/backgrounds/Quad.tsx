@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useLook } from '../app/theme'
 import { NOISE } from './glsl'
 import { pace, pulse, ratio } from './pace'
+import { cellSize } from './pixel/grid'
 
 const VERT = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0, 1); }`
@@ -10,11 +11,21 @@ precision highp float;
 uniform vec2 size; uniform float t; uniform vec3 bg, bg2, ink, accent, support; uniform float dark; uniform float hit; uniform float hitAge; uniform vec2 point;
 out vec4 o;
 ${NOISE}
+/** A warm lamp added over a blue-green night turns green, so it starts out a little redder. */
+vec3 lampColor() { return accent.r > accent.b ? mix(accent, vec3(1.0, 0.56, 0.24), 0.36 * dark) : accent; }
 `
+/** For 2D: a few steps of brightness, with a narrow weave where one step meets the next. */
+const PIXELS = /* glsl */ `
+float weave(vec2 p) { ivec2 q = ivec2(p) & 3; int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); return (float(m[q.y * 4 + q.x]) + 0.5) / 16.0; }
+void main() {
+  scene(); vec3 c = o.rgb; float l = max(max(c.r, c.g), max(c.b, 0.004)); float v = sqrt(l) * 15.0;
+  float q = (floor(v) + step(weave(gl_FragCoord.xy), clamp((fract(v) - 0.5) * 2.6 + 0.5, 0.0, 1.0))) / 15.0;
+  o = vec4(clamp(c * (q * q / l), 0.0, 1.0), 1.0);
+}`
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]
 
 /** One shader over the whole window. No library, so the lightest backgrounds stay light. */
-export default function Quad({ code, still, speed = 1 }: { code: string; still: boolean; speed?: number }) {
+export default function Quad({ code, still, speed = 1, flat = false }: { code: string; still: boolean; speed?: number; /** As pixel art, on the same grid as the buddies. */ flat?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { theme } = useLook()
   const colors = useRef(theme)
@@ -30,7 +41,7 @@ export default function Quad({ code, still, speed = 1 }: { code: string; still: 
     let at: Record<string, WebGLUniformLocation | null> = {}
     const setup = () => {
       const prog = gl.createProgram()!
-      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, HEAD + code]] as const) {
+      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, HEAD + (flat && !code.includes('// flat fields') ? code.replace('void main()', 'void scene()') + PIXELS : code)]] as const) {
         const s = gl.createShader(type)!
         gl.shaderSource(s, src); gl.compileShader(s)
         if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error('background:', gl.getShaderInfoLog(s))
@@ -47,7 +58,12 @@ export default function Quad({ code, still, speed = 1 }: { code: string; still: 
       return true
     }
     if (!setup()) return
-    const fit = () => { const r = ratio(); const w = Math.round(innerWidth * r), h = Math.round(innerHeight * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl.viewport(0, 0, w, h) } }
+    const fit = () => {
+      const cell = flat ? cellSize() : 0
+      const r = ratio(), w = flat ? Math.ceil(innerWidth / cell) : Math.round(innerWidth * r), h = flat ? Math.ceil(innerHeight / cell) : Math.round(innerHeight * r)
+      if (flat) { c.style.width = `${w * cell}px`; c.style.height = `${h * cell}px` }
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl.viewport(0, 0, w, h) }
+    }
     const eye = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
     const move = (e: PointerEvent) => { eye.tx = e.clientX / innerWidth; eye.ty = 1 - e.clientY / innerHeight }
     // Starts well into the movement, so a still picture is not the plain first frame.
@@ -65,7 +81,7 @@ export default function Quad({ code, still, speed = 1 }: { code: string; still: 
     }
     const once = () => { fit(); draw(0, 0) }
     redraw.current = once
-    const start = () => { stop?.(); stop = null; once(); if (!still) stop = pace(draw, fit) }
+    const start = () => { stop?.(); stop = null; once(); if (!still) stop = pace(draw, fit, flat ? () => 82 : undefined) }
     const lost = (e: Event) => { e.preventDefault(); stop?.(); stop = null }
     const back = () => { if (setup()) start() }
     start()
@@ -80,6 +96,6 @@ export default function Quad({ code, still, speed = 1 }: { code: string; still: 
       // React may mount the same canvas twice while developing, and a lost context cannot be used again.
       if (!import.meta.env.DEV) gl.getExtension('WEBGL_lose_context')?.loseContext()
     }
-  }, [code, still, speed])
-  return <canvas ref={ref} className="scene" />
+  }, [code, still, speed, flat])
+  return <canvas ref={ref} className={flat ? 'scene pixels' : 'scene'} />
 }

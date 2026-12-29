@@ -4,6 +4,7 @@ import { useSettings } from '../store/settings'
 import type { BackgroundId } from '../theme/themes'
 import { canDraw } from './can'
 import { getMedia } from './media'
+import { LENS2, RAYS2, SWIRL2 } from './pixel/shaders'
 import { AURORA, CONTOURS, FLAGS, RADAR } from './shaders'
 
 const Lighthouse = lazy(() => import('./Lighthouse'))
@@ -12,6 +13,8 @@ const Quad = lazy(() => import('./Quad'))
 const Paper = lazy(() => import('./Paper'))
 const Lighthouse2d = lazy(() => import('./pixel/Lighthouse2d'))
 const QUADS: Partial<Record<BackgroundId, string>> = { aurora: AURORA, contours: CONTOURS, radar: RADAR, flags: FLAGS }
+/** What is a 3D scene or a finer shader otherwise, redrawn for pixels. */
+const PIXEL: Partial<Record<BackgroundId, string>> = { lens: LENS2, godrays: RAYS2, mesh: SWIRL2 }
 
 /** If a scene breaks or cannot be loaded, the page goes on without it, or with something plainer in its place. */
 export class Safe extends Component<{ children: ReactNode; instead?: ReactNode }, { broken: boolean }> {
@@ -23,7 +26,8 @@ export class Safe extends Component<{ children: ReactNode; instead?: ReactNode }
 function Moving({ id, still, flat }: { id: BackgroundId; still: boolean; flat: boolean }) {
   // The pixel lighthouse needs no WebGL, so it also stands in where there is none.
   if (id === 'lighthouse' && (flat || !canDraw())) return <Lighthouse2d still={still} />
-  if (QUADS[id]) return <Quad key={id} code={QUADS[id]} still={still} />
+  const code = (flat && PIXEL[id]) || QUADS[id]
+  if (code) return <Quad key={id} code={code} still={still} flat={flat} />
   if (id === 'lighthouse') return <Lighthouse still={still} />
   if (id === 'lens') return <Lens still={still} />
   if (id === 'godrays' || id === 'mesh') return <Paper key={id} kind={id} still={still} />

@@ -45,7 +45,9 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       const { width } = c.parentElement!.getBoundingClientRect()
       // Whole device pixels per cell, or the picture would have wide and narrow cells.
       cell.current = Math.max(1, Math.round((width * dpr) / CELLS)) / dpr
-      c.style.width = c.style.height = `${CELLS * cell.current}px`
+      const size = CELLS * cell.current
+      c.style.width = c.style.height = `${size}px`
+      c.style.left = `${Math.round(((width - size) / 2) * dpr) / dpr}px`
     }
     const draw = (dt: number) => {
       const b = brain.current

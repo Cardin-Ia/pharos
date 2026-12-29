@@ -17,7 +17,7 @@ function palette(theme: Theme, hour: number) {
   const top = d ? mix(bg, bg2, 0.1 + 0.5 * day) : mix(bg, '#23608a', 0.3 * night)
   const low = d ? mix(mix(bg2, support, 0.07 + 0.15 * day), bg, 0.2 * night) : mix(mix(bg2, '#ffffff', 0.25), bg, 0.25 * night)
   const cool = [bg, bg2, accent, support].sort((a, b) => blue(b) - blue(a))[0]!
-  const deep = d ? mix(bg, '#000814', 0.25 - 0.2 * day) : mix(cool, '#0f6f8c', 0.32)
+  const deep = d ? mix(bg, '#000814', 0.25 - 0.2 * day) : mix(mix(cool, '#0f6f8c', 0.32), low, 0.5)
   const dusk = d ? mix('#ff7a5c', accent, evening ? 0.15 : 0.5) : mix('#ffb27a', support, 0.12)
   const wall = d ? '#ece5d3' : '#fffaf0'
   const night2 = mix(bg, '#101a33', 0.3)
@@ -88,8 +88,8 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
       if (orbUp > 0.05) {
         back.fillStyle = p.orb
         for (const [r, a] of [[21, 0.05], [15, 0.07], [10, 0.1]] as const) { back.globalAlpha = a * orbUp * (p.d ? 1 : 2.4); disc(back, ox, oy, r) }
-        back.globalAlpha = orbUp; disc(back, ox, oy, 6)
-        if (p.d) { back.fillStyle = mix(p.orb, p.top, 0.2); for (const [x, y, q, k] of [[-3, -2, 3, 2], [2, 1, 2, 2], [-1, 3, 3, 1], [3, -3, 1, 1]] as const) back.fillRect(ox + x, oy + y, q, k); back.fillStyle = mix(p.orb, p.top, 0.45); for (let j = -5; j <= 6; j++) { const q = Math.floor(Math.sqrt(6.35 ** 2 - j * j)); const cut = Math.round(q - Math.max(0, 1.5 + j * 0.35)); if (cut < q) back.fillRect(ox + cut + 1, oy + j, q - cut, 1) } }
+        back.globalAlpha = orbUp; disc(back, ox, oy, 7)
+        if (p.d) { back.fillStyle = mix(p.orb, p.top, 0.2); for (const [x, y, q, k] of [[-4, -3, 3, 2], [1, 1, 2, 2], [-3, 3, 2, 1]] as const) back.fillRect(ox + x, oy + y, q, k); back.fillStyle = mix(p.orb, p.top, 0.45); for (let j = -6; j <= 7; j++) { const q = Math.floor(Math.sqrt(7.35 ** 2 - j * j)); const cut = Math.round(q - Math.max(0, 1.4 + j * 0.3)); if (cut < q) back.fillRect(ox + cut + 1, oy + j, q - cut, 1) } }
         back.globalAlpha = 1
       }
 
@@ -105,14 +105,14 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
       for (let y = hy + 1, row = 0; y < h; row++) {
         const d = y - hy
         const far = (4.4 * 46 * K) / d
-        const gap = 26 + d * 0.62
+        const gap = 34 + d * 0.56
         for (let i = 0; i < w / gap; i++) {
           const id = row * 97 + i
-          const x = Math.floor((i + dice(id)) * gap), n = Math.max(2, Math.round((2 + d * 0.1) * (0.6 + dice(id + 40) * 0.9)))
+          const x = Math.floor((i + dice(id)) * gap), n = Math.max(3, Math.round((3 + d * 0.1) * (0.7 + dice(id + 40) * 0.8)))
           const gx = (((x + n / 2 - lx) / K) * far) / 46, gz = 46 - far, len = Math.hypot(gx, gz) || 1
           waves.push({ x, y, n, at: dice(id + 80) * 6.28, s: 0.5 + dice(id + 120) * 0.7, dark: dice(id + 160) < 0.42, dir: [gx / len, gz / len], far: len })
         }
-        y += 1 + Math.floor(d / 26)
+        y += 2 + Math.floor(d / 24)
       }
       const clouds = CLOUDS.map((rows, i) => ({ rows, x: dice(i + 60) * w, y: Math.round(hy * (0.3 + 0.44 * dice(i + 70))), v: 0.5 + 0.5 * dice(i + 80) }))
       const power = (p.d ? 0.5 + 0.5 * p.night : 0.45) * (mode === 'dashboard' ? 0.75 : 1)
@@ -158,7 +158,7 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
           const lit = Math.max(0, (Math.abs(q.dir[0] * c + q.dir[1] * s) - 0.965) / 0.035) * Math.exp(-q.far * 0.012) * strong
           if (up < 0.1 && lit < 0.2) continue
           const n = up > 0.6 ? q.n : Math.max(1, q.n - 2)
-          out.globalAlpha = q.dark && lit < 0.2 ? 0.5 : 0.34 + 0.5 * Math.min(1, lit)
+          out.globalAlpha = q.dark && lit < 0.2 ? 0.45 : Math.min(0.34, 0.12 + q.n * 0.03) + 0.5 * Math.min(1, lit)
           out.fillStyle = lit > 0.2 ? lampOnSea : q.dark ? trough : crest
           out.fillRect(q.x + Math.round(2 * Math.sin(t * 0.4 + q.at)), q.y, n, 1)
         }
@@ -199,7 +199,7 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
 
         out.fillStyle = p.gull; out.globalAlpha = 1
         for (let i = 0; i < (p.d ? 2 : 4); i++) {
-          const a = t * (0.07 + i * 0.012) + i * 2.1
+          const a = t * (0.07 + i * 0.012) + i * 1.4 + 1.9
           const x = Math.round(lx + Math.cos(a) * (62 + i * 22)), y = Math.round(ly + 26 - i * 9 + Math.sin(a * 2.3) * 6)
           const flap = Math.sin(t * 0.5 + i * 2) > 0.2 ? [0, 1, 2, 1][Math.floor(t * 6 + i) % 4]! : 1
           GULL[flap]!.forEach((r, j) => [...r].forEach((q, k) => { if (q === '#') out.fillRect(x + k, y + j, 1, 1) }))

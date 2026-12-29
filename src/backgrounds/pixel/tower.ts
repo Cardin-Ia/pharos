@@ -94,13 +94,15 @@ export function drawRocks(ctx: Ctx, x: number, shore: number, s: Stone) {
       const steep = (b[1] - a[1]) / Math.max(1, b[0] - a[0])
       const put = (c: string, from: number, to: number) => { if (to > from) { ctx.fillStyle = c; ctx.fillRect(x + i, shore - to, 1, to - from) } }
       // Planes: the top catches the light, the left side half of it, the right side none.
-      const side = i > split ? shade : mid
+      // The edge between them runs down and outwards, as a ridge does.
       const top = Math.max(1, Math.round((steep > 0.2 ? 0.16 : steep < -0.2 ? 0 : 0.24) * h + ((i * 7) % 11 === 0 ? 1 : 0)))
-      put(side, 0, h)
-      if (i <= split + 14) put(light, h - top, h)
+      put(shade, 0, h)
+      put(mid, 0, i <= split ? h : Math.max(0, h - Math.round((i - split) * 0.9) - 1))
+      if (i <= split + 12) put(light, h - top, h)
       // One long crack and a few ledges are enough to read as stone.
       const ledge = Math.round(h * 0.46 + 2 * Math.sin(i * 0.11 + first))
-      if (h > 9 && (i + first) % 23 > 7) put(i > split ? wet : shade, ledge, ledge + 1)
+      if (h > 9 && (i + first) % 31 > 9) put(i > split + 10 ? wet : shade, ledge, ledge + 1)
+      if (h > 15 && (i + first) % 37 > 21) put(i > split + 4 ? wet : light, h - 5, h - 4)
       put(wet, 0, Math.min(h, 2 + ((i * 5) % 7 < 3 ? 1 : 0)))
     }
   }

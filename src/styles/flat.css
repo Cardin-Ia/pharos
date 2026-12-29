@@ -15,7 +15,7 @@
 [data-depth='2d'] .confetti i { width: 8px; height: 8px; clip-path: none; animation-timing-function: steps(12); }
 
 .pixels, .sprite canvas { image-rendering: pixelated; }
-.sprite { display: grid; place-items: end center; }
+.sprite canvas { position: absolute; bottom: 0; }
 [data-depth='2d'] .zzz { font-family: ui-monospace, monospace; text-shadow: 2px 0 var(--bg), -2px 0 var(--bg), 0 2px var(--bg), 0 -2px var(--bg); }
 [data-depth='2d'] .zzz b { animation-timing-function: steps(9); }
 [data-depth='2d'] .buddy-grid button:hover img { transform: translateY(-4px); }
