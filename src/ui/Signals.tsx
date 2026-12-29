@@ -1,3 +1,4 @@
+import { useLook } from '../app/theme'
 import { AlarmClock, ArrowUpRight, Bell, BellOff, Check, ChevronDown, Code, CloudSun, Coins, Flag, Info, Mail, RotateCcw, Settings2, Sparkles, Timer, TriangleAlert, CalendarClock, Cpu } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -23,9 +24,10 @@ export const snoozeItems = (n: Notif) => {
 
 export function NotifRow({ n, now }: { n: Notif; now: number }) {
   const { dismiss } = useNotifs()
+  const { depth } = useLook()
   const [x, setX] = useState(0)
   return (
-    <motion.li layout="position" className={cx('sig', n.priority, !n.read && 'unread')} initial={{ opacity: 0, x: 40, rotateY: -18 }} animate={{ opacity: 1, x: 0, rotateY: 0 }} exit={{ opacity: 0, x: 80 }} transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+    <motion.li layout="position" className={cx('sig', n.priority, !n.read && 'unread')} initial={{ opacity: 0, x: 40, rotateY: depth === '3d' ? -18 : 0 }} animate={{ opacity: 1, x: 0, rotateY: 0 }} exit={{ opacity: 0, x: 80 }} transition={{ type: 'spring', stiffness: 320, damping: 32 }}
       drag="x" dragSnapToOrigin dragConstraints={{ left: 0, right: 160 }} dragElastic={0.2} onDrag={(_, i) => setX(i.offset.x)} onDragEnd={(_, i) => { setX(0); if (i.offset.x > 110) dismiss([n.id]) }} style={{ opacity: x > 40 ? 1 - x / 400 : undefined }}>
       <span className="glyph" aria-hidden>{KIND_ICON[n.kind]}</span>
       <div className="sig-words"><b>{n.title}</b>{n.body && <p>{n.body}</p>}<small>{n.priority === 'urgent' ? 'Urgent · ' : n.priority === 'high' ? 'Important · ' : ''}{ago(n.ts, now)}{n.held && ` · arrived quietly`}</small></div>

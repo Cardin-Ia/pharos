@@ -38,6 +38,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
     // Without WebGL the gradient underneath is what shows.
     if (!gl) { c.hidden = true; return }
     let stop: (() => void) | null = null
+    let time = 0
     let at: Record<string, WebGLUniformLocation | null> = {}
     const setup = () => {
       const prog = gl.createProgram()!
@@ -71,6 +72,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
       const { colors: k, dark } = colors.current
       eye.x += (eye.tx - eye.x) * Math.min(1, dt * 2.5); eye.y += (eye.ty - eye.y) * Math.min(1, dt * 2.5)
       gl.uniform2f(at.size!, c.width, c.height)
+      time = s
       gl.uniform1f(at.t!, 40 + s * speed)
       for (const n of ['bg', 'bg2', 'ink', 'accent', 'support'] as const) gl.uniform3fv(at[n]!, rgb(k[n]))
       gl.uniform1f(at.dark!, dark ? 1 : 0)
@@ -79,9 +81,9 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
       gl.uniform2f(at.point!, eye.x, eye.y)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
-    const once = () => { fit(); draw(0, 0) }
+    const once = () => { fit(); draw(time, 0) }
     redraw.current = once
-    const start = () => { stop?.(); stop = null; once(); if (!still) stop = pace(draw, fit, flat ? () => 82 : undefined) }
+    const start = () => { stop?.(); stop = null; once(); if (!still) { const from = time; stop = pace((s, dt) => draw(from + s, dt), fit, flat ? () => 82 : undefined) } }
     const lost = (e: Event) => { e.preventDefault(); stop?.(); stop = null }
     const back = () => { if (setup()) start() }
     start()

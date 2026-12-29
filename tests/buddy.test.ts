@@ -53,6 +53,24 @@ describe('buddy', () => {
     const r = room(); const b = newBrain(0.9, r.width); r.width = 300; step(b, 1 / 60, r)
     expect(b.x).toBeLessThanOrEqual(300)
   })
+  it('stops where it is when reduced motion is switched on', () => {
+    const r = room(); const b = newBrain(0.9, r.width)
+    arrive(b, 'urgent', r); step(b, 0.1, r)
+    r.calm = true; step(b, 1 / 60, r)
+    const x = b.x
+    for (let i = 0; i < 60; i++) step(b, 1 / 60, r)
+    expect(b.x).toBe(x); expect(b.mood).toBe('urgent')
+    lift(b); carry(b, 400, 300, r); r.calm = false; drop(b, r); step(b, 1 / 60, r)
+    r.calm = true; step(b, 1 / 60, r)
+    expect(b.y).toBe(0)
+  })
+  it('keeps its place when the window shrinks and grows again', () => {
+    const r = room({ width: 1240 }); const b = newBrain(0.86, r.width); const x = b.x
+    r.width = 240; step(b, 1 / 60, r); expect(b.x).toBeCloseTo(0.86 * 240)
+    r.width = 1240; step(b, 1 / 60, r); expect(b.x).toBeCloseTo(x)
+    lift(b); r.width = 300; carry(b, 900, 50, r); drop(b, r)
+    expect(b.x).toBe(300); expect(b.home).toBe(1)
+  })
   it('moves with the arrow keys', () => { const r = room(); const b = newBrain(0.5, r.width); nudge(b, -40, r); expect(b.x).toBe(460); expect(b.home).toBe(0.46) })
 })
 

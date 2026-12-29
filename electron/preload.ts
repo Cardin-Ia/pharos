@@ -1,0 +1,50 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { Platform, Role } from '../src/platform/types'
+
+const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'main') as Role
+/** One door. The desktop side checks the name, the window it came from and every value. */
+const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
+const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
+const EVENTS = ['tick', 'incoming', 'press', 'hotkey', 'mode']
+const mac = process.platform === 'darwin'
+
+const bridge: Platform = {
+  os: process.platform as Platform['os'],
+  role,
+  caps: {
+    desktop: true, secureSecrets: true, tray: true, hotkeys: true, commands: true, stats: true,
+    nowPlaying: mac || process.platform === 'win32', logs: true, webhook: true, phone: true, gmail: true, usageApi: true,
+  },
+  openUrl: (url) => tell('openUrl', url),
+  erase: () => call('erase'),
+  setMode: (mode) => call('setMode', mode),
+  floating: (s) => tell('floating', s),
+  secrets: { set: (n, v) => call('secrets.set', n, v), clear: (n) => call('secrets.clear', n), present: () => call('secrets.present') },
+  deck: {
+    approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
+    begin: (id) => call('deck.begin', id), runStep: (run, i) => call('deck.runStep', run, i),
+  },
+  // Buttons with a web request go through runStep, where the approved copy is used.
+  request: async () => ({ ok: false, error: 'That request has to be a saved button.' }),
+  calendar: (from, to) => call('calendar', from, to),
+  github: (user) => call('github', user),
+  mail: { connect: (id, secret) => call('mail.connect', id, secret), fetch: (q) => call('mail.fetch', q) },
+  tokens: () => call('tokens'),
+  officialUsage: (p, days, team) => call('officialUsage', p, days, team),
+  stats: () => call('stats'),
+  media: { read: () => call('media.read'), send: (c) => call('media.send', c) },
+  settings: { get: () => call('settings.get'), set: (p) => call('settings.set', p) },
+  hotkeys: (list) => call('hotkeys', list),
+  webhookToken: (rotate) => call('webhookToken', rotate),
+  phone: { info: (fresh) => call('phone.info', fresh), revoke: (id) => call('phone.revoke', id), publish: (s) => tell('phone.publish', s) },
+  notify: (n) => tell('notify', n),
+  win: (cmd) => tell('win', cmd),
+  solid: (on) => tell('solid', on),
+  on: (event: string, cb: (x: any) => void) => {
+    if (!EVENTS.includes(event)) return () => {}
+    const heard = (_: unknown, data: unknown) => cb(data)
+    ipcRenderer.on(`pharos:${event}`, heard)
+    return () => { ipcRenderer.removeListener(`pharos:${event}`, heard) }
+  },
+}
+contextBridge.exposeInMainWorld('pharos', bridge)

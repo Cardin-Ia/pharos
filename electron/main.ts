@@ -1,0 +1,257 @@
+import { readFile } from 'node:fs/promises'
+import { join, normalize, sep } from 'node:path'
+import { app, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, screen, session, shell, Tray } from 'electron'
+import { fetchGitHub } from '../src/core/github'
+import { parseICal } from '../src/core/ical'
+import { safeUrl } from '../src/core/notify'
+import { fillHeaders } from '../src/core/secrets'
+import type { Action, Mode } from '../src/core/types'
+import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
+import { createDeckRegistry, type DeckSource } from './deck'
+import { jsonFile } from './files'
+import { createGmail } from './gmail'
+import { createParts } from './parts'
+import { createExecutor } from './steps'
+import { createWindows } from './windows'
+
+const mac = process.platform === 'darwin'
+const pages = join(__dirname, '../dist-desktop')
+const iconFile = (name: string) => join(__dirname, '../build', name)
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', json: 'application/json', webmanifest: 'application/manifest+json', glb: 'model/gltf-binary', webp: 'image/webp', jpg: 'image/jpeg' }
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// A separate folder can be given for tests, so they never touch real data.
+if (!app.isPackaged && process.env.PHAROS_DATA) app.setPath('userData', process.env.PHAROS_DATA)
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+app.setAppUserModelId('io.github.cardin-ia.pharos')
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else void app.whenReady().then(start)
+
+function start() {
+  const data = (name: string) => join(app.getPath('userData'), name)
+  const windows = createWindows(iconFile('icon.png'))
+  const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
+  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, nativeNotifications: true }
+  let settings: DesktopSettings = { ...defaults, ...settingsFile.load() }
+
+  serve()
+  guard()
+
+  const openUrl = (raw: unknown) => { const u = typeof raw === 'string' && safeUrl(raw); if (u) void shell.openExternal(u) }
+  const get = ((url: string, init?: RequestInit) => net.fetch(url, init)) as typeof fetch
+
+  /** Where a press really came from. The page only repeats the id, so main remembers the rest for a moment. */
+  const origins = new Map<string, { source: DeckSource; until: number }>()
+  const from = (event: 'press' | 'hotkey', id: string, source: DeckSource) => {
+    origins.set(id, { source, until: Date.now() + 10_000 })
+    windows.send('main', event, id)
+  }
+
+  const parts = createParts({
+    data, fetch: get,
+    incoming: (body) => windows.send('main', 'incoming', body),
+    press: (id) => from('press', id, { kind: 'phone', id }),
+  })
+
+  const request: Platform['request'] = async (s) => {
+    try {
+      const r = await get(s.url, { method: s.method, headers: fillHeaders(s.headers, parts.secrets.get), body: s.method === 'GET' ? undefined : s.body, signal: AbortSignal.timeout(20_000) })
+      return r.ok ? { ok: true, data: `Answered ${r.status}` } : { ok: false, error: `The server answered ${r.status}.` }
+    } catch { return { ok: false, error: 'That address could not be reached.' } }
+  }
+
+  const deck = createDeckRegistry({
+    store: jsonFile<Action[]>(data('approvals.json'), []),
+    execute: createExecutor({ os: process.platform, openPath: (p) => shell.openPath(p), request }),
+    async dialog(kind, detail) {
+      const box: Electron.MessageBoxOptions = {
+        type: 'warning', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1,
+        message: kind === 'approve' ? 'Let this button do the following on your computer?' : 'Run this now?',
+        detail, buttons: [kind === 'approve' ? 'Allow this button' : 'Run it', 'Cancel'],
+      }
+      const over = windows.visible() ? windows.main() : null
+      const { response } = await (over ? dialog.showMessageBox(over, box) : dialog.showMessageBox(box))
+      return response === 0
+    },
+  })
+
+  const gmail = createGmail({ fetch: get, open: openUrl, load: () => parts.secrets.get('gmail') ?? null, save: (v) => parts.secrets.set('gmail', v) })
+
+  let list: Action[] = []
+  function hotkeys(next: { id: string; keys: string }[]) {
+    globalShortcut.unregisterAll()
+    const taken: string[] = []
+    for (const k of next) {
+      const known = k.id === '@palette' || k.id === '@show' || list.some((a) => a.id === k.id && a.hotkey === k.keys)
+      if (!known || !k.keys) continue
+      const run = () => {
+        if (k.id === '@show') windows.toggle()
+        else if (k.id === '@palette') { windows.show(); windows.send('main', 'hotkey', k.id) }
+        else from('hotkey', k.id, { kind: 'hotkey', id: k.id, keys: k.keys })
+      }
+      let ok = false
+      try { ok = globalShortcut.register(k.keys, run) } catch { /* Not a key combination this system knows. */ }
+      if (!ok) taken.push(k.keys)
+    }
+    return taken
+  }
+
+  function apply(next: DesktopSettings) {
+    // Only a packaged app has a stable path to start at login.
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: next.launchAtLogin, args: ['--at-login'] })
+  }
+  async function change(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> {
+    const port = (p: { enabled: boolean; port: number } | undefined, old: { enabled: boolean; port: number }) => {
+      if (!p) return old
+      if (!Number.isInteger(p.port) || p.port < 1024 || p.port > 65535) throw new Error('Pick a port from 1024 to 65535.')
+      return { enabled: p.enabled === true, port: p.port }
+    }
+    try {
+      const next: DesktopSettings = {
+        launchAtLogin: patch.launchAtLogin ?? settings.launchAtLogin, startHidden: patch.startHidden ?? settings.startHidden,
+        nativeNotifications: patch.nativeNotifications ?? settings.nativeNotifications,
+        webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone),
+      }
+      await parts.serve(next)
+      apply(next)
+      settingsFile.save(next)
+      settings = next
+      return { ok: true, data: settings }
+    } catch (e) {
+      await parts.serve(settings).catch(() => {})
+      return { ok: false, error: (e as Error).message }
+    }
+  }
+
+  let launched = false
+  const hidden = settings.startHidden && (process.argv.includes('--at-login') || (mac && app.getLoginItemSettings().wasOpenedAtLogin))
+  const MODES = ['dashboard', 'minimal', 'island', 'dock', 'deck', 'tray']
+
+  type Handler = (role: Role, ...args: any[]) => unknown
+  const anyone: Record<string, Handler> = {
+    openUrl: (_, url) => openUrl(url),
+    setMode: (_, mode: Mode) => { if (!MODES.includes(mode)) return; windows.setMode(mode, !launched); launched = true },
+    win: (role, cmd) => {
+      const w = windows.get(role)
+      if (cmd === 'show') windows.show()
+      else if (cmd === 'minimize') w?.minimize()
+      else if (cmd === 'maximize') { if (w?.isMaximized()) w.unmaximize(); else w?.maximize() }
+      else if (cmd === 'close') w?.close()
+      else if (cmd === 'quit') app.quit()
+    },
+    solid: (role, on) => windows.solid(role, on === true),
+    'deck.begin': (_, id: string) => {
+      const o = origins.get(id)
+      origins.delete(id)
+      return deck.begin(id, o && o.until > Date.now() ? o.source : 'local')
+    },
+    'deck.runStep': (_, run: string, i: number) => deck.runStep(run, i),
+    'media.send': (_, cmd) => parts.media.send(cmd),
+  }
+  const mainOnly: Record<string, Handler> = {
+    floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
+    erase: async () => { gmail.forget(); deck.erase(); await parts.erase(); await change(defaults) },
+    'secrets.set': (_, name, value) => parts.secrets.set(name, value),
+    'secrets.clear': (_, name) => { if (name === 'gmail') gmail.forget(); return parts.secrets.clear(name) },
+    'secrets.present': () => parts.secrets.present(),
+    'deck.approve': (_, a) => deck.approve(a),
+    'deck.approvals': () => deck.approvals(),
+    'deck.sync': (_, next) => { if (Array.isArray(next)) { list = next; deck.sync(next) } },
+    calendar: async (_, a: number, b: number) => {
+      const url = parts.secrets.get('ical')
+      if (!url) return { ok: false, error: 'No calendar connected.' }
+      try {
+        const r = await get(url.replace(/^webcal:/, 'https:'), { signal: AbortSignal.timeout(20_000) })
+        return r.ok ? { ok: true, data: parseICal(await r.text(), a, b) } : { ok: false, error: `The calendar answered ${r.status}.` }
+      } catch { return { ok: false, error: 'The calendar could not be reached.' } }
+    },
+    github: async (_, user: string) => {
+      try { return { ok: true, data: await fetchGitHub(user, parts.secrets.get('github') ?? null) } } catch (e) { return { ok: false, error: e instanceof TypeError ? 'GitHub could not be reached.' : (e as Error).message } }
+    },
+    'mail.connect': (_, id: string, secret: string) => gmail.connect(id, secret),
+    'mail.fetch': (_, q: string) => gmail.fetch(q),
+    tokens: () => parts.tokens(),
+    officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
+    stats: () => parts.stats(),
+    'media.read': () => parts.media.read(),
+    'settings.get': () => settings,
+    'settings.set': (_, patch) => change(patch ?? {}),
+    hotkeys: (_, next) => (Array.isArray(next) ? hotkeys(next) : []),
+    webhookToken: (_, rotate) => parts.webhookToken(rotate === true),
+    'phone.info': (_, fresh) => parts.phone.info(fresh === true),
+    'phone.revoke': (_, id) => parts.phone.revoke(id),
+    'phone.publish': (_, state) => parts.phone.publish(state),
+    notify: (_, n) => {
+      if (!settings.nativeNotifications || windows.focused() || !Notification.isSupported()) return
+      const note = new Notification({ title: String(n.title).slice(0, 140), body: String(n.body ?? '').slice(0, 400), silent: n.silent !== false, icon: mac ? undefined : iconFile('icon.png') })
+      note.on('click', () => windows.show())
+      note.show()
+    },
+  }
+  ipcMain.handle('pharos', (e, name: string, ...args: unknown[]) => {
+    const role = windows.roleOf(e.sender)
+    const page = e.senderFrame && e.senderFrame === e.sender.mainFrame && e.senderFrame.url.startsWith('app://pharos/')
+    const run = Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
+    if (!role || !page || !run) throw new Error('Not allowed.')
+    return run(role, ...args)
+  })
+
+  // The icon near the clock, or in the menu bar on a Mac.
+  const image = nativeImage.createFromPath(iconFile(mac ? 'trayTemplate.png' : 'tray.png'))
+  const tray = new Tray(image)
+  tray.setToolTip('Pharos')
+  const to = (mode: Mode) => () => windows.send('main', 'mode', mode)
+  const menu = Menu.buildFromTemplate([
+    { label: 'Open Pharos', click: () => windows.show() },
+    { type: 'separator' },
+    { label: 'Dashboard', click: to('dashboard') }, { label: 'Minimal', click: to('minimal') }, { label: 'Deck', click: to('deck') },
+    { label: 'Floating island', click: to('island') }, { label: 'Side dock', click: to('dock') }, { label: 'Hide in the tray', click: to('tray') },
+    { type: 'separator' },
+    { label: 'Quit Pharos', click: () => app.quit() },
+  ])
+  tray.on('click', () => windows.tray(tray.getBounds()))
+  tray.on('right-click', () => tray.popUpContextMenu(menu))
+  if (process.platform === 'linux') tray.setContextMenu(menu)
+  if (mac) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]))
+  else Menu.setApplicationMenu(null)
+
+  apply(settings)
+  void parts.serve(settings).catch(() => {})
+  windows.openMain(!hidden)
+
+  // A hidden page has its own timers slowed down, so the clock that reminders depend on comes from here.
+  setInterval(() => { if (!windows.visible()) windows.send('main', 'tick') }, 5000)
+  powerMonitor.on('resume', () => windows.send('main', 'tick'))
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed'] as const) screen.on(ev as 'display-added', () => windows.arrange())
+  app.on('second-instance', () => windows.show())
+  app.on('activate', () => windows.show())
+  app.on('window-all-closed', () => {})
+  app.on('before-quit', () => windows.quit())
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); parts.stop() })
+}
+
+/** Serves the built pages, and nothing outside their folder. */
+function serve() {
+  protocol.handle('app', async (req) => {
+    const url = new URL(req.url)
+    const file = normalize(join(pages, decodeURIComponent(url.pathname)))
+    if (url.host !== 'pharos' || !file.startsWith(pages + sep)) return new Response('Not found', { status: 404 })
+    try {
+      const type = TYPES[file.slice(file.lastIndexOf('.') + 1)] ?? 'application/octet-stream'
+      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': type, 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } })
+    } catch { return new Response('Not found', { status: 404 }) }
+  })
+}
+
+/** Pages stay where they are. Links open in the normal browser, and the page gets no extra powers. */
+function guard() {
+  const ok = new Set(['clipboard-sanitized-write', 'fullscreen'])
+  session.defaultSession.setPermissionRequestHandler((_, p, answer) => answer(ok.has(p)))
+  session.defaultSession.setPermissionCheckHandler((_, p) => ok.has(p))
+  app.on('web-contents-created', (_, c) => {
+    c.on('will-navigate', (e, url) => { if (!url.startsWith('app://pharos/')) e.preventDefault() })
+    c.on('will-attach-webview', (e) => e.preventDefault())
+    c.setWindowOpenHandler(({ url }) => { const u = safeUrl(url); if (u) void shell.openExternal(u); return { action: 'deny' } })
+  })
+}
