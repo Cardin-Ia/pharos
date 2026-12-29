@@ -72,7 +72,7 @@ export const useData = saved<DataState>('data', (set, get) => ({
     return done
   },
   editTask: (id, patch) => { const now = Date.now(); set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)), ...('due' in patch && { reminders: follow(s.reminders, id, patch.due, now) }) })) },
-  removeTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), reminders: loose(s.reminders, id), ...kept(s, s.tasks.filter((t) => t.id === id && t.done).map(doneTask)) })),
+  removeTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), reminders: loose(s.reminders, id), ...kept(s, s.tasks.filter((t) => t.id === id && t.done && t.doneAt).map(doneTask)) })),
   clearDone: () => set((s) => { const gone = s.tasks.filter((t) => t.done); return { tasks: s.tasks.filter((t) => !t.done), reminders: s.reminders.filter((r) => !gone.some((t) => t.id === r.before?.id)), ...kept(s, gone.filter((t) => t.doneAt).map(doneTask)) } }),
   addDeadline: (d) => { const x = { ...d, id: uid(), createdAt: Date.now() }; set((s) => ({ deadlines: [...s.deadlines, x].sort((a, b) => a.at - b.at) })); return x.id },
   editDeadline: (id, patch) => { const now = Date.now(); set((s) => ({ deadlines: s.deadlines.map((d) => (d.id === id ? { ...d, ...patch } : d)).sort((a, b) => a.at - b.at), ...('at' in patch && { reminders: follow(s.reminders, id, patch.at, now) }) })) },

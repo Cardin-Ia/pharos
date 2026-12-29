@@ -9,11 +9,11 @@ export const plusDays = (t: number, n: number) => { const d = new Date(t); retur
 
 export const doneTasks = (k: Kept) => [
   ...k.tasks.filter((t) => t.done && t.doneAt).map((t) => ({ id: t.id, title: t.title, at: t.doneAt!, due: t.due })),
-  ...(k.doneLog ?? []).filter((d) => d.kind === 'task'),
+  ...(k.doneLog ?? []).filter((d) => d.kind === 'task' && d.at > 0),
 ]
 export const doneDeadlines = (k: Kept) => [
   ...k.deadlines.filter((d) => d.doneAt).map((d) => ({ id: d.id, title: d.title, at: d.doneAt!, due: d.at })),
-  ...(k.doneLog ?? []).filter((d) => d.kind === 'deadline'),
+  ...(k.doneLog ?? []).filter((d) => d.kind === 'deadline' && d.at > 0),
 ]
 
 export type Days = Map<string, number>

@@ -37,20 +37,22 @@ export async function carryOut(r: Rule, said: Record<string, string>, now = Date
   await act(r, said, r.when.type === 'time', now)
 }
 /** The person wants to see what it does. That is no reason to hold back, and it does not count as having run. */
-export const tryOut = (r: Rule, said: Record<string, string>) => act(r, said, true, Date.now())
+export const tryOut = (r: Rule, said: Record<string, string>) => act(r, said, true, Date.now(), true)
 
-async function act(r: Rule, said: Record<string, string>, own: boolean, now: number) {
+async function act(r: Rule, said: Record<string, string>, own: boolean, now: number, trying = false) {
+  // Somebody who is trying a rule out is looking, and wants to be told each time.
+  const gone = (what: string, id: string) => lost(r, what, trying ? `${id}:${now}` : id)
   for (const e of r.then) {
     switch (e.type) {
       case 'notify': notify({ title: fill(e.title, said) || r.name, body: e.body && fill(e.body, said), source: 'Rules', kind: 'info', priority: e.priority, own, rule: true, button: e.button }); break
       case 'say': if (own || !quietNow(settings(), new Date(now))) speak(fill(e.text, said)); break
-      case 'theme': if (findTheme(e.theme, settings().customThemes).id === e.theme) settings().set({ theme: e.theme, background: null }); else lost(r, 'look', e.theme); break
-      case 'profile': { const l = useLayout.getState(); const p = l.profiles.find((x) => x.id === e.profile); if (!p) lost(r, 'layout', e.profile); else if (l.active !== p.id) { l.setProfile(p.id); toast(`${r.name}: ${p.name} layout`) } break }
+      case 'theme': if (findTheme(e.theme, settings().customThemes).id === e.theme) settings().set({ theme: e.theme, background: null }); else gone('look', e.theme); break
+      case 'profile': { const l = useLayout.getState(); const p = l.profiles.find((x) => x.id === e.profile); if (!p) gone('layout', e.profile); else if (l.active !== p.id) { l.setProfile(p.id); toast(`${r.name}: ${p.name} layout`) } break }
       case 'mode': if (e.mode !== 'tray' || caps.tray) setMode(e.mode); break
       case 'dnd': if (settings().dnd !== (e.value === 'on')) toggleDnd(e.value); break
       case 'button': {
         const a = findAction(useDeck.getState(), e.id)
-        if (!a) { lost(r, 'button', e.id); break }
+        if (!a) { gone('button', e.id); break }
         // What came from outside never starts anything by itself. It is offered, and a press does it.
         if (mayRun(r.when, a) && isTrusted(a)) await runAction(a.id, 'rule')
         else notify({ title: `${r.name}: ready to press "${a.label}"`, body: said.title, source: 'Rules', kind: 'info', priority: 'high', rule: true, button: a.id })
@@ -102,7 +104,7 @@ export function watchRules() {
     if (s.timer?.kind === 'work' && s.timer.id !== was.timer?.id && s.timer.id !== begun && s.timer.endsAt) { begun = s.timer.id; happened({ type: 'focus', what: 'start' }, { title: s.timer.label ?? 'Focus' }) }
     // Not by how many there are, because a full list stays as long as it was.
     const last = s.focusLog.at(-1)
-    if (last && last.at > (was.focusLog.at(-1)?.at ?? 0) && justNow(last.at, 5 * 60e3)) happened({ type: 'focus', what: 'end' }, { title: last.label ?? 'Focus' })
+    if (last && last !== was.focusLog.at(-1) && last.at !== was.focusLog.at(-1)?.at && justNow(last.at, 5 * 60e3)) happened({ type: 'focus', what: 'end' }, { title: last.label ?? 'Focus' })
     if (s.tasks !== was.tasks) for (const t of s.tasks) if (t.done && t.doneAt && justNow(t.doneAt, 5000) && was.tasks.some((o) => o.id === t.id && !o.done)) happened({ type: 'task', title: t.title }, { title: t.title })
   })
   // A tab can take the lead long after it was opened, when another one closes. Loading the page again is not opening it either.

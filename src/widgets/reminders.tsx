@@ -6,6 +6,7 @@ import { repeatAt } from '../core/repeat'
 import { dueText } from '../core/when'
 import { useData } from '../store/data'
 import { useSettings } from '../store/settings'
+import type { Reminder } from '../core/types'
 import { toast } from '../store/ui'
 import { cx, IconButton, Menu, useNow } from '../ui/kit'
 import { leadText, remindBefore } from '../ui/remind'
@@ -13,11 +14,13 @@ import { datedLike, saveCapture } from '../ui/save'
 
 /** Everything that is going to ring, soonest first. */
 export function Reminders() {
-  const { reminders, removeReminder, editReminder, addReminder } = useData()
+  const { reminders, tasks, deadlines, removeReminder, editReminder, addReminder } = useData()
   const s = useSettings()
   const now = useNow(30e3)
   const [text, setText] = useState('')
-  const list = reminders.filter((r) => !r.firedAt)
+  // One that goes by something that is already done has nothing left to say, unless that is undone.
+  const over = (r: Reminder) => r.at < now && !!r.before && (r.before.kind === 'task' ? tasks.some((t) => t.id === r.before!.id && t.done) : deadlines.some((d) => d.id === r.before!.id && d.doneAt))
+  const list = reminders.filter((r) => !r.firedAt && !over(r))
   const add = () => {
     const t = text.trim()
     if (!t) return

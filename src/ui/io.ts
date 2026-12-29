@@ -182,9 +182,9 @@ export function planImport(j: any): Plan {
   const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => { const r = cleanRule(o); return r ? [{ ...r, id: uid() }] : [] })
   lose(list(j.rules).length - rules.length, 'rule')
   // The same file twice, or a copy of what is here, adds nothing.
-  const same = (r: Rule) => JSON.stringify([r.name, r.when, r.then])
+  const same = (r: Rule) => { const c = cleanRule(r) ?? r; return JSON.stringify([c.name, c.when, c.then]) }
   const had = new Set(useRules.getState().rules.map(same))
-  const news = rules.filter((r) => !had.has(same(r)))
+  const news = rules.filter((r) => { const k = same(r); return !had.has(k) && !!had.add(k) })
   if (rules.length && !news.length) has.push('rules you already have')
   if (news.length) has.push(`${count(news.length, 'rule')}, switched off`)
   const alike = (l: Pick<Link, 'source' | 'name' | 'set'>) => JSON.stringify([l.source, l.name ?? '', Object.entries(l.set).sort()])
