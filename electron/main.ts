@@ -51,7 +51,7 @@ function start() {
   }
 
   const parts = createParts({
-    data, fetch: get,
+    data, fetch: get, phoneHost: testing ? process.env.PHAROS_PHONE_HOST : undefined,
     self: () => app.getAppMetrics().reduce((a, m) => ({ cpu: a.cpu + m.cpu.percentCPUUsage / 100, mem: a.mem + m.memory.workingSetSize * 1024 }), { cpu: 0, mem: 0 }),
     vault: {
       // Linux without a keyring only scrambles, which does not count as safe.

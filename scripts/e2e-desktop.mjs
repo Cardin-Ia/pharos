@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron } from 'playwright'
+import { _electron, chromium } from 'playwright'
 
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
@@ -10,7 +10,7 @@ let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 200)) } }
 
-const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], env: { ...process.env, PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
+const app = await _electron.launch({ args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], env: { ...process.env, PHAROS_PHONE_HOST: '127.0.0.1', PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } })
 const problems = []
 app.on('window', (w) => { w.on('pageerror', (e) => problems.push(e.message)); w.on('console', (m) => m.type() === 'error' && problems.push(m.text())) })
 const page = await app.firstWindow()
@@ -55,6 +55,62 @@ try {
   const ran = await run(button)
   check('an approved command runs and shows its output', yes && ran.ok && JSON.stringify(ran).includes('from-pharos'), JSON.stringify([yes, ran]).slice(0, 300))
   check('the question shows the exact command', await app.evaluate(() => globalThis.shown.some((b) => b.detail.includes('echo from-pharos'))))
+
+  // A macro, made and pressed in the real editor.
+  await page.getByRole('button', { name: 'Start fresh' }).click()
+  await page.getByRole('button', { name: 'Change mode' }).first().click()
+  await page.getByRole('menuitemradio', { name: /^Deck/ }).click()
+  const deck = page.locator('.deck-mode')
+  await deck.getByRole('button', { name: 'Edit' }).click()
+  await deck.getByText('Add button').click()
+  const edit = page.locator('dialog[open]')
+  await edit.getByLabel('Label', { exact: true }).fill('Start work')
+  await edit.getByRole('button', { name: 'Remove step' }).click()
+  for (const step of ['Run a command', 'Wait', 'Start a timer']) {
+    await edit.getByRole('button', { name: 'Add a step' }).click()
+    await page.getByRole('menuitem', { name: step }).click()
+  }
+  await edit.locator('.steps input, .steps textarea').first().fill('echo macro-ran')
+  await edit.getByRole('switch', { name: 'Show on paired phones' }).click()
+  await page.waitForTimeout(400); await shot('editor')
+  await edit.getByRole('button', { name: /^Save/ }).click()
+  await edit.waitFor({ state: 'detached' })
+  await deck.getByRole('button', { name: 'Done' }).click()
+  const asked = () => app.evaluate(() => globalThis.shown.length)
+  const before = await asked()
+  await deck.getByRole('button', { name: 'Start work' }).click()
+  const ticking = (p) => p.getByText(/^2[45]:\d\d$/).first().waitFor({ timeout: 10000 }).then(() => true, () => false)
+  check('a macro asks, then runs a command and a timer', await until(async () => (await asked()) > before) && await until(() => page.evaluate(() => document.body.innerText.match(/2[45]:\d\d/))))
+  await shot('macro')
+
+  // The phone deck, in a second browser with a phone's screen.
+  const on = await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: true, port: 42727 } }))
+  const info = await page.evaluate(() => window.pharos.phone.info())
+  if (!on.ok) check('the phone deck starts', false, on.error)
+  else {
+    const browser = await chromium.launch()
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage()
+    phone.on('pageerror', (e) => problems.push(e.message))
+    await phone.goto(info.url)
+    await phone.getByLabel('Code').fill('000000' === info.code ? '111111' : '000000')
+    await phone.getByRole('button', { name: 'Pair' }).click()
+    check('a wrong code does not pair', await phone.getByText('That code is not right').waitFor({ timeout: 5000 }).then(() => true, () => false))
+    if (shots) await phone.screenshot({ path: join(shots, 'phone-pair.png') })
+    await phone.getByLabel('Code').fill(info.code)
+    await phone.getByRole('button', { name: 'Pair' }).click()
+    const key = phone.getByRole('button', { name: 'Start work' })
+    check('the right one shows only the shared button', await key.waitFor({ timeout: 8000 }).then(() => true, () => false) && await phone.locator('.key').count() === 1)
+    check('and the running timer', await ticking(phone))
+    if (shots) await phone.screenshot({ path: join(shots, 'phone.png') })
+    const n = await asked()
+    await key.click()
+    check('a press on the phone runs it on the computer, which still asks', await until(async () => (await asked()) > n))
+    const { devices } = await page.evaluate(() => window.pharos.phone.info())
+    await page.evaluate((id) => window.pharos.phone.revoke(id), devices[0].id)
+    check('a removed phone is locked out', await phone.getByText('This device was removed').waitFor({ timeout: 8000 }).then(() => true, () => false))
+    await browser.close()
+    await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
+  }
 
   for (const mode of ['island', 'dock']) {
     await page.evaluate((m) => window.pharos.setMode(m), mode)

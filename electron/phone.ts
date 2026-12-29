@@ -68,8 +68,12 @@ function local(address: string) {
   return isIPv4(address) && /^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address)
 }
 
-function lanAddress() {
-  return Object.values(networkInterfaces()).flat().find(i => i && !i.internal && local(i.address))?.address
+// Virtual machines, containers and VPNs have private addresses too, but no phone can reach them.
+const unlikely = /vethernet|virtual|vmware|vbox|docker|wsl|hyper-v|tailscale|zerotier|vpn|^(?:br-|veth|tun|tap|utun|wg|bridge|awdl|llw)/i
+
+export function lanAddress(all = networkInterfaces()) {
+  const found = Object.entries(all).flatMap(([name, list]) => (list ?? []).filter(i => !i.internal && local(i.address)).map(i => ({ name, address: i.address })))
+  return (found.find(i => !unlikely.test(i.name)) ?? found[0])?.address
 }
 
 function deviceName(name: unknown) {
@@ -97,6 +101,7 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
   let frame = event()
   const streams = new Map<ServerResponse, Device>()
   const requests: number[] = []
+  const taps = new Map<string, number[]>()
   let url = '', code = '', codeExpires = 0, wrong = 0
 
   function event() { return 'data: ' + JSON.stringify(state) + '\n\n' }
@@ -134,6 +139,8 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
   function remove(id: string | null) {
     // Stop access immediately even if the disk write fails. Let main report that failure.
     devices = id === null ? [] : devices.filter(d => d.id !== id)
+    if (id === null) taps.clear()
+    else taps.delete(id)
     for (const [res, device] of streams) {
       if (id === null || device.id === id) res.end()
     }
@@ -189,10 +196,14 @@ export function createPhone({ page, press, store, host, now = Date.now, timeoutM
       const headers = req.headersDistinct
       if (headers.host?.length !== 1 || headers.host[0] !== origin.host ||
         (headers.origin && (headers.origin.length !== 1 || headers.origin[0] !== origin.origin))) return reply(403)
+      // A paired phone has its own, larger allowance. Fast tapping is fine, and a stranger cannot use it up.
+      const paired = authorize(req)
+      const list = paired ? taps.get(paired.id) ?? [] : requests
+      if (paired) taps.set(paired.id, list)
       const time = now()
-      while (requests.length && time - requests[0] >= 60_000) requests.shift()
-      if (requests.length >= 30) return reply(429)
-      requests.push(time)
+      while (list.length && time - list[0] >= 60_000) list.shift()
+      if (list.length >= (paired ? 300 : 30)) return reply(429)
+      list.push(time)
       const path = req.url
       const post = path === '/api/pair' || path === '/api/press'
       if (!post && path !== '/' && path !== '/api/deck' && path !== '/api/events') return reply(404)
