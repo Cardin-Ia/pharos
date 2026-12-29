@@ -112,8 +112,9 @@ describe('more the command bar understands', () => {
 })
 
 describe('a repeat across a clock change', () => {
-  const zone = process.env.TZ
-  afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  // Taking TZ away again does not bring the old zone back on Windows, so it is named.
+  const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  afterEach(() => { process.env.TZ = zone })
   const said = (x: number) => { const d = new Date(x); return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
   /** Rings and moves on the way the app does it, from where the last one left off. */
   const run = (at: number, r: Parameters<typeof nextTime>[1], n: number) => Array.from({ length: n }, () => { const x = said(at); at = nextTime(at, r, at + 1000); return x })

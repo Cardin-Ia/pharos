@@ -115,7 +115,7 @@ function Edit({ start, done }: { start: Draft; done: () => void }) {
       <p className="fine">{whenText(d.when)}, {d.then.map((e) => thenText(e, names)).join(', then ')}.</p>
       <div className="btn-line">
         <Button tone="main" type="submit" disabled={!ready(d)}>Save the rule</Button><Button onClick={done}>Cancel</Button>
-        <span className="grow" />{d.id && <IconButton label="Delete this rule" onClick={() => { const { id: _, ...rest } = d; remove(d.id!); done(); toast(`"${d.name}" is gone.`, 'info', { label: 'Undo', run: () => { put({ ...rest, id: d.id }) } }) }}><Trash2 size={16} /></IconButton>}
+        <span className="grow" />{d.id && <IconButton label="Delete this rule" onClick={() => { const was = useRules.getState().rules.find((r) => r.id === d.id); remove(d.id!); done(); toast(`"${was?.name ?? d.name}" is gone.`, 'info', was && { label: 'Undo', run: () => { put(was) } }) }}><Trash2 size={16} /></IconButton>}
       </div>
     </form>
   )

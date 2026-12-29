@@ -21,7 +21,7 @@ import Sprite from './Sprite'
 const Figure = lazy(() => import('./Figure'))
 
 /** What a buddy never stands in front of. */
-const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside'
+const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .strip, .beside'
 /** The last thing it was asked to say. What was asked while it was still loading gets said once it is here. */
 let heard = 0
 const slotBox = () => {

@@ -90,9 +90,8 @@ export function SignalList({ limit, filter }: { limit?: number; filter?: (n: Not
 
 /** Clears the list and offers the way back for a moment. */
 const clearAll = (all: Notif[]) => {
-  const ids = all.map((n) => n.id)
-  useNotifs.getState().dismiss(ids)
-  toast(`${ids.length} signals cleared.`, 'info', { label: 'Undo', run: () => { for (const id of ids) useNotifs.getState().restore(id) } })
+  useNotifs.getState().dismiss(all.map((n) => n.id))
+  toast(`${all.length} signals cleared.`, 'info', { label: 'Undo', run: () => useNotifs.getState().putBack(all) })
 }
 
 export function SignalCenter() {
@@ -105,17 +104,19 @@ export function SignalCenter() {
   const [q, setQ] = useState('')
   const [from, setFrom] = useState('')
   const now = useNow(30e3)
-  const close = () => { read(list.filter((n) => !n.read).map((n) => n.id)); ui({ sheet: 'none' }) }
-  if (!open) return null
   const wanted = (n: Notif) => (!from || n.source === from) && (!q.trim() || match(q, `${n.title} ${n.body ?? ''} ${n.source}`) > 0)
   const later = list.filter((n) => n.snoozedUntil && n.snoozedUntil > now && !n.dismissedAt)
   const past = list.filter((n) => n.dismissedAt && wanted(n)).sort((a, b) => b.dismissedAt! - a.dismissedAt!)
   const active = list.filter((n) => !n.dismissedAt && !(n.snoozedUntil && n.snoozedUntil > now))
+  // Only what was on the screen counts as read.
+  const looked = () => { if (tab === 'now') read(active.filter((n) => !n.read && wanted(n)).map((n) => n.id)) }
+  const close = () => { looked(); ui({ sheet: 'none' }) }
+  if (!open) return null
   const hm = (m: number) => new Date(2000, 0, 1, 0, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   return (
     <Dialog open onClose={close} title="Signals" className="drawer">
       <div className="sig-tools">
-        <Segmented label="Show" value={tab} set={setTab} options={[{ id: 'now', name: `Now${active.length ? ` ${active.length}` : ''}` }, { id: 'later', name: `Snoozed${later.length ? ` ${later.length}` : ''}` }, { id: 'history', name: 'History' }]} />
+        <Segmented label="Show" value={tab} set={(t) => { looked(); setTab(t) }} options={[{ id: 'now', name: `Now${active.length ? ` ${active.length}` : ''}` }, { id: 'later', name: `Snoozed${later.length ? ` ${later.length}` : ''}` }, { id: 'history', name: 'History' }]} />
         <span className="grow" /><DndMenu /><IconButton label="Notification settings" onClick={() => openSettings('alerts')}><Settings2 size={16} /></IconButton>
       </div>
       <QuietPanel />{!isQuiet && quiet.enabled && <p className="fine">Quiet hours run {hm(quiet.from)} to {hm(quiet.to)}. Your own reminders and timers ring all the same.</p>}
@@ -123,7 +124,7 @@ export function SignalCenter() {
         <select aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Everything</option>{[...new Set(list.map((n) => n.source))].sort().map((x) => <option key={x}>{x}</option>)}</select></div>}
       {tab === 'now' && <><SignalList filter={q.trim() || from ? wanted : undefined} />{active.length > 1 && !q && !from && <Button small onClick={() => clearAll(active)}>Clear all</Button>}</>}
       {tab === 'later' && (later.length ? <ul className="plain">{later.filter(wanted).map((n) => <li key={n.id}><span><b>{n.title}</b><small>Back {new Date(n.snoozedUntil!).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</small></span><Button small onClick={() => useNotifs.getState().snooze(n.id, 0)}>Bring back</Button></li>)}</ul> : <Empty title="Nothing snoozed" />)}
-      {tab === 'history' && (past.length ? <><ul className="plain">{past.slice(0, show).map((n) => <li key={n.id}><span><b>{n.title}</b><small>{n.source} · {ago(n.ts, now)}</small></span><IconButton label={`Bring back ${n.title}`} onClick={() => restore(n.id)}><RotateCcw size={14} /></IconButton></li>)}</ul><span className="btn-line">{past.length > show && <Button small onClick={() => setShow(show + 100)}>Show more ({past.length - show})</Button>}<Button small onClick={clearHistory}>Forget history</Button></span></> : <Empty title="No history yet">Dismissed signals are kept here. Pharos holds the last 400 signals in all.</Empty>)}
+      {tab === 'history' && (past.length ? <><ul className="plain">{past.slice(0, show).map((n) => <li key={n.id}><span><b>{n.title}</b><small>{n.source} · {ago(n.ts, now)}</small></span><IconButton label={`Bring back ${n.title}`} onClick={() => restore(n.id)}><RotateCcw size={14} /></IconButton></li>)}</ul><span className="btn-line">{past.length > show && <Button small onClick={() => setShow(show + 100)}>Show more ({past.length - show})</Button>}<Button small onClick={() => clearHistory(past.map((n) => n.id))}>{q.trim() || from ? `Forget these ${past.length}` : 'Forget history'}</Button></span></> : <Empty title="No history yet">Dismissed signals are kept here. Pharos holds the last 400 signals in all.</Empty>)}
     </Dialog>
   )
 }

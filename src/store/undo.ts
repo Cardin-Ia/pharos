@@ -19,21 +19,53 @@ export function change(what: string, fn: () => void, before: Page | Page[] = now
   if (pages.length) useUndo.setState((s) => ({ past: [...s.past, { what, pages }].slice(-MOST), next: [] }))
 }
 
-/** The page as it was, still with what another window put on it since, and without what it took away. */
+const inside = (p: Page) => new Map(p.items.flatMap((x) => x.widgets.map((w) => [w.id, x.id] as const)))
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const at = (p: Page, bp: Bp, id: string) => p.layouts[bp]?.find((c) => c.i === id)
+const hits = (a: LayoutItem, b: LayoutItem) => a.i !== b.i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/**
+ * Takes one change back and leaves everything else as it is now. It goes widget by widget: what the change moved, added
+ * or took away goes back, and what another window did since, like stacking, moving or setting up a widget, stays.
+ */
 export function putBack({ page, after }: Step, here: Page): Page {
-  const ids = (p: Page) => new Set(p.items.map((x) => x.id))
-  const [mine, now, old] = [ids(after), ids(here), ids(page)]
-  const items = page.items.filter((x) => now.has(x.id) || !mine.has(x.id))
-  const seen = new Set(items.flatMap((x) => x.widgets.map((w) => w.id)))
-  const theirs = here.items.filter((x) => !mine.has(x.id) && !old.has(x.id) && !x.widgets.some((w) => seen.has(w.id)))
-  const stay = ids({ ...page, items })
+  const [old, left, now] = [inside(page), inside(after), inside(here)]
+  const home = new Map<string, string>()
+  for (const id of new Set([...old.keys(), ...now.keys()])) {
+    const [was, then, is] = [old.get(id), left.get(id), now.get(id)]
+    // Not touched by the change: it stays where it is now, or gone. Taken away by somebody else since: it stays gone.
+    const to = was === then ? is : then !== undefined && is === undefined ? undefined : was
+    if (to !== undefined) home.set(id, to)
+  }
+  const widget = new Map([...page.items, ...here.items].flatMap((x) => x.widgets.map((w) => [w.id, w] as const)))
+  const all = (p: Page) => new Map(p.items.flatMap((x) => x.widgets.map((w) => [w.id, w] as const)))
+  const [oldW, leftW] = [all(page), all(after)]
+  // `widget` has the newest settings. They only go back when the change was what set them.
+  for (const [id, w] of oldW) if (!same(w.set, leftW.get(id)?.set) || !now.has(id)) widget.set(id, w)
+
+  const boxes = [...page.items, ...here.items.filter((x) => !page.items.some((o) => o.id === x.id))]
+  const order = [...old.keys(), ...now.keys()].filter((id, i, l) => l.indexOf(id) === i)
+  const items = boxes.flatMap((x) => {
+    const widgets = order.filter((id) => home.get(id) === x.id).map((id) => widget.get(id)!)
+    if (!widgets.length) return []
+    const is = here.items.find((o) => o.id === x.id)
+    const front = widgets.findIndex((w) => w.id === (is ?? x).widgets[(is ?? x).active]?.id)
+    return [{ ...x, widgets, active: Math.max(0, front) }]
+  })
   const layouts: Layouts = {}
   for (const bp of Object.keys({ ...page.layouts, ...here.layouts }) as Bp[]) {
-    const out: LayoutItem[] = (page.layouts[bp] ?? []).filter((c) => stay.has(c.i))
-    for (const t of theirs) { const c = here.layouts[bp]?.find((q) => q.i === t.id); if (c) out.push({ ...c, ...firstFit(out, c.w, c.h, COLS[bp]) }) }
+    const mine: LayoutItem[] = [], theirs: LayoutItem[] = []
+    for (const { id } of items) {
+      const [was, then, is] = [at(page, bp, id), at(after, bp, id), at(here, bp, id)]
+      // Somebody else moved it since, or put it there.
+      if (is && (!was || (same(was, then) && !same(then, is)))) theirs.push(is)
+      else if (was) mine.push(was)
+    }
+    const out = [...mine]
+    for (const c of theirs) out.push(out.some((o) => hits(c, o)) ? { ...c, ...firstFit(out, c.w, c.h, COLS[bp]) } : c)
     layouts[bp] = out
   }
-  return { ...page, name: here.name, items: [...items, ...theirs], layouts }
+  return { ...page, name: here.name, items, layouts }
 }
 
 function go(from: 'past' | 'next', to: 'past' | 'next', say: string) {

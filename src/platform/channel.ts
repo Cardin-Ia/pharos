@@ -1,7 +1,7 @@
 import { PREFIX } from './storage'
 
 /** What windows and tabs tell each other. Never anything secret, and never anything that makes a button run. */
-export type Word = { saved: string[] } | { erased: true } | { reload: string } | { cheer: true } | { speak: string }
+export type Word = { saved: string[] } | { erased: true } | { reload: string } | { cheer: true } | { speak: string } | { sheet: string; tab?: string }
 
 const line = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`${PREFIX}windows`)
 const ears = new Set<(w: Word) => void>()

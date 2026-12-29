@@ -1,3 +1,4 @@
+import { spot } from './reveal'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useLayout, WIDGET_TYPES } from '../store/layout'
@@ -16,7 +17,7 @@ export function WidgetSheet() {
       <ul className="picker">{WIDGET_TYPES.map((t) => {
         const w = WIDGETS[t]
         const off = onlyDesktop(t)
-        return <li key={t}><button type="button" onClick={() => { let id = ''; change(`Add ${w.name}`, () => { id = add(t, w.size) }); toast(`${w.name} added`, 'good'); setTimeout(() => document.querySelector(`[data-item="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80) }}><span className="glyph"><Icon name={w.icon} size={20} /></span><span><b>{w.name} {off && <DesktopBadge />}</b><small>{w.about}</small></span><Plus size={16} /></button></li>
+        return <li key={t}><button type="button" onClick={() => { let id = ''; change(`Add ${w.name}`, () => { id = add(t, w.size) }); toast(`${w.name} added`, 'good'); spot(id) }}><span className="glyph"><Icon name={w.icon} size={20} /></span><span><b>{w.name} {off && <DesktopBadge />}</b><small>{w.about}</small></span><Plus size={16} /></button></li>
       })}</ul>
     </Dialog>
   )

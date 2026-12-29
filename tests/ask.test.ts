@@ -102,6 +102,11 @@ describe('what the review found', () => {
     const at = (h: number, m = 0) => (parseCapture('remind me to call mom today', new Date(2026, 11, 29, h, m)) as { at: number }).at
     expect(at(7)).toBe(new Date(2026, 11, 29, 9).getTime()); expect(at(14)).toBe(new Date(2026, 11, 29, 18).getTime()); expect(at(20)).toBe(new Date(2026, 11, 29, 21).getTime()); expect(at(23, 30)).toBe(new Date(2026, 11, 29, 23, 59).getTime())
   })
+  it('counts a deadline that has passed as late, however long ago', () => {
+    const f = { tasks: [], deadlines: [{ id: 'a', title: 'Essay', at: +now - 3600e3, createdAt: 0 }, { id: 'b', title: 'Lab', at: +now - 45 * 86400e3, createdAt: 0 }, { id: 'c', title: 'Done', at: +now - 3600e3, createdAt: 0, doneAt: 1 }], events: null, focusLog: [], h24: false }
+    expect(answerDue(parseAsk('overdue', now) as never, f, +now).title).toBe('2 late')
+    expect(answerDue(parseAsk('what is due', now) as never, f, +now)).toMatchObject({ title: '1 late' })
+  })
   it('says what is wrong with the calendar, and lists only late things for overdue', () => {
     const f = { tasks: [{ id: 'a', title: 'Old', done: false, createdAt: 0, due: +now - 3600e3 }, { id: 'b', title: 'New', done: false, createdAt: 0, due: +now + 3600e3 }], deadlines: [], events: null, focusLog: [], h24: false }
     const day = { kind: 'agenda' as const, from: +new Date(2026, 11, 29), to: +new Date(2026, 11, 30), label: 'today' }

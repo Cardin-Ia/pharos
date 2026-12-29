@@ -1,3 +1,4 @@
+import { focusDays, streaks } from '../core/numbers'
 import { Check, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -291,7 +292,8 @@ export function Focus() {
 
 /** Focus minutes over the last weeks, one cell a day. */
 export function Streak() {
-  const { focusLog } = useData()
+  const data = useData()
+  const { focusLog } = data
   const box = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<number | null>(null)
   const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -299,8 +301,8 @@ export function Streak() {
     const d = new Date(today); d.setDate(d.getDate() - 34 + i)
     return { d, min: focusLog.filter((f) => new Date(f.at).toDateString() === d.toDateString()).reduce((a, f) => a + f.minutes, 0) }
   })
-  let streak = 0
-  for (let i = 34; i >= 0; i--) { if (days[i]!.min) streak++; else if (i < 34) break }
+  // All of it counts, not only the days that are drawn.
+  const streak = streaks(focusDays(data), +today).now
   const shown = days[tip ?? 34]!
   return (
     <div className="streak" ref={box}>

@@ -22,7 +22,7 @@ export function reveal(type: string): boolean {
   return false
 }
 
-function spot(id: string, tries = 20) {
+export function spot(id: string, tries = 20) {
   const el = document.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]`)
   if (!el) { if (tries) setTimeout(() => spot(id, tries - 1), 60); return }
   el.scrollIntoView({ behavior: document.documentElement.dataset.calm === 'true' ? 'auto' : 'smooth', block: 'center' })

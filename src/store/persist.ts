@@ -239,6 +239,8 @@ export const ready = () => queue(() => load([...entries.values()])).catch((e) =>
 export async function settled() {
   for (let t; t !== tail;) { t = tail; await t }
 }
+/** Whether something could not be saved and is only here, in this window. */
+export const unsaved = () => [...entries.values()].some((e) => e.ops.length > 0)
 /** Works on all that is saved in one transaction. `fn` gets it and says what to put in its place, if anything. */
 async function onDisk(names: string[], fn?: (now: Docs) => Docs): Promise<Docs> {
   const db = await open()

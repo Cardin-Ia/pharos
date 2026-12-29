@@ -1,6 +1,6 @@
-/* global VERSION, FIRST, REST */
+/* global VERSION, ENTRY, FIRST, REST */
 // Keeps the website working without a connection. The build puts VERSION and the lists of files in front of this:
-// FIRST is what the first screen needs, REST is everything else. See vite.config.ts and ./index.ts.
+// ENTRY is the script the page starts with, FIRST is what the first screen needs, REST is everything else. See vite.config.ts and ./index.ts.
 // Only files of the app itself are ever kept here. Answers from other sites never pass through.
 
 const ROOT = new URL('./', self.location).href
@@ -27,6 +27,11 @@ async function fetchFile(url) {
 }
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
+  // The page comes first and alone. While a new version is being put online a server may still hand out the old page,
+  // and together the two would not start. Nothing else is on its way yet, so nothing can bring this store back.
+  await fetchFile(ROOT)
+  const start = await find(MINE, ROOT)
+  if (!start || !(await start.text()).includes(ENTRY)) { await caches.delete(MINE); throw new Error('The page is from another version') }
   const cache = await caches.open(MINE)
   for (const old of await olds()) {
     for (const url of known) {
@@ -37,7 +42,7 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
   }
   await Promise.all(FIRST.map(async (f) => {
     const url = new URL(f, ROOT).href
-    if (lasting(url) && await find(MINE, url)) return
+    if (url === ROOT || (lasting(url) && await find(MINE, url))) return
     await fetchFile(url)
     if (!await find(MINE, url)) throw new Error(`Could not keep ${f}`)
   }))
@@ -45,7 +50,12 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
 
 /** Old versions go, unless a tab may still be running on one. Then they go the next time there is only one tab. */
 async function tidy() {
-  if ((await windows()).length < 2) await Promise.all((await olds()).map((k) => caches.delete(k)))
+  const list = await olds()
+  if ((await windows()).length > 1) return
+  // What a newer version has fetched is not old, and once that one is in charge nothing here is this one's to decide.
+  const { installing, waiting } = self.registration
+  if ((installing && installing !== self.serviceWorker) || waiting || self.serviceWorker?.state === 'redundant') return
+  await Promise.all(list.map((k) => caches.delete(k)))
 }
 self.addEventListener('activate', (e) => e.waitUntil(tidy().then(() => self.clients.claim())))
 

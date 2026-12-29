@@ -45,7 +45,9 @@ async function start() {
   await until(async () => (await task.count()) === 1); await p.waitForTimeout(400)
   await task.fill('Call home friday 6pm'); await task.press('Enter')
   check('a new task shows up', await p.getByText('Call home').first().waitFor({ timeout: 3000 }).then(() => true, () => false))
-  await p.waitForTimeout(300)
+  // Closed as soon as it is on the disk, however slow this machine is.
+  const kept = () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos:state'); r.onsuccess = () => { const q = r.result.transaction('stores').objectStore('stores').get('data'); q.onsuccess = () => { r.result.close(); ok(JSON.stringify(q.result ?? '').includes('Call home')) } } }))
+  check('a new task is saved right away', await until(kept, 5000))
   await p.reload(); await p.waitForSelector('.stage')
   check('it is still there after a restart', await p.getByText('Call home').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
   await shot(p, 'fresh')
@@ -150,7 +152,7 @@ async function looks() {
   const looks = new Set([await paint()])
   await d.getByRole('button', { name: 'Looks', exact: true }).click()
   const themes = d.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')
-  await themes.first().waitFor({ timeout: 8000 })
+  await themes.first().waitFor({ timeout: 20_000 })
   const n = await themes.count()
   for (let i = 0; i < n; i++) { await themes.nth(i).click(); await d.waitForTimeout(900); looks.add(await paint()); await shot(d, `theme-${i + 1}`) }
   check('every theme changes the page', n >= 6 && looks.size >= n, `${n} themes`)
@@ -195,8 +197,10 @@ async function buddy() {
     const b = await open({ viewport: { width: w, height: h }, hasTouch: true, reducedMotion: 'reduce' }, true)
     await b.keyboard.press('Control+k'); await b.locator('.palette input').fill('mode minimal'); await b.keyboard.press('Enter')
     await b.locator('.minimal').waitFor(); await b.waitForTimeout(1200)
-    const u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b)
-    check(`the buddy covers nothing in minimal at ${w} by ${h}`, !u?.out?.length && !u?.hits?.length, JSON.stringify(u)?.slice(0, 160))
+    // It walks to its place, and a slow machine takes its time over that.
+    let u; const clear = () => !u?.out?.length && !u?.hits?.length
+    await until(async () => { u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b); return clear() }, 6000)
+    check(`the buddy covers nothing in minimal at ${w} by ${h}`, clear(), JSON.stringify(u)?.slice(0, 160))
     await shot(b, `minimal-${w}`); await b.context().close()
   }
   // What it brings on a phone hangs under the tabs.

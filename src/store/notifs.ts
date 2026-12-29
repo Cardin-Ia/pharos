@@ -16,7 +16,9 @@ interface NotifState {
   /** Brings back snoozed items whose time has come. */
   wake: (now: number) => void
   read: (ids: string[]) => void
-  clearHistory: () => void
+  /** Puts these back exactly as they were. */
+  putBack: (items: Notif[]) => void
+  clearHistory: (ids?: string[]) => void
 }
 
 /** Longer than the longest lead time of any alert, so nothing can go out twice. */
@@ -72,7 +74,8 @@ export const useNotifs = saved<NotifState>('notifs', (set, get) => ({
     })
   },
   read: (ids) => { if (ids.length) set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)) })) },
-  clearHistory: () => set((s) => ({ list: s.list.filter((n) => !n.dismissedAt) })),
+  putBack: (items) => { const was = new Map(items.map((n) => [n.id, n])); set((s) => ({ list: s.list.map((n) => was.get(n.id) ?? n) })) },
+  clearHistory: (ids) => set((s) => ({ list: s.list.filter((n) => !n.dismissedAt || (ids && !ids.includes(n.id))) })),
 }))
 
 /**

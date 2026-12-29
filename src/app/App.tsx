@@ -9,15 +9,18 @@ import { DeckMode } from '../modes/DeckMode'
 import { Island } from '../modes/Island'
 import { Minimal } from '../modes/Minimal'
 import { caps, platform } from '../platform'
+import { hear, say } from '../platform/channel'
 import { OPEN_NEXT } from '../platform/storage'
 import { activeProfile, useLayout } from '../store/layout'
 import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
-import { openSettings, ui, useUi } from '../store/ui'
+import { openSettings, ui, useUi, type Sheet } from '../store/ui'
 import { redo, undo } from '../store/undo'
 import { Beam, Confetti } from '../ui/Beam'
 import { QuietBadge } from '../ui/Quiet'
 import { Dashboard } from '../ui/Grid'
+import { Guard, part } from '../ui/Guard'
+import { Button, Dialog } from '../ui/kit'
 import { SignalCenter } from '../ui/Signals'
 import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
 import { Strips } from '../ui/Strips'
@@ -28,14 +31,21 @@ import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 
 const Buddy = lazy(() => import('../buddies/Buddy'))
-const Palette = lazy(() => import('../ui/Palette').then((m) => ({ default: m.Palette })))
-const SettingsSheet = lazy(() => import('../ui/Settings').then((m) => ({ default: m.SettingsSheet })))
-const ThemeSheet = lazy(() => import('../ui/Themes').then((m) => ({ default: m.ThemeSheet })))
-const NumbersSheet = lazy(() => import('../ui/Numbers').then((m) => ({ default: m.NumbersSheet })))
-const RulesSheet = lazy(() => import('../ui/Rules').then((m) => ({ default: m.RulesSheet })))
+const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
+const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
+const ThemeSheet = part(() => import('../ui/Themes').then((m) => m.ThemeSheet))
+const NumbersSheet = part(() => import('../ui/Numbers').then((m) => m.NumbersSheet))
+const RulesSheet = part(() => import('../ui/Rules').then((m) => m.RulesSheet))
 const Welcome = lazy(() => import('../ui/Welcome'))
-const DeckEditor = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.DeckEditor })))
-const ReviewSheet = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.ReviewSheet })))
+const DeckEditor = part(() => import('../ui/DeckEditor').then((m) => m.DeckEditor))
+const ReviewSheet = part(() => import('../ui/DeckEditor').then((m) => m.ReviewSheet))
+
+/** For when a part has never been fetched on this device and there is no connection, or it broke. The page behind it goes on working. */
+const Missing = ({ close, again }: { close: () => void; again: () => void }) => (
+  <Dialog open onClose={close} title="This part did not open" footer={<><span className="grow" /><Button onClick={close}>Close</Button><Button tone="main" onClick={again}>Try again</Button></>}>
+    <p>{navigator.onLine ? 'Something went wrong while opening it.' : 'It is not kept on this device yet, and there is no connection right now.'} Everything else still works, and what you saved is still here.</p>
+  </Dialog>
+)
 
 /** Drawers and dialogs. The big ones are kept out of the first load. */
 function Sheets() {
@@ -50,10 +60,10 @@ function Sheets() {
   return (
     <>
       <WidgetSheet /><WidgetOptions /><SignalCenter /><TokenSheet />
-      <Suspense>
+      <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
         {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}
         {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
-      </Suspense>
+      </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
     </>
   )
@@ -139,7 +149,16 @@ function Main() {
   )
 }
 
+/** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
+const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief'] satisfies Sheet[]
+function useSheetsInMain() {
+  useEffect(() => (platform.role === 'main'
+    ? hear((w) => { if ('sheet' in w && SHEETS.includes(w.sheet)) ui({ sheet: w.sheet as Sheet, ...(typeof w.tab === 'string' && { settingsTab: w.tab }) }) })
+    : useUi.subscribe((s) => { if (s.sheet === 'none') return; ui({ sheet: 'none' }); say({ sheet: s.sheet, tab: s.settingsTab }); platform.win('show') })), [])
+}
+
 export function App() {
+  useSheetsInMain()
   const look = useThemeOnPage()
   const role = platform.role
   return (
