@@ -27,7 +27,8 @@ export function appLaunch(os: NodeJS.Platform, target: string, args?: string): L
     // Start-Process opens it the way a double click does, so shortcuts, "notepad" and "ms-settings:" work too and the window
     // is in sight. The values travel as base64, not as script text.
     const b64 = (s: string) => `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(s).toString('base64')}'))`
-    const script = `$ErrorActionPreference='Stop'; Start-Process -FilePath (${b64(target)})${args?.trim() ? ` -ArgumentList (${b64(args)})` : ''}${win32.isAbsolute(target) ? ` -WorkingDirectory (${b64(win32.dirname(target))})` : ''}`
+    // Without the first part, Windows sends its own loading progress back as if it were the app's output.
+    const script = `$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference='Stop'; Start-Process -FilePath (${b64(target)})${args?.trim() ? ` -ArgumentList (${b64(args)})` : ''}${win32.isAbsolute(target) ? ` -WorkingDirectory (${b64(win32.dirname(target))})` : ''}`
     return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] }
   }
   return { file: target, args: list }

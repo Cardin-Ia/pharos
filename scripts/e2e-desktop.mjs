@@ -89,6 +89,7 @@ try {
     if (process.platform === 'win32') await ask('taskkill', ['/im', 'notepad.exe', '/f']); else if (process.platform === 'darwin') await ask('/usr/bin/pkill', ['-x', 'Calculator'])
   }
   check('a button opens an app, with its window in sight', seen, `${JSON.stringify(opened)} ${took.join(' ')}`)
+  check('opening an app gives back no system chatter', !JSON.stringify(opened).includes('CLIXML'))
   await app.evaluate(({ shell }) => { globalThis.sites = []; shell.openExternal = async (u) => { globalThis.sites.push(u) } })
   await page.evaluate(() => { window.pharos.openUrl('https://example.com/'); window.pharos.openUrl('file:///etc/passwd'); window.pharos.openUrl('javascript:alert(1)') })
   check('websites go to the normal browser, and nothing else does', await until(() => app.evaluate(() => globalThis.sites.length > 0)) && await app.evaluate(() => globalThis.sites.join()) === 'https://example.com/')
