@@ -182,7 +182,7 @@ export function Palette() {
           </Command.Group>
           <Command.Group heading="Themes">{[...THEMES, ...custom].map((t) => <Command.Item key={t.id} value={`theme ${t.name}`} onSelect={go(() => useSettings.getState().set({ theme: t.id, background: null }))}><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</Command.Item>)}</Command.Group>
           <Found q={q} go={go} />
-          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No answer for that yet. Keep it?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
+          {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No local answer. Keep this question?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
         </Command.List>
       </Command>
     </Dialog>

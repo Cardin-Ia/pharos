@@ -55,7 +55,7 @@ describe('asking a provider', () => {
     await expect(request({ connection }, fixture(connection, { data: [] }), signal)).rejects.toThrow(/no usable models/)
   })
   it('returns only useful errors without copying private error text', async () => {
-    for (const [status, body, message] of [[401, '', /key/], [400, 'API_KEY_INVALID', /key/], [403, 'HTTP_REFERRER_BLOCKED', /blocks/], [402, '', /credit/], [400, 'credit balance', /credit/], [429, 'insufficient_quota', /credit/], [429, '', /rate limit/], [503, '', /503/]] as const) {
+    for (const [status, body, message] of [[401, '', /key/], [400, 'API_KEY_INVALID', /key/], [403, 'HTTP_REFERRER_BLOCKED', /website restrictions/], [403, 'origin not allowed', /blocks/], [402, '', /credit/], [400, 'credit balance', /credit/], [429, 'insufficient_quota', /credit/], [429, '', /rate limit/], [503, '', /503/]] as const) {
       const messageText = failure(status, body + key)
       expect(messageText).toMatch(message)
       expect(messageText).not.toContain(key)

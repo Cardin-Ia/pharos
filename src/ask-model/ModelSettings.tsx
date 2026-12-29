@@ -18,6 +18,17 @@ export function ModelSettings() {
   const [busy, setBusy] = useState(false)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
+  useEffect(() => useModel.subscribe(({ choice: next }, old) => {
+    if (active.current || (next?.slot === old.choice?.slot && next?.base === old.choice?.base)) return
+    if (next) {
+      setProvider(next.provider)
+      if (next.provider === 'custom') setBase(next.base)
+    }
+    setRemember(!!next?.remember)
+    setKey('')
+    setModels([])
+    say('')
+  }), [])
   const change = (patch: Parameters<typeof update>[0]) => {
     try { update(patch) } catch (e) { say(reason(e)) }
   }

@@ -1,7 +1,7 @@
 import { keyName, openKey } from '../connect/gate'
 import { Trouble } from '../connect/types'
 import { blankText } from '../core/secrets'
-import { badReply, clean, instruction, question, type Reply, type upcoming } from './content'
+import { badReply, clean, instruction, payload, type Reply, type upcoming } from './content'
 
 export type Provider = 'anthropic' | 'gemini' | 'custom'
 export interface Connection { provider: Provider; base: string; slot: string }
@@ -27,7 +27,8 @@ export const offline = 'You seem to be offline.'
 const timeout = 'The provider took longer than 30 seconds. Try again.'
 export function failure(status: number, body: string) {
   const code = ' (' + status + ').'
-  if (/origin (?:is )?not allowed|cors|browser access|HTTP_REFERRER_BLOCKED|requests from referer/i.test(body)) return 'The provider blocks requests from this page' + code + ' Allow this site in its browser settings.'
+  if (/HTTP_REFERRER_BLOCKED|requests from referer/i.test(body)) return 'The key does not allow requests from this site' + code + ' Check the key’s website restrictions.'
+  if (/origin (?:is )?not allowed|\bcors\b|browser access/i.test(body)) return 'The provider blocks requests from this page' + code + ' Allow this site at the provider.'
   if (status === 401 || /invalid[_ ](?:api[_ ])?key|api[_ ]key[_ ](?:not valid|invalid|expired)/i.test(body)) return 'The provider rejected the key' + code + ' Check it and test again.'
   if (status === 402 || /insufficient_quota|credit balance|insufficient (?:funds|credits)|out of credits|billing[_ ](?:hard|disabled)|payment required/i.test(body)) return 'There is no credit left or billing is disabled' + code
   if (status === 429) return 'The provider’s rate limit was reached' + code + ' Wait a moment and try again.'
@@ -57,7 +58,7 @@ function models(data: any, provider: Provider) {
 
 function chat(provider: Provider, p: Prompt) {
   if (!modelId(p.model, provider)) throw new Trouble('Choose a model from the list first.')
-  const content = JSON.stringify({ question: question(p.question), schedule: p.schedule })
+  const content = payload(p.question, p.schedule)
   const max = 1500
   if (provider === 'gemini') return {
     path: 'models/' + p.model + ':generateContent',
@@ -86,7 +87,7 @@ function answer(data: any, provider: Provider) {
 
 async function read(r: Response, limit: number) {
   const reader = r.body?.getReader()
-  if (!reader) throw badReply()
+  if (!reader) return ''
   const decode = new TextDecoder()
   let body = ''
   for (;;) {
@@ -107,7 +108,7 @@ export async function request({ connection, prompt }: Request, access: Access, c
   const headers: Record<string, string> = {}
   let key = ''
   if (slot) {
-    if (!/^[a-f0-9]{32}$/.test(slot)) throw new Trouble('Test your key again.')
+    if (typeof slot !== 'string' || !/^[a-f0-9]{32}$/.test(slot)) throw new Trouble('Test your key again.')
     const kept = openKey(access.get(slotName(slot)))
     if (!kept?.v || !kept.hosts.includes(base.host)) throw new Trouble('The key for this provider is missing here. Test it again in Settings.')
     key = kept.v
@@ -136,6 +137,7 @@ export async function request({ connection, prompt }: Request, access: Access, c
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     })
     const raw = await read(r, post || !r.ok ? 128_000 : 2_000_000)
+    if (controller.signal.aborted) throw new Trouble(cancelled)
     if (!r.ok) throw new Trouble(failure(r.status, raw))
     let data
     try { data = JSON.parse(raw) } catch { throw badReply() }

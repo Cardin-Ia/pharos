@@ -28,15 +28,11 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
 })
 
 function store(c: Choice | null) {
-  if (c) {
-    const [keep, forget] = c.remember ? [localStorage, sessionStorage] : [sessionStorage, localStorage]
-    keep.setItem(name, JSON.stringify(c))
-    forget.removeItem(name)
-  } else {
-    sessionStorage.removeItem(name)
-    localStorage.removeItem(name)
-  }
-  useModel.setState({ choice: c })
+  const before = current()
+  const place = (keep: boolean) => keep ? localStorage : sessionStorage
+  if (c) place(c.remember).setItem(name, JSON.stringify(c))
+  if (before && before.remember !== c?.remember) place(before.remember).removeItem(name)
+  useModel.setState({ choice: current() })
 }
 export function update(change: Partial<Pick<Choice, 'on' | 'share' | 'model'>>) {
   const c = current()
@@ -46,9 +42,10 @@ export function update(change: Partial<Pick<Choice, 'on' | 'share' | 'model'>>) 
 const drop = async (slot?: string) => { if (slot) await platform.secrets.clear(slotName(slot)) }
 export async function remove() {
   const c = current()
-  if (c) update({ on: false, share: false })
-  await drop(c?.slot)
-  store(null)
+  if (!c) return
+  update({ on: false, share: false })
+  await drop(c.slot)
+  if (current()?.slot === c.slot) store(null)
 }
 
 async function run(input: Request, signal: AbortSignal): Promise<Result> {
@@ -71,10 +68,12 @@ async function run(input: Request, signal: AbortSignal): Promise<Result> {
 /** A failed trial never replaces a working key. Changing providers resets both permissions. */
 export async function testConnection(provider: Connection['provider'], base: string, pasted: string, remember: boolean, signal: AbortSignal) {
   const before = current()
+  if (signal.aborted || isDemo) throw new Trouble(cancelled)
   const url = endpoint({ provider, base })
   const same = before && before.provider === provider && before.base === url.href
   const key = pasted.trim()
   if (key && !/^[!-~]{1,4000}$/.test(key)) throw new Trouble('Check the key for spaces or missing characters.')
+  if (key && url.href.includes(key)) throw new Trouble('Remove the key from the API address.')
   const slot = key ? crypto.randomUUID().replaceAll('-', '') : same ? before.slot : ''
   const connection = { provider, base: url.href, slot }
   if (key) {
@@ -86,7 +85,7 @@ export async function testConnection(provider: Connection['provider'], base: str
     if (!('models' in result) || signal.aborted || JSON.stringify(current()) !== JSON.stringify(before)) throw new Trouble(cancelled)
     const keep = same && !key
     const model = keep && result.models.includes(before.model) ? before.model : ''
-    store({ ...connection, remember: keep ? before.remember : caps.desktop || remember, model, on: !!model && before!.on, share: !!model && before!.share })
+    store({ ...connection, remember: keep ? before.remember : caps.desktop || remember, model, on: !!model && !!before?.on, share: !!model && !!before?.share })
     if (before?.slot !== slot) await drop(before?.slot)
     return result.models
   } catch (e) {
