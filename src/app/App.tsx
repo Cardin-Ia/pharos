@@ -27,9 +27,15 @@ const ThemeSheet = lazy(() => import('../ui/Themes').then((m) => ({ default: m.T
 const DeckEditor = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.DeckEditor })))
 const ReviewSheet = lazy(() => import('../ui/DeckEditor').then((m) => ({ default: m.ReviewSheet })))
 
-/** Drawers and dialogs. The big ones load the first time they are opened. */
+/** Drawers and dialogs. The big ones are kept out of the first load. */
 function Sheets() {
   const { sheet, palette, editSlot } = useUi()
+  // Fetched once the page has settled, so the first press on Settings or Looks opens at once.
+  useEffect(() => {
+    const get = () => { void Promise.all([import('../ui/Settings'), import('../ui/Themes'), import('../ui/Palette')]).catch(() => {}) }
+    const t = setTimeout(() => 'requestIdleCallback' in window ? requestIdleCallback(get, { timeout: 4000 }) : get(), 2500)
+    return () => clearTimeout(t)
+  }, [])
   return (
     <>
       <WidgetSheet /><SignalCenter /><TokenSheet />
