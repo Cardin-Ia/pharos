@@ -90,12 +90,14 @@ export function Palette() {
   const depth = useSettings((s) => s.depth)
   const buddyOn = useSettings((s) => s.buddy.on), hushUntil = useSettings((s) => s.hushUntil)
   useEffect(() => { if (open) { setQ(''); setAt('') } }, [open])
+  /** The full name of a command or a button is what it says, never something to write down. */
+  const named = useMemo(() => /^\s*add (a |another )?widget\s*$/i.test(q) || allActions(deck).some((a) => a.label.toLowerCase() === q.trim().toLowerCase()), [q, deck])
   const asked = useMemo(() => parseAsk(q), [q])
   const sum = useMemo(() => (asked ? null : reckon(q)), [q, asked])
-  const place = useMemo(() => (asked ? null : parseOpen(q)), [q, asked])
-  const cap = useMemo(() => (asked || sum ? null : parseCapture(q)), [q, asked, sum])
-  const huh = useMemo(() => (asked || cap || sum || place ? null : unclear(q)), [q, asked, cap, sum, place])
-  const maybe = useMemo(() => (asked || cap || sum || place ? [] : maybes(q)), [q, asked, cap, sum, place])
+  const place = useMemo(() => (asked || named ? null : parseOpen(q)), [q, asked, named])
+  const cap = useMemo(() => (asked || sum || named ? null : parseCapture(q)), [q, asked, sum, named])
+  const huh = useMemo(() => (asked || named || cap || sum || place ? null : unclear(q)), [q, asked, named, cap, sum, place])
+  const maybe = useMemo(() => (asked || named || cap || sum || place ? [] : maybes(q)), [q, asked, named, cap, sum, place])
   const [at, setAt] = useState('')
   /** True once the person moved the highlight themselves. Until then a guess is never the thing Enter would do. */
   const chose = useRef(false)

@@ -368,7 +368,46 @@ async function talk() {
   }
   await Promise.all([busy(), calm()])
 }
-const parts = { looks, edit, buddy, talk, start, scroll, signal, phone, days }
+/** Connections: a web service that is made up here, set up by hand, seen in two tabs, given a wrong key, and cut off again. */
+async function connect() {
+  const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' })
+  let asked = [], knots = 14
+  await c.route((u) => u.hostname !== 'localhost', (r) => {
+    const q = r.request(); if (q.url() !== 'https://api.example.com/wind') return r.abort()
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors })
+    const key = q.headers()['x-key']; asked.push(key)
+    return key === 'the-right-key' ? r.fulfill({ status: 200, headers: cors, json: { place: 'Gull Point', knots, sent: key } }) : r.fulfill({ status: 401, headers: cors, body: 'no' })
+  })
+  const tab = async () => { const p = await c.newPage(); p.setDefaultTimeout(20_000); p.on('pageerror', (e) => problems.push(e.message)); await p.goto(`http://localhost:${PORT}/`); await p.waitForSelector('.stage'); return p }
+  const p = await tab()
+  await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
+  const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(400); await p.keyboard.press('Enter') }
+  const sheet = p.locator('dialog.connect'); const fields = async (key) => { await sheet.getByLabel('Key', { exact: true }).fill(key) }
+  const settings = async () => { await p.getByRole('button', { name: 'Settings' }).first().click(); await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click() }
+  await settings(); await p.getByRole('button', { name: /^Any web service/ }).click()
+  await sheet.getByLabel('Address', { exact: true }).fill('https://api.example.com/wind'); await sheet.getByLabel('Name of the header').fill('X-Key'); await sheet.getByLabel('What goes before the key').fill('')
+  await fields('a-wrong-key'); await sheet.getByRole('button', { name: 'Test and connect' }).click()
+  check('a wrong key is said to be wrong', await sheet.getByText('did not accept the key').waitFor().then(() => true, () => false)); await shot(p, 'connect-wrong')
+  check('and nothing of it is kept', !(await p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('a-wrong-key'))))
+  await fields('the-right-key'); await sheet.getByRole('button', { name: 'Test and connect' }).click(); await sheet.waitFor({ state: 'detached' })
+  const row = p.locator('.link-row'); check('the right one connects, and says what it found', await row.getByText(/Found 3 fields/).waitFor().then(() => true, () => false)); await shot(p, 'connect-list')
+  // A bad key typed later does not break what works.
+  await row.locator('.link-open').click(); await fields('another-wrong'); await sheet.getByRole('button', { name: 'Test and save' }).click(); await sheet.getByText('did not accept the key').waitFor(); await p.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
+  asked = []; await row.locator('.link-open').click(); await sheet.getByRole('button', { name: 'Check now' }).click(); check('a wrong key later leaves the good one in place', await until(() => asked.length > 0) && asked[0] === 'the-right-key'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
+  await until(async () => { if (!(await p.locator('dialog[open]').count())) return true; await p.keyboard.press('Escape'); return false })
+  await command('add a widget'); await shot(p, 'connect-add'); await p.getByLabel('Find a widget').fill('my data'); await p.locator('.picker button').first().click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' })
+  const widget = (x) => x.locator('.card, .widget').filter({ hasText: 'Gull Point' }).first()
+  check('its widget shows what came back', await widget(p).waitFor().then(() => true, () => false)); check('without the key that was repeated in it', !(await p.locator('body').innerText()).includes('the-right-key')); await shot(p, 'connect-widget')
+  // Two tabs opened at the same moment ask once between them.
+  await p.close(); asked = []; knots = 22; const [a, b] = await Promise.all([tab(), tab()])
+  check('two tabs both show it', (await Promise.all([a, b].map(async (x) => { await x.bringToFront(); return widget(x).waitFor().then(() => true, () => false) }))).every(Boolean)); check('and ask once between them', asked.length === 1, `${asked.length} times`)
+  // Cut off in one, gone in the other.
+  await a.bringToFront(); await a.getByRole('button', { name: 'Settings' }).first().click(); await a.getByRole('tab', { name: /Connections/ }).or(a.getByRole('button', { name: 'Connections' })).first().click(); await a.locator('.link-open').click(); await a.locator('dialog.connect').getByRole('button', { name: 'Disconnect' }).click(); await a.getByRole('button', { name: 'Disconnect' }).last().click()
+  check('disconnecting empties the other tab as well, and deletes the key', await until(async () => !(await b.locator('body').innerText()).includes('Gull Point')) && !(await b.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('the-right-key'))))
+  await c.close()
+}
+const parts = { connect, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])
