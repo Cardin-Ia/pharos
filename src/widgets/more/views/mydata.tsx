@@ -2,7 +2,7 @@ import { List as ListIcon } from 'lucide-react'
 import { useContext, useMemo, useState } from 'react'
 import type { ServiceData } from '../../../connect/sources/service'
 import { asNumber, dig, label, leaves, say } from '../../../core/fields'
-import { useLayout } from '../../../store/layout'
+import { setWidget } from '../../../store/contents'
 import { useSettings } from '../../../store/settings'
 import { change } from '../../../store/undo'
 import { Button, cx } from '../../../ui/kit'
@@ -55,7 +55,7 @@ function Picker({ json, from, o, close, start }: { json: unknown; from: string; 
   // Inside a list the path of the first entry stands for every entry.
   const base = o.look === 'list' && o.list ? `${o.list}/0/` : ''
   const own = SLOTS.map((i) => o[`p${i}`])
-  const put = (patch: Parameters<ReturnType<typeof useLayout.getState>['setWidget']>[1]) => { if (w) { start(); change('Change My data', () => useLayout.getState().setWidget(w.id, patch)) } }
+  const put = (patch: Parameters<typeof setWidget>[1]) => { if (w) { start(); change('Change My data', () => setWidget(w.id, patch)) } }
   const toggle = (path: string) => {
     const p = base && path.startsWith(base) ? path.slice(base.length) : path
     const at = own.indexOf(p)

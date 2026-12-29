@@ -1,8 +1,8 @@
 import { ArrowUpRight, RotateCw } from 'lucide-react'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { cannotFrame, refuses, SANDBOX, toEmbed, type Embed } from '../../../core/embed'
+import { cannotFrame, refuses, sandbox, toEmbed, type Embed } from '../../../core/embed'
 import { platform } from '../../../platform'
-import { useLayout } from '../../../store/layout'
+import { setWidget } from '../../../store/contents'
 import { toast } from '../../../store/ui'
 import { Button, cx, Empty, IconButton } from '../../../ui/kit'
 import { ThisWidget, useMine } from '../../options'
@@ -12,7 +12,6 @@ import { options } from '../webpage'
 export default function WebPage() {
   const o = useMine(options)
   const w = useContext(ThisWidget)
-  const setWidget = useLayout((s) => s.setWidget)
   const at = o.url.trim()
   const [text, setText] = useState(at)
   const [round, setRound] = useState(0)
@@ -55,7 +54,7 @@ function Frame({ e, fine, setFine }: { e: Embed; fine: boolean; setFine: () => v
   }, [state])
   const loaded = () => {
     const win = frame.current?.contentWindow
-    // Only a page from our own address can be read from here. It may have got there by being sent on. It has to go.
+    // Only a page from our own address can be read from here. A player never should be one, and then it has to go.
     let own = false
     try { own = !!win && win.location.href !== 'about:blank' } catch { /* As it should be. */ }
     if (own) { setState('ours'); return }
@@ -69,10 +68,10 @@ function Frame({ e, fine, setFine }: { e: Embed; fine: boolean; setFine: () => v
   return (
     <div className={cx('web-frame', e.kind === 'spotify' && 'spotify')}>
       {state === 'wait' && <div className="loading" role="status" aria-label="Loading"><i /><i /><i /></div>}
-      <iframe ref={frame} src={e.src} title={e.host} sandbox={SANDBOX} onLoad={loaded} loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture"
+      <iframe ref={frame} src={e.src} title={e.host} sandbox={sandbox(e)} onLoad={loaded} loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture"
         // YouTube only plays when it is told which site it is on. Nobody else needs to know.
         referrerPolicy={e.kind === 'youtube' ? 'strict-origin-when-cross-origin' : 'no-referrer'} />
-      {offer && <p className="web-out" role="status"><span>{state === 'slow' ? 'This is taking long. Are you online?' : 'Blank, or an error? Then the site does not allow being shown here.'}</span><button type="button" className="link" onClick={() => platform.openUrl(e.open)}>Open in the browser</button>{state === 'here' && <button type="button" className="link" onClick={setFine}>It is fine</button>}</p>}
+      {offer && <p className="web-out" role="status"><span>{state === 'slow' ? 'This is taking long. Are you online?' : 'A page in here cannot keep anything, so signing in may not work. If it stays blank, the site does not allow this.'}</span><button type="button" className="link" onClick={() => platform.openUrl(e.open)}>Open in a window</button>{state === 'here' && <button type="button" className="link" onClick={setFine}>It is fine</button>}</p>}
     </div>
   )
 }

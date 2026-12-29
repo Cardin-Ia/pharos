@@ -1,6 +1,7 @@
 import { GripVertical, Plus } from 'lucide-react'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
 import { dayName, WEEK } from '../../../core/classes'
+import { everyWidget, useContents } from '../../../store/contents'
 import { useLayout } from '../../../store/layout'
 import { getPicture, sweep } from '../../../store/pictures'
 import { useThings } from '../../../store/things'
@@ -10,8 +11,8 @@ import { ThisWidget } from '../../options'
 
 /** The id of this widget. What it holds goes by it. */
 export const useWidgetId = (kind: string) => useContext(ThisWidget)?.id ?? kind
-/** Every widget there is on any page, in any layout. */
-export const useAllWidgets = () => { const profiles = useLayout((s) => s.profiles); return new Set(profiles.flatMap((p) => p.pages).flatMap((p) => p.items).flatMap((i) => i.widgets).map((w) => w.id)) }
+/** Every widget there is on any page, in any layout, and in any mode. */
+export const useAllWidgets = () => { const profiles = useLayout((s) => s.profiles); const by = useContents((s) => s.by); return new Set(everyWidget(profiles, by).map((w) => w.id)) }
 
 /** The room a widget has, for the few choices that a stylesheet cannot make. */
 export function useBox<T extends HTMLElement>() {

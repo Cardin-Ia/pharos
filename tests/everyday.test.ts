@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { daysText, lanes, nowAndNext, onDay, toClock, toMinutes, type Course } from '../src/core/classes'
 import { countAt, gap, inOrder, partDone } from '../src/core/counts'
-import { cannotFrame, refuses, SANDBOX, toEmbed, toUrl } from '../src/core/embed'
+import { cannotFrame, refuses, sandbox, toEmbed, toUrl } from '../src/core/embed'
 import { addTo, standing, type Goal } from '../src/core/goals'
 import { habitRate, habitStreak } from '../src/core/habits'
 import { nudgeDue, still } from '../src/core/nudges'
@@ -143,7 +143,18 @@ describe('addresses in a frame', () => {
     for (const u of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)//.com', 'data:text/html,x', 'file:///etc/passwd', 'app://pharos/', 'mailto:a@b.co', 'blob:https://x.com/1', 'hello', 'two words.com', '']) expect(toUrl(u), u).toBeUndefined()
     expect(toUrl('example.com')).toBe('https://example.com/'); expect(toUrl('localhost:3000/a')).toBe('https://localhost:3000/a')
     const no = (u: string) => cannotFrame(toEmbed(u)!, 'https://cardin-ia.github.io'); expect(no('http://example.com')).toMatch(/https/); expect(no('https://cardin-ia.github.io/pharos/')).toMatch(/itself/); expect(no('https://example.com')).toBeNull()
-    expect(SANDBOX).not.toMatch(/top-navigation|popups|downloads|modals|storage-access/); expect(refuses(toEmbed('https://www.google.com')!)).toBe(true); expect(refuses(toEmbed('https://youtu.be/dQw4w9WgXcQ')!)).toBe(false)
+    for (const u of ['https://example.com', 'https://youtu.be/dQw4w9WgXcQ']) expect(sandbox(toEmbed(u)!)).not.toMatch(/top-navigation|popups|downloads|modals|storage-access/)
+    expect(refuses(toEmbed('https://www.google.com')!)).toBe(true); expect(refuses(toEmbed('https://youtu.be/dQw4w9WgXcQ')!)).toBe(false)
+  })
+})
+
+describe('a page in a frame', () => {
+  it('only gives an origin of its own to players at an address made here', () => {
+    const own = (u: string) => sandbox(toEmbed(u)!).includes('allow-same-origin')
+    for (const u of ['https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube.com/playlist?list=PLabcdefghijk', 'spotify:track:4aawyAB9vmqN3uQ7FjRGTy']) expect(own(u), u).toBe(true)
+    // Any of these may send itself on to our own address, where the two together would let it read what is saved.
+    for (const u of ['https://example.com', 'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/redirect?q=https://pharos.example', 'https://www.youtube-nocookie.com/', 'https://open.spotify.com/', 'https://soundcloud.com/x']) expect(own(u), u).toBe(false)
+    expect(sandbox({ kind: 'youtube', src: 'https://evil.example/', open: 'https://evil.example/', host: 'evil.example' })).not.toContain('same-origin')
   })
 })
 

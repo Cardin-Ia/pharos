@@ -1,12 +1,15 @@
 import type { LayoutItem } from 'react-grid-layout'
 import { create } from 'zustand'
 import { firstFit } from '../core/grid'
+import { partsOf, useContents, type Part, type Place } from './contents'
 import { activePage, COLS, useLayout, type Bp, type Layouts, type Page } from './layout'
 import { toast } from './ui'
 
 /** Steps back through changes to where widgets are. It lasts until the app closes. */
 interface Step { /** How it was. */ page: Page; /** What the change left behind, to tell it from what other windows did since. */ after: Page }
-interface Past { what: string; pages: Step[] }
+/** The same for the contents of a mode. */
+interface Fill { place: Place; was: Part[]; after: Part[] }
+interface Past { what: string; pages: Step[]; fill?: Fill }
 export const useUndo = create<{ past: Past[]; next: Past[] }>(() => ({ past: [], next: [] }))
 const MOST = 40
 
@@ -17,6 +20,22 @@ export function change(what: string, fn: () => void, before: Page | Page[] = now
   fn()
   const pages = [before].flat().flatMap((page) => { const after = find(page.id); return after && JSON.stringify([after.items, after.layouts]) !== JSON.stringify([page.items, page.layouts]) ? [{ page, after }] : [] })
   if (pages.length) useUndo.setState((s) => ({ past: [...s.past, { what, pages }].slice(-MOST), next: [] }))
+}
+
+/** The same for what is in a mode. */
+export function changeMode(what: string, place: Place, fn: () => void, was = partsOf(useContents.getState(), place)) {
+  fn()
+  const after = partsOf(useContents.getState(), place)
+  if (!same(was, after)) useUndo.setState((s) => ({ past: [...s.past, { what, pages: [], fill: { place, was, after } }].slice(-MOST), next: [] }))
+}
+/** Takes one change to a mode back. Parts another window added, took away or set up since stay as they are there. */
+export function refill({ was, after }: Fill, here: Part[]): Part[] {
+  const by = (l: Part[]) => new Map(l.map((x) => [x.id, x]))
+  const [old, left, now] = [by(was), by(after), by(here)]
+  const out = was.filter((x) => now.has(x.id) || !left.has(x.id)).map((x) => { const [then, is] = [left.get(x.id), now.get(x.id)]; return is && same(then, x) ? is : x })
+  // What is new since then goes where it stands now, behind the one before it.
+  here.forEach((x, i) => { if (old.has(x.id) || left.has(x.id)) return; const before = out.findIndex((y) => y.id === here[i - 1]?.id); out.splice(before < 0 && i ? out.length : before + 1, 0, x) })
+  return out
 }
 
 const inside = (p: Page) => new Map(p.items.flatMap((x) => x.widgets.map((w) => [w.id, x.id] as const)))
@@ -73,6 +92,15 @@ function go(from: 'past' | 'next', to: 'past' | 'next', say: string) {
   const x = s[from].at(-1)
   if (!x) return
   useUndo.setState({ [from]: s[from].slice(0, -1) })
+  if (x.fill) {
+    const { place } = x.fill
+    const here = partsOf(useContents.getState(), place)
+    const back = refill(x.fill, here)
+    useContents.getState().put(place, back)
+    useUndo.setState((q) => ({ [to]: [...q[to], { what: x.what, pages: [], fill: { place, was: here, after: back } }] }))
+    toast(`${say}: ${x.what}`)
+    return
+  }
   const steps = x.pages.flatMap((p) => { const here = find(p.page.id); return here ? [{ here, back: putBack(p, here) }] : [] })
   if (!steps.length) { toast('That page is gone, so there is nothing to put back.'); return }
   const l = useLayout.getState()

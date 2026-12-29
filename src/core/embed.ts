@@ -46,12 +46,16 @@ export function toEmbed(text: string): Embed | null {
   return { kind: 'page', host, open, src: open }
 }
 
+/** The players this file builds the address of itself. They need their own storage to play, and only they get it. */
+const PLAYERS: Partial<Record<Embed['kind'], string>> = { youtube: 'https://www.youtube-nocookie.com', spotify: 'https://open.spotify.com' }
+const PAGE = 'allow-scripts allow-forms allow-presentation'
 /**
  * What a framed page may do. It runs its own scripts and forms and stays in its frame: without allow-top-navigation,
  * allow-popups or allow-downloads it cannot move Pharos, open windows or save files. allow-same-origin gives a page its
- * own origin back, which players need. It never gives it ours, because a page from our own address is not let in.
+ * own origin and storage back. A page that somebody typed in never gets that: it could send itself on to our address and
+ * would then be let in as one of ours. It has no storage of its own instead, so signing in there may not work.
  */
-export const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-presentation'
+export const sandbox = (e: Embed) => (PLAYERS[e.kind] && new URL(e.src).origin === PLAYERS[e.kind] ? `${PAGE} allow-same-origin` : PAGE)
 /** Why this address cannot go in the frame at all, or null. */
 export function cannotFrame(e: Embed, ours: string): string | null {
   const u = new URL(e.src)

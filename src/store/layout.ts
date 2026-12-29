@@ -133,6 +133,8 @@ export function ownPages(profiles: Profile[]): Profile[] {
 export const useLayout = saved<LayoutState>('layout', (set, get) => {
   const editProfile = (id: string, fn: (p: Profile) => Profile) => set((s) => ({ profiles: s.profiles.map((p) => (p.id === id ? fn(p) : p)) }))
   const editPage = (fn: (p: Page) => Page, id = activePage(get()).id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? fn(x) : x)) }))
+  /** The page something is on. A pop-out may show a page that is not the open one. */
+  const homeOf = (has: (x: Item) => boolean) => { const here = activePage(get()); return (here.items.some(has) ? here : get().profiles.flatMap((p) => p.pages).find((p) => p.items.some(has)))?.id }
   const place = (p: Page, i: string, size: { w: number; h: number }): Layouts => {
     const out: Layouts = {}
     for (const bp of Object.keys(COLS) as Bp[]) {
@@ -195,12 +197,12 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       editPage((p) => ({ ...p, items: [...p.items, { id, active: 0, widgets: [w] }], layouts: place(p, id, size) }))
       return id
     },
-    setWidget: (widget, patch) => editPage((p) => ({ ...p, items: p.items.map((x) => (x.widgets.some((w) => w.id === widget) ? { ...x, widgets: x.widgets.map((w) => {
+    setWidget: (widget, patch) => { const home = homeOf((x) => x.widgets.some((w) => w.id === widget)); if (home) set((s) => ({ profiles: s.profiles.map((q) => ({ ...q, pages: q.pages.map((p) => (p.id === home ? { ...p, items: p.items.map((x) => (x.widgets.some((w) => w.id === widget) ? { ...x, widgets: x.widgets.map((w) => {
       if (w.id !== widget) return w
       const { set, ...rest } = w
       const next = Object.fromEntries(Object.entries({ ...set, ...patch }).filter((e): e is [string, Value] => e[1] !== undefined))
       return Object.keys(next).length ? { ...rest, set: next } : rest
-    }) } : x)) })),
+    }) } : x)) } : p)) })) })) },
     removeWidget: (item, widget) => editPage((p) => {
       const it = p.items.find((x) => x.id === item)
       // Another window may have taken this one out already. What is left in the stack stays.
@@ -227,7 +229,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
         items: [...p.items.map((x) => (x.id === item ? { ...x, active: 0, widgets: x.widgets.filter((y) => y.id !== widget) } : x)), { id, active: 0, widgets: [w] }],
       }
     }),
-    flip: (item, to) => editPage((p) => ({ ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: (to + x.widgets.length) % x.widgets.length } : x)) })),
+    flip: (item, to) => { const home = homeOf((x) => x.id === item); if (home) set((s) => ({ profiles: s.profiles.map((q) => ({ ...q, pages: q.pages.map((p) => (p.id === home ? { ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: (to + x.widgets.length) % x.widgets.length } : x)) } : p)) })) })) },
     nudge: (item, bp, d) => editPage((p) => {
       const all = p.layouts[bp] ?? []
       const me = all.find((c) => c.i === item)
