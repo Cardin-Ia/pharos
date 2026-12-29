@@ -48,6 +48,56 @@ try {
     check(`${name} opens`, await d.getByRole('dialog', { name: find }).waitFor({ timeout: 8000 }).then(() => true, () => false))
     await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' })
   }
+  // Widgets, moved and resized with the mouse the way a person does it.
+  await d.getByRole('button', { name: 'Edit layout' }).click()
+  const card = d.locator('[data-item]').filter({ has: d.locator('.w-tasks') }).first()
+  const at = () => card.boundingBox()
+  const drag = async (x, y, dx, dy) => { await d.mouse.move(x, y); await d.mouse.down(); for (let i = 1; i <= 8; i++) await d.mouse.move(x + (dx * i) / 8, y + (dy * i) / 8); await d.waitForTimeout(150); await d.mouse.up(); await d.waitForTimeout(700) }
+  await card.scrollIntoViewIfNeeded()
+  const was = await at()
+  const grip = await card.locator('.card-move').boundingBox()
+  await drag(grip.x + 30, grip.y + 12, -480, 0)
+  const moved = await at()
+  check('a widget moves where it is dragged', Math.abs(moved.x - was.x) > 100, `${Math.round(was.x)} to ${Math.round(moved.x)}`)
+  await shot(d, 'moved')
+  const corner = await card.locator('.react-resizable-handle').last().boundingBox()
+  await drag(corner.x + 8, corner.y + 8, 0, 160)
+  const sized = await at()
+  check('and grows when its corner is pulled', sized.height > moved.height + 50, `${Math.round(moved.height)} to ${Math.round(sized.height)}`)
+  await shot(d, 'resized')
+  const count = await d.locator('[data-item]').count()
+  await card.getByRole('button', { name: /^Options for/ }).click()
+  await d.getByRole('menuitem', { name: /^Stack onto/ }).first().click()
+  check('widgets stack', await d.locator('[data-item]').count() === count - 1 && await d.getByRole('navigation', { name: 'Stacked widgets' }).first().isVisible())
+  await d.getByRole('button', { name: 'Done editing' }).click()
+
+  // A message, brought by a buddy.
+  await d.evaluate(() => scrollTo(0, 0))
+  await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('send a test signal'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
+  check('a signal arrives, brought by the buddy', await d.getByText('Ship on the horizon').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+  await d.waitForTimeout(700); await shot(d, 'buddy')
+  await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('deep work'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
+  check('a macro runs its steps', await d.getByText(/^(50:00|49:5\d)$/).first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+
+  // Every look and every mode.
+  const paint = () => d.evaluate(() => JSON.stringify([getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color, getComputedStyle(document.body).fontFamily]))
+  const looks = new Set([await paint()])
+  await d.getByRole('button', { name: 'Looks', exact: true }).click()
+  const themes = d.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')
+  const n = await themes.count()
+  for (let i = 0; i < n; i++) { await themes.nth(i).click(); await d.waitForTimeout(900); looks.add(await paint()); await shot(d, `theme-${i + 1}`) }
+  check('every theme changes the page', n >= 6 && looks.size >= n, `${n} themes`)
+  await themes.first().click()
+  await d.keyboard.press('Escape'); await d.waitForTimeout(900)
+  check('the background is a live 3D or shader canvas', await d.locator('canvas').count() > 0)
+  for (const [name, sel] of [['Minimal', '.minimal'], ['Island', '.island'], ['Side dock', '.dock'], ['Deck', '.deck-mode']]) {
+    await d.getByRole('button', { name: 'Change mode' }).first().click()
+    await d.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).click()
+    check(`${name} mode`, await d.locator(sel).first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+    await d.waitForTimeout(900); await shot(d, `mode-${name.toLowerCase().replace(' ', '-')}`)
+    await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('full dashboard'); await d.waitForTimeout(300); await d.keyboard.press('Enter')
+    await d.locator('.top').first().waitFor({ timeout: 8000 })
+  }
   check('desktop-only buttons say so', await d.getByText('Desktop app').first().isVisible())
   await d.context().close()
 

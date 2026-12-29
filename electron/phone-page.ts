@@ -10,10 +10,10 @@ export const phonePage = `<!doctype html><html lang="en"><head><meta charset="ut
 body{min-height:100dvh;display:flex;flex-direction:column;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--ink);font:500 16px/1.4 system-ui,sans-serif}
 button,input{font:inherit;color:inherit;border:0}
 [hidden]{display:none!important}
-#pair{margin:auto;width:min(340px,100%);display:grid;gap:16px}
+#pair{margin:auto auto 0;width:min(340px,100%);display:grid;grid-template-columns:minmax(0,1fr);gap:16px}#pair:not([hidden])~#say{width:min(340px,100%);margin:14px auto auto}
 h1{font-size:1.7rem;line-height:1.1;letter-spacing:-.03em}
 label{display:grid;gap:6px;font-size:.9rem;opacity:.95}
-input{height:54px;padding:0 16px;border-radius:14px;background:var(--surface);font-size:1.1rem}
+input{width:100%;min-width:0;height:54px;padding:0 16px;border-radius:14px;background:var(--surface);font-size:1.1rem}
 #code{font-size:1.9rem;font-weight:700;letter-spacing:.24em;font-variant-numeric:tabular-nums}
 .go{height:54px;border-radius:27px;background:var(--accent);color:#101418;font-weight:700}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
@@ -23,7 +23,7 @@ header{display:flex;align-items:baseline;gap:14px;min-height:48px}
 header b{font-size:2.6rem;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 header p{flex:1;min-width:0;text-align:right;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #timer{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
-#keys{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,44%),1fr));grid-auto-rows:minmax(108px,1fr);gap:12px;align-content:stretch;max-height:760px}
+#keys{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,44%),1fr));grid-auto-rows:minmax(108px,150px);gap:12px;align-content:start}
 .key{display:grid;place-content:center;justify-items:center;gap:10px;padding:10px;border-radius:22px;background:radial-gradient(80% 70% at 50% 40%,color-mix(in oklab,var(--k) 26%,transparent),transparent),var(--surface);box-shadow:inset 0 1px 0 rgb(255 255 255/.16);font-weight:650;touch-action:manipulation;transition:scale 90ms,box-shadow 200ms;overflow-wrap:anywhere;user-select:none;-webkit-user-select:none}
 .key span{color:color-mix(in oklab,var(--k) 82%,var(--ink));height:34px;font-size:30px;line-height:34px}
 .key svg,.key img{width:34px;height:34px;border-radius:8px}
