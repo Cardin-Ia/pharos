@@ -1,0 +1,21 @@
+// Loaded into the real app by e2e-desktop.mjs. The browser tool used for the other checks keeps every page awake,
+// so how the app rests can only be measured without it: open, close to the tray, wait, read the figures.
+const { app, BrowserWindow } = require('electron')
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const main = () => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('role=main'))
+const js = (code) => main().webContents.executeJavaScript(code)
+app.whenReady().then(async () => {
+  while (!main()?.isVisible()) await wait(200)
+  await wait(6000)
+  await js(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Start fresh')?.click(); window.pharos.floating({ buddy: false, dock: 'left' }); window.frames_ = 0; (function f() { window.frames_++; requestAnimationFrame(f) })(); 0`)
+  await wait(3000)
+  const drawn = await js('window.frames_')
+  main().close()
+  await wait(3000)
+  const before = await js('window.frames_')
+  app.getAppMetrics()
+  await wait(8000)
+  const parts = app.getAppMetrics().map((m) => ({ part: m.name ?? m.type, use: m.cpu.percentCPUUsage }))
+  console.log('REST ' + JSON.stringify({ shown: main().isVisible(), page: await js('document.visibilityState'), drawn, frames: (await js('window.frames_')) - before, windows: BrowserWindow.getAllWindows().length, parts }))
+  app.exit()
+}).catch((e) => { console.log('REST ' + JSON.stringify({ error: String(e) })); app.exit(1) })

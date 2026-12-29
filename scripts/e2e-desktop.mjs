@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { _electron, chromium } from 'playwright'
 
@@ -169,10 +170,20 @@ try {
   await rest('the buddy out on its own', Infinity)
   await page.evaluate(() => window.pharos.floating({ buddy: false, dock: 'left' }))
   check('turning the buddy off closes its window', await until(async () => !(await has('buddy'))))
-  await rest('it rests while hidden', 5)
+  // The browser tool behind these checks keeps pages awake, so this figure is only shown. The strict one is at the end.
+  await rest('hidden, kept awake by this test', Infinity)
   check('nothing broke on the way', !problems.length, problems.slice(0, 3).join(' | ').slice(0, 400))
 } catch (e) { check('the run finished', false, e.message.slice(0, 500)) }
 await app.evaluate(({ app }) => app.quit()).catch(() => {})
 await app.close().catch(() => {})
+
+// The same app once more, on its own. See rest-hook.cjs.
+const alone = await new Promise((done) => execFile(createRequire(import.meta.url)('electron'), ['-r', './scripts/rest-hook.cjs', '.', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], { timeout: 90000, env: { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), CODEX_HOME: join(home, '.codex'), GEMINI_CLI_HOME: home, GROK_HOME: join(home, '.grok'), PHAROS_DATA: mkdtempSync(join(tmpdir(), 'pharos-')) } }, (e, out) => {
+  const line = /^REST (.*)$/m.exec(String(out))?.[1]
+  done(line ? JSON.parse(line) : { error: String(e ?? 'no figures') })
+}))
+const use = alone.parts?.reduce((n, p) => n + p.use, 0)
+check('closed to the tray, it stops drawing', alone.drawn > 0 && alone.frames === 0 && alone.page === 'hidden' && !alone.shown, JSON.stringify({ ...alone, parts: undefined }))
+check('it rests while hidden', use < 5, alone.parts ? `${use.toFixed(1)}% processor (${alone.parts.map((p) => `${p.part} ${p.use.toFixed(1)}`).join(', ')})` : '')
 console.log(failed ? `${failed} failed` : 'all good')
 process.exit(failed ? 1 : 0)
