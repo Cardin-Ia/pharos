@@ -265,3 +265,24 @@
 .sig-tools { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 2px; padding-bottom: 8px; background: color-mix(in oklab, var(--surface) 97%, transparent); }
 /* Small words that stand straight on a moving background carry a bit of the page's own color with them. */
 :is([data-bg='lighthouse'], [data-bg='lens'], [data-bg='aurora'], [data-bg='godrays'], [data-bg='mesh'], [data-bg='image'], [data-bg='video']) ~ .stage :is(.clock-date, .clock-time > small) { text-shadow: 0 0 2px var(--bg), 0 0 14px var(--bg), 0 1px 26px var(--bg); opacity: 1; }
+
+/* The smallest sizes: keep the one thing each widget is for, and let the rest go. */
+@container card (max-width: 230px) {
+  .week { margin-inline: 0; }
+  .week > button:not(.icon-btn, [aria-pressed='true'], .today) { display: none; }
+  .tasks li { flex-wrap: wrap; gap: 0 10px; }
+  .task-text { flex-basis: 60%; }
+  .tasks li small { flex-basis: 100%; order: 1; padding: 0 0 6px 30px; }
+  .tasks li small:empty { display: none; }
+  .stat > span { flex-wrap: wrap; }
+  .card .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container card (max-height: 170px) {
+  .focus { gap: 8px; min-height: 0; }
+  .focus:not(.running) .lens { display: none; }
+  .lens { min-height: 56px; }
+  .lens-text small { display: none; }
+  .focus-start input { display: none; }
+}
+@container card (max-height: 215px) and (min-height: 171px) and (max-width: 399px) { .focus { min-height: 0; gap: 8px; } .lens { flex: 1; min-height: 0; } }
+@container card (max-width: 280px) { .media { grid-template-columns: 1fr; justify-items: center; text-align: center; } .disc { grid-row: auto; width: min(52cqw, 34cqh); } }

@@ -137,6 +137,11 @@ try {
   check('going back closes the floating windows', await until(async () => (await roles()).length === 1 && (await has('main')).shown))
   await page.evaluate(() => window.pharos.win('close'))
   check('closing hides to the tray instead of quitting', await until(async () => !(await has('main')).shown))
+  // Hidden in the tray, it should be close to asleep. The first reading only starts the count.
+  const busy = () => app.evaluate(({ app }) => app.getAppMetrics().reduce((n, m) => n + m.cpu.percentCPUUsage, 0))
+  await page.waitForTimeout(1500); await busy(); await page.waitForTimeout(6000)
+  const idle = await busy()
+  check('it rests while hidden', idle < 5, `${idle.toFixed(1)}% processor`)
   check('nothing broke on the way', !problems.length, problems.slice(0, 3).join(' | ').slice(0, 400))
 } catch (e) { check('the run finished', false, e.message.slice(0, 500)) }
 await app.evaluate(({ app }) => app.quit()).catch(() => {})
