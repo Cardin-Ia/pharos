@@ -3,11 +3,11 @@ import { useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
 import { SOUNDS, playSound } from '../core/sound'
 import { findPlaces, type PlaceHit } from '../core/weather'
-import { refresh } from '../engine/feeds'
+import { refresh, reload } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
-import type { DesktopSettings, PhoneInfo, SecretName } from '../platform/types'
-import { useData } from '../store/data'
+import type { Account, DesktopSettings, PhoneInfo } from '../platform/types'
+import { useBulk, useData } from '../store/data'
 import type { FeedName } from '../store/live'
 import { useSettings } from '../store/settings'
 import { confirmBox, toast, ui, useUi } from '../store/ui'
@@ -44,8 +44,8 @@ function General() {
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
-          <IconButton label="Use where I am" onClick={() => navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void refresh('weather', true) }, () => toast('Location is not available.', 'bad'))}><MapPin size={15} /></IconButton></form>
-        {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void refresh('weather', true) }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
+          <IconButton label="Use where I am" onClick={() => navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad'))}><MapPin size={15} /></IconButton></form>
+        {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void reload('weather') }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
       </Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
@@ -77,7 +77,7 @@ function Alerts() {
   )
 }
 
-function Secret({ name, title, hint, placeholder, feed, badge, children }: { name: SecretName; title: string; hint: ReactNode; placeholder: string; feed: FeedName; badge?: boolean; children?: ReactNode }) {
+function Secret({ name, title, hint, placeholder, feed, badge, children }: { name: Account; title: string; hint: ReactNode; placeholder: string; feed: FeedName; badge?: boolean; children?: ReactNode }) {
   const [has, setHas] = useState<boolean | null>(null)
   const [v, setV] = useState('')
   const [keep, setKeep] = useState(false)
@@ -85,11 +85,11 @@ function Secret({ name, title, hint, placeholder, feed, badge, children }: { nam
   const save = async () => {
     const r = await platform.secrets.set(name, v.trim(), keep)
     if (!r.ok) { toast(r.error, 'bad'); return }
-    setV(''); setHas(true); toast('Saved', 'good'); void refresh(feed, true)
+    setV(''); setHas(true); toast('Saved', 'good'); void reload(feed)
   }
   return (
     <Row title={title} hint={hint} badge={badge} wide>
-      {!badge && (has ? <span className="btn-line"><span className="ok">Connected</span><Button small onClick={async () => { await platform.secrets.clear(name); setHas(false); void refresh(feed, true) }}>Disconnect</Button></span> : (
+      {!badge && (has ? <span className="btn-line"><span className="ok">Connected</span><Button small onClick={async () => { await platform.secrets.clear(name); setHas(false); void reload(feed) }}>Disconnect</Button></span> : (
         <form className="secret" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <input type="password" autoComplete="off" spellCheck={false} placeholder={placeholder} aria-label={title} value={v} onChange={(e) => setV(e.target.value)} /><Button small tone="main" type="submit" disabled={!v.trim()}>Save</Button>
           {!caps.secureSecrets && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
@@ -102,15 +102,16 @@ function Secret({ name, title, hint, placeholder, feed, badge, children }: { nam
 
 function Connections() {
   const s = useSettings()
-  const { icsFile, put } = useData()
+  const { icsFile } = useBulk()
+  const setFile = (f: { name: string; text: string } | null) => { useBulk.setState({ icsFile: f }); void reload('calendar') }
   if (isDemo) return <p className="fine">Demo mode uses made-up data. Leave demo mode under Your data to connect real accounts.</p>
   return (
     <>
       <p className="fine">{caps.secureSecrets ? "Links, tokens and keys are encrypted with your computer's own key store. Once saved, even this page cannot read them back." : 'In the browser, tokens last until you close this tab unless you choose to remember them.'}</p>
       <Secret name="ical" feed="calendar" title="Calendar link" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" hint="Google Calendar: Settings, pick your calendar, Integrate calendar, copy the secret address in iCal format. Outlook and Apple have a similar link.">
-        {!caps.desktop && <p className="fine">Most calendars block browsers from reading this link. If that happens, add the file by hand. {icsFile ? <>Using <b>{icsFile.name}</b>. <button type="button" className="link" onClick={() => { put({ icsFile: null }); void refresh('calendar', true) }}>Remove</button></> : <button type="button" className="link" onClick={async () => { const [f] = await pickFile('.ics,text/calendar'); if (!f) return; if (f.size > 2e6) { toast('That file is over 2 MB. Export a smaller calendar.', 'bad'); return } put({ icsFile: { name: f.name, text: await f.text() } }); void refresh('calendar', true) }}>Add an .ics file</button>}</p>}
+        <p className="fine">{caps.desktop ? 'No link? Add an .ics file instead.' : 'Most calendars block browsers from reading this link. If yours does, add the .ics file by hand.'} The file is used when there is no link, or when the link does not work. {icsFile ? <>Added: <b>{icsFile.name}</b>. <button type="button" className="link" onClick={() => setFile(null)}>Remove</button></> : <button type="button" className="link" onClick={async () => { const [f] = await pickFile('.ics,text/calendar'); if (!f) return; if (f.size > 2e6) { toast('That file is over 2 MB. Export a smaller calendar.', 'bad'); return } setFile({ name: f.name, text: await f.text() }) }}>Add an .ics file</button>}</p>
       </Secret>
-      <Row title="GitHub username" hint="Enough for public activity."><input value={s.githubUser} aria-label="GitHub username" spellCheck={false} onChange={(e) => s.set({ githubUser: e.target.value.trim() })} onBlur={() => void refresh('github', true)} /></Row>
+      <Row title="GitHub username" hint="Enough for public activity."><input value={s.githubUser} aria-label="GitHub username" spellCheck={false} onChange={(e) => s.set({ githubUser: e.target.value.trim() })} onBlur={() => void reload('github')} /></Row>
       <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
       <Gmail />
       <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />
@@ -131,11 +132,11 @@ function Gmail() {
     const r = await platform.mail.connect(id.trim(), secret.trim())
     setBusy(false)
     if (!r.ok) { toast(r.error, 'bad'); return }
-    setHas(true); setId(''); setSecret(''); toast('Gmail connected, read only', 'good'); void refresh('mail', true)
+    setHas(true); setId(''); setSecret(''); toast('Gmail connected, read only', 'good'); void reload('mail')
   }
   return (
     <Row title="Gmail replies" badge={!caps.gmail} hint="Read-only. Pharos can list matching messages and cannot send, change or delete anything." wide>
-      {caps.gmail && (has ? <><span className="btn-line"><span className="ok">Connected, read only</span><Button small onClick={async () => { await platform.secrets.clear('gmail'); setHas(false); void refresh('mail', true) }}>Disconnect</Button></span>
+      {caps.gmail && (has ? <><span className="btn-line"><span className="ok">Connected, read only</span><Button small onClick={async () => { await platform.secrets.clear('gmail'); setHas(false); void reload('mail') }}>Disconnect</Button></span>
         <label className="f"><span>What to look for</span><input value={s.mailQuery} onChange={(e) => s.set({ mailQuery: e.target.value })} onBlur={() => void refresh('mail', true)} /></label></> : (
         <details><summary>Set it up, about five minutes</summary>
           <ol className="guide">
@@ -202,11 +203,11 @@ function YourData() {
   return (
     <>
       <p className="fine">Everything is kept on this {caps.desktop ? 'computer' : 'browser'}. There is no account and no server.</p>
-      <Row title="Save a copy" hint="Layouts, themes, deck and settings. Keys and tokens are left out."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks and notes too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
-      <Row title="Bring in a copy" hint="Replaces your layouts and deck. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
+      <Row title="Save a copy" hint="Layouts, themes, deck and settings. Your keys are never in it, and values in buttons that look like one are blanked."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks and notes too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
+      <Row title="Bring in a copy" hint="Shows what is in the file before anything changes. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
       <Row title="Review buttons" hint="See any buttons that are waiting for your approval."><Button small onClick={() => ui({ sheet: 'review' })}>Open</Button></Row>
       <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => setDemo(!isDemo)}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>
-      <Row title="Start over" hint="Erases every layout, note, task and setting here."><Button small tone="danger" onClick={async () => { if (await confirmBox({ title: 'Erase everything?', body: 'Layouts, notes, tasks and settings on this device will be gone for good.', yes: 'Erase', danger: true })) eraseAll() }}>Erase</Button></Row>
+      <Row title="Start over" hint="Erases every layout, note, task and setting here."><Button small tone="danger" onClick={async () => { if (await confirmBox({ title: 'Erase everything?', body: 'Layouts, notes, tasks and settings on this device will be gone for good.', yes: 'Erase', danger: true })) await eraseAll() }}>Erase</Button></Row>
     </>
   )
 }

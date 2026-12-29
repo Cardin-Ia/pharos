@@ -1,19 +1,20 @@
 import { ArrowDown, ArrowUp, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { allActions, cleanStep, describeStep, DESKTOP_ONLY, isDestructive, mustConfirm, needsApproval, needsDesktop } from '../core/actions'
+import { allActions, cleanStep, describeStep, isDestructive, isUnknowable, MAX_STEPS, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
+import { savedKeys } from '../core/secrets'
 import { playSound, SOUNDS } from '../core/sound'
 import type { Action, Slot, Step, StepType } from '../core/types'
-import { approveAction } from '../engine/run'
+import { approveAction, saveAction } from '../engine/run'
 import { caps } from '../platform'
 import { isTrusted, useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
 import { uid } from '../store/persist'
 import { useSettings } from '../store/settings'
-import { toast, ui, useUi } from '../store/ui'
+import { confirmBox, toast, ui, useUi } from '../store/ui'
 import { THEMES } from '../theme/themes'
 import { Icon, ICONS } from './Icon'
 import { DeckKey } from './Deck'
-import { Button, cx, DesktopBadge, Dialog, Empty, IconButton, Menu, pickFile, Row, Segmented, Switch } from './kit'
+import { Button, cx, DesktopBadge, Dialog, Empty, IconButton, Menu, pickFile, Radios, Row, Segmented, Switch } from './kit'
 
 const COLORS = ['#ffcb70', '#ff9d5c', '#ff5d5d', '#ff7fb2', '#b08cff', '#4aa8ff', '#3fc1d0', '#5fc9a8', '#9ad84f', '#c9d1d6', '#6b7b86', '#1f2a33']
 const TYPES: { id: StepType; name: string; blank: Step }[] = [
@@ -60,7 +61,7 @@ function Editor({ board, id }: { board: string; id: string | null }) {
   const [icon, setIcon] = useState(face?.icon ?? 'zap')
   const [color, setColor] = useState(face?.color ?? COLORS[0]!)
   const [steps, setSteps] = useState<Step[]>(old?.kind === 'action' ? old.action.steps : [{ type: 'url', url: 'https://' }])
-  const [confirm, setConfirm] = useState(old?.kind === 'action' ? !!old.action.confirm : false)
+  const [confirm, setConfirm] = useState(old?.kind === 'action' ? old.action.confirm : undefined)
   const [phone, setPhone] = useState(old?.kind === 'action' ? !!old.action.phone : false)
   const [hotkey, setHotkey] = useState(old?.kind === 'action' ? (old.action.hotkey ?? '') : '')
   const [error, setError] = useState('')
@@ -79,24 +80,25 @@ function Editor({ board, id }: { board: string; id: string | null }) {
     const clean = steps.map(cleanStep)
     const bad = clean.findIndex((s) => !s)
     if (bad >= 0) { setError(`Step ${bad + 1} is missing something.`); return }
-    const a: Action = { id: actionId || uid(), label: label.trim().slice(0, 40), icon, color, steps: clean as Step[], confirm: confirm || undefined, phone: phone || undefined, hotkey: hotkey || undefined }
-    if (!(await approveAction(a))) { setError('Not saved, because it was not approved.'); return }
-    deck.putSlot(board, { kind: 'action', id: old?.id ?? a.id, action: a })
-    close()
+    const a: Action = { id: actionId || uid(), label: label.trim().slice(0, 40), icon, color, steps: clean as Step[], confirm, phone: phone || undefined, hotkey: hotkey || undefined }
+    if (await saveAction(board, old?.id ?? null, a, old?.kind === 'action' ? old.action : undefined)) close()
+    else setError('Not saved, because it was not approved.')
   }
   const change = (i: number, s: Step) => setSteps(steps.map((x, j) => (j === i ? s : x)))
   const move = (i: number, by: number) => { const n = [...steps]; n.splice(i + by, 0, ...n.splice(i, 1)); setSteps(n) }
   const risky = steps.some(isDestructive)
+  const unknown = steps.some(isUnknowable)
+  const desk = needsDesktop({ steps }) && !caps.commands
   return (
     <Dialog open onClose={close} title={old ? 'Edit button' : 'New button'} className="editor" footer={
-      <>{old && <Button tone="danger" onClick={() => { deck.removeSlot(board, old.id); if (old.kind === 'action') deck.untrust(old.action.id); close() }}><Trash2 size={15} /> Delete</Button>}
+      <>{old && <Button tone="danger" onClick={async () => { const inside = old.kind === 'folder' ? (deck.boards[old.board]?.slots.length ?? 0) : 0; if (inside && !(await confirmBox({ title: `Delete ${face!.label}?`, body: `The ${inside} button${inside === 1 ? '' : 's'} inside go with it.`, yes: 'Delete', danger: true }))) return; deck.removeSlot(board, old.id); close() }}><Trash2 size={15} /> Delete</Button>}
         <span className="grow">{error && <span className="error" role="alert">{error}</span>}</span><Button onClick={close}>Cancel</Button><Button tone="main" onClick={() => void save()}>Save button</Button></>}>
       <div className="ed-face">
         <div className="ed-preview"><DeckKey slot={draft} onPress={() => {}} /></div>
         <div className="ed-look">
           {!old && <Segmented label="Kind" value={kind} set={(k) => { setKind(k); if (k === 'folder') setIcon('folder') }} options={[{ id: 'action', name: 'Button' }, { id: 'folder', name: 'Folder' }]} />}
           <input autoFocus placeholder="Label" aria-label="Label" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
-          <div className="swatches" role="radiogroup" aria-label="Color">{COLORS.map((c) => <button key={c} type="button" role="radio" aria-checked={c === color} aria-label={c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" aria-label="Any color" value={color} onChange={(e) => setColor(e.target.value)} /></div>
+          <Radios className="swatches" label="Color">{COLORS.map((c) => <button key={c} type="button" role="radio" aria-checked={c === color} aria-label={c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" aria-label="Any color" value={color} onChange={(e) => setColor(e.target.value)} /></Radios>
         </div>
       </div>
       <details className="ed-icons"><summary>Icon <Icon name={icon} size={16} /></summary>
@@ -107,15 +109,15 @@ function Editor({ board, id }: { board: string; id: string | null }) {
         <h3>What it does</h3>
         <ol className="steps">{steps.map((s, i) => (
           <li key={i}>
-            <div className="step-head"><span className="step-n">{i + 1}</span><b>{TYPES.find((t) => t.id === s.type)!.name}</b>{DESKTOP_ONLY.has(s.type) && !caps.commands && <DesktopBadge />}<span className="grow" />
+            <div className="step-head"><span className="step-n">{i + 1}</span><b>{TYPES.find((t) => t.id === s.type)!.name}</b>{stepNeedsDesktop(s) && !caps.commands && <DesktopBadge />}<span className="grow" />
               <IconButton label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={14} /></IconButton><IconButton label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></IconButton><IconButton label="Remove step" onClick={() => setSteps(steps.filter((_, j) => j !== i))}><Trash2 size={14} /></IconButton></div>
             <StepFields s={s} set={(x) => change(i, x)} />
           </li>
         ))}</ol>
-        <Menu className="btn small" align="start" label="Add a step" trigger={<><Plus size={14} /> Add a step</>} items={TYPES.map((t) => ({ label: t.name, note: DESKTOP_ONLY.has(t.id) && !caps.commands ? 'Desktop app' : undefined, run: () => setSteps([...steps, structuredClone(t.blank)]) }))} />
+        <Menu className="btn small" align="start" label="Add a step" trigger={<><Plus size={14} /> Add a step</>} items={TYPES.map((t) => ({ label: t.name, disabled: steps.length >= MAX_STEPS, note: stepNeedsDesktop(t.blank) && !caps.commands ? 'Desktop app' : undefined, run: () => setSteps([...steps, structuredClone(t.blank)]) }))} />
         {risky && <p className="warn">A step here looks like it could delete or change things. Pharos will ask before every run.</p>}
-        {!caps.commands && steps.some((s) => DESKTOP_ONLY.has(s.type)) && <p className="fine">You can save this now. It starts working when you import this deck into the desktop app and approve it there.</p>}
-        <Row title="Ask before running" hint="Always on for anything that looks destructive."><Switch label="Ask before running" on={confirm || risky} disabled={risky} set={setConfirm} /></Row>
+        {desk && <p className="fine"><DesktopBadge /> {steps.length > 1 ? 'Buttons with more than one step run in the desktop app.' : 'This kind of step runs in the desktop app.'} You can save it here, export your deck, and approve it there.</p>}
+        <Row title="Ask before running" hint={risky ? 'Always on, because a step looks destructive.' : unknown ? 'On unless you turn it off, because nobody can tell from the text what this will do.' : 'Shows what it does and waits for a yes.'}><Switch label="Ask before running" on={mustConfirm({ steps, confirm })} disabled={risky} set={(v) => setConfirm(v || unknown ? v : undefined)} /></Row>
         <Row title="Global hotkey" badge={!caps.hotkeys} hint="Works while other apps are in front."><HotkeyInput value={hotkey} set={setHotkey} disabled={!caps.hotkeys} /></Row>
         <Row title="Show on paired phones" badge={!caps.phone}><Switch label="Show on paired phones" on={phone} disabled={!caps.phone} set={setPhone} /></Row>
       </>}
@@ -159,7 +161,7 @@ function StepFields({ s, set }: { s: Step; set: (s: Step) => void }) {
     case 'file': return text('path', 'Path', 'C:\\Users\\me\\Documents or ~/Documents')
     case 'command': return <>{text('command', 'Command', 'npm run deploy', true)}{text('cwd', 'Run in folder', 'Home folder')}<label className="check"><input type="checkbox" checked={!!s.showOutput} onChange={(e) => set({ ...s, showOutput: e.target.checked || undefined })} /> Show me the output</label></>
     case 'script': return <>{text('path', 'Script', '~/scripts/backup.sh')}{text('args', 'Arguments')}</>
-    case 'request': return <>{pick('method', 'Method', ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => [m, m]))}{text('url', 'Address', 'https://')}{text('headers', 'Headers', 'Content-Type: application/json', true)}{s.method !== 'GET' && text('body', 'Body', '', true)}</>
+    case 'request': return <>{pick('method', 'Method', ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => [m, m]))}{text('url', 'Address', 'https://')}{text('headers', 'Headers', 'Content-Type: application/json', true)}{savedKeys({ steps: [s] }).length > 0 ? <small className="quiet">{'{{saved}}'} stands for a value kept in {caps.secureSecrets ? "your computer's key store" : 'this browser'}. Type over it to change it.</small> : <small className="quiet">Keys typed here are moved to {caps.secureSecrets ? "your computer's key store" : 'a separate place in this browser'} when you save, and are never in an export.{!caps.secureSecrets && ' This browser keeps them unencrypted, so use a key you can revoke.'}</small>}{s.method !== 'GET' && text('body', 'Body', '', true)}</>
     case 'sound': return <div className="f-line">{pick('sound', 'Sound', Object.entries(SOUNDS).map(([k, v]) => [k, v.name]))}<Button small onClick={() => playSound(s.sound)}>Listen</Button></div>
     case 'theme': return pick('theme', 'Theme', [...THEMES, ...themes].map((t) => [t.id, t.name]))
     case 'mode': return pick('mode', 'Mode', [['dashboard', 'Full dashboard'], ['minimal', 'Minimal'], ['island', 'Island'], ['dock', 'Side dock'], ['deck', 'Deck'], ['tray', 'Hidden in tray']])
@@ -177,16 +179,21 @@ export function ReviewSheet() {
   const deck = useDeck()
   const [, bump] = useState(0)
   if (!open) return null
-  const list = allActions(deck).filter((a) => !isTrusted(a))
+  const waiting = allActions(deck).filter((a) => !isTrusted(a))
+  // A browser cannot run these, so there is nothing to say yes to here.
+  const later = waiting.filter((a) => needsDesktop(a) && !caps.commands)
+  const list = waiting.filter((a) => !later.includes(a))
   const allow = async (a: Action) => { if (await approveAction(a)) bump((n) => n + 1) }
   return (
-    <Dialog open onClose={() => ui({ sheet: 'none' })} title="Review buttons" className="editor" footer={list.length > 1 && !caps.commands ? <><span className="grow" /><Button tone="main" onClick={() => { list.forEach((a) => { if (!mustConfirm(a)) void allow(a) }) }}>Allow all that are not flagged</Button></> : undefined}>
-      {!list.length ? <Empty title="All clear" action={<ShieldCheck size={28} />}>Every button on your deck has been allowed by you.</Empty> : <>
+    <Dialog open onClose={() => ui({ sheet: 'none' })} title="Review buttons" className="editor">
+      {later.length > 0 && <p className="fine"><DesktopBadge /> {later.length === 1 ? `${later[0]!.label} needs` : `${later.length} buttons need`} the desktop app, and {later.length === 1 ? 'is' : 'are'} reviewed there.</p>}
+      {!list.length ? <Empty title="All clear" action={<ShieldCheck size={28} />}>{later.length ? 'Nothing else is waiting for you.' : 'Every button on your deck has been allowed by you.'}</Empty> : <>
         <p className="fine">These came from a file, or changed since you last allowed them. They are switched off. Read what each one does, then allow the ones you trust.</p>
         <ul className="review">{list.map((a) => (
           <li key={a.id} className={cx(mustConfirm(a) && 'risky')}>
-            <div className="step-head"><span className="review-icon" style={{ color: a.color }}><Icon name={a.icon} size={18} /></span><b>{a.label}</b>{mustConfirm(a) && <em className="flag">Could be destructive</em>}{needsDesktop(a) && !caps.commands && <DesktopBadge />}</div>
+            <div className="step-head"><span className="review-icon" style={{ color: a.color }}><Icon name={a.icon} size={18} /></span><b>{a.label}</b>{mustConfirm(a) && <em className="flag">{a.steps.some(isDestructive) ? 'Looks destructive' : 'Asks before running'}</em>}</div>
             <pre>{a.steps.map((s, i) => `${i + 1}. ${describeStep(s)}`).join('\n') || 'Does nothing yet.'}</pre>
+            {(a.hotkey || a.phone || a.confirm === false) && <p className="fine">{[a.hotkey && `Also runs with ${a.hotkey.replace('CommandOrControl', 'Ctrl or ⌘')}.`, a.phone && 'Shows on paired phones.', a.confirm === false && 'Set to run without asking.'].filter(Boolean).join(' ')}</p>}
             <div className="btn-line"><Button small tone="main" onClick={() => void allow(a)}>Allow{needsApproval(a) && caps.commands ? ' (asks again)' : ''}</Button>
               <Button small onClick={() => { for (const b of Object.values(deck.boards)) if (b.slots.some((s) => s.kind === 'action' && s.action.id === a.id)) deck.removeSlot(b.id, b.slots.find((s) => s.kind === 'action' && s.action.id === a.id)!.id) }}>Delete</Button></div>
           </li>

@@ -1,50 +1,68 @@
 import { Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { parseClaudeText } from '../core/tokens/claude'
-import { parseCodexText, sniffProvider } from '../core/tokens/codex'
-import { UsageCollector } from '../core/tokens/collector'
-import { DEFAULT_PRICES, indexPrices, mergePrices, PRICE_SOURCES, PRICES_CHECKED, type Price } from '../core/tokens/pricing'
-import { budgetStep, filterBuckets, groupBy, rangeStart, series, totals, unknownModels, type Range, type SeriesPoint } from '../core/tokens/report'
+import { localDay } from '../core/tokens/collector'
+import type { FromWorker } from '../core/tokens/import.worker'
+import type { ImportResult } from '../core/tokens/importer'
+import { cleanPrice, DEFAULT_PRICES, indexPrices, mergePrices, PRICE_SOURCES, PRICES_CHECKED, type Price, type Rates } from '../core/tokens/pricing'
+import { budgetStart, budgetStep, filterBuckets, futureTokens, groupBy, rangeStart, series, totals, unknownModels, worth, type Range, type SeriesPoint, type Totals } from '../core/tokens/report'
 import type { UsageBucket } from '../core/tokens/types'
 import { refresh, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
-import { useData } from '../store/data'
+import { useBulk } from '../store/data'
 import { useSettings } from '../store/settings'
-import { openSettings, toast, ui, useUi } from '../store/ui'
-import { Button, compact, cx, DesktopBadge, Dialog, Empty, money, pickFile, Segmented, Slider, Switch } from '../ui/kit'
+import { confirmBox, openSettings, toast, ui, useUi } from '../store/ui'
+import { Button, chartKeys, compact, cx, DesktopBadge, Dialog, Empty, money, pickFile, Row, Segmented, Slider, Switch, useNow } from '../ui/kit'
 
 export function useUsage() {
   const feed = useFeed('tokens')
-  const imported = useData((s) => s.imported)
+  const imported = useBulk((s) => s.imported)
   const custom = useSettings((s) => s.prices)
-  const prices = useMemo(() => indexPrices(mergePrices(custom)), [custom])
+  const codexFast = useSettings((s) => s.codexFast)
+  const prices = useMemo(() => indexPrices(mergePrices(custom), codexFast), [custom, codexFast])
   const local = caps.logs || isDemo
-  return { buckets: local ? (feed.data?.buckets ?? null) : (imported?.buckets ?? null), feed, imported, prices, local }
+  // Every total depends on which day it is, so a new one starts at midnight on its own.
+  const today = localDay(useNow(30e3))
+  return { buckets: local ? (feed.data?.buckets ?? null) : (imported?.buckets ?? null), feed, imported, prices, local, today }
 }
 
+/** Dollars, or the words that are true when a dollar figure would not be. */
+function Cost({ t, none = 'No data' }: { t: Totals; none?: string }) {
+  const w = worth(t)
+  if (w === 'none') return <em className="nil">{none}</em>
+  if (w === 'unknown') return <em className="flag">No price</em>
+  return <>{money(t.cost)}{w === 'partial' && <sup title="Some models have no price, so the real figure is higher">+</sup>}</>
+}
+const costWords = (t: Totals) => ({ none: 'no use', unknown: 'no price', partial: `${money(t.cost)} or more`, full: money(t.cost) })[worth(t)]
+
+/** Reads the files away from the page, so a big log never freezes it. */
+const readLogs = (files: File[], say: (done: number, name: string) => void) => new Promise<ImportResult>((ok, no) => {
+  const w = new Worker(new URL('../core/tokens/import.worker.ts', import.meta.url), { type: 'module' })
+  w.onmessage = (e: MessageEvent<FromWorker>) => { if ('result' in e.data) { w.terminate(); ok(e.data.result) } else say(e.data.done, e.data.name) }
+  w.onerror = () => { w.terminate(); no(new Error('Those files could not be read.')) }
+  w.postMessage(files)
+})
+
 /** Reads log files picked by hand. They are parsed on this device and only the daily totals are kept. */
-async function importLogs() {
+async function addLogs(say: (text: string | null) => void) {
   const files = await pickFile('.jsonl,.zst,.json', true)
   if (!files.length) return
-  const all = new UsageCollector()
-  let ok = 0
-  for (const f of files) {
-    try {
-      let text: string
-      if (f.name.endsWith('.zst')) {
-        const { decompress } = await import('fzstd')
-        text = new TextDecoder().decode(decompress(new Uint8Array(await f.arrayBuffer())))
-      } else text = await f.text()
-      const kind = sniffProvider(text)
-      if (!kind) continue
-      all.addAll(kind === 'claude' ? parseClaudeText(text, f.name) : parseCodexText(text, f.name))
-      ok++
-    } catch { /* counted below */ }
-  }
-  if (!all.size) { toast('No usage was found in those files.', 'bad'); return }
-  useData.getState().put({ imported: { buckets: all.buckets(), files: ok, at: Date.now() } })
-  toast(`Read ${all.size} replies from ${ok} file${ok === 1 ? '' : 's'}${ok < files.length ? `. ${files.length - ok} could not be read` : ''}.`, 'good')
+  try {
+    const r = await readLogs(files, (done, name) => say(`Reading ${name}, ${done + 1} of ${files.length}`))
+    const why = r.rejected.map((x) => `${x.name}: ${x.why}`).join('\n')
+    if (!r.replies) {
+      await confirmBox({ title: 'No usage in those files', body: useBulk.getState().imported ? 'What you added before is still here.' : 'Nothing was added.', code: why || undefined, yes: 'OK' })
+      return
+    }
+    if (r.rejected.length && !(await confirmBox({ title: `${r.rejected.length} of ${files.length} files could not be read`, body: `The other ${r.files} hold ${r.replies.toLocaleString()} replies. ${useBulk.getState().imported ? 'Using them replaces what you added before.' : 'You can use those on their own.'}`, code: why, yes: 'Use those' }))) return
+    useBulk.setState({ imported: { buckets: r.buckets, files: r.files, at: Date.now() } })
+    toast(`Read ${r.replies.toLocaleString()} replies from ${r.files} file${r.files === 1 ? '' : 's'}.${r.broken ? ` ${r.broken} damaged rows were skipped.` : ''}`, 'good')
+  } catch (e) { toast((e as Error).message, 'bad') } finally { say(null) }
+}
+function AddLogs({ link }: { link?: boolean }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  if (busy) return <span className="quiet" role="status">{busy}</span>
+  return link ? <button type="button" className="link" onClick={() => void addLogs(setBusy)}>Add log files</button> : <Button small onClick={() => void addLogs(setBusy)}><Upload size={14} /> Add log files</Button>
 }
 
 const NoData = () => {
@@ -52,29 +70,31 @@ const NoData = () => {
   if (local && !feed.at) return <div className="loading" role="status" aria-label="Reading logs"><i /><i /><i /></div>
   return local
     ? <Empty title="No data" action={<Button small onClick={() => void refresh('tokens', true)}>Look again</Button>}>{feed.error || 'No Claude Code or Codex logs were found on this computer yet.'}</Empty>
-    : <Empty title="No data yet" action={<Button small onClick={() => void importLogs()}><Upload size={14} /> Add log files</Button>}>Pick your Claude Code or Codex .jsonl files. They stay in this browser. The desktop app reads them by itself.</Empty>
+    : <Empty title="No data yet" action={<AddLogs />}>Pick your Claude Code or Codex .jsonl files. They stay in this browser. The desktop app reads them by itself.</Empty>
 }
 
-/** One hue per provider, stacked, with a hover readout. */
-function Bars({ points, byProvider, height = 100, axis }: { points: SeriesPoint[]; byProvider: (p: SeriesPoint) => { claude: number; codex: number }; height?: number; axis?: boolean }) {
+/** One hue per provider, stacked. Pointer, touch and arrow keys all read a single period. */
+function Bars({ points, byProvider, height, axis }: { points: SeriesPoint[]; byProvider: (p: SeriesPoint) => { claude: Totals; codex: Totals }; height?: number; axis?: boolean }) {
   const [on, setOn] = useState<number | null>(null)
   const rows = useMemo(() => points.map(byProvider), [points, byProvider])
-  const max = Math.max(0.01, ...rows.map((r) => r.claude + r.codex))
+  const max = Math.max(0.01, ...rows.map((r) => r.claude.cost + r.codex.cost))
   const nice = [1, 2, 2.5, 5, 10].map((k) => k * 10 ** Math.floor(Math.log10(max))).find((v) => v >= max)!
-  const p = on === null ? null : points[on]!
+  const p = on === null ? null : (points[on] ?? null)
   return (
     <div className="bars-wrap">
-      <div className="bars" style={{ height }} role="img" aria-label={`Estimated API value for ${points.length} periods, highest ${money(max)}`} onPointerLeave={() => setOn(null)}>
+      <div className="bars" style={{ height }} role="group" aria-roledescription="chart" aria-label={`Estimated API value over ${points.length} periods, highest ${money(max)}. Arrow keys read each one.`} onPointerLeave={() => setOn(null)} {...chartKeys(points.length, on, setOn)}>
         {axis && <><span className="grid" style={{ bottom: '100%' }}><small>{money(nice)}</small></span><span className="grid" style={{ bottom: '50%' }}><small>{money(nice / 2)}</small></span></>}
         {points.map((x, i) => (
           <span key={x.key} className={cx('bar', on === i && 'on', on !== null && on !== i && 'off')} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>
-            {rows[i]!.codex > 0 && <i className="s2" style={{ height: `${(rows[i]!.codex / nice) * 100}%` }} />}
-            {rows[i]!.claude > 0 && <i className="s1" style={{ height: `${(rows[i]!.claude / nice) * 100}%` }} />}
+            {rows[i]!.codex.cost > 0 && <i className="s2" style={{ height: `${(rows[i]!.codex.cost / nice) * 100}%` }} />}
+            {rows[i]!.claude.cost > 0 && <i className="s1" style={{ height: `${(rows[i]!.claude.cost / nice) * 100}%` }} />}
+            {/* Use that has no price still shows up, as a hollow mark instead of a height nobody can know. */}
+            {x.totals.unpricedTokens > 0 && <i className="unpriced" />}
           </span>
         ))}
         {p && on !== null && (
-          <div className="tip" style={{ left: `${((on + 0.5) / points.length) * 100}%`, transform: `translateX(${on > points.length / 2 ? '-100%' : '0'})` }}>
-            <b>{p.label}</b><span><i className="s1" />Claude <em>{money(rows[on]!.claude)}</em></span><span><i className="s2" />Codex <em>{money(rows[on]!.codex)}</em></span><small>{compact(p.totals.tokens)} tokens</small>
+          <div className="tip" aria-live="polite" style={{ left: `${((on + 0.5) / points.length) * 100}%`, transform: `translateX(${on > points.length / 2 ? '-100%' : '0'})` }}>
+            <b>{p.label}</b><span><i className="s1" />Claude <em>{costWords(rows[on]!.claude)}</em></span><span><i className="s2" />Codex <em>{costWords(rows[on]!.codex)}</em></span><small>{compact(p.totals.tokens)} tokens</small>
           </div>
         )}
       </div>
@@ -82,41 +102,47 @@ function Bars({ points, byProvider, height = 100, axis }: { points: SeriesPoint[
     </div>
   )
 }
-const useSplit = (buckets: UsageBucket[], unit: 'day' | 'week' | 'month', count: number, prices: Map<string, Price>) =>
+const useSplit = (buckets: UsageBucket[], unit: 'day' | 'week' | 'month', count: number, prices: Map<string, Price>, today: string) =>
   useMemo(() => {
-    const all = series(buckets, unit, count, prices)
-    const c = series(buckets.filter((b) => b.provider === 'claude'), unit, count, prices)
-    const x = series(buckets.filter((b) => b.provider === 'codex'), unit, count, prices)
-    const at = new Map(all.map((p, i) => [p.key, { claude: c[i]!.totals.cost, codex: x[i]!.totals.cost }]))
+    const now = new Date(`${today}T12:00`)
+    const all = series(buckets, unit, count, prices, now)
+    const c = series(buckets.filter((b) => b.provider === 'claude'), unit, count, prices, now)
+    const x = series(buckets.filter((b) => b.provider === 'codex'), unit, count, prices, now)
+    const at = new Map(all.map((p, i) => [p.key, { claude: c[i]!.totals, codex: x[i]!.totals }]))
     return { points: all, by: (p: SeriesPoint) => at.get(p.key)! }
-  }, [buckets, unit, count, prices])
+  }, [buckets, unit, count, prices, today])
 
 const Legend = () => <div className="legend"><span><i className="s1" />Claude</span><span><i className="s2" />Codex</span></div>
 
 export function Tokens() {
-  const { buckets, prices } = useUsage()
+  const { buckets, prices, today } = useUsage()
   const { budget } = useSettings()
   const [range, setRange] = useState<Range>('day')
   if (!buckets) return <NoData />
-  return <TokensSmall {...{ buckets, prices, budget, range, setRange }} />
+  return <TokensSmall {...{ buckets, prices, budget, range, setRange, today }} />
 }
-function TokensSmall({ buckets, prices, budget, range, setRange }: { buckets: UsageBucket[]; prices: Map<string, Price>; budget: { on: boolean; amount: number; period: 'week' | 'month' }; range: Range; setRange: (r: Range) => void }) {
-  const t = totals(filterBuckets(buckets, rangeStart(range)), prices)
-  const { points, by } = useSplit(buckets, 'day', 30, prices)
-  const spent = budget.on ? totals(filterBuckets(buckets, rangeStart(budget.period)), prices).cost : 0
+type BudgetSet = { on: boolean; amount: number; period: 'week' | 'month' }
+function BudgetBar({ buckets, prices, budget, today }: { buckets: UsageBucket[]; prices: Map<string, Price>; budget: BudgetSet; today: string }) {
+  const t = totals(filterBuckets(buckets, budgetStart(budget.period, new Date(`${today}T12:00`)), today), prices)
+  const text = `${costWords(t)} of ${money(budget.amount)} this ${budget.period}`
+  return <div className="budget" data-step={budgetStep(t.cost, budget.amount)} role="meter" aria-label="Token budget" aria-valuemin={0} aria-valuemax={budget.amount} aria-valuenow={Math.min(t.cost, budget.amount)} aria-valuetext={text} title={text}><i style={{ width: `${Math.min(100, (t.cost / budget.amount) * 100)}%` }} /></div>
+}
+function TokensSmall({ buckets, prices, budget, range, setRange, today }: { buckets: UsageBucket[]; prices: Map<string, Price>; budget: BudgetSet; range: Range; setRange: (r: Range) => void; today: string }) {
+  const t = totals(filterBuckets(buckets, rangeStart(range, new Date(`${today}T12:00`)), today), prices)
+  const { points, by } = useSplit(buckets, 'day', 30, prices, today)
   return (
     <div className="tok">
       <div className="tok-head">
-        <div className="tok-num"><b>{money(t.cost)}{t.unpricedTokens > 0 && <sup title="Some models have no price yet">+</sup>}</b><small>Estimated API value</small></div>
+        <div className="tok-num"><b><Cost t={t} none="Nothing yet" /></b><small>Estimated API value</small></div>
         <Segmented label="Range" value={range} set={setRange} options={[{ id: 'day', name: 'Today' }, { id: 'week', name: '7 days' }, { id: 'month', name: 'Month' }]} />
       </div>
-      <div className="tok-chart"><Bars points={points} byProvider={by} height={undefined as unknown as number} /></div>
+      <div className="tok-chart"><Bars points={points} byProvider={by} /></div>
       <div className="tok-foot">
         <Legend />
         <span className="tok-kinds"><em>{compact(t.input)}</em> in <em>{compact(t.output)}</em> out <em>{compact(t.cacheRead + t.cacheWrite)}</em> cached</span>
         <button type="button" className="link" onClick={() => ui({ sheet: 'tokens' })}>Details</button>
       </div>
-      {budget.on && <div className="budget" data-step={budgetStep(spent, budget.amount)} title={`${money(spent)} of ${money(budget.amount)} this ${budget.period}`}><i style={{ width: `${Math.min(100, (spent / budget.amount) * 100)}%` }} /></div>}
+      {budget.on && <BudgetBar {...{ buckets, prices, budget, today }} />}
     </div>
   )
 }
@@ -128,17 +154,19 @@ export function TokenSheet() {
 }
 
 function TokenLog() {
-  const { buckets, prices, feed, imported, local } = useUsage()
+  const { buckets, prices, feed, imported, local, today } = useUsage()
   const s = useSettings()
   const [range, setRange] = useState<Range>('month')
   const [who, setWho] = useState<'both' | 'claude' | 'codex'>('both')
   const [unit, setUnit] = useState<'day' | 'week' | 'month'>('day')
   const [tab, setTab] = useState<'use' | 'prices' | 'official'>('use')
   const view = useMemo(() => (buckets ?? []).filter((b) => who === 'both' || b.provider === who), [buckets, who])
-  const inRange = useMemo(() => filterBuckets(view, rangeStart(range)), [view, range])
+  const inRange = useMemo(() => filterBuckets(view, rangeStart(range, new Date(`${today}T12:00`)), today), [view, range, today])
   const t = totals(inRange, prices)
-  const { points, by } = useSplit(view, unit, unit === 'day' ? 30 : 12, prices)
+  const { points, by } = useSplit(view, unit, unit === 'day' ? 30 : 12, prices, today)
   const missing = unknownModels(buckets ?? [], prices)
+  const later = futureTokens(buckets ?? [], today)
+  const codex = (buckets ?? []).some((b) => b.provider === 'codex')
   return (
     <div className="toklog">
       <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'use', name: 'Usage' }, { id: 'prices', name: 'Prices' }, { id: 'official', name: 'Official figures' }]} />
@@ -149,31 +177,41 @@ function TokenLog() {
             <Segmented label="Provider" value={who} set={setWho} options={[{ id: 'both', name: 'Both' }, { id: 'claude', name: 'Claude' }, { id: 'codex', name: 'Codex' }]} />
           </div>
           <div className="tiles">
-            <div className="tile lead"><b>{money(t.cost)}</b><small>Estimated API value</small></div>
+            <div className="tile lead"><b><Cost t={t} none="Nothing used" /></b><small>Estimated API value</small></div>
             {([['Input', t.input], ['Output', t.output], ['Cache read', t.cacheRead], ['Cache write', t.cacheWrite], ['Replies', t.requests]] as const).map(([k, v]) => <div className="tile" key={k} title={v.toLocaleString()}><b>{compact(v)}</b><small>{k}</small></div>)}
           </div>
-          {missing.length > 0 && <p className="warn"><b>No price for {missing.join(', ')}.</b> {compact(t.unpricedTokens)} tokens in this range are not counted in the dollar figure. <button type="button" className="link" onClick={() => setTab('prices')}>Add a price</button></p>}
+          {missing.length > 0 && <p className="warn"><b>No price for {missing.join(', ')}.</b> {t.unpricedTokens ? `${compact(t.unpricedTokens)} tokens in this range are not counted in the dollar figure.` : 'None of that use falls in this range.'} <button type="button" className="link" onClick={() => setTab('prices')}>Add a price</button></p>}
+          {later > 0 && <p className="warn">{compact(later)} tokens are dated after today and left out. A clock was probably wrong when they were logged.</p>}
           <div className="chart-head"><Legend /><Segmented label="Group by" value={unit} set={setUnit} options={[{ id: 'day', name: 'Days' }, { id: 'week', name: 'Weeks' }, { id: 'month', name: 'Months' }]} /></div>
           <Bars points={points} byProvider={by} height={180} axis />
+          <details className="as-table"><summary>See the chart as a table</summary><div className="scroll-x"><table className="data">
+            <thead><tr><th>{unit === 'day' ? 'Day' : unit === 'week' ? 'Week of' : 'Month'}</th><th>Claude</th><th>Codex</th><th>Tokens</th></tr></thead>
+            <tbody>{[...points].reverse().map((p) => <tr key={p.key}><td>{p.label}</td><td><Cost t={by(p).claude} none="None" /></td><td><Cost t={by(p).codex} none="None" /></td><td>{p.totals.tokens.toLocaleString()}</td></tr>)}</tbody>
+          </table></div></details>
           <div className="two">
-            {(['model', 'project'] as const).map((dim) => (
-              <table key={dim} className="data">
-                <thead><tr><th>{dim === 'model' ? 'Model' : 'Project'}</th><th>In</th><th>Out</th><th>Cached</th><th>Value</th></tr></thead>
-                <tbody>{groupBy(inRange, dim, prices).slice(0, 30).map((g) => <tr key={g.name}><td title={g.name}>{g.name}</td><td>{compact(g.input)}</td><td>{compact(g.output)}</td><td>{compact(g.cacheRead + g.cacheWrite)}</td><td>{g.priced ? money(g.cost) : g.cost > 0 ? `${money(g.cost)}+` : <em className="flag">No price</em>}</td></tr>)}
-                  {!inRange.length && <tr><td colSpan={5} className="quiet">Nothing in this range.</td></tr>}</tbody>
-              </table>
-            ))}
+            {(['model', 'project'] as const).map((dim) => {
+              const rows = groupBy(inRange, dim, prices)
+              return (
+                <table key={dim} className="data">
+                  <thead><tr><th>{dim === 'model' ? 'Model' : 'Project'}</th><th>In</th><th>Out</th><th>Cached</th><th>Value</th></tr></thead>
+                  <tbody>{rows.slice(0, 30).map((g) => <tr key={g.name}><td title={g.name}>{g.name}</td><td>{compact(g.input)}</td><td>{compact(g.output)}</td><td>{compact(g.cacheRead + g.cacheWrite)}</td><td><Cost t={g} /></td></tr>)}
+                    {rows.length > 30 && <tr><td colSpan={5} className="quiet">And {rows.length - 30} smaller ones.</td></tr>}
+                    {!inRange.length && <tr><td colSpan={5} className="quiet">Nothing in this range.</td></tr>}</tbody>
+                </table>
+              )
+            })}
           </div>
           <div className="budget-set">
             <Switch on={s.budget.on} set={(on) => s.set({ budget: { ...s.budget, on } })} label="Budget" /><b>Budget</b>
             <Slider label="Budget in dollars" min={5} max={1000} step={5} value={s.budget.amount} show={(v) => `$${v}`} set={(amount) => s.set({ budget: { ...s.budget, amount } })} />
             <Segmented label="Budget period" value={s.budget.period} set={(period) => s.set({ budget: { ...s.budget, period } })} options={[{ id: 'week', name: 'A week' }, { id: 'month', name: 'A month' }]} />
-            <small className="quiet">Alerts at 50, 80 and 100%.</small>
+            <small className="quiet">Alerts at 50, 80 and 100%. Weeks start on Monday.</small>
           </div>
+          {codex && <Row title="My Codex runs in the fast tier" hint="Codex logs do not say how fast a request ran or how long it was cached. Pharos assumes the standard tier and 30 minute cache writes. Turn this on to use fast prices for all of it."><Switch label="My Codex runs in the fast tier" on={s.codexFast} set={(codexFast) => s.set({ codexFast })} /></Row>}
           <p className="fine">Tokens times list price. A subscription is not billed per token, so this is what the same use would cost through the API.{' '}
-            {isDemo ? 'These numbers are demo data.' : local && feed.data ? `Read ${feed.data.files} log files and skipped ${feed.data.duplicates.toLocaleString()} repeated entries.` : imported && `From ${imported.files} files added ${new Date(imported.at).toLocaleDateString()}. Adding files again replaces these.`}
-            {!local && <> <button type="button" className="link" onClick={() => void importLogs()}>Add log files</button> <button type="button" className="link" onClick={() => useData.getState().put({ imported: null })}>Remove</button></>}</p>
-          {local && !isDemo && feed.data && <ul className="roots">{feed.data.roots.map((r) => <li key={r.path}><code>{r.path}</code> {r.found ? `${r.files} files` : 'not found'}</li>)}</ul>}
+            {isDemo ? 'These numbers are demo data.' : local && feed.data ? `Read ${feed.data.files} log files and skipped ${feed.data.duplicates.toLocaleString()} repeated entries.` : imported && `From ${imported.files} file${imported.files === 1 ? '' : 's'} added ${new Date(imported.at).toLocaleDateString()}. Adding files again replaces these.`}
+            {!local && <> <AddLogs link /> <button type="button" className="link" onClick={async () => { if (await confirmBox({ title: 'Remove this usage?', body: 'The totals go. Your log files are not touched.', yes: 'Remove', danger: true })) useBulk.setState({ imported: null }) }}>Remove</button></>}</p>
+          {local && !isDemo && feed.data && <ul className="roots">{feed.data.roots.map((r) => <li key={r.path}><code>{r.path}</code> {r.found ? `${r.files} files` : 'not found'}</li>)}{feed.data.errors.map((e) => <li key={e} className="warn">{e}</li>)}</ul>}
         </>
       ))}
       {tab === 'prices' && <Prices missing={missing} />}
@@ -182,21 +220,55 @@ function TokenLog() {
   )
 }
 
+const RATES: [keyof Rates, string, string][] = [['input', 'Input', 'Input'], ['output', 'Output', 'Output'], ['cacheRead', 'Cache read', 'Cache read'], ['cacheWriteShort', 'Write, 5 min', 'Write, 30 min'], ['cacheWriteLong', 'Write, 1 hour', 'Write, 12 hours']]
+
+/** All five rates have to be there before a price is saved. Until then the model stays marked as having none. */
+function NewPrice({ id, done }: { id: string; done: () => void }) {
+  const { prices, set } = useSettings()
+  const [name, setName] = useState(id)
+  const [who, setWho] = useState<'claude' | 'codex'>(id && !id.startsWith('claude') ? 'codex' : 'claude')
+  const [v, setV] = useState<Partial<Record<keyof Rates, string>>>({})
+  const p = cleanPrice({ id: name, provider: who, ...Object.fromEntries(RATES.map(([k]) => [k, v[k]?.trim() ? Number(v[k]) : NaN])) })
+  return (
+    <form className="new-price" onSubmit={(e) => { e.preventDefault(); if (!p) return; set({ prices: [...prices.filter((x) => x.id !== p.id), p] }); toast(`${p.id} now has a price.`, 'good'); done() }}>
+      <label className="f"><span>Model, as it is named in the log</span><input autoFocus={!id} value={name} maxLength={80} spellCheck={false} onChange={(e) => setName(e.target.value)} /></label>
+      <Segmented label="Provider" value={who} set={setWho} options={[{ id: 'claude', name: 'Claude' }, { id: 'codex', name: 'OpenAI' }]} />
+      <div className="rate-line">{RATES.map(([k, a, b], i) => <label key={k} className="f"><span>{who === 'claude' ? a : b}</span><input type="number" min={0} step="any" inputMode="decimal" autoFocus={!!id && i === 0} value={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)}</div>
+      <div className="btn-line"><Button small tone="main" type="submit" disabled={!p}>Save price</Button><Button small onClick={done}>Cancel</Button>{!p && <small className="quiet">Fill in all five, in dollars per million tokens. Use 0 only if it really is free.</small>}</div>
+    </form>
+  )
+}
+
 function Prices({ missing }: { missing: string[] }) {
   const { prices: custom, set } = useSettings()
+  const [adding, setAdding] = useState<string | null>(null)
   const all = mergePrices(custom)
-  const put = (p: Price) => set({ prices: [...custom.filter((x) => x.id !== p.id), p] })
-  const cell = (p: Price, k: 'input' | 'output' | 'cacheRead' | 'cacheWriteShort' | 'cacheWriteLong') => (
-    <td><input type="number" min={0} step="any" aria-label={`${p.id} ${k}`} defaultValue={p[k]} key={`${p.id}${k}${p[k]}`} onBlur={(e) => { const v = +e.target.value; if (e.target.value !== '' && v >= 0 && v !== p[k]) put({ ...p, [k]: v }) }} /></td>
-  )
+  const put = (p: Price) => { const c = cleanPrice(p); if (c) set({ prices: [...custom.filter((x) => x.id !== c.id), c] }); return !!c }
+  const cell = (p: Price, k: keyof Rates, name: string, long?: boolean) => {
+    const now = long ? p.long![k] : p[k]
+    return (
+      <td key={k}><input type="number" min={0} step="any" aria-label={`${p.id}${long ? ', long prompts' : ''}, ${name}`} defaultValue={now} key={now} onBlur={(e) => {
+        const v = e.target.value.trim() ? Number(e.target.value) : NaN
+        if (v === now) return
+        if (!(v >= 0) || !put(long ? { ...p, long: { ...p.long!, [k]: v } } : { ...p, [k]: v })) { e.target.value = String(now); toast('A price has to be a number, zero or more.', 'bad') }
+      }} /></td>
+    )
+  }
   return (
     <>
-      <p className="fine">US dollars per million tokens. Checked {new Date(`${PRICES_CHECKED}T12:00`).toLocaleDateString(undefined, { dateStyle: 'long' })} against the <a href={PRICE_SOURCES.claude} target="_blank" rel="noreferrer">Claude</a> and <a href={PRICE_SOURCES.codex} target="_blank" rel="noreferrer">OpenAI</a> price pages. Models that charge more for long prompts are handled.</p>
-      {missing.map((m) => <p className="warn" key={m}><b>{m}</b> has no price. <Button small onClick={() => put({ id: m, provider: m.startsWith('claude') ? 'claude' : 'codex', input: 0, output: 0, cacheRead: 0, cacheWriteShort: 0, cacheWriteLong: 0 })}>Add it</Button></p>)}
-      <div className="scroll-x"><table className="data prices">
-        <thead><tr><th>Model</th><th>Input</th><th>Output</th><th>Cache read</th><th>Write, 5 min</th><th>Write, 1 hour</th><th /></tr></thead>
-        <tbody>{[...all].sort((a, b) => Number(!!b.custom) - Number(!!a.custom)).map((p) => <tr key={p.id} className={cx(p.custom && 'custom')}><td>{p.id}</td>{cell(p, 'input')}{cell(p, 'output')}{cell(p, 'cacheRead')}{cell(p, 'cacheWriteShort')}{cell(p, 'cacheWriteLong')}<td>{p.custom && <button type="button" className="link" onClick={() => set({ prices: custom.filter((x) => x.id !== p.id) })}>{DEFAULT_PRICES.some((d) => d.id === p.id) ? 'Reset' : 'Remove'}</button>}</td></tr>)}</tbody>
-      </table></div>
+      <p className="fine">US dollars per million tokens. Checked {new Date(`${PRICES_CHECKED}T12:00`).toLocaleDateString(undefined, { dateStyle: 'long' })} against the <a href={PRICE_SOURCES.claude} target="_blank" rel="noreferrer">Claude</a> and <a href={PRICE_SOURCES.codex} target="_blank" rel="noreferrer">OpenAI</a> price pages. Some models charge more once a prompt is long, and those have a second line.</p>
+      {missing.map((m) => adding === m ? <NewPrice key={m} id={m} done={() => setAdding(null)} /> : <p className="warn" key={m}><b>{m}</b> has no price. <Button small onClick={() => setAdding(m)}>Add its price</Button></p>)}
+      {adding === '' ? <NewPrice id="" done={() => setAdding(null)} /> : <Button small onClick={() => setAdding('')}>Add a model</Button>}
+      {(['claude', 'codex'] as const).map((who) => (
+        <div className="scroll-x" key={who}><table className="data prices">
+          <caption>{who === 'claude' ? 'Claude' : 'OpenAI'}</caption>
+          <thead><tr><th>Model</th>{RATES.map(([k, a, b]) => <th key={k}>{who === 'claude' ? a : b}</th>)}<th /></tr></thead>
+          <tbody>{all.filter((p) => p.provider === who).sort((a, b) => Number(!!b.custom) - Number(!!a.custom)).flatMap((p) => [
+            <tr key={p.id} className={cx(p.custom && 'custom')}><td>{p.id}</td>{RATES.map(([k, a, b]) => cell(p, k, who === 'claude' ? a : b))}<td>{p.custom && <button type="button" className="link" onClick={() => set({ prices: custom.filter((x) => x.id !== p.id) })}>{DEFAULT_PRICES.some((d) => d.id === p.id) ? 'Reset' : 'Remove'}</button>}</td></tr>,
+            ...(p.long ? [<tr key={`${p.id} long`} className={cx('long', p.custom && 'custom')}><td>over {p.longOver! / 1000}K</td>{RATES.map(([k, a, b]) => cell(p, k, who === 'claude' ? a : b, true))}<td /></tr>] : []),
+          ])}</tbody>
+        </table></div>
+      ))}
     </>
   )
 }
@@ -211,7 +283,7 @@ function Official() {
         <section key={name} className="official"><h3>{name}</h3>
           {f.busy && !f.data ? <p className="quiet">Asking {name}</p> : f.data ? (
             f.data.cost.length || f.data.buckets.length ? <>
-              <b className="big">{money(f.data.cost.reduce((a, c) => a + c.usd, 0))}</b><small> billed in the last 30 days</small>
+              {f.data.cost.length ? <><b className="big">{money(f.data.cost.reduce((a, c) => a + c.usd, 0))}</b><small> billed in the last 30 days</small></> : <b>No cost figures from {name}.</b>}
               <p className="quiet">{compact(f.data.buckets.reduce((a, b) => a + b.input + b.output + b.cacheRead + b.cacheWriteShort + b.cacheWriteLong, 0))} tokens reported{f.data.refreshedAt && `, updated ${new Date(f.data.refreshedAt).toLocaleString()}`}</p>
             </> : <p><b>No data.</b> {name} reports no API use in the last 30 days.</p>
           ) : f.error ? <p><b>No data.</b> {f.error} <button type="button" className="link" onClick={() => void refresh(k, true)}>Try again</button></p>

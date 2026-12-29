@@ -1,82 +1,207 @@
-import { allActions, cleanDeck } from '../core/actions'
+import { allActions, cleanDeck, needsDesktop } from '../core/actions'
+import { deckForExport } from '../core/secrets'
+import { cleanPrice, type Price } from '../core/tokens/pricing'
+import type { Deadline, Deck, Note, Reminder, Task } from '../core/types'
+import { caps, platform } from '../platform'
 import { PREFIX } from '../platform/storage'
-import { useData } from '../store/data'
-import { useDeck } from '../store/deck'
-import { cleanProfiles, useLayout } from '../store/layout'
-import { defaults, settings, useSettings, type Settings } from '../store/settings'
-import { toast, ui } from '../store/ui'
-import { cleanTheme } from '../theme/themes'
+import { dropMedia } from '../backgrounds/media'
+import { useData, type FocusEntry } from '../store/data'
+import { isTrusted, useDeck } from '../store/deck'
+import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
+import { uid } from '../store/persist'
+import { settings, useSettings, type Settings } from '../store/settings'
+import { confirmBox, toast, ui } from '../store/ui'
+import { cleanTheme, THEMES, type Theme } from '../theme/themes'
 import { pickFile } from './kit'
 
-/** Settings worth carrying to another computer. Keys and tokens are never part of an export. */
-const CARRY = ['theme', 'background', 'backgroundDim', 'gradient', 'performance', 'motion', 'tilt', 'clock24', 'celsius', 'buddy', 'sound', 'quiet', 'urgentBreaksThrough', 'eventLead', 'brief', 'budget', 'focus', 'deckColumns', 'dockSide', 'mailQuery'] as const
+type Check = (v: any) => boolean
+const num = (lo: number, hi: number): Check => (v) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
+const whole = (lo: number, hi: number): Check => (v) => Number.isInteger(v) && v >= lo && v <= hi
+const flag: Check = (v) => typeof v === 'boolean'
+const one = (...o: unknown[]): Check => (v) => o.includes(v)
+const hex: Check = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+const text = (max: number): Check => (v) => typeof v === 'string' && v.length <= max
+const shape = (o: Record<string, Check>): Check => (v) => !!v && typeof v === 'object' && Object.keys(v).length === Object.keys(o).length && Object.entries(o).every(([k, ok]) => ok(v[k]))
 
-export function exportFile(withContent: boolean) {
+/** Settings worth carrying to another computer, and what each may hold. Keys and tokens are never part of an export. */
+const CARRY = {
+  theme: text(60),
+  background: one(null, 'lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'none'),
+  backgroundDim: num(0, 0.8), gradient: shape({ from: hex, to: hex, angle: num(0, 360) }), performance: one('auto', 'high', 'low'), motion: one('system', 'full', 'reduced'),
+  tilt: flag, clock24: flag, celsius: flag, buddy: shape({ on: flag, id: one('wick', 'gus', 'pinch', 'bob'), size: num(0.6, 1.8), x: num(0, 1) }), sound: shape({ on: flag, volume: num(0, 1) }),
+  quiet: shape({ enabled: flag, from: whole(0, 1439), to: whole(0, 1439) }), urgentBreaksThrough: flag, eventLead: whole(0, 60), brief: flag,
+  budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
+  codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),
+} satisfies Partial<Record<keyof Settings, Check>>
+const KEYS = Object.keys(CARRY) as (keyof typeof CARRY)[]
+
+/** Everything in an export file, and how many key-like values had to be left out of the deck. */
+export function buildExport(withContent: boolean) {
   const s = settings()
   const d = useData.getState()
-  const deck = useDeck.getState()
   const l = useLayout.getState()
-  const out = {
+  const { deck, removed } = deckForExport(useDeck.getState())
+  const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
-    settings: Object.fromEntries(CARRY.map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
-    layouts: { profiles: l.profiles, active: l.active }, deck: { pages: deck.pages, boards: deck.boards },
+    // Your own picture or video stays on this device, so a background that needs it is left out too.
+    settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
+    layouts: { profiles: l.profiles, active: l.active }, deck,
     ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog } }),
   }
+  return { file, removed }
+}
+
+export function exportFile(withContent: boolean) {
+  const { file, removed } = buildExport(withContent)
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }))
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }))
   a.download = `pharos-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
 }
 
-const same = (a: unknown, b: unknown): boolean =>
-  typeof a === typeof b && (a === null) === (b === null) && Array.isArray(a) === Array.isArray(b) && (typeof a !== 'object' || a === null || Array.isArray(a) || Object.keys(a).every((k) => k in (b as object) && same((a as any)[k], (b as any)[k])))
+export interface Plan {
+  settings: Partial<Settings>
+  layouts: { profiles: Profile[]; active: string } | null
+  deck: Deck | null
+  content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[] }> | null
+  /** What is in the file, in words. */
+  has: string[]
+  /** Which of the person's own things it takes the place of. */
+  replaces: string[]
+  /** What will not come along, and why. */
+  left: string[]
+}
 
-export function applyImport(j: any): string[] {
-  if (j?.app !== 'pharos') throw new Error('That is not a Pharos export file.')
-  const did: string[] = []
-  const patch: Partial<Settings> = {}
-  for (const k of CARRY) {
-    const v = j.settings?.[k]
-    // Keep a value only if it has the same shape as the default one.
-    if (v !== undefined && (k === 'background' ? v === null || typeof v === 'string' : same(defaults[k], v))) (patch as any)[k] = v
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 8.64e15
+const MOST = 20_000
+
+/** Reads and checks a whole file without changing anything. Throws when it is not a file Pharos can use. */
+export function planImport(j: any): Plan {
+  if (!j || typeof j !== 'object' || j.app !== 'pharos') throw new Error('That is not a Pharos export file.')
+  if (j.version !== undefined && j.version !== 1) throw new Error('That file was made by a newer version of Pharos. Update this one first.')
+  const left: string[] = []
+  const lose = (n: number, what: string, many?: string) => { if (n > 0) left.push(count(n, what, many)) }
+  const has: string[] = []
+  const replaces: string[] = []
+  const list = (x: unknown): any[] => (Array.isArray(x) ? x : [])
+
+  const patch: Record<string, unknown> = {}
+  const mine = settings()
+  const themes: Theme[] = []
+  for (const t of list(j.themes).map(cleanTheme)) if (t && themes.length < 100 && ![...THEMES, ...themes].some((x) => x.id === t.id)) themes.push(t)
+  lose(list(j.themes).length - themes.length, 'theme')
+  if (themes.length) { patch.customThemes = [...mine.customThemes.filter((x) => !themes.some((t) => t.id === x.id)), ...themes]; has.push(count(themes.length, 'theme')) }
+  const given = j.settings && typeof j.settings === 'object' ? j.settings : {}
+  const known = [...THEMES, ...mine.customThemes, ...themes].map((t) => t.id)
+  let badSettings = 0
+  for (const k of KEYS) {
+    if (!Object.hasOwn(given, k)) continue
+    if (CARRY[k](given[k]) && (k !== 'theme' || known.includes(given[k]))) patch[k] = given[k]
+    else badSettings++
   }
-  const themes = (Array.isArray(j.themes) ? j.themes : []).map(cleanTheme).filter(Boolean).slice(0, 50)
-  if (themes.length) patch.customThemes = themes
-  if (Array.isArray(j.prices)) patch.prices = j.prices.filter((p: any) => p && typeof p.id === 'string' && ['input', 'output', 'cacheRead', 'cacheWriteShort', 'cacheWriteLong'].every((k) => typeof p[k] === 'number' && p[k] >= 0) && ['claude', 'codex'].includes(p.provider)).slice(0, 200)
-  if (Object.keys(patch).length) { useSettings.setState(patch); did.push('settings') }
+  if (KEYS.some((k) => k in patch)) { has.push('settings'); replaces.push('settings') }
+  lose(badSettings, 'setting')
+  const prices = new Map<string, Price>()
+  for (const p of list(j.prices).slice(0, 1000)) { const c = cleanPrice(p); if (c) prices.set(c.id, c) }
+  lose(list(j.prices).length - prices.size, 'price')
+  if (prices.size) { patch.prices = [...mine.prices.filter((p) => !prices.has(p.id)), ...prices.values()]; has.push(count(prices.size, 'price')) }
+
   const profiles = cleanProfiles(j.layouts?.profiles)
-  if (profiles) { useLayout.getState().replaceAll(profiles, profiles.some((p) => p.id === j.layouts.active) ? j.layouts.active : profiles[0]!.id); did.push('layouts') }
-  const deck = cleanDeck(j.deck)
-  if (deck) { useDeck.getState().importDeck(deck); did.push('deck') }
-  const c = j.content
-  if (c && typeof c === 'object') {
-    const list = (x: unknown, ok: (o: any) => boolean) => (Array.isArray(x) ? x.filter((o) => o && typeof o === 'object' && typeof o.id === 'string' && ok(o)).slice(0, 5000) : undefined)
-    const next = {
-      tasks: list(c.tasks, (o) => typeof o.title === 'string'), deadlines: list(c.deadlines, (o) => typeof o.title === 'string' && typeof o.at === 'number'),
-      notes: list(c.notes, (o) => typeof o.text === 'string'), reminders: list(c.reminders, (o) => typeof o.title === 'string' && typeof o.at === 'number'),
-      focusLog: Array.isArray(c.focusLog) ? c.focusLog.filter((o: any) => typeof o?.at === 'number' && typeof o?.minutes === 'number') : undefined,
+  const layouts = profiles && { profiles, active: profiles.some((p) => p.id === j.layouts.active) ? (j.layouts.active as string) : profiles[0]!.id }
+  if (profiles) {
+    has.push(count(profiles.length, 'layout')); replaces.push('layouts')
+    lose(countWidgets(j.layouts.profiles) - countWidgets(profiles), 'widget')
+  } else if (j.layouts) left.push('the layouts')
+
+  const got = cleanDeck(j.deck)
+  if (got) {
+    has.push(count(allActions(got.deck).length, 'button')); replaces.push('deck')
+    lose(got.skipped, 'button or folder', 'buttons or folders')
+  } else if (j.deck) left.push('the deck')
+
+  let content: Plan['content'] = null
+  if (j.content && typeof j.content === 'object') {
+    let lost = 0
+    const rows = <T,>(x: unknown, make: (o: any) => T | null): T[] => {
+      const out: T[] = []
+      for (const o of list(x)) { const r = o && typeof o === 'object' && out.length < MOST ? make(o) : null; if (r) out.push(r); else lost++ }
+      return out
     }
-    useData.setState(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))
-    did.push('tasks and notes')
+    const seen = new Set<string>()
+    const id = (v: unknown) => { const k = typeof v === 'string' && v && v.length <= 80 && !seen.has(v) ? v : uid(); seen.add(k); return k }
+    const title = (v: unknown) => (typeof v === 'string' && v.trim() ? v.slice(0, 500) : null)
+    const now = Date.now()
+    const all = {
+      tasks: () => rows(j.content.tasks, (o): Task | null => (title(o.title) ? { id: id(o.id), title: title(o.title)!, done: o.done === true, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(isNum(o.due) && { due: o.due }), ...(isNum(o.doneAt) && { doneAt: o.doneAt }) } : null)),
+      deadlines: () => rows(j.content.deadlines, (o): Deadline | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(title(o.tag) && { tag: o.tag.slice(0, 40) as string }) } : null)).sort((a, b) => a.at - b.at),
+      notes: () => rows(j.content.notes, (o): Note | null => (typeof o.text === 'string' && o.text.length <= 1_000_000 ? { id: id(o.id), text: o.text, updatedAt: isNum(o.updatedAt) ? o.updatedAt : now, tint: whole(0, 5)(o.tint) ? o.tint : 0 } : null)),
+      reminders: () => rows(j.content.reminders, (o): Reminder | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, priority: one('low', 'normal', 'high', 'urgent')(o.priority) ? o.priority : 'normal', ...(isNum(o.firedAt) && { firedAt: o.firedAt }) } : null)).sort((a, b) => a.at - b.at),
+      focusLog: () => rows(j.content.focusLog, (o): FocusEntry | null => (isNum(o.at) && num(0, 1440)(o.minutes) ? { at: o.at, minutes: o.minutes, ...(title(o.label) && { label: o.label.slice(0, 80) as string }) } : null)),
+    }
+    // Only lists that are in the file take the place of yours, and only when they hold something.
+    const got = (Object.keys(all) as (keyof typeof all)[]).filter((k) => list(j.content[k]).length).map((k) => [k, all[k]()] as const).filter(([, rs]) => rs.length)
+    if (got.length) {
+      content = Object.fromEntries(got)
+      const names = { tasks: 'task', deadlines: 'deadline', notes: 'note', reminders: 'reminder', focusLog: 'focus session' }
+      for (const [k, rs] of got) { has.push(count(rs.length, names[k])); replaces.push(`${names[k]}s`) }
+    }
+    lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
-  return did
+  if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
+  return { settings: patch as Partial<Settings>, layouts, deck: got?.deck ?? null, content, has, replaces, left }
 }
+
+/** Puts a checked file in place. All of it lands, or none of it does. */
+export function commitImport(p: Plan) {
+  const stores = [useSettings, useLayout, useData, useDeck] as const
+  const before = stores.map((s) => s.getState())
+  const probe = `${PREFIX}room`
+  try { localStorage.setItem(probe, JSON.stringify([p.settings, p.layouts, p.content, p.deck])) } catch { throw new Error('There is not enough room here for that file. Nothing was changed.') } finally { localStorage.removeItem(probe) }
+  try {
+    if (Object.keys(p.settings).length) useSettings.setState(p.settings)
+    if (p.layouts) useLayout.getState().replaceAll(p.layouts.profiles, p.layouts.active)
+    if (p.content) useData.setState(p.content)
+    // Last, because it also forgets key values that belonged to the old buttons.
+    if (p.deck) useDeck.getState().importDeck(p.deck)
+  } catch {
+    stores.forEach((s, i) => (s.setState as (x: unknown, all: true) => void)(before[i], true))
+    throw new Error('Something in that file did not fit. Nothing was changed.')
+  }
+}
+
+export const applyImport = (j: unknown): Plan => { const p = planImport(j); commitImport(p); return p }
+
+const listed = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x.at(-1)}`)
 
 export async function importFile() {
   const [f] = await pickFile('.json,application/json')
   if (!f) return
   try {
-    const did = applyImport(JSON.parse(await f.text()))
-    toast(`Brought in ${did.join(', ')}.`, 'good')
-    if (did.includes('deck') && allActions(useDeck.getState()).length) ui({ sheet: 'review' })
+    if (f.size > 20e6) throw new Error('That file is too big to be a Pharos export.')
+    const plan = planImport(JSON.parse(await f.text()))
+    const ok = await confirmBox({
+      title: 'Bring in this copy?', yes: 'Bring it in', danger: plan.replaces.length > 0,
+      body: `${f.name} has ${listed(plan.has)}.${plan.replaces.length ? ` It takes the place of your ${listed(plan.replaces)}. Export a copy first if you want to keep those.` : ''}${plan.deck ? ' Its buttons stay off until you have read what each one does.' : ''}`,
+      code: plan.left.length ? `Not coming along, because they could not be used here:\n${plan.left.join('\n')}` : undefined,
+    })
+    if (!ok) return
+    commitImport(plan)
+    toast(`Brought in ${listed(plan.has)}.`, 'good')
+    if (plan.deck && allActions(useDeck.getState()).some((a) => !isTrusted(a) && (caps.commands || !needsDesktop(a)))) ui({ sheet: 'review' })
   } catch (e) {
     toast(e instanceof SyntaxError ? 'That file could not be read.' : (e as Error).message, 'bad')
   }
 }
 
-export function eraseAll() {
-  for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k)
-  sessionStorage.clear()
+export async function eraseAll() {
+  await platform.erase()
+  for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith(PREFIX)) s.removeItem(k)
+  await dropMedia()
+  // Other windows and tabs still hold copies in memory. This tells them to start over too.
+  localStorage.setItem(`${PREFIX}erased`, String(Date.now()))
+  localStorage.removeItem(`${PREFIX}erased`)
   location.reload()
 }

@@ -5,11 +5,22 @@ import type { CalEvent } from '../core/types'
 import type { Weather } from '../core/weather'
 import type { OfficialUsage } from '../platform/types'
 
-export interface Feed<T> { data: T | null; error: string | null; busy: boolean; at: number }
-const empty = <T,>(): Feed<T> => ({ data: null, error: null, busy: false, at: 0 })
+export interface Feed<T> {
+  data: T | null
+  error: string | null
+  /** Something worth knowing about data that did arrive. */
+  note: string | null
+  busy: boolean
+  /** Last try, and the last time it worked. */
+  at: number
+  okAt: number
+}
+const empty = <T,>(): Feed<T> => ({ data: null, error: null, note: null, busy: false, at: 0, okAt: 0 })
+/** Events, and the stretch of time they were asked for. Outside it Pharos does not know. */
+export interface CalendarData { events: CalEvent[]; from: number; to: number }
 
 export interface LiveState {
-  calendar: Feed<CalEvent[]>
+  calendar: Feed<CalendarData>
   github: Feed<GitHubData>
   mail: Feed<MailItem[]>
   weather: Feed<Weather>
@@ -27,4 +38,5 @@ export const useLive = create<LiveState>(() => ({
   calendar: empty(), github: empty(), mail: empty(), weather: empty(), tokens: empty(), stats: empty(), media: empty(),
   officialClaude: empty(), officialCodex: empty(), history: { cpu: [], mem: [] },
 }))
+export const clearFeed = (k: FeedName) => useLive.setState({ [k]: empty() } as Partial<LiveState>)
 export const setFeed = <K extends FeedName>(k: K, patch: Partial<LiveState[K]>) => useLive.setState((s) => ({ [k]: { ...s[k], ...patch } }) as Partial<LiveState>)

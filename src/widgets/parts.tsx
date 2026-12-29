@@ -9,7 +9,7 @@ import type { FeedName } from '../store/live'
 export function FeedView<T>({ feed, name, connect, tab, supported = true, desktopNote, children }: {
   feed: Feed<T>; name: FeedName; connect: { title: string; text: string; button: string }; tab: string; supported?: boolean; desktopNote?: string; children: (data: T) => ReactNode
 }) {
-  if (feed.data !== null) return <>{feed.error && <p className="stale" title={feed.error}>Could not refresh. Showing the last copy.</p>}{children(feed.data)}</>
+  if (feed.data !== null) return <>{feed.error ? <p className="stale" title={feed.error}>Could not refresh. Showing the copy from {new Date(feed.okAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.</p> : feed.note && <p className="stale">{feed.note}</p>}{children(feed.data)}</>
   if (!supported) return <Empty title={connect.title} action={<DesktopBadge />}>{desktopNote ?? connect.text}</Empty>
   if (feed.busy || !feed.at) return <div className="loading" role="status" aria-label="Loading"><i /><i /><i /></div>
   if (feed.error) return <Empty title="No data right now" action={<Button small onClick={() => void refresh(name, true)}>Try again</Button>}>{feed.error}</Empty>

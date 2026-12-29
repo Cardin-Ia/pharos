@@ -35,6 +35,8 @@ export interface Settings {
   brief: boolean
   budget: { on: boolean; amount: number; period: 'week' | 'month' }
   prices: Price[]
+  /** The person says their Codex runs in the fast tier. The logs do not show it. */
+  codexFast: boolean
   focus: { work: number; short: number; long: number }
   paletteKey: string
   showKey: string
@@ -50,7 +52,7 @@ export const defaults: Settings = {
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 },
   sound: { on: false, volume: 0.5 },
   dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, eventLead: 10, brief: true,
-  budget: { on: false, amount: 100, period: 'month' }, prices: [], focus: { work: 25, short: 5, long: 15 },
+  budget: { on: false, amount: 100, period: 'month' }, prices: [], codexFast: false, focus: { work: 25, short: 5, long: 15 },
   paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',
 }
 

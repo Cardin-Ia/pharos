@@ -1,10 +1,12 @@
-import { heldBy, HISTORY_LIMIT } from '../core/notify'
+import { heldBy, HISTORY_LIMIT, safeUrl } from '../core/notify'
 import type { NewNotif, Notif } from '../core/types'
 import { saved, uid } from './persist'
 import { settings } from './settings'
 
 interface NotifState {
   list: Notif[]
+  /** When each one-time alert went out. Kept apart from the list, so clearing history never brings an alert back. */
+  sent: Record<string, number>
   push: (n: NewNotif) => Notif | null
   dismiss: (ids: string[]) => void
   restore: (id: string) => void
@@ -15,13 +17,26 @@ interface NotifState {
   clearHistory: () => void
 }
 
+/** Longer than the longest lead time of any alert, so nothing can go out twice. */
+const SENT_FOR = 120 * 86400e3
+
 export const useNotifs = saved<NotifState>('notifs', (set, get) => ({
   list: [],
+  sent: {},
   push: (n) => {
-    if (n.dedupeKey && get().list.some((x) => x.dedupeKey === n.dedupeKey)) return null
     const now = Date.now()
-    const item: Notif = { ...n, id: uid(), ts: n.ts ?? now, read: false, held: heldBy(n, settings(), new Date(now)) }
-    set((s) => ({ list: [item, ...s.list].slice(0, HISTORY_LIMIT) }))
+    const key = n.dedupeKey
+    // A script may reuse its key for the next build, so its key only counts while the last one is still on the list.
+    const hook = key?.startsWith('hook:')
+    if (key && (hook ? get().list.some((x) => x.dedupeKey === key && !x.dismissedAt) : Object.hasOwn(get().sent, key))) return null
+    const item: Notif = {
+      id: uid(), title: n.title, body: n.body, source: n.source, kind: n.kind, priority: n.priority,
+      url: safeUrl(n.url), dedupeKey: key, ts: n.ts ?? now, read: false, held: heldBy(n, settings(), new Date(now)),
+    }
+    set((s) => ({
+      list: [item, ...s.list].slice(0, HISTORY_LIMIT),
+      ...(key && !hook && { sent: Object.fromEntries([[key, now] as const, ...Object.entries(s.sent).filter(([, t]) => now - t < SENT_FOR)].slice(0, 3000)) }),
+    }))
     return item
   },
   dismiss: (ids) => set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, dismissedAt: Date.now(), read: true, snoozedUntil: undefined } : n)) })),

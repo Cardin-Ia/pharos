@@ -1,17 +1,20 @@
-import { allActions, fingerprint } from '../core/actions'
+import { allActions, boardsUnder, findAction, fingerprint } from '../core/actions'
+import { savedKeys } from '../core/secrets'
 import type { Action, Board, Deck, Slot } from '../core/types'
+import { platform } from '../platform'
 import { saved, uid } from './persist'
 
 const act = (id: string, label: string, icon: string, color: string, steps: Action['steps']): Slot => ({ kind: 'action', id, action: { id, label, icon, color, steps } })
 
-/** The starter deck only uses harmless in-app and website steps. */
+/** Ready-made buttons, offered on the welcome screen and only added when the person says so. In-app and website steps only. */
 export const starterDeck = (): Deck => ({
   pages: ['home'],
   boards: {
     home: {
       id: 'home', name: 'Home',
       slots: [
-        act('d-focus', 'Focus 25', 'timer', '#ff9d5c', [{ type: 'dnd', value: 'on' }, { type: 'timer', minutes: 25, label: 'Focus' }, { type: 'sound', sound: 'bell' }]),
+        act('d-focus', 'Focus 25', 'timer', '#ff9d5c', [{ type: 'timer', minutes: 25, label: 'Focus' }]),
+        act('d-deep', 'Deep work', 'anchor', '#3fc1d0', [{ type: 'dnd', value: 'on' }, { type: 'timer', minutes: 50, label: 'Deep work' }, { type: 'sound', sound: 'bell' }]),
         act('d-github', 'GitHub', 'git-branch', '#9b8cff', [{ type: 'url', url: 'https://github.com/' }]),
         act('d-cal', 'Calendar', 'calendar', '#4aa8ff', [{ type: 'url', url: 'https://calendar.google.com/' }]),
         act('d-dnd', 'Quiet', 'bell-off', '#5fc9a8', [{ type: 'dnd', value: 'toggle' }]),
@@ -34,11 +37,13 @@ export const starterDeck = (): Deck => ({
       slots: [
         act('d-p1', 'Work', 'briefcase', '#ffb454', [{ type: 'profile', profile: 'work' }]),
         act('d-p2', 'School', 'graduation-cap', '#5fc9a8', [{ type: 'profile', profile: 'school' }]),
-        act('d-p3', 'Chill', 'sofa', '#9b8cff', [{ type: 'profile', profile: 'chill' }, { type: 'dnd', value: 'on' }]),
+        act('d-p3', 'Chill', 'sofa', '#9b8cff', [{ type: 'profile', profile: 'chill' }]),
       ],
     },
   },
 })
+
+const emptyDeck = (): Deck => ({ pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } } })
 
 interface DeckState extends Deck {
   /** What each action did when the person approved it. Anything else must be reviewed first. */
@@ -53,14 +58,22 @@ interface DeckState extends Deck {
   untrust: (id: string) => void
   /** Brings in a deck from a file. Nothing in it can run until it has been reviewed. */
   importDeck: (d: Deck) => void
+  /** Adds the ready-made buttons, because the person asked for them. */
+  addStarters: () => void
 }
 
 export const useDeck = saved<DeckState>('deck', (set) => {
-  const start = starterDeck()
   const editBoard = (id: string, fn: (b: Board) => Board) => set((s) => (s.boards[id] ? { boards: { ...s.boards, [id]: fn(s.boards[id]) } } : s))
+  /** Takes boards out whole, along with every approval and stored header value their buttons had. */
+  const without = (s: DeckState, gone: Set<string>, extra: Action[] = []): Partial<DeckState> => {
+    const dead = [...extra, ...[...gone].flatMap((b) => s.boards[b]?.slots.flatMap((x) => (x.kind === 'action' ? [x.action] : [])) ?? [])]
+    for (const k of dead.flatMap(savedKeys)) void platform.secrets.clear(k)
+    const ids = new Set(dead.map((a) => a.id))
+    return { boards: Object.fromEntries(Object.entries(s.boards).filter(([k]) => !gone.has(k))), trusted: Object.fromEntries(Object.entries(s.trusted).filter(([k]) => !ids.has(k))) }
+  }
   return {
-    ...start,
-    trusted: Object.fromEntries(allActions(start).map((a) => [a.id, fingerprint(a)])),
+    ...emptyDeck(),
+    trusted: {},
     putSlot: (board, slot) => editBoard(board, (b) => ({ ...b, slots: b.slots.some((x) => x.id === slot.id) ? b.slots.map((x) => (x.id === slot.id ? slot : x)) : [...b.slots, slot] })),
     moveSlot: (board, from, to) => editBoard(board, (b) => {
       if (to < 0 || to >= b.slots.length) return b
@@ -70,15 +83,10 @@ export const useDeck = saved<DeckState>('deck', (set) => {
     }),
     removeSlot: (board, id) => set((s) => {
       const b = s.boards[board]
-      if (!b) return s
-      const boards = { ...s.boards, [board]: { ...b, slots: b.slots.filter((x) => x.id !== id) } }
-      const gone = b.slots.find((x) => x.id === id)
-      const purge = (bid: string) => {
-        for (const x of boards[bid]?.slots ?? []) if (x.kind === 'folder') purge(x.board)
-        delete boards[bid]
-      }
-      if (gone?.kind === 'folder') purge(gone.board)
-      return { boards }
+      const gone = b?.slots.find((x) => x.id === id)
+      if (!b || !gone) return s
+      const next = without(s, gone.kind === 'folder' ? boardsUnder(s, gone.board) : new Set(), gone.kind === 'action' ? [gone.action] : [])
+      return { ...next, boards: { ...next.boards, [board]: { ...b, slots: b.slots.filter((x) => x.id !== id) } } }
     }),
     addBoard: (name, parent) => {
       const id = uid()
@@ -86,11 +94,30 @@ export const useDeck = saved<DeckState>('deck', (set) => {
       return id
     },
     renameBoard: (id, name) => editBoard(id, (b) => ({ ...b, name })),
-    removePage: (id) => set((s) => (s.pages.length < 2 ? s : { pages: s.pages.filter((p) => p !== id) })),
+    removePage: (id) => set((s) => (s.pages.length < 2 || !s.pages.includes(id) ? s : { ...without(s, boardsUnder(s, id)), pages: s.pages.filter((p) => p !== id) })),
     trust: (a) => set((s) => ({ trusted: { ...s.trusted, [a.id]: fingerprint(a) } })),
     untrust: (id) => set((s) => ({ trusted: Object.fromEntries(Object.entries(s.trusted).filter(([k]) => k !== id)) })),
-    importDeck: (d) => set({ pages: d.pages, boards: d.boards, trusted: {} }),
+    importDeck: (d) => set((s) => {
+      without(s, new Set(Object.keys(s.boards)))
+      return { pages: d.pages, boards: d.boards, trusted: {} }
+    }),
+    addStarters: () => set((s) => {
+      const d = starterDeck()
+      const have = new Set(allActions(s).map((a) => a.id))
+      const fresh = allActions(d).filter((a) => !have.has(a.id))
+      if (!fresh.length) return s
+      const home = s.pages[0]!
+      const slots = d.boards.home!.slots.filter((x) => (x.kind === 'action' ? !have.has(x.action.id) : !s.boards[x.board]))
+      return {
+        boards: { ...Object.fromEntries(['looks', 'spaces'].filter((k) => !s.boards[k]).map((k) => [k, { ...d.boards[k]!, parent: home }])), ...s.boards, [home]: { ...s.boards[home]!, slots: [...s.boards[home]!.slots, ...slots] } },
+        trusted: { ...s.trusted, ...Object.fromEntries(fresh.map((a) => [a.id, fingerprint(a)])) },
+      }
+    }),
   }
 })
 
-export const isTrusted = (a: Action) => useDeck.getState().trusted[a.id] === fingerprint(a)
+/** Approved exactly as it stands now, and the only button with its id. */
+export const isTrusted = (a: Action) => {
+  const s = useDeck.getState()
+  return Object.hasOwn(s.trusted, a.id) && s.trusted[a.id] === fingerprint(a) && findAction(s, a.id) !== null
+}

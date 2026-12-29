@@ -204,10 +204,19 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
 const str = (v: unknown, d: string, max = 40) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : d)
 const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)
 
+/** Works on files nobody has checked yet, too. */
+export const countWidgets = (x: unknown): number => {
+  const list = (v: any): any[] => (Array.isArray(v) ? v : [])
+  return list(x).flatMap((p) => list(p?.pages)).flatMap((g) => list(g?.items)).reduce((n, i) => n + list(i?.widgets).length, 0)
+}
+
 /** Rebuilds layouts from an imported file. Widget types this version does not know are left out. */
 export function cleanProfiles(x: unknown): Profile[] | null {
   if (!Array.isArray(x)) return null
   const out: Profile[] = []
+  const used = new Set<string>()
+  /** Ids are kept so buttons can still name a layout, but the second use of one gets a new id. */
+  const once = (v: unknown) => { const k = str(v, uid()); const id = used.has(k) ? uid() : k; used.add(id); return id }
   for (const p of x.slice(0, 20) as any[]) {
     if (!p || !Array.isArray(p.pages)) continue
     const pages: Page[] = []
@@ -215,8 +224,8 @@ export function cleanProfiles(x: unknown): Profile[] | null {
       if (!g || !Array.isArray(g.items)) continue
       const items: Item[] = []
       for (const it of g.items.slice(0, 60)) {
-        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => WIDGET_TYPES.includes(w?.type)).slice(0, 8).map((w: any) => ({ id: str(w.id, uid()), type: w.type as string }))
-        if (widgets.length) items.push({ id: str(it.id, uid()), widgets, active: int(it.active, 0, widgets.length - 1, 0) })
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => WIDGET_TYPES.includes(w?.type)).slice(0, 8).map((w: any) => ({ id: once(w.id), type: w.type as string }))
+        if (widgets.length) items.push({ id: once(it.id), widgets, active: int(it.active, 0, widgets.length - 1, 0) })
       }
       const layouts: Layouts = {}
       for (const bp of Object.keys(COLS) as Bp[]) {
@@ -226,9 +235,9 @@ export function cleanProfiles(x: unknown): Profile[] | null {
           return { i: it.id, w, h: int(c?.h, 1, 40, 4), x: int(c?.x, 0, COLS[bp] - w, 0), y: int(c?.y, 0, 5000, n * 4) }
         })
       }
-      pages.push({ id: str(g.id, uid()), name: str(g.name, 'Page'), items, layouts })
+      pages.push({ id: once(g.id), name: str(g.name, 'Page'), items, layouts })
     }
-    if (pages.length) out.push({ id: str(p.id, uid()), name: str(p.name, 'Layout'), icon: str(p.icon, 'layout-grid'), pages, page: pages.some((q) => q.id === p.page) ? p.page : pages[0]!.id })
+    if (pages.length) out.push({ id: once(p.id), name: str(p.name, 'Layout'), icon: str(p.icon, 'layout-grid'), pages, page: pages.some((q) => q.id === p.page) ? p.page : pages[0]!.id })
   }
   return out.length ? out : null
 }

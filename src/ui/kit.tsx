@@ -37,11 +37,51 @@ export function Slider({ value, set, min, max, step, label, show }: { value: num
   )
 }
 
+/**
+ * A set of choices where one is on. Tab lands on the one that is on, arrow keys go through the rest.
+ * With `manual` the arrows only move, for choices that do something bigger than change a look.
+ */
+export function Radios({ label, className, manual, children }: { label: string; className?: string; manual?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const all = () => [...box.current!.querySelectorAll<HTMLElement>('[role=radio]:not(:disabled)')]
+  useLayoutEffect(() => {
+    const list = all()
+    const on = list.find((r) => r.getAttribute('aria-checked') === 'true') ?? list[0]
+    for (const r of list) r.tabIndex = r === on ? 0 : -1
+  })
+  return (
+    <div ref={box} className={className} role="radiogroup" aria-label={label} onKeyDown={(e) => {
+      const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+      const list = all()
+      const i = list.indexOf(e.target as HTMLElement)
+      if (!by || i < 0) return
+      e.preventDefault()
+      const next = list[(i + by + list.length) % list.length]!
+      next.focus()
+      if (!manual) next.click()
+    }}>{children}</div>
+  )
+}
+
+/** Lets a chart be read with the arrow keys, one value at a time. Put the result on the chart and show the value it lands on. */
+export const chartKeys = (count: number, at: number | null, set: (i: number | null) => void) => ({
+  tabIndex: 0,
+  onFocus: () => { if (at === null) set(count - 1) },
+  onBlur: () => set(null),
+  onKeyDown: (e: React.KeyboardEvent) => {
+    const i = at ?? count - 1
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: count - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault(); e.stopPropagation()
+    set(Math.min(count - 1, Math.max(0, to)))
+  },
+})
+
 export function Segmented<T extends string>({ value, set, options, label }: { value: T; set: (v: T) => void; options: { id: T; name: ReactNode; disabled?: boolean }[]; label: string }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <Radios className="segmented" label={label}>
       {options.map((o) => <button key={o.id} type="button" role="radio" aria-checked={value === o.id} disabled={o.disabled} onClick={() => set(o.id)}>{o.name}</button>)}
-    </div>
+    </Radios>
   )
 }
 
@@ -144,7 +184,7 @@ export function ago(ts: number, now = Date.now()) {
 }
 export const timeOf = (t: number, h24: boolean) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !h24 })
 export const compact = (n: number) => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: n < 1000 ? 0 : 1 }).format(n)
-export const money = (n: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: n >= 1000 ? 0 : 2 }).format(n)
+export const money = (n: number) => n > 0 && n < 0.005 ? 'under $0.01' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: n >= 1000 ? 0 : 2 }).format(n)
 export const bytes = (n: number) => (n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e11 ? 0 : 1)} GB` : `${Math.round(n / 1e6)} MB`)
 /** Value for a datetime-local input. */
 export const localInput = (t: number) => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16) }

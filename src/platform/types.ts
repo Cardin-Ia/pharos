@@ -1,9 +1,12 @@
 import type { ScanResult, UsageBucket } from '../core/tokens/types'
-import type { Action, CalEvent, Mode, NewNotif } from '../core/types'
+import type { Action, CalEvent, Mode, Step } from '../core/types'
 
 export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'remote'
-export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
-export type SecretName = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'gmail'
+/** `note` is something the person should know about data that did arrive. */
+export type Result<T> = { ok: true; data: T; note?: string } | { ok: false; error: string }
+export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'gmail'
+/** An account key, or one header value that belongs to a deck button. */
+export type SecretName = Account | `deck.${string}`
 
 export interface Caps {
   desktop: boolean
@@ -23,7 +26,8 @@ export interface Caps {
 export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number } }
 export interface NowPlaying { title: string; artist: string; app: string; playing: boolean }
 export interface GitHubItem { id: string; title: string; repo: string; type: string; at: number; url: string }
-export interface GitHubData { login: string; items: GitHubItem[]; days: { day: string; count: number }[]; unread: number | null; notices: { id: string; title: string; repo: string; reason: string; url: string }[] }
+export interface GitHubData { login: string; items: GitHubItem[]; /** Set when GitHub's own limit cut the list short, so counts are a minimum. */
+  partial: boolean; days: { day: string; count: number }[]; unread: number | null; unreadMore: boolean; notices: { id: string; title: string; repo: string; reason: string; url: string }[] }
 export interface MailItem { id: string; from: string; subject: string; snippet: string; at: number; unread: boolean; url: string }
 export interface OfficialUsage { buckets: UsageBucket[]; cost: { day: string; usd: number }[]; refreshedAt: number | null }
 
@@ -41,12 +45,14 @@ export interface Platform {
   role: Role
   caps: Caps
   openUrl(url: string): void
+  /** Forgets every stored key, and on desktop every approval and paired phone too. */
+  erase(): Promise<void>
   setMode(mode: Mode): Promise<void>
   /** Secret values go in and never come back out. */
   secrets: {
     set(name: SecretName, value: string, remember?: boolean): Promise<Result<true>>
-    clear(name: SecretName): Promise<void>
-    present(): Promise<Record<SecretName, boolean>>
+    clear(name: string): Promise<void>
+    present(): Promise<Record<Account, boolean>>
   }
   deck: {
     /** Asks the person, outside the page, to approve what an action does. */
@@ -55,6 +61,8 @@ export interface Platform {
     begin(actionId: string): Promise<Result<string>>
     runStep(run: string, index: number): Promise<Result<string>>
   }
+  /** Sends one saved web request from the browser. The desktop app sends its own through runStep. */
+  request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
   calendar(from: number, to: number): Promise<Result<CalEvent[]>>
   github(user: string): Promise<Result<GitHubData>>
   mail: {
@@ -74,7 +82,8 @@ export interface Platform {
   /** Island and buddy windows: whether the pointer is over something solid. */
   solid(on: boolean): void
   on(event: 'tick', cb: () => void): () => void
-  on(event: 'incoming', cb: (n: NewNotif) => void): () => void
+  /** What a script sent to the webhook, exactly as it came. It goes through parseWebhook here too. */
+  on(event: 'incoming', cb: (body: unknown) => void): () => void
   on(event: 'press', cb: (actionId: string) => void): () => void
   on(event: 'hotkey', cb: (id: string) => void): () => void
   on(event: 'mode', cb: (mode: Mode) => void): () => void

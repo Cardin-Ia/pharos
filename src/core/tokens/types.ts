@@ -17,6 +17,13 @@ export interface UsageRecord {
   reasoning: number
   ctx: CtxBand
   fast: boolean
+  /** Request id, when the log has one. Two copies of a reply only differ if both have one and they disagree. */
+  req?: string
+  /**
+   * Set on rows a forked Codex session copied from its parent. `lineage` lists the ancestors, nearest first,
+   * and `sig` is what identifies the row inside a session.
+   */
+  copied?: { session: string; lineage: string[]; sig: string }
 }
 
 export interface UsageBucket {

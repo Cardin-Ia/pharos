@@ -23,7 +23,7 @@ export async function fetchGitHub(user: string, token: string | null, f: typeof 
   const headers: Record<string, string> = { accept: 'application/vnd.github+json' }
   if (token) headers.authorization = `Bearer ${token}`
   const get = async (path: string) => {
-    const r = await f(`https://api.github.com${path}`, { headers })
+    const r = await f(`https://api.github.com${path}`, { headers, signal: AbortSignal.timeout(20_000) })
     if (r.status === 401) throw new Error('GitHub did not accept that token.')
     if (r.status === 403 || r.status === 429) throw new Error('GitHub is rate limiting. Add a token in Settings or wait a bit.')
     if (r.status === 404) throw new Error('GitHub has no user with that name.')
@@ -32,13 +32,26 @@ export async function fetchGitHub(user: string, token: string | null, f: typeof 
   }
   const login = token ? ((await get('/user')).login as string) : user.trim()
   if (!login) throw new Error('Add a GitHub username or token in Settings.')
-  const [events, notes] = await Promise.all([
-    get(`/users/${encodeURIComponent(login)}/events?per_page=100`),
-    token ? get('/notifications?per_page=50').catch(() => null) : null,
+  const since = Date.now() - 28 * 86400e3
+  /** Three pages is as far back as GitHub goes for events. Stops early once the page covers the 28 days shown. */
+  const pages = async (path: string, size: number, enough: (last: any) => boolean) => {
+    const all: any[] = []
+    for (let p = 1; p <= 3; p++) {
+      const got = await get(`${path}?per_page=${size}&page=${p}`)
+      if (!Array.isArray(got)) return { all, more: false }
+      all.push(...got)
+      if (got.length < size || enough(got.at(-1))) return { all, more: false }
+    }
+    return { all, more: true }
+  }
+  const [{ all: events, more: partial }, unreads] = await Promise.all([
+    pages(`/users/${encodeURIComponent(login)}/events`, 100, (e) => Date.parse(e?.created_at) < since),
+    token ? pages('/notifications', 50, () => false).catch(() => null) : null,
   ])
+  const notes = unreads?.all ?? null
   const items: GitHubItem[] = []
   const counts = new Map<string, number>()
-  for (const e of events as any[]) {
+  for (const e of events) {
     const at = Date.parse(e.created_at)
     counts.set(localDay(at), (counts.get(localDay(at)) ?? 0) + 1)
     const v = VERBS[e.type]?.(e)
@@ -51,7 +64,7 @@ export async function fetchGitHub(user: string, token: string | null, f: typeof 
     return { day, count: counts.get(day) ?? 0 }
   })
   return {
-    login, items: items.slice(0, 40), days, unread: Array.isArray(notes) ? notes.length : null,
-    notices: (Array.isArray(notes) ? notes : []).map((n: any) => ({ id: `${n.id}:${n.updated_at}`, title: n.subject?.title ?? 'Update', repo: n.repository?.full_name ?? '', reason: String(n.reason ?? '').replace(/_/g, ' '), url: webUrl(n) })),
+    login, items: items.slice(0, 40), days, partial, unread: notes ? notes.length : null, unreadMore: !!unreads?.more,
+    notices: (notes ?? []).map((n: any) => ({ id: `${n.id}:${n.updated_at}`, title: n.subject?.title ?? 'Update', repo: n.repository?.full_name ?? '', reason: String(n.reason ?? '').replace(/_/g, ' '), url: webUrl(n) })),
   }
 }

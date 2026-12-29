@@ -1,0 +1,62 @@
+import { Decompress } from 'fzstd'
+import { UsageCollector } from './collector'
+import { LogReader } from './reader'
+import type { UsageBucket } from './types'
+
+export interface ImportResult {
+  buckets: UsageBucket[]
+  /** Files that were read to the end, with or without usage in them. */
+  files: number
+  replies: number
+  duplicates: number
+  /** Rows inside good files that were cut off or garbled. */
+  broken: number
+  rejected: { name: string; why: string }[]
+}
+
+/** Enough for years of logs. A small packed file that unfolds past this is a mistake or a trap. */
+export const MOST_BYTES = 4e9
+
+const words = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
+
+async function readOne(f: File, all: UsageCollector, limit: number): Promise<number> {
+  const log = new LogReader(f.name)
+  const text = new TextDecoder()
+  const found = []
+  let size = 0
+  const take = (bytes: Uint8Array, last?: boolean) => {
+    size += bytes.length
+    if (size > limit) throw new Error(`Holds more than ${words(limit)}`)
+    found.push(...log.push(text.decode(bytes, { stream: !last })))
+  }
+  const packed = /\.zst$/i.test(f.name) ? new Decompress(take) : null
+  const stream = f.stream().getReader()
+  try {
+    for (;;) {
+      const { done, value } = await stream.read()
+      if (packed) packed.push(value ?? new Uint8Array(), done)
+      else if (value) take(value, false)
+      if (done) break
+    }
+  } finally { void stream.cancel().catch(() => {}) }
+  found.push(...log.end())
+  if (!log.provider) throw new Error('Not a Claude Code or Codex log')
+  // Only counted once the whole file has been read, so half a file never slips in.
+  all.addAll(found)
+  return log.broken
+}
+
+/** Reads log files one piece at a time and keeps only the daily totals. */
+export async function importLogs(files: File[], progress: (done: number, name: string) => void = () => {}, limit = MOST_BYTES): Promise<ImportResult> {
+  const all = new UsageCollector()
+  const rejected: ImportResult['rejected'] = []
+  let broken = 0
+  for (const [i, f] of files.entries()) {
+    progress(i, f.name)
+    try { broken += await readOne(f, all, limit) } catch (e) {
+      const why = (e as Error)?.message ?? ''
+      rejected.push({ name: f.name, why: /^(Holds|Not a)/.test(why) ? why : 'Damaged or not finished' })
+    }
+  }
+  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, broken, rejected }
+}

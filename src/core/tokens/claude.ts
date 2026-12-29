@@ -13,7 +13,9 @@ interface ClaudeUsage {
   iterations?: unknown
 }
 
-function toRecord(u: ClaudeUsage, base: { key: string; ts: number; model: string; project: string }): UsageRecord {
+const promptOf = (u: ClaudeUsage) => num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens)
+
+function toRecord(u: ClaudeUsage, base: { key: string; ts: number; model: string; project: string; req?: string }): UsageRecord {
   const total = num(u.cache_creation_input_tokens)
   const long = num(u.cache_creation?.ephemeral_1h_input_tokens)
   const split = num(u.cache_creation?.ephemeral_5m_input_tokens)
@@ -21,6 +23,8 @@ function toRecord(u: ClaudeUsage, base: { key: string; ts: number; model: string
   const short = split || Math.max(0, total - long)
   const input = num(u.input_tokens)
   const cacheRead = num(u.cache_read_input_tokens)
+  // One reply can take several passes. The totals add them up, but the long prompt price goes by the size of each prompt.
+  const passes = Array.isArray(u.iterations) ? u.iterations.filter((x: any) => x?.type === 'message').map(promptOf) : []
   return {
     ...base,
     provider: 'claude',
@@ -30,7 +34,7 @@ function toRecord(u: ClaudeUsage, base: { key: string; ts: number; model: string
     cacheWriteShort: short,
     cacheWriteLong: long,
     reasoning: num(u.output_tokens_details?.thinking_tokens),
-    ctx: band(input + cacheRead + short + long),
+    ctx: band(passes.length ? Math.max(...passes) : input + cacheRead + short + long),
     fast: u.speed === 'fast',
   }
 }
@@ -51,16 +55,16 @@ export function parseClaudeLine(line: string, where: { file: string; line: numbe
   const ts = Date.parse(holder.timestamp ?? row.timestamp ?? '')
   if (!Number.isFinite(ts)) return []
   const id = typeof msg.id === 'string' ? msg.id : null
-  const req = typeof holder.requestId === 'string' ? holder.requestId : typeof row.requestId === 'string' ? row.requestId : ''
-  const key = id ? `claude:${id}:${req}` : `claude:${where.file}:${where.line}`
+  const req = typeof holder.requestId === 'string' ? holder.requestId : typeof row.requestId === 'string' ? row.requestId : undefined
+  const key = id ? `claude:${id}` : `claude:${where.file}:${where.line}`
   const cwd = typeof row.cwd === 'string' ? row.cwd : 'unknown'
-  const main = toRecord(msg.usage, { key, ts, model: msg.model, project: cwd })
+  const main = toRecord(msg.usage, { key, ts, model: msg.model, project: cwd, req })
   const out = [main]
   // A second model consulted mid-reply is billed on its own and is not in the top-level numbers.
   if (Array.isArray(msg.usage.iterations)) {
     msg.usage.iterations.forEach((it: any, i: number) => {
       if (it?.type === 'advisor_message' && typeof it.model === 'string') {
-        out.push(toRecord(it, { key: `${key}:advisor${i}`, ts, model: it.model, project: cwd }))
+        out.push(toRecord(it, { key: `${key}:advisor${i}`, ts, model: it.model, project: cwd, req }))
       }
     })
   }

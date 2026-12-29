@@ -2,7 +2,9 @@ import type { UsageBucket } from '../core/tokens/types'
 import { localDay } from '../core/tokens/collector'
 import type { CalEvent } from '../core/types'
 import type { Result } from '../platform/types'
+import { demoTrack } from '../platform/demo'
 import { useData } from '../store/data'
+import { useDeck } from '../store/deck'
 import type { FeedName } from '../store/live'
 import { useNotifs } from '../store/notifs'
 import { settings } from '../store/settings'
@@ -18,6 +20,7 @@ export function seedDemo() {
   if (settings().welcomed) return
   const now = Date.now()
   settings().set({ welcomed: true, place: { name: 'Alexandria', lat: 31.2, lon: 29.92 }, githubUser: 'demo', quiet: { ...settings().quiet, enabled: false }, brief: false, budget: { on: true, amount: 120, period: 'month' } })
+  useDeck.getState().addStarters()
   useData.setState({
     tasks: [
       { id: uid(), title: 'Finish problem set 6', done: false, createdAt: now - D, due: day0() + 17 * H + (now > day0() + 16 * H ? D : 0) },
@@ -79,7 +82,7 @@ export async function demoFeed(k: FeedName): Promise<Result<any>> {
   const now = Date.now()
   const wave = (s: number, a: number, b: number) => a + (b - a) * (0.5 + 0.3 * Math.sin((now - started) / 4100 + s) + 0.2 * Math.sin((now - started) / 1700 + s * 2))
   switch (k) {
-    case 'calendar': return { ok: true, data: events() }
+    case 'calendar': return { ok: true, data: { events: events(), from: day0() - 400 * D, to: day0() + 400 * D } }
     case 'weather': return {
       ok: true, data: {
         now: { temp: 19, feels: 18, code: 2, wind: 14, humidity: 61, day: true }, today: { hi: 22, lo: 13, rain: 20, sunrise: day0() + 6.8 * H, sunset: day0() + 17.2 * H },
@@ -89,7 +92,7 @@ export async function demoFeed(k: FeedName): Promise<Result<any>> {
     }
     case 'github': return {
       ok: true, data: {
-        login: 'demo', unread: 3, notices: [], days: Array.from({ length: 28 }, (_, i) => ({ day: localDay(day0() - (27 - i) * D + 12 * H), count: Math.floor(rnd(i + 1) * 9) })),
+        login: 'demo', unread: 3, unreadMore: false, partial: false, notices: [], days: Array.from({ length: 28 }, (_, i) => ({ day: localDay(day0() - (27 - i) * D + 12 * H), count: Math.floor(rnd(i + 1) * 9) })),
         items: [['Pushed to main', 'push', 'harbor/uploader', 1], ['Opened pull request #214', 'pr', 'harbor/uploader', 3], ['Reviewed pull request #209', 'review', 'harbor/site', 7], ['Commented on: Retry logic drops last chunk', 'comment', 'harbor/uploader', 22], ['Released v1.8.0', 'release', 'harbor/site', 30]]
           .map(([title, type, repo, h], i) => ({ id: String(i), title, type, repo, at: now - (h as number) * H, url: 'https://github.com/' })),
       },
@@ -100,7 +103,7 @@ export async function demoFeed(k: FeedName): Promise<Result<any>> {
     }
     case 'tokens': return { ok: true, data: { buckets: buckets(), files: 0, duplicates: 0, roots: [], scannedAt: now, errors: [] } }
     case 'stats': return { ok: true, data: { cpu: wave(0, 0.08, 0.52), memUsed: wave(2, 9.5, 11) * 1e9, memTotal: 16e9, diskUsed: 311e9, diskTotal: 512e9, uptime: 187_000, self: { cpu: 0.012, mem: 240e6 } } }
-    case 'media': return { ok: true, data: { title: 'Harbor Lights', artist: 'The Night Ferries', app: 'Demo', playing: true } }
+    case 'media': return { ok: true, data: demoTrack() }
     default: return { ok: false, error: '' }
   }
 }

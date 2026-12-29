@@ -1,13 +1,13 @@
 import { Check, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { parseWhen } from '../core/capture'
 import { describeWeather } from '../core/weather'
 import { useFeed } from '../engine/feeds'
 import { useData } from '../store/data'
 import { useSettings } from '../store/settings'
 import { cheer } from '../store/ui'
-import { Button, cx, IconButton, localInput, timeOf, useNow } from '../ui/kit'
+import { Button, chartKeys, cx, IconButton, localInput, timeOf, useNow } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { FeedView } from './parts'
 
@@ -42,7 +42,7 @@ export function Weather() {
   const [pick, setPick] = useState<number | null>(null)
   const t = (c: number) => Math.round(celsius ? c : c * 1.8 + 32)
   return (
-    <FeedView feed={feed} name="weather" tab="connections" connect={{ title: 'What is it like out?', text: 'Pick your town to see the weather.', button: 'Choose a place' }}>
+    <FeedView feed={feed} name="weather" tab="general" connect={{ title: 'What is it like out?', text: 'Pick your town to see the weather.', button: 'Choose a place' }}>
       {(w) => {
         const h = pick === null ? null : w.hours[pick]
         const code = describeWeather(h?.code ?? w.now.code)
@@ -56,7 +56,8 @@ export function Weather() {
               <span className="big">{t(h?.temp ?? w.now.temp)}°</span>
               <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place?.name}. High ${t(w.today.hi)}, low ${t(w.today.lo)}`}</small></span>
             </button>
-            <div className="hours" onPointerLeave={() => setPick(null)} role="img" aria-label={`Next 24 hours, from ${t(lo)} to ${t(hi)} degrees`}>
+            <div className="hours" onPointerLeave={() => setPick(null)} {...chartKeys(w.hours.length, pick, setPick)} role="group" aria-roledescription="chart" aria-label={`Next 24 hours, from ${t(lo)} to ${t(hi)} degrees. Arrow keys read each hour.`}>
+              <span className="sr" aria-live="polite">{h && `${timeOf(h.at, clock24)}: ${t(h.temp)} degrees, ${code.text}, ${h.rain}% chance of rain`}</span>
               {w.hours.map((x, i) => (
                 <span key={x.at} className={cx(pick === i && 'on')} onPointerEnter={() => setPick(i)} onPointerDown={() => setPick(i)}>
                   <i style={{ height: `${18 + ((x.temp - lo) / (hi - lo)) * 82}%` }} className={cx(x.rain >= 40 && 'wet')} />
@@ -182,10 +183,10 @@ export function Notes() {
   if (n) {
     return (
       <div className="note-edit" data-tint={n.tint}>
-        <div className="btn-line"><Button small onClick={() => { if (!n.text.trim()) removeNote(n.id); setOpen(null) }}>Done</Button>
+        <div className="btn-line"><Button small onClick={() => { const x = useData.getState().notes.find((y) => y.id === n.id); if (x && !x.text.trim()) removeNote(n.id); setOpen(null) }}>Done</Button>
           <button type="button" className="tint" aria-label="Change color" onClick={() => editNote(n.id, { tint: (n.tint + 1) % 6 })} />
           <IconButton label="Delete note" onClick={() => { removeNote(n.id); setOpen(null) }}><Trash2 size={15} /></IconButton></div>
-        <textarea autoFocus aria-label="Note" value={n.text} placeholder="Write it down" onChange={(e) => editNote(n.id, { text: e.target.value })} />
+        <NoteText key={n.id} text={n.text} save={(text) => editNote(n.id, { text })} />
       </div>
     )
   }
@@ -198,6 +199,24 @@ export function Notes() {
       <button type="button" className="note add" onClick={() => setOpen(addNote())}><Plus size={18} /> New note</button>
     </div>
   )
+}
+
+/** Saves after a short pause in typing, and right away when the box is left or closed. */
+function NoteText({ text, save }: { text: string; save: (t: string) => void }) {
+  const [v, setV] = useState(text)
+  const wait = useRef<{ t: ReturnType<typeof setTimeout>; text: string } | null>(null)
+  const latest = useRef(save)
+  latest.current = save
+  const flush = () => { const w = wait.current; if (!w) return; clearTimeout(w.t); wait.current = null; latest.current(w.text) }
+  // Text changed in another window shows up here, unless this one is in the middle of a change.
+  useEffect(() => { if (!wait.current) setV(text) }, [text])
+  useEffect(() => { addEventListener('pagehide', flush); return () => { removeEventListener('pagehide', flush); flush() } }, [])
+  return <textarea autoFocus aria-label="Note" value={v} placeholder="Write it down" onBlur={flush} onChange={(e) => {
+    const next = e.target.value
+    setV(next)
+    if (wait.current) clearTimeout(wait.current.t)
+    wait.current = { text: next, t: setTimeout(flush, 400) }
+  }} />
 }
 
 export function Focus() {
@@ -257,8 +276,8 @@ export function Streak() {
   return (
     <div className="streak" ref={box}>
       <div><span className="big">{streak}</span><span className="unit">day{streak === 1 ? '' : 's'} in a row</span></div>
-      <div className="cells" onPointerLeave={() => setTip(null)}>{days.map((x, i) => <i key={i} onPointerEnter={() => setTip(i)} data-l={x.min === 0 ? 0 : x.min < 30 ? 1 : x.min < 75 ? 2 : x.min < 150 ? 3 : 4} />)}</div>
-      <small className="quiet">{tip === null ? 'Today' : shown.d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: {shown.min} focus minutes</small>
+      <div className="cells" onPointerLeave={() => setTip(null)} {...chartKeys(35, tip, setTip)} role="group" aria-roledescription="chart" aria-label="Focus minutes for each of the last 35 days. Arrow keys read each day.">{days.map((x, i) => <i key={i} onPointerEnter={() => setTip(i)} data-l={x.min === 0 ? 0 : x.min < 30 ? 1 : x.min < 75 ? 2 : x.min < 150 ? 3 : 4} />)}</div>
+      <small className="quiet" aria-live="polite">{tip === null ? 'Today' : shown.d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: {shown.min} focus minutes</small>
     </div>
   )
 }

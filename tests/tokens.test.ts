@@ -1,14 +1,18 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { parseClaudeText } from '../src/core/tokens/claude'
-import { parseCodexText, sniffProvider } from '../src/core/tokens/codex'
+import { parseCodexText } from '../src/core/tokens/codex'
 import { UsageCollector } from '../src/core/tokens/collector'
-import { costOf, DEFAULT_PRICES, indexPrices, normalizeModel } from '../src/core/tokens/pricing'
-import { budgetStep, groupBy, series, totals, unknownModels } from '../src/core/tokens/report'
+import { importLogs } from '../src/core/tokens/importer'
+import { cleanPrice, costOf, DEFAULT_PRICES, indexPrices, normalizeModel } from '../src/core/tokens/pricing'
+import { LogReader } from '../src/core/tokens/reader'
+import { budgetStart, budgetStep, filterBuckets, futureTokens, groupBy, rangeStart, series, totals, unknownModels, worth } from '../src/core/tokens/report'
+import type { UsageBucket, UsageRecord } from '../src/core/tokens/types'
 
-const home = new URL('./fixtures/home/', import.meta.url).pathname
+const home = fileURLToPath(new URL('./fixtures/home/', import.meta.url))
 const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]))
 const read = (f: string) => (f.endsWith('.zst') ? zstdDecompressSync(readFileSync(f)).toString() : readFileSync(f, 'utf8'))
 const prices = indexPrices(DEFAULT_PRICES)
@@ -74,8 +78,12 @@ describe('edge cases', () => {
   })
   it('recognises which tool wrote a file', () => {
     const files = walk(home)
-    expect(sniffProvider(read(files.find((f) => f.includes('.claude'))!))).toBe('claude')
-    expect(sniffProvider(read(files.find((f) => f.endsWith('.zst'))!))).toBe('codex')
+    const who = (text: string) => { const r = new LogReader('x'); r.push(text); r.end(); return r.provider }
+    expect(who(read(files.find((f) => f.includes('.claude'))!))).toBe('claude')
+    expect(who(read(files.find((f) => f.endsWith('.zst'))!))).toBe('codex')
+    // Spacing does not matter, and neither does a stray line at the top.
+    expect(who('not json\n{ "type" : "session_meta", "payload" : { "id" : "s" } }\n')).toBe('codex')
+    expect(who('{"hello":"world"}\n')).toBeNull()
   })
   it('fills quiet days with zeros and passes budget steps once', () => {
     const s = series([], 'day', 7, prices, new Date(2026, 11, 7))
@@ -83,5 +91,129 @@ describe('edge cases', () => {
     expect(s[6]!.key).toBe('2026-12-07')
     expect([10, 50, 79, 80, 140].map((c) => budgetStep(c, 100))).toEqual([0, 50, 50, 80, 100])
     expect(budgetStep(5, 0)).toBe(0)
+  })
+})
+
+const T0 = Date.UTC(2026, 11, 20, 12)
+const iso = (s: number) => new Date(T0 + s * 1000).toISOString()
+const jl = (...rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n'
+const meta = (id: string, s: number, from?: string) => ({ type: 'session_meta', timestamp: iso(s), payload: { id, cwd: '/p', ...(from && { forked_from_id: from }) } })
+const turn = { type: 'turn_context', timestamp: iso(0), payload: { model: 'gpt-6.2-sol', cwd: '/p' } }
+const usage = (n: number) => ({ input_tokens: n, cached_input_tokens: 0, output_tokens: 0, total_tokens: n })
+const rec = (id: string, n: number, s: number) => ({ type: 'token_usage_record', timestamp: iso(s), payload: { response_id: id, model: 'gpt-6.2-sol', usage: usage(n) } })
+const cnt = (n: number, total: number, s: number) => ({ type: 'event_msg', timestamp: iso(s), payload: { type: 'token_count', info: { last_token_usage: usage(n), total_token_usage: usage(total) } } })
+const sum = (...files: string[]) => { const c = new UsageCollector(); files.forEach((f, i) => c.addAll(parseCodexText(f, `f${i}`))); const t = totals(c.buckets(), prices); return [t.input, t.requests] }
+
+describe('Codex files that hold both kinds of usage row', () => {
+  it('counts a request once, whichever row came first', () => {
+    expect(sum(jl(meta('s', 0), turn, rec('r1', 100, 5), cnt(100, 100, 5.4)))).toEqual([100, 1])
+    expect(sum(jl(meta('s', 0), turn, cnt(100, 100, 5), rec('r1', 100, 5.4)))).toEqual([100, 1])
+  })
+  it('keeps a request only the older row recorded', () => {
+    expect(sum(jl(meta('s', 0), turn, cnt(40, 40, 5), rec('r1', 100, 9), cnt(100, 140, 9.3)))).toEqual([140, 2])
+    expect(sum(jl(meta('s', 0), turn, rec('r1', 100, 5), cnt(100, 100, 5.2), cnt(40, 140, 9)))).toEqual([140, 2])
+  })
+  it('keeps two requests of the same size apart', () => {
+    expect(sum(jl(meta('s', 0), turn, rec('r1', 100, 5), cnt(100, 100, 5.2), rec('r2', 100, 8), cnt(100, 200, 8.2)))).toEqual([200, 2])
+  })
+})
+
+describe('forked and copied sessions', () => {
+  const parent = jl(meta('a', 0), turn, cnt(100, 100, 5))
+  const fork = (id: string, extra: number, at: number) => jl(meta(id, at, 'a'), meta('a', at), turn, cnt(100, 100, at + 0.1), cnt(extra, 100 + extra, at + 60))
+  it('two forks of one parent keep their own work and share the rest', () => {
+    const all = [parent, fork('b', 25, 100), fork('c', 25, 200)]
+    expect(sum(...all)).toEqual([150, 3])
+    expect(sum(...all.reverse())).toEqual([150, 3])
+  })
+  it('still counts the shared part once when the parent file is gone', () => {
+    expect(sum(fork('b', 25, 100), fork('c', 25, 200))).toEqual([150, 3])
+  })
+  const reply = (id: string, req: string | undefined, input: number, output: number, s = 0) => JSON.stringify({ type: 'assistant', timestamp: iso(s), cwd: '/p', sessionId: 's', ...(req && { requestId: req }), message: { id, model: 'claude-opus-5-6', usage: { input_tokens: input, output_tokens: output } } })
+  const claude = (...rows: string[]) => { const c = new UsageCollector(); rows.forEach((r, i) => c.addAll(parseClaudeText(r, `f${i}`))); const t = totals(c.buckets(), prices); return [t.tokens, t.requests] }
+  it('a Claude reply copied without its request id is one reply', () => {
+    const [a, b] = [reply('m1', 'req1', 1000, 10), reply('m1', undefined, 1000, 10)]
+    expect(claude(a, b)).toEqual([1010, 1])
+    expect(claude(b, a)).toEqual([1010, 1])
+  })
+  it('two requests that happen to share a message id stay two', () => {
+    expect(claude(reply('m1', 'req1', 1000, 10), reply('m1', 'req2', 1000, 10))).toEqual([2020, 2])
+  })
+  it('puts a reply that crosses midnight on the day it began, whatever order files are read in', () => {
+    const night = new Date(2026, 11, 20, 23, 59, 58).getTime()
+    const r = (ts: number, output: number): UsageRecord => ({ key: 'k', ts, provider: 'claude', model: 'm', project: 'p', input: 10, output, cacheRead: 0, cacheWriteShort: 0, cacheWriteLong: 0, reasoning: 0, ctx: 0, fast: false })
+    for (const order of [[r(night, 1), r(night + 5000, 90)], [r(night + 5000, 90), r(night, 1)]]) {
+      const c = new UsageCollector(); c.addAll(order)
+      expect(c.buckets().map((b) => [b.day, b.output])).toEqual([['2026-12-20', 90]])
+    }
+  })
+})
+
+describe('money and dates', () => {
+  const bucket = (x: Partial<UsageBucket> = {}): UsageBucket => ({ day: '2026-12-29', provider: 'claude', model: 'claude-opus-5-6', project: 'p', ctx: 0, fast: false, input: 0, output: 0, cacheRead: 0, cacheWriteShort: 0, cacheWriteLong: 0, reasoning: 0, requests: 1, ...x })
+  const now = new Date(2026, 11, 29, 12)
+  it('leaves days that have not happened out, and says how much that was', () => {
+    const b = [bucket({ input: 5 }), bucket({ day: '2026-12-30', input: 7 })]
+    expect(totals(filterBuckets(b, rangeStart('all', now), '2026-12-29'), prices).input).toBe(5)
+    expect(futureTokens(b, '2026-12-29')).toBe(7)
+    for (const unit of ['day', 'week', 'month'] as const) expect(series(b, unit, 2, prices, now).at(-1)!.totals.input, unit).toBe(5)
+  })
+  it('budget weeks start on Monday and months on the first', () => {
+    expect(budgetStart('week', now)).toBe('2026-12-28')
+    expect(budgetStart('week', new Date(2027, 0, 3))).toBe('2026-12-28')
+    expect(budgetStart('month', now)).toBe('2026-12-01')
+  })
+  it('fifty ten cent requests use up a five dollar budget exactly', () => {
+    const t = totals(Array.from({ length: 50 }, (_, i) => bucket({ project: `p${i}`, input: 25_000 })), prices)
+    expect(t.cost).not.toBe(5)
+    expect(budgetStep(t.cost, 5)).toBe(100)
+    expect(budgetStep(4.9999, 5)).toBe(80)
+  })
+  it('tells nothing used, no price, partly priced and priced apart', () => {
+    const odd = bucket({ model: 'claude-nova-9', input: 10 })
+    expect(worth(totals([], prices))).toBe('none')
+    expect(worth(totals([odd], prices))).toBe('unknown')
+    expect(worth(totals([odd, bucket({ input: 10 })], prices))).toBe('partial')
+    expect(worth(totals([bucket({ input: 10 })], prices))).toBe('full')
+  })
+  it('only takes a price that is complete', () => {
+    const ok = { id: 'x-1', provider: 'claude', input: 1, output: 2, cacheRead: 0, cacheWriteShort: 1, cacheWriteLong: 1 }
+    expect(cleanPrice(ok)).toMatchObject({ id: 'x-1', output: 2 })
+    for (const x of [{ ...ok, output: undefined }, { ...ok, input: -1 }, { ...ok, input: NaN }, { ...ok, input: '1' }, { ...ok, id: ' ' }, { ...ok, provider: 'x' }, { ...ok, longOver: 100_000, long: {} }, { ...ok, long: { ...ok } }, { ...ok, fast: 0 }, null, 5]) expect(cleanPrice(x), JSON.stringify(x)).toBeNull()
+  })
+  it('prices Codex at the fast tier only when told to, and never where no fast price is listed', () => {
+    const fast = indexPrices(DEFAULT_PRICES, true)
+    const x = bucket({ provider: 'codex', model: 'gpt-6.2-sol', input: 1e6 })
+    expect([costOf(x, prices)!.total, costOf(x, fast)!.total]).toEqual([2, 4])
+    expect(costOf({ ...x, model: 'gpt-5.5' }, fast)!.total).toBe(12.5)
+    expect(costOf({ ...x, model: 'gpt-5.5', ctx: 2 }, fast)!.total).toBe(10)
+    expect(costOf(bucket({ input: 1e6 }), fast)!.total).toBe(4)
+  })
+})
+
+describe('adding log files by hand', () => {
+  const file = (name: string, data: string | Uint8Array) => new File([data as BlobPart], name)
+  const raw = (end: string) => { const f = walk(home).find((x) => x.endsWith(end))!; return file(f.split(/[\\/]/).at(-1)!, new Uint8Array(readFileSync(f))) }
+  it('gives the same totals as reading the folders, packed files included', async () => {
+    const files = walk(home).filter((f) => /\.(jsonl|zst)$/.test(f)).map((f) => file(f, new Uint8Array(readFileSync(f))))
+    const r = await importLogs(files)
+    expect(r.rejected).toEqual([])
+    expect(totals(r.buckets, prices).cost).toBeCloseTo(0.4168, 10)
+  })
+  it('names the files it could not use and keeps the good ones', async () => {
+    const r = await importLogs([raw('.jsonl'), file('notes.jsonl', '{"a":1}\n'), file('torn.jsonl.zst', new Uint8Array([40, 181, 47, 253, 1, 2, 3]))])
+    expect(r.files).toBe(1)
+    expect(r.replies).toBeGreaterThan(0)
+    expect(r.rejected.map((x) => x.name)).toEqual(['notes.jsonl', 'torn.jsonl.zst'])
+  })
+  it('stops at the size limit instead of unfolding forever', async () => {
+    const r = await importLogs([raw('.jsonl')], undefined, 50)
+    expect(r.rejected[0]!.why).toMatch(/more than/)
+    expect(r.replies).toBe(0)
+  })
+  it('counts rows that were cut off', async () => {
+    const good = jl(meta('s', 0), turn, rec('r1', 100, 5))
+    const r = await importLogs([file('x.jsonl', `${good}{"type":"token_usage_record","payload":{"usa`)])
+    expect([r.replies, r.broken]).toEqual([1, 1])
   })
 })

@@ -38,8 +38,13 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
       const md = take(new RegExp(`\\s(?:on\\s+|by\\s+)?(${MONTHS.join('|')})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?=\\s)`, 'i'))
       if (md) {
         const month = MONTHS.indexOf(md[1]!.toLowerCase().slice(0, 3))
-        day = new Date(md[3] ? +md[3] : now.getFullYear(), month, +md[2]!)
-        if (!md[3] && day < base) day.setFullYear(day.getFullYear() + 1)
+        // Without a year it is the next time that date comes round. February 30 never does.
+        const first = md[3] ? +md[3] : now.getFullYear()
+        for (let y = first; y <= (md[3] ? first : first + 8) && !day; y++) {
+          const d = new Date(y, month, +md[2]!)
+          if (d.getMonth() === month && (md[3] || d >= base)) day = d
+        }
+        if (!day) return null
       }
     }
   }
@@ -51,7 +56,7 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
     const ap = tm[3]?.toLowerCase()
     if (ap === 'pm' && h < 12) h += 12
     if (ap === 'am' && h === 12) h = 0
-    if (h > 23) return null
+    if (h > 23 || +(tm[2] || 0) > 59 || (ap && (+tm[1]! < 1 || +tm[1]! > 12))) return null
     at.setHours(h, +(tm[2] || 0), 0, 0)
     if (!day && at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1)
   } else at.setHours(9, 0, 0, 0)
@@ -60,7 +65,7 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
 
 export function parseCapture(input: string, now = new Date()): Capture | null {
   const s = input.trim()
-  let m = s.match(/^(?:timer|focus)\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hours?)?\s*(.*)$/i)
+  let m = s.match(/^(?:timer|focus)\s+(\d+(?:\.\d+)?)(?:\s*(minutes?|mins?|m|hours?|hrs?|h)(?=\s|$))?(?:\s+(.*))?$/i)
   if (m) {
     const minutes = parseFloat(m[1]!) * (m[2]?.toLowerCase().startsWith('h') ? 60 : 1)
     return minutes > 0 && minutes <= 1440 ? { kind: 'timer', minutes, label: m[3] || undefined } : null

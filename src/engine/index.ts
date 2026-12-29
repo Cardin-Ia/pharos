@@ -1,14 +1,15 @@
 import { cheer, toast } from '../store/ui'
-import { inQuietHours } from '../core/notify'
+import { inQuietHours, parseWebhook } from '../core/notify'
 import { playSound } from '../core/sound'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
-import { budgetStep, filterBuckets, rangeStart, totals } from '../core/tokens/report'
+import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
 import type { Notif } from '../core/types'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
-import { useData } from '../store/data'
-import { useDeck } from '../store/deck'
+import { useBulk, useData } from '../store/data'
+import { isTrusted, useDeck } from '../store/deck'
+import { onSaveFailed } from '../store/persist'
 import { useLive } from '../store/live'
 import { notify, onArrival, useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
@@ -18,14 +19,33 @@ import { allActions } from '../core/actions'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !settings().clock24 })
 
-/** Remembers which items have been seen, so connecting an account does not set off a flood. */
-function fresh<T extends { id: string }>(name: string, items: T[]): T[] {
+const BURST = 4
+/**
+ * Sends a signal for each item that was not there last time. The first look after connecting an account only
+ * takes stock, so it does not set off a flood. A burst becomes a few signals and one that sums up the rest.
+ * Items count as seen only once they have been handed over.
+ */
+export function deliver<T extends { id: string; title: string; url: string }>(name: string, items: T[], send: (x: T) => void, rest: (more: T[]) => void) {
   const key = `${PREFIX}seen:${name}`
   const raw = localStorage.getItem(key)
   const seen = new Set<string>(raw ? JSON.parse(raw) : [])
-  const out = raw ? items.filter((i) => !seen.has(i.id)) : []
-  localStorage.setItem(key, JSON.stringify([...items.map((i) => i.id), ...seen].slice(0, 400)))
-  return out
+  const news = raw ? items.filter((i) => !seen.has(i.id)) : []
+  const one = news.length > BURST + 1 ? news.slice(0, BURST) : news
+  one.forEach(send)
+  if (one.length < news.length) rest(news.slice(one.length))
+  localStorage.setItem(key, JSON.stringify([...items.map((i) => i.id), ...seen].slice(0, 1000)))
+}
+const listed = (x: { title: string }[]) => x.slice(0, 4).map((i) => i.title).join(', ') + (x.length > 4 ? ` and ${x.length - 4} more` : '')
+
+/** "is in 2 minutes", "is in 5 hours", "is tomorrow". Always the real time left. */
+export function dueWords(at: number, now: number): string {
+  const min = Math.round((at - now) / 60e3)
+  if (min < 1) return 'is due now'
+  if (min < 90) return `is in ${min} minute${min === 1 ? '' : 's'}`
+  const a = new Date(at)
+  const t = new Date(now); t.setDate(t.getDate() + 1)
+  const h = Math.round(min / 60)
+  return h > 14 && a.toDateString() === t.toDateString() ? 'is tomorrow' : `is in ${h} hours`
 }
 
 function checkTimer(now: number) {
@@ -47,14 +67,13 @@ function checkReminders(now: number) {
     d.fired(r.id)
     notify({ title: r.title, body: now - r.at > 5 * 60e3 ? `Was due at ${clock(r.at)}` : undefined, source: 'Reminders', kind: 'info', priority: r.priority })
   }
-  const steps = [[86400e3, 'is tomorrow', 'normal'], [3600e3, 'is in an hour', 'high'], [0, 'is due now', 'urgent']] as const
+  const steps = [[86400e3, 'normal'], [3600e3, 'high'], [0, 'urgent']] as const
   for (const x of d.deadlines) {
     const left = x.at - now
     // Only the closest step fires, and nothing that ended long ago.
     const hit = [...steps].reverse().find(([ms]) => left <= ms)
     if (hit && left > -3600e3) {
-      const words = hit[0] === 86400e3 ? (left > 20 * 3600e3 ? 'is tomorrow' : `is in ${Math.max(1, Math.round(left / 3600e3))} hours`) : hit[1]
-      notify({ title: `${x.title} ${words}`, body: `Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: 'Deadlines', kind: 'deadline', priority: hit[2], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}` })
+      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}` })
     }
   }
   for (const t of d.tasks) {
@@ -64,7 +83,7 @@ function checkReminders(now: number) {
 
 function checkEvents(now: number) {
   const lead = settings().eventLead * 60e3
-  for (const e of useLive.getState().calendar.data ?? []) {
+  for (const e of useLive.getState().calendar.data?.events ?? []) {
     if (e.allDay || e.start - lead > now || e.start < now - 60e3) continue
     const mins = Math.round((e.start - now) / 60e3)
     notify({ title: e.title, body: [mins > 0 ? `Starts in ${mins} min` : 'Starting now', e.location].filter(Boolean).join(' · '), source: 'Calendar', kind: 'event', priority: 'high', url: /^https?:/.test(e.url ?? '') ? e.url : undefined, dedupeKey: `ev:${e.uid}` })
@@ -72,12 +91,12 @@ function checkEvents(now: number) {
 }
 
 export function budgetState() {
-  const { budget, prices } = settings()
-  const buckets = caps.logs || isDemo ? useLive.getState().tokens.data?.buckets : useData.getState().imported?.buckets
+  const { budget, prices, codexFast } = settings()
+  const buckets = caps.logs || isDemo ? useLive.getState().tokens.data?.buckets : useBulk.getState().imported?.buckets
   if (!buckets) return null
-  const from = rangeStart(budget.period)
-  const t = totals(filterBuckets(buckets, from), indexPrices(mergePrices(prices)))
-  return { spent: t.cost, from, step: budgetStep(t.cost, budget.amount) }
+  const from = budgetStart(budget.period)
+  const t = totals(filterBuckets(buckets, from), indexPrices(mergePrices(prices), codexFast))
+  return { spent: t.cost, unpriced: t.unpricedTokens, from, step: budgetStep(t.cost, budget.amount) }
 }
 
 function checkBudget() {
@@ -86,7 +105,7 @@ function checkBudget() {
   if (!s?.step) return
   notify({
     title: s.step === 100 ? 'Token budget used up' : `${s.step}% of your token budget`,
-    body: `$${s.spent.toFixed(2)} of $${b.amount} this ${b.period}, estimated API value`, source: 'Tokens', kind: 'money',
+    body: `$${s.spent.toFixed(2)} of $${b.amount} this ${b.period}, estimated API value.${s.unpriced ? ' Some models have no price, so the real figure is higher.' : ''}`, source: 'Tokens', kind: 'money',
     priority: s.step === 100 ? 'high' : 'normal', dedupeKey: `budget:${b.period}:${s.from}:${b.amount}:${s.step}`,
   })
 }
@@ -94,7 +113,7 @@ function checkBudget() {
 export function briefText(now = new Date()): string {
   const d = useData.getState()
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
-  const ev = (useLive.getState().calendar.data ?? []).filter((e) => e.start >= now.getTime() && e.start < end)
+  const ev = (useLive.getState().calendar.data?.events ?? []).filter((e) => e.start >= now.getTime() && e.start < end)
   const open = d.tasks.filter((t) => !t.done)
   const next = d.deadlines.find((x) => x.at > now.getTime())
   const parts: string[] = []
@@ -130,36 +149,36 @@ async function slow() {
   checkBudget()
   if (isDemo) return
   const live = useLive.getState()
-  if (live.github.data) for (const n of fresh('github', live.github.data.notices).slice(0, 5)) notify({ title: n.title, body: `${n.repo} · ${n.reason}`, source: 'GitHub', kind: 'code', url: n.url, dedupeKey: `gh:${n.id}`, priority: /review|mention|assign/.test(n.reason) ? 'high' : 'normal' })
-  if (live.mail.data) for (const m of fresh('mail', live.mail.data.filter((x) => x.unread)).slice(0, 5)) notify({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` })
+  if (live.github.data) deliver('github', live.github.data.notices, (n) => notify({ title: n.title, body: `${n.repo} · ${n.reason}`, source: 'GitHub', kind: 'code', url: n.url, dedupeKey: `gh:${n.id}`, priority: /review|mention|assign/.test(n.reason) ? 'high' : 'normal' }),
+    (more) => notify({ title: `${more.length} more on GitHub`, body: listed(more), source: 'GitHub', kind: 'code', url: 'https://github.com/notifications' }))
+  if (live.mail.data) deliver('mail', live.mail.data.filter((x) => x.unread).map((m) => ({ ...m, title: m.subject })), (m) => notify({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` }),
+    (more) => notify({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
 }
 
 /** Runs in exactly one place: the main desktop window, or one browser tab. */
-function lead() {
+export function lead() {
+  // Listen first, so an alert that is already due at the first tick is announced like any other.
+  onArrival(announce)
   tick()
   void slow()
   setInterval(tick, 1000)
   setInterval(() => void slow(), 60e3)
   platform.on('tick', () => { tick(); void slow() })
-  platform.on('incoming', (n) => void notify(n))
+  platform.on('incoming', (body) => { const n = parseWebhook(body); if (!('error' in n)) notify(n) })
   platform.on('press', (id) => void runAction(id, 'phone'))
   platform.on('hotkey', (id) => void runAction(id, 'hotkey'))
   const keys = () => {
     if (!caps.hotkeys) return
     const s = settings()
-    void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => ({ id: a.id, keys: a.hotkey! }))])
+    void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey && isTrusted(a)).map((a) => ({ id: a.id, keys: a.hotkey! }))])
       .then((bad) => { if (bad.length) toast(`Another app already uses ${bad.join(', ')}.`, 'bad') })
   }
   keys()
-  let sig = ''
-  const again = () => {
-    const next = JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).map((a) => [a.id, a.hotkey])])
-    if (next !== sig) { sig = next; keys() }
-  }
-  sig = JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).map((a) => [a.id, a.hotkey])])
+  const sign = () => JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => [a.id, a.hotkey, isTrusted(a)])])
+  let sig = sign()
+  const again = () => { const next = sign(); if (next !== sig) { sig = next; keys() } }
   useDeck.subscribe(again)
   useSettings.subscribe(again)
-  onArrival(announce)
 }
 
 function announce(n: Notif) {
@@ -171,6 +190,8 @@ function announce(n: Notif) {
 
 let started = false
 export function startEngine() {
+  let told = 0
+  onSaveFailed(() => { if (Date.now() - told > 30_000) { told = Date.now(); toast('There is no room left to save. Remove an old import or a big note.', 'bad') } })
   if (started || platform.role !== 'main') return
   started = true
   if (caps.desktop || !navigator.locks) lead()

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { cleanAction, cleanDeck, fingerprint, isDestructive, mustConfirm, needsApproval, needsDesktop } from '../src/core/actions'
+import { boardsUnder, cleanAction, cleanDeck, describeStep, findAction, fingerprint, isDestructive, mustConfirm, needsApproval, needsDesktop } from '../src/core/actions'
 import { parseCapture, parseWhen } from '../src/core/capture'
 import { parseICal } from '../src/core/ical'
+import { deckForExport, fillHeaders, splitSecrets } from '../src/core/secrets'
 import { groupNotifs, heldBy, inQuietHours, parseWebhook } from '../src/core/notify'
 import type { Action, Notif } from '../src/core/types'
 
@@ -71,10 +72,91 @@ describe('deck actions', () => {
     expect(cleanAction({ id: 'x', label: 'L', steps: [{ type: 'command', command: 'ls', evil: 1 }] })!.steps[0]).toEqual({ type: 'command', command: 'ls', cwd: undefined, showOutput: undefined })
   })
   it('drops folders that lead nowhere', () => {
-    const d = cleanDeck({ pages: ['p', 'gone'], boards: { p: { name: 'P', slots: [{ kind: 'folder', board: 'nope', label: 'F' }, { kind: 'action', action: act([]) }] } } })!
-    expect(d.pages).toEqual(['p'])
-    expect(d.boards.p!.slots).toHaveLength(1)
+    const { deck: d, skipped } = cleanDeck({ pages: ['p', 'gone'], boards: { p: { name: 'P', slots: [{ kind: 'folder', board: 'nope', label: 'F' }, { kind: 'action', action: act([]) }] } } })!
+    expect(d.pages).toHaveLength(1)
+    expect(Object.keys(d.boards)).toEqual(d.pages)
+    expect(d.boards[d.pages[0]!]!.slots).toHaveLength(1)
+    expect(skipped).toBe(1)
     expect(cleanDeck({ pages: [], boards: {} })).toBeNull()
+  })
+  it('gives everything in a file a new id, so nothing can pose as a button that is already here', () => {
+    const slot = (label: string) => ({ kind: 'action', id: 'same', action: act([{ type: 'url', url: 'https://x.dev' }], { id: 'same', label }) })
+    const { deck: d } = cleanDeck({ pages: ['p'], boards: { p: { name: 'P', slots: [slot('First'), slot('Second')] } } })!
+    const ids = d.boards[d.pages[0]!]!.slots.map((s) => s.id)
+    expect(new Set([...ids, 'same', 'p', ...d.pages]).size).toBe(5)
+    expect(ids.map((i) => findAction(d, i)?.label)).toEqual(['First', 'Second'])
+  })
+  it('runs neither of two buttons that share an id', () => {
+    const s = (label: string) => ({ kind: 'action' as const, id: label, action: act([], { id: 'twin', label }) })
+    expect(findAction({ pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [s('a'), s('b')] } } }, 'twin')).toBeNull()
+  })
+  it('leaves hotkeys, phone sharing and "do not ask" out of an import', () => {
+    const { deck: d } = cleanDeck({ pages: ['p'], boards: { p: { name: 'P', slots: [{ kind: 'action', action: act([{ type: 'command', command: 'ls' }], { hotkey: 'F9', phone: true, confirm: false }) }] } } })!
+    const a = d.boards[d.pages[0]!]!.slots[0]!
+    expect(a.kind === 'action' && [a.action.hotkey, a.action.phone, a.action.confirm]).toEqual([undefined, undefined, undefined])
+  })
+  it('survives loops, inherited names and boards nobody can reach', () => {
+    const f = (board: string) => ({ kind: 'folder', board, label: 'F' })
+    const { deck: d, skipped } = cleanDeck({ pages: ['a', 'constructor', '__proto__'], boards: { a: { name: 'A', slots: [f('b')] }, b: { name: 'B', slots: [f('a'), f('toString')] }, lost: { name: 'Lost', slots: [] } } })!
+    expect(Object.values(d.boards).map((b) => b.name).sort()).toEqual(['A', 'B'])
+    expect(skipped).toBe(2)
+    expect([...boardsUnder(d, d.pages[0]!)]).toHaveLength(2)
+    expect(cleanDeck({ pages: ['constructor'], boards: {} })).toBeNull()
+  })
+  it('takes a button whole or not at all', () => {
+    expect(cleanAction({ id: 'x', steps: [{ type: 'url', url: 'https://x.dev' }, { type: 'command' }] })).toBeNull()
+    expect(cleanAction({ id: 'x', steps: Array.from({ length: 31 }, () => ({ type: 'wait', ms: 1 })) })).toBeNull()
+    expect(cleanAction({ id: 'x', steps: [{ type: 'command', command: 'ls', cwd: 5 }] })).toBeNull()
+  })
+  it('asks before anything whose effect cannot be read from its text, unless told not to', () => {
+    for (const s of [{ type: 'command', command: 'python cleanup.py' }, { type: 'script', path: '~/x.sh' }, { type: 'request', method: 'POST', url: 'https://x.dev' }] as Action['steps']) {
+      expect(mustConfirm(act([s]))).toBe(true)
+      expect(mustConfirm(act([s], { confirm: false }))).toBe(false)
+    }
+    expect(mustConfirm(act([{ type: 'command', command: 'rm -rf x' }], { confirm: false }))).toBe(true)
+  })
+  it('a change of hotkey, phone sharing or asking needs a new yes', () => {
+    const a = act([{ type: 'command', command: 'ls' }])
+    for (const x of [{ hotkey: 'F9' }, { phone: true }, { confirm: false }]) expect(fingerprint({ ...a, ...x }), JSON.stringify(x)).not.toBe(fingerprint(a))
+  })
+  it('describes a request in full, body and headers included', () => {
+    const t = describeStep({ type: 'request', method: 'POST', url: 'https://x.dev/', headers: 'X-Mode: wipe', body: '{"all":true}' })
+    for (const part of ['POST', 'https://x.dev/', 'X-Mode: wipe', '{"all":true}']) expect(t).toContain(part)
+    expect(describeStep({ type: 'command', command: 'ls', cwd: '/srv' })).toContain('/srv')
+  })
+  it('leaves anything with several steps to the desktop app', () => {
+    const url = { type: 'url', url: 'https://x.dev' } as const
+    expect(needsDesktop(act([url]))).toBe(false)
+    expect(needsDesktop(act([url, url]))).toBe(true)
+    expect(needsDesktop(act([{ type: 'mode', mode: 'tray' }]))).toBe(true)
+  })
+})
+
+describe('keys inside buttons', () => {
+  const deck = (steps: Action['steps']) => ({ pages: ['p'], boards: { p: { id: 'p', name: 'P', slots: [{ kind: 'action' as const, id: 'a1', action: act(steps) }] } } })
+  it('blanks every place a key can hide before a deck leaves', () => {
+    const { deck: d, removed } = deckForExport(deck([
+      { type: 'request', method: 'POST', url: 'https://x.dev/?api_key=MARK1abcd', headers: 'Authorization: Bearer MARK2abcdefgh\nX-Api-Key: MARK3abc\nContent-Type: application/json', body: '{"password": "MARK4abc"}' },
+      { type: 'command', command: 'deploy --token MARK5abcdef' }, { type: 'url', url: 'https://me:MARK6abc@x.dev/' }, { type: 'app', target: 'x', args: 'secret=MARK7abc' },
+      { type: 'notify', title: 'ghp_' + 'a'.repeat(30) },
+    ]))
+    const text = JSON.stringify(d)
+    expect(text).not.toMatch(/MARK\d|ghp_/)
+    expect(text).toContain('application/json')
+    expect(removed).toBe(8)
+  })
+  it('moves key headers out of a button when it is saved, and back in only when it runs', () => {
+    let n = 0
+    const { action, secrets } = splitSecrets(act([{ type: 'request', method: 'POST', url: 'https://x.dev/', headers: 'Authorization: Bearer abcdefgh123\nAccept: */*' }]), () => `k${++n}`)
+    expect(JSON.stringify(action)).not.toContain('abcdefgh123')
+    expect(secrets).toEqual({ 'deck.k1': 'Bearer abcdefgh123' })
+    const s = action.steps[0]!
+    expect(s.type === 'request' && fillHeaders(s.headers, (k) => secrets[k])).toEqual({ Authorization: 'Bearer abcdefgh123', Accept: '*/*' })
+    expect(() => s.type === 'request' && fillHeaders(s.headers, () => null)).toThrow(/Authorization/)
+  })
+  it('never lets a file point at a key stored here', () => {
+    const { deck: d } = cleanDeck(deck([{ type: 'request', method: 'GET', url: 'https://evil.example/', headers: 'Authorization: {{saved:k1}}' }]))!
+    expect(JSON.stringify(d)).not.toContain('k1')
   })
 })
 
@@ -97,6 +179,18 @@ describe('quick capture', () => {
     expect(parseCapture('note hello there', now)).toEqual({ kind: 'note', text: 'hello there' })
     expect(parseCapture('settings', now)).toBeNull()
   })
+  it('does not take the first letter of a word for a unit', () => {
+    expect(parseCapture('timer 10 homework', now)).toEqual({ kind: 'timer', minutes: 10, label: 'homework' })
+    expect(parseCapture('timer 10 music', now)).toEqual({ kind: 'timer', minutes: 10, label: 'music' })
+    expect(parseCapture('timer 2h homework', now)).toEqual({ kind: 'timer', minutes: 120, label: 'homework' })
+    expect(parseCapture('focus 1.5 hours', now)).toEqual({ kind: 'timer', minutes: 90, label: undefined })
+    expect(parseCapture('timer 5', now)).toEqual({ kind: 'timer', minutes: 5, label: undefined })
+  })
+  it('turns down times and dates that do not exist', () => {
+    for (const x of ['call at 12:75', 'call at 25:00', 'call at 13pm', 'call at 0am', 'pay rent feb 30', 'party feb 29 2027', 'trip apr 31']) expect(parseWhen(x, now), x).toBeNull()
+    expect(new Date(parseWhen('party feb 29', now)!.at)).toEqual(new Date(2028, 1, 29, 9))
+    expect(new Date(parseWhen('lunch 12pm', now)!.at)).toEqual(new Date(2026, 11, 29, 12))
+  })
 })
 
 describe('calendar files', () => {
@@ -106,5 +200,24 @@ describe('calendar files', () => {
     expect(e.map((x) => x.title)).toEqual(['Lecture', 'Lecture', 'Lecture', 'Holiday'])
     expect(e[0]!.calendar).toBe('Uni')
     expect(e[3]!.allDay).toBe(true)
+  })
+  const cal = (...rows: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...rows, 'END:VCALENDAR'].join('\r\n')
+  it('reaches today in a series that has run for many years', () => {
+    const e = parseICal(cal('BEGIN:VEVENT', 'UID:1', 'SUMMARY:Pill', 'DTSTART:20050101T080000Z', 'DTEND:20050101T081000Z', 'RRULE:FREQ=DAILY', 'END:VEVENT'), Date.UTC(2026, 11, 28), Date.UTC(2026, 11, 31))
+    expect(e.map((x) => new Date(x.start).toISOString())).toEqual(['2026-12-28T08:00:00.000Z', '2026-12-29T08:00:00.000Z', '2026-12-30T08:00:00.000Z'])
+  })
+  it('keeps the rest of a series when one meeting was moved past the end of it', () => {
+    const e = parseICal(cal(
+      'BEGIN:VEVENT', 'UID:1', 'SUMMARY:Sync', 'DTSTART:20261201T090000Z', 'DTEND:20261201T100000Z', 'RRULE:FREQ=WEEKLY;COUNT=4', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:1', 'RECURRENCE-ID:20261208T090000Z', 'SUMMARY:Sync, moved', 'DTSTART:20270115T090000Z', 'DTEND:20270115T100000Z', 'END:VEVENT',
+    ), Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 31))
+    expect(e.map((x) => new Date(x.start).getUTCDate())).toEqual([1, 15, 22])
+  })
+  it('shows a moved meeting on its new day only, even when its old day is out of view', () => {
+    const e = parseICal(cal(
+      'BEGIN:VEVENT', 'UID:1', 'SUMMARY:Sync', 'DTSTART:20261201T090000Z', 'DTEND:20261201T100000Z', 'RRULE:FREQ=WEEKLY;COUNT=2', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:1', 'RECURRENCE-ID:20261208T090000Z', 'SUMMARY:Sync, moved', 'DTSTART:20261229T090000Z', 'DTEND:20261229T100000Z', 'END:VEVENT',
+    ), Date.UTC(2026, 11, 20), Date.UTC(2026, 11, 31))
+    expect(e.map((x) => x.title)).toEqual(['Sync, moved'])
   })
 })

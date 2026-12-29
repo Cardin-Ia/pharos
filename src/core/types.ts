@@ -16,7 +16,7 @@ export interface Notif {
   dismissedAt?: number
   /** Only http(s) links, only ever opened by a click. */
   url?: string
-  /** Same key twice means the second one is ignored. */
+  /** The same key goes out once. */
   dedupeKey?: string
   /** Set when quiet hours or do not disturb held back the animation. */
   held?: 'dnd' | 'quiet'

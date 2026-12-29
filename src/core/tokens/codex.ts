@@ -18,22 +18,31 @@ const minus = (a: CodexUsage, b: CodexUsage): CodexUsage => ({
   output_tokens: Math.max(0, num(a.output_tokens) - num(b.output_tokens)),
   reasoning_output_tokens: Math.max(0, num(a.reasoning_output_tokens) - num(b.reasoning_output_tokens)),
 })
+const usageSig = (u: CodexUsage) => [u.input_tokens, u.cached_input_tokens, u.output_tokens].map(num).join('/')
+
+/** A fork writes its parent's rows out again in one burst as it starts. Nothing real comes back this fast. */
+const COPY_BURST = 2000
 
 /**
- * Codex rollouts. Two generations of usage rows exist:
+ * Codex rollouts. Two kinds of usage rows exist, and one file can hold both:
  *  - `token_usage_record`: one per response, with a response id. Preferred.
  *  - `event_msg` / `token_count`: older. Repeats itself, and carries both the last request and a running total.
- * Once a file has a usable `token_usage_record`, later `token_count` rows describe the same work and are skipped.
+ * When both describe the same request they carry the same usage, in either order, so they are paired up and
+ * the count is dropped. A count with no partner is a request only the old row recorded, and is kept.
  * OpenAI counts cached tokens inside `input_tokens`, so they are subtracted here.
  */
 export class CodexParser {
   private session = ''
-  private origin = ''
+  private started = 0
+  private lineage: string[] = []
   private project = 'unknown'
   private model = ''
-  private useRecords = false
   private prevTotal: CodexUsage | null = null
   private prevInfo = ''
+  /** Response records whose count row has not turned up yet. */
+  private unpaired = new Map<string, number>()
+  /** Count rows held back in case their response record is still to come. */
+  private held: { sig: string; r: UsageRecord }[] = []
 
   constructor(private file: string) {}
 
@@ -49,12 +58,14 @@ export class CodexParser {
     if (!p || typeof p !== 'object') return []
 
     if (row.type === 'session_meta') {
-      // Forked files repeat the parent's meta after their own; the first one is this file's.
+      const id = String(p.id ?? p.session_id ?? this.file)
+      // Forked files repeat their ancestors' meta after their own; the first one is this file's.
       if (!this.session) {
-        this.session = String(p.id ?? p.session_id ?? this.file)
-        this.origin = String(p.forked_from_id ?? this.session)
+        this.session = id
+        this.started = Date.parse(row.timestamp ?? p.timestamp ?? '') || 0
+        if (typeof p.forked_from_id === 'string') this.lineage.push(p.forked_from_id)
         if (typeof p.cwd === 'string') this.project = p.cwd
-      }
+      } else if (id !== this.session && !this.lineage.includes(id)) this.lineage.push(id)
       return []
     }
     if (row.type === 'turn_context') {
@@ -69,7 +80,10 @@ export class CodexParser {
     if (row.type === 'token_usage_record') {
       const u = p.usage as CodexUsage | undefined
       if (!u || num(u.input_tokens) + num(u.output_tokens) === 0) return []
-      this.useRecords = true
+      const sig = usageSig(u)
+      const twin = this.held.findIndex((h) => h.sig === sig)
+      if (twin >= 0) this.held.splice(twin, 1)
+      else this.unpaired.set(sig, (this.unpaired.get(sig) ?? 0) + 1)
       const key = typeof p.response_id === 'string' && p.response_id ? `codex:r:${p.response_id}` : `codex:${this.file}:${n}`
       return [this.record(u, key, ts, typeof p.model === 'string' ? p.model : this.model)]
     }
@@ -86,15 +100,27 @@ export class CodexParser {
       const before = this.prevTotal
       this.prevInfo = same
       if (total) this.prevTotal = total
-      if (repeat || this.useRecords) return []
+      if (repeat) return []
       const u = last ?? (total ? (before ? minus(total, before) : total) : undefined)
       if (!u || num(u.input_tokens) + num(u.output_tokens) === 0) return []
-      const key = total
-        ? `codex:c:${this.origin}:${num(total.total_tokens)}:${num(total.input_tokens)}:${num(total.cached_input_tokens)}:${num(total.output_tokens)}`
-        : `codex:${this.file}:${n}`
-      return [this.record(u, key, ts, typeof info.model === 'string' ? info.model : this.model)]
+      const sig = usageSig(u)
+      const waiting = this.unpaired.get(sig) ?? 0
+      if (waiting) {
+        if (waiting > 1) this.unpaired.set(sig, waiting - 1)
+        else this.unpaired.delete(sig)
+        return []
+      }
+      const place = total ? `${num(total.total_tokens)}:${num(total.input_tokens)}:${num(total.cached_input_tokens)}:${num(total.output_tokens)}` : ''
+      const r = this.record(u, place ? `codex:c:${this.session}:${place}` : `codex:${this.file}:${n}`, ts, typeof info.model === 'string' ? info.model : this.model)
+      if (place && this.lineage.length && ts < this.started + COPY_BURST) r.copied = { session: this.session, lineage: [...this.lineage], sig: place }
+      this.held.push({ sig, r })
     }
     return []
+  }
+
+  /** Call once after the last line: count rows that never found a partner are real requests. */
+  end(): UsageRecord[] {
+    return this.held.splice(0).map((h) => h.r)
   }
 
   private record(u: CodexUsage, key: string, ts: number, model: string): UsageRecord {
@@ -120,14 +146,5 @@ export function parseCodexText(text: string, file: string): UsageRecord[] {
   const out: UsageRecord[] = []
   let n = 0
   for (const line of text.split('\n')) out.push(...p.line(line, n++))
-  return out
-}
-
-/** Tells the two log families apart by their content, for files picked by hand. */
-export function sniffProvider(text: string): 'claude' | 'codex' | null {
-  for (const line of text.split('\n', 40)) {
-    if (/"type":\s*"(session_meta|turn_context)"/.test(line)) return 'codex'
-    if (/"sessionId"/.test(line) && /"(uuid|parentUuid)"/.test(line)) return 'claude'
-  }
-  return null
+  return [...out, ...p.end()]
 }

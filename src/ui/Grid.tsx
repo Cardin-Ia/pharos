@@ -1,12 +1,13 @@
 import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, Plus, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Responsive, useContainerWidth, verticalCompactor, type Layout } from 'react-grid-layout'
+import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Layout } from 'react-grid-layout'
 import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { ui, useUi } from '../store/ui'
 import { WIDGETS } from '../widgets'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
+import { useCalm } from './calm'
 import { Icon } from './Icon'
 
 /** Moves the lamp glow on every card toward the pointer, once per frame. */
@@ -47,10 +48,11 @@ export function Dashboard() {
   const editing = useUi((s) => s.editing)
   const tilt = useSettings((s) => s.tilt)
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true })
-  const [bp, setBp] = useState<Bp>('lg')
+  const bp: Bp = getBreakpointFromWidth(BREAKPOINTS, width)
+  const calm = useCalm()
   const [stackOn, setStackOn] = useState<string | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
-  useLamp(wrap, tilt && !editing)
+  useLamp(wrap, tilt && !editing && !calm)
   const save = useCallback((_l: Layout, all: Partial<Record<string, Layout>>) => {
     if (!useUi.getState().editing) return
     const out: Record<string, any> = {}
@@ -67,7 +69,7 @@ export function Dashboard() {
                 <Responsive
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={verticalCompactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
-                  onBreakpointChange={(b) => setBp(b as Bp)} onLayoutChange={save}>
+                  onLayoutChange={save}>
                   {page.items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target')}><Card item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={page.items} /></div>)}
                 </Responsive>
               ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>This page has no widgets yet.</Empty></div>}

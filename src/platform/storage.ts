@@ -10,6 +10,7 @@ export function setDemo(on: boolean) {
   else {
     localStorage.removeItem(FLAG)
     for (const k of Object.keys(localStorage)) if (k.startsWith('pharos-demo:')) localStorage.removeItem(k)
+    globalThis.indexedDB?.deleteDatabase('pharos-demo:media')
   }
   location.reload()
 }

@@ -71,6 +71,7 @@ export function SignalCenter() {
   const { list, dismiss, restore, clearHistory, read } = useNotifs()
   const { dnd, quiet } = useSettings()
   const [tab, setTab] = useState<'now' | 'later' | 'history'>('now')
+  const [show, setShow] = useState(60)
   const now = useNow(30e3)
   const close = () => { read(list.filter((n) => !n.read).map((n) => n.id)); ui({ sheet: 'none' }) }
   if (!open) return null
@@ -87,7 +88,7 @@ export function SignalCenter() {
       {(dnd || quiet.enabled) && <p className="fine">{dnd ? 'Do not disturb is on. New signals land here without a sound.' : `Quiet hours run ${hm(quiet.from)} to ${hm(quiet.to)}.`}</p>}
       {tab === 'now' && <><SignalList />{active.length > 1 && <Button small onClick={() => dismiss(active.map((n) => n.id))}>Clear all</Button>}</>}
       {tab === 'later' && (later.length ? <ul className="plain">{later.map((n) => <li key={n.id}><span><b>{n.title}</b><small>Back {new Date(n.snoozedUntil!).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</small></span><Button small onClick={() => useNotifs.getState().snooze(n.id, 0)}>Bring back</Button></li>)}</ul> : <Empty title="Nothing snoozed" />)}
-      {tab === 'history' && (past.length ? <><ul className="plain">{past.slice(0, 120).map((n) => <li key={n.id}><span><b>{n.title}</b><small>{n.source} · {ago(n.ts, now)}</small></span><IconButton label={`Bring back ${n.title}`} onClick={() => restore(n.id)}><RotateCcw size={14} /></IconButton></li>)}</ul><Button small onClick={clearHistory}>Forget history</Button></> : <Empty title="No history yet">Dismissed signals are kept here, up to 400.</Empty>)}
+      {tab === 'history' && (past.length ? <><ul className="plain">{past.slice(0, show).map((n) => <li key={n.id}><span><b>{n.title}</b><small>{n.source} · {ago(n.ts, now)}</small></span><IconButton label={`Bring back ${n.title}`} onClick={() => restore(n.id)}><RotateCcw size={14} /></IconButton></li>)}</ul><span className="btn-line">{past.length > show && <Button small onClick={() => setShow(show + 100)}>Show more ({past.length - show})</Button>}<Button small onClick={clearHistory}>Forget history</Button></span></> : <Empty title="No history yet">Dismissed signals are kept here. Pharos holds the last 400 signals in all.</Empty>)}
     </Dialog>
   )
 }

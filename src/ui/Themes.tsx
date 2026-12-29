@@ -6,7 +6,7 @@ import { uid } from '../store/persist'
 import { findTheme, FONTS, THEMES, type BackgroundId, type Theme } from '../theme/themes'
 import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
-import { Button, cx, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
+import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
 
 const BGS: { id: BackgroundId; name: string; kind: '3D scene' | 'Shader' | 'Still' | 'Yours' }[] = [
   { id: 'lighthouse', name: 'Lighthouse', kind: '3D scene' }, { id: 'lens', name: 'Great lens', kind: '3D scene' },
@@ -33,7 +33,7 @@ export function ThemeSheet() {
 function Pick({ edit }: { edit: () => void }) {
   const { theme, customThemes, set, removeTheme } = useSettings()
   return (
-    <div className="theme-grid" role="radiogroup" aria-label="Theme">
+    <Radios className="theme-grid" label="Theme">
       {[...THEMES, ...customThemes].map((t) => (
         <div key={t.id} className="theme-wrap">
           <button type="button" role="radio" aria-checked={theme === t.id} className="theme-card" onClick={() => set({ theme: t.id, background: null })} style={{
@@ -48,7 +48,7 @@ function Pick({ edit }: { edit: () => void }) {
           {t.custom && theme === t.id && <span className="btn-line"><Button small onClick={edit}><Pencil size={13} /> Edit</Button><IconButton label={`Delete ${t.name}`} onClick={() => removeTheme(t.id)}><Trash2 size={14} /></IconButton></span>}
         </div>
       ))}
-    </div>
+    </Radios>
   )
 }
 
@@ -92,7 +92,7 @@ function Backdrop() {
   }
   return (
     <>
-      <div className="bg-grid" role="radiogroup" aria-label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{b.kind}</small></button>)}</div>
+      <Radios manual className="bg-grid" label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{b.kind}</small></button>)}</Radios>
       {s.background && <Button small onClick={() => s.set({ background: null })}>Use the theme's own</Button>}
       <Row title="Dim it"><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
       {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={s.gradient.from} onChange={(e) => s.set({ background: 'gradient', gradient: { ...s.gradient, from: e.target.value } })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={s.gradient.to} onChange={(e) => s.set({ background: 'gradient', gradient: { ...s.gradient, to: e.target.value } })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={s.gradient.angle} set={(angle) => s.set({ background: 'gradient', gradient: { ...s.gradient, angle } })} /></Row></>}
@@ -106,7 +106,7 @@ function BuddyPick() {
   return (
     <>
       <Row title="Buddy" hint="Brings your signals in person. Drag it anywhere along the bottom."><Switch label="Buddy" on={buddy.on} set={(on) => put({ on })} /></Row>
-      <div className="buddy-grid" role="radiogroup" aria-label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><i style={{ background: b.color }} /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</div>
+      <Radios className="buddy-grid" label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><i style={{ background: b.color }} /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</Radios>
       <Row title="Size"><Slider label="Buddy size" min={0.6} max={1.8} step={0.1} value={buddy.size} show={(v) => `${Math.round(v * 100)}%`} set={(size) => put({ size })} /></Row>
       <Button small onClick={cheer} disabled={!buddy.on}>Make it celebrate</Button>
     </>

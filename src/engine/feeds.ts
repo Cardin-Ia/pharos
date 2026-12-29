@@ -4,21 +4,37 @@ import { fetchWeather } from '../core/weather'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
 import type { Result } from '../platform/types'
-import { useData } from '../store/data'
-import { setFeed, useLive, type FeedName, type LiveState } from '../store/live'
+import { useBulk } from '../store/data'
+import type { CalEvent } from '../core/types'
+import { clearFeed, setFeed, useLive, type FeedName, type LiveState } from '../store/live'
 import { settings } from '../store/settings'
 
 const DAY = 86400e3
 type Loader = () => Promise<Result<any>>
 
+/** The stretch of calendar that is loaded: from last month until two months ahead, and wider once someone looks further. */
+const month = (off: number) => new Date(new Date().getFullYear(), new Date().getMonth() + off, 1).getTime()
+const reach = { from: month(-1), to: month(3) }
+/** Makes sure this day is loaded. */
+export function reachTo(t: number) {
+  if (t >= reach.from && t + 7 * DAY <= reach.to) return
+  reach.from = Math.min(reach.from, t - 31 * DAY)
+  reach.to = Math.max(reach.to, t + 62 * DAY)
+  void refresh('calendar', true)
+}
+
 const loaders: Record<FeedName, Loader> = {
   calendar: async () => {
-    const from = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime() - 7 * DAY
-    const to = Date.now() + 60 * DAY
-    const file = useData.getState().icsFile
-    if ((await platform.secrets.present()).ical) return platform.calendar(from, to)
-    if (!file) return { ok: false, error: '' }
-    try { return { ok: true, data: parseICal(file.text, from, to) } } catch { return { ok: false, error: 'That .ics file could not be read.' } }
+    const { from, to } = reach
+    const file = useBulk.getState().icsFile
+    const wrap = (events: CalEvent[], note?: string) => ({ ok: true as const, data: { events, from, to }, note })
+    const fromFile = (note?: string) => { try { return wrap(parseICal(file!.text, from, to), note) } catch { return { ok: false as const, error: 'That .ics file could not be read.' } } }
+    if ((await platform.secrets.present()).ical) {
+      const r = await platform.calendar(from, to)
+      if (r.ok) return wrap(r.data)
+      return file ? fromFile(`The calendar link did not work, so these come from ${file.name}.`) : r
+    }
+    return file ? fromFile() : { ok: false, error: '' }
   },
   github: async () => {
     if (!settings().githubUser && !(await platform.secrets.present()).github) return { ok: false, error: '' }
@@ -43,25 +59,43 @@ const STALE: Record<FeedName, number> = {
 }
 const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ? caps.nowPlaying : k === 'tokens' ? caps.logs : k === 'mail' ? caps.gmail : k.startsWith('official') ? caps.usageApi : true)
 
-const busy = new Map<FeedName, Promise<void>>()
-/** An empty error means "not connected", which widgets show as an invitation rather than a fault. */
+const busy = new Map<FeedName, { run: number; done: Promise<void> }>()
+let runs = 0
+/**
+ * An empty error means "not connected", which widgets show as an invitation rather than a fault.
+ * A forced refresh always starts over. Whatever an older request brings back after that is thrown away,
+ * so an account that was just disconnected cannot show up again.
+ */
 export function refresh(k: FeedName, force = false): Promise<void> {
   const cur = useLive.getState()[k]
-  if (busy.has(k)) return busy.get(k)!
+  const now = busy.get(k)
+  if (now && !force) return now.done
   if (!force && Date.now() - cur.at < STALE[k]) return Promise.resolve()
-  const p = (async () => {
+  const run = ++runs
+  const current = () => busy.get(k)?.run === run
+  const done = (async () => {
     setFeed(k, { busy: true } as Partial<LiveState[typeof k]>)
     let r: Result<any>
     if (isDemo) r = await import('./demo').then((d) => d.demoFeed(k))
     else if (!supported(k)) r = { ok: false, error: '' }
     else r = await loaders[k]().catch((e: Error) => ({ ok: false as const, error: e.message || 'Something went wrong.' }))
-    setFeed(k, (r.ok ? { data: r.data, error: null, busy: false, at: Date.now() } : { error: r.error, busy: false, at: Date.now(), ...(r.error === '' && { data: null }) }) as Partial<LiveState[typeof k]>)
+    if (!current()) return
+    busy.delete(k)
+    const at = Date.now()
+    setFeed(k, (r.ok ? { data: r.data, error: null, note: r.note ?? null, busy: false, at, okAt: at } : { error: r.error, busy: false, at, ...(r.error === '' && { data: null, note: null }) }) as Partial<LiveState[typeof k]>)
     if (k === 'stats' && r.ok) {
       useLive.setState((s) => ({ history: { cpu: [...s.history.cpu, r.data.cpu].slice(-60), mem: [...s.history.mem, r.data.memUsed / r.data.memTotal].slice(-60) } }))
     }
-  })().finally(() => busy.delete(k))
-  busy.set(k, p)
-  return p
+  })()
+  busy.set(k, { run, done })
+  return done
+}
+
+/** For when the account, place or link behind a feed changes: what was shown goes at once, then it loads again. */
+export function reload(k: FeedName): Promise<void> {
+  busy.delete(k)
+  clearFeed(k)
+  return refresh(k, true)
 }
 
 /** Keeps a feed fresh for as long as something on screen uses it. */

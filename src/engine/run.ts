@@ -1,19 +1,22 @@
-import { allActions, describeStep, DESKTOP_ONLY, isPrivileged, mustConfirm, needsApproval, needsDesktop } from '../core/actions'
+import { describeStep, findAction, isPrivileged, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
+import { savedKeys, splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
 import type { Action, Step } from '../core/types'
 import { caps, platform } from '../platform'
 import { useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
-import { activeProfile, useLayout } from '../store/layout'
+import { useLayout } from '../store/layout'
 import { notify } from '../store/notifs'
+import { uid } from '../store/persist'
 import { settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 
-export function setMode(mode: ReturnType<typeof settings>['mode']) {
-  if (mode === 'tray' && !caps.tray) { toast('Hiding in the tray needs the desktop app.'); return }
+export function setMode(mode: ReturnType<typeof settings>['mode']): boolean {
+  if (mode === 'tray' && !caps.tray) { toast('Hiding in the tray needs the desktop app.'); return false }
   settings().set({ mode })
   ui({ sheet: 'none', palette: false, editing: false })
   void platform.setMode(mode)
+  return true
 }
 
 export function toggleDnd(value: 'on' | 'off' | 'toggle', until?: number) {
@@ -22,24 +25,13 @@ export function toggleDnd(value: 'on' | 'off' | 'toggle', until?: number) {
   toast(dnd ? 'Do not disturb is on' : 'Do not disturb is off')
 }
 
-async function webRequest(s: Extract<Step, { type: 'request' }>): Promise<string> {
-  const headers: Record<string, string> = {}
-  for (const line of (s.headers ?? '').split('\n')) {
-    const i = line.indexOf(':')
-    if (i > 0) headers[line.slice(0, i).trim()] = line.slice(i + 1).trim()
-  }
-  const r = await fetch(s.url, { method: s.method, headers, body: s.method === 'GET' ? undefined : s.body, signal: AbortSignal.timeout(20_000) })
-  if (!r.ok) throw new Error(`The server answered ${r.status}.`)
-  return `Answered ${r.status}`
-}
-
 /** Steps the app can do by itself. */
 async function local(s: Step): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
     case 'sound': playSound(s.sound, settings().sound.volume); return
     case 'theme': settings().set({ theme: s.theme, background: null }); return
-    case 'mode': setMode(s.mode); return
+    case 'mode': if (!setMode(s.mode)) throw new Error('This step needs the desktop app.'); return
     case 'timer': useData.getState().startTimer(s.minutes, 'work', s.label); toast(`${s.minutes} minute timer started`); return
     case 'notify': notify({ title: s.title, body: s.body, source: 'Deck' }); return
     case 'dnd': toggleDnd(s.value); return
@@ -52,7 +44,7 @@ async function local(s: Step): Promise<void> {
       return
     }
     case 'wait': await new Promise((r) => setTimeout(r, s.ms)); return
-    case 'request': await webRequest(s); return
+    case 'request': { const r = await platform.request(s); if (!r.ok) throw new Error(r.error); return }
     default: throw new Error('This step needs the desktop app.')
   }
 }
@@ -62,7 +54,7 @@ async function local(s: Step): Promise<void> {
  * from a notification, a webhook or a phone to a new command.
  */
 export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' = 'deck'): Promise<boolean> {
-  const a = allActions(useDeck.getState()).find((x) => x.id === id)
+  const a = findAction(useDeck.getState(), id)
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   if (from === 'phone' && !a.phone) return false
   if (!a.steps.length) { toast('This button has nothing to do yet. Edit it to add a step.'); return false }
@@ -85,13 +77,15 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
     run = r.data
   }
   for (const [i, s] of a.steps.entries()) {
+    // Deleted, changed or erased while it was waiting: the rest of it no longer has a yes.
+    if (i && !isTrusted(a)) return false
     try {
       if (caps.commands && isPrivileged(s)) {
         const r = await platform.deck.runStep(run, i)
         if (!r.ok) throw new Error(r.error)
         if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
       } else {
-        if (DESKTOP_ONLY.has(s.type)) throw new Error('This step needs the desktop app.')
+        if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
         await local(s)
       }
     } catch (e) {
@@ -102,11 +96,27 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
   return true
 }
 
-/** Saves an action the person just wrote or reviewed. On desktop, system steps also need a yes outside the page. */
+/**
+ * Saves an action the person just wrote or reviewed. On desktop, system steps also need a yes outside the page.
+ * A browser cannot run desktop buttons, so it does not record a yes for them either.
+ */
 export async function approveAction(a: Action): Promise<boolean> {
+  if (needsDesktop(a) && !caps.commands) return true
   if (caps.commands && needsApproval(a) && !(await platform.deck.approve(a))) return false
   useDeck.getState().trust(a)
   return true
 }
 
-export const profileName = () => activeProfile(useLayout.getState()).name
+/** Saves a button from the editor. Keys typed into headers go to the key store first, so the deck never holds them. */
+export async function saveAction(board: string, slot: string | null, draft: Action, old?: Action): Promise<boolean> {
+  const { action, secrets } = splitSecrets(draft, uid)
+  for (const [k, v] of Object.entries(secrets)) {
+    const r = await platform.secrets.set(k as `deck.${string}`, v, true)
+    if (!r.ok) { toast(r.error, 'bad'); return false }
+  }
+  if (!(await approveAction(action))) { for (const k of Object.keys(secrets)) void platform.secrets.clear(k); return false }
+  useDeck.getState().putSlot(board, { kind: 'action', id: slot ?? action.id, action })
+  const kept = new Set(savedKeys(action))
+  for (const k of old ? savedKeys(old) : []) if (!kept.has(k)) void platform.secrets.clear(k)
+  return true
+}

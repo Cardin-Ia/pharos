@@ -17,3 +17,9 @@ export async function getMedia(id: 'image' | 'video'): Promise<Blob | null> {
   db.close()
   return f
 }
+export const dropMedia = () => new Promise<void>((ok) => {
+  if (!globalThis.indexedDB) { ok(); return }
+  const r = indexedDB.deleteDatabase(`${PREFIX}media`)
+  // "blocked" means another window still has it open. It goes as soon as that window lets go.
+  r.onsuccess = r.onerror = r.onblocked = () => ok()
+})

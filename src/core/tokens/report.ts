@@ -42,7 +42,8 @@ export function rangeStart(range: Range, now = new Date()): string {
   return localDay(d.getTime())
 }
 
-export function filterBuckets(buckets: UsageBucket[], from: string, to = '9999-99-99', provider?: Provider) {
+/** Ends today unless told otherwise. A log with a wrong clock can hold days that have not happened yet. */
+export function filterBuckets(buckets: UsageBucket[], from: string, to = localDay(Date.now()), provider?: Provider) {
   return buckets.filter((b) => b.day >= from && b.day <= to && (!provider || b.provider === provider))
 }
 
@@ -96,7 +97,8 @@ export function series(buckets: UsageBucket[], unit: 'day' | 'week' | 'month', c
       label = from.toLocaleDateString(undefined, { month: 'short' })
     }
     const a = localDay(from.getTime())
-    const b = localDay(to.getTime())
+    // This week and month are not over yet. Days still to come stay out, like in every other figure.
+    const b = localDay(Math.min(to.getTime(), today.getTime()))
     points.push({ key: a, label, totals: totals(filterBuckets(buckets, a, b), prices) })
   }
   return points
@@ -111,13 +113,29 @@ export function unknownModels(buckets: UsageBucket[], prices: Map<string, Price>
   return [...s].sort()
 }
 
+/** What a set of totals is worth, in words when a number would mislead. */
+export type Worth = 'none' | 'unknown' | 'partial' | 'full'
+export const worth = (t: Totals): Worth => (!t.tokens ? 'none' : t.unpricedTokens >= t.tokens ? 'unknown' : t.unpricedTokens > 0 ? 'partial' : 'full')
+
+/** Tokens dated after today, which no range includes. */
+export const futureTokens = (buckets: UsageBucket[], today = localDay(Date.now())) =>
+  buckets.reduce((a, b) => (b.day > today ? a + b.input + b.output + b.cacheRead + b.cacheWriteShort + b.cacheWriteLong : a), 0)
+
+/** Budgets run by calendar week, Monday first, or calendar month. */
+export function budgetStart(period: 'week' | 'month', now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), period === 'month' ? 1 : now.getDate() - ((now.getDay() + 6) % 7))
+  return localDay(d.getTime())
+}
+
 export const BUDGET_STEPS = [50, 80, 100] as const
 
 /** The highest budget step passed so far, or 0. */
 export function budgetStep(cost: number, budget: number): 0 | 50 | 80 | 100 {
   if (budget <= 0) return 0
-  const pct = (cost / budget) * 100
+  // Millionths of a dollar as whole numbers, so fifty ten cent charges are five dollars and not a hair less.
+  const spent = Math.round(cost * 1e6)
+  const all = Math.round(budget * 1e6)
   let hit: 0 | 50 | 80 | 100 = 0
-  for (const s of BUDGET_STEPS) if (pct >= s) hit = s
+  for (const s of BUDGET_STEPS) if (spent * 100 >= all * s) hit = s
   return hit
 }

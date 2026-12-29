@@ -13,7 +13,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<Weather> {
     hourly: 'temperature_2m,weather_code,precipitation_probability',
     daily: 'temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset',
   })
-  const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`, { signal: AbortSignal.timeout(20_000) })
   if (!r.ok) throw new Error(`The weather service answered ${r.status}.`)
   const j = await r.json()
   const from = Date.now() - 3600e3
@@ -28,7 +28,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<Weather> {
 
 export interface PlaceHit { name: string; detail: string; lat: number; lon: number }
 export async function findPlaces(name: string): Promise<PlaceHit[]> {
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name, count: '6', language: 'en' })}`)
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name, count: '6', language: 'en' })}`, { signal: AbortSignal.timeout(20_000) })
   if (!r.ok) throw new Error('Place search is not answering right now.')
   const j = await r.json()
   return (j.results ?? []).map((x: any) => ({ name: x.name, detail: [x.admin1, x.country].filter(Boolean).join(', '), lat: x.latitude, lon: x.longitude }))

@@ -20,10 +20,6 @@ export interface DataState {
   reminders: Reminder[]
   focusLog: FocusEntry[]
   timer: Timer | null
-  /** Text of an .ics file added by hand, for the browser version. */
-  icsFile: { name: string; text: string } | null
-  /** Usage read from log files added by hand, for the browser version. */
-  imported: { buckets: UsageBucket[]; files: number; at: number } | null
   addTask: (title: string, due?: number) => void
   toggleTask: (id: string) => boolean
   editTask: (id: string, patch: Partial<Task>) => void
@@ -43,11 +39,19 @@ export interface DataState {
   resumeTimer: () => void
   stopTimer: () => void
   logFocus: (e: FocusEntry) => void
-  put: (patch: Partial<Pick<DataState, 'icsFile' | 'imported'>>) => void
 }
 
+export interface Bulk {
+  /** Text of an .ics file added by hand. */
+  icsFile: { name: string; text: string } | null
+  /** Usage read from log files added by hand, for the browser version. */
+  imported: { buckets: UsageBucket[]; files: number; at: number } | null
+}
+/** Big things that rarely change, saved apart so that ticking off a task does not write megabytes. */
+export const useBulk = saved<Bulk>('bulk', () => ({ icsFile: null, imported: null }))
+
 export const useData = saved<DataState>('data', (set, get) => ({
-  tasks: [], deadlines: [], notes: [], reminders: [], focusLog: [], timer: null, icsFile: null, imported: null,
+  tasks: [], deadlines: [], notes: [], reminders: [], focusLog: [], timer: null,
   addTask: (title, due) => set((s) => ({ tasks: [{ id: uid(), title, done: false, createdAt: Date.now(), due }, ...s.tasks] })),
   toggleTask: (id) => {
     const done = !get().tasks.find((t) => t.id === id)?.done
@@ -75,5 +79,4 @@ export const useData = saved<DataState>('data', (set, get) => ({
   resumeTimer: () => set((s) => (s.timer?.left ? { timer: { ...s.timer, endsAt: Date.now() + s.timer.left, left: undefined } } : s)),
   stopTimer: () => set({ timer: null }),
   logFocus: (e) => set((s) => ({ focusLog: [...s.focusLog, e].slice(-2000) })),
-  put: (patch) => set(patch),
 }))

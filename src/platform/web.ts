@@ -1,6 +1,9 @@
 import { fetchGitHub } from '../core/github'
+import { safeUrl } from '../core/notify'
+import { fillHeaders } from '../core/secrets'
 import { parseICal } from '../core/ical'
-import type { Caps, Platform, Result, Role, SecretName } from './types'
+import { PREFIX } from './storage'
+import type { Account, Caps, Platform, Result, Role } from './types'
 
 const NEEDS_DESKTOP = 'This needs the Pharos desktop app.'
 const no = <T>(error = NEEDS_DESKTOP): Promise<Result<T>> => Promise.resolve({ ok: false, error })
@@ -10,28 +13,37 @@ const caps: Caps = {
 }
 
 // Browser secrets live for this tab only, unless the person ticks "remember".
-const KEY = 'pharos:secret:'
-const read = (n: SecretName) => sessionStorage.getItem(KEY + n) ?? localStorage.getItem(KEY + n)
+const KEY = `${PREFIX}secret:`
+const read = (n: string) => sessionStorage.getItem(KEY + n) ?? localStorage.getItem(KEY + n)
 
 export function webPlatform(role: Role = 'main'): Platform {
   return {
     os: 'web', role, caps,
-    openUrl: (url) => void window.open(url, '_blank', 'noopener,noreferrer'),
+    openUrl: (url) => { const u = safeUrl(url); if (u) window.open(u, '_blank', 'noopener,noreferrer') },
     setMode: async () => {},
+    erase: async () => { for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (k.startsWith(KEY)) s.removeItem(k) },
     secrets: {
       set: async (n, v, remember) => {
         ;(remember ? localStorage : sessionStorage).setItem(KEY + n, v)
         return { ok: true, data: true }
       },
       clear: async (n) => { sessionStorage.removeItem(KEY + n); localStorage.removeItem(KEY + n) },
-      present: async () => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, gmail: false }),
+      present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, gmail: false }),
     },
     deck: { approve: async () => true, approvals: async () => ({}), begin: () => no(), runStep: () => no() },
+    request: async (s) => {
+      try {
+        const r = await fetch(s.url, { method: s.method, headers: fillHeaders(s.headers, read), body: s.method === 'GET' ? undefined : s.body, signal: AbortSignal.timeout(20_000) })
+        return r.ok ? { ok: true, data: `Answered ${r.status}` } : { ok: false, error: `The server answered ${r.status}.` }
+      } catch (e) {
+        return { ok: false, error: e instanceof TypeError ? 'That address could not be reached, or it does not allow requests from a browser.' : (e as Error).message }
+      }
+    },
     calendar: async (from, to) => {
       const url = read('ical')
       if (!url) return { ok: false, error: 'No calendar connected.' }
       try {
-        const r = await fetch(url.replace(/^webcal:/, 'https:'))
+        const r = await fetch(url.replace(/^webcal:/, 'https:'), { signal: AbortSignal.timeout(20_000) })
         if (!r.ok) return { ok: false, error: `The calendar answered ${r.status}.` }
         return { ok: true, data: parseICal(await r.text(), from, to) }
       } catch {

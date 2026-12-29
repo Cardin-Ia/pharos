@@ -17,6 +17,8 @@ export interface Price extends Rates {
   long?: Rates
   /** Multiplier for fast mode, where the provider sells it. */
   fast?: number
+  /** False when the provider lists no fast price for long prompts. */
+  fastLong?: boolean
   custom?: boolean
 }
 
@@ -29,8 +31,8 @@ export const PRICE_SOURCES: Record<Provider, string> = {
 const c = (id: string, input: number, output: number, cacheRead: number, extra: Partial<Price> = {}): Price => ({
   id, provider: 'claude', input, output, cacheRead, cacheWriteShort: +(input * 1.25).toFixed(4), cacheWriteLong: input * 2, ...extra,
 })
-const o = (id: string, input: number, output: number, cacheRead: number, write?: [number, number], long?: [number, number, number]): Price => ({
-  id, provider: 'codex', input, output, cacheRead,
+const o = (id: string, input: number, output: number, cacheRead: number, write?: [number, number], long?: [number, number, number], extra: Partial<Price> = {}): Price => ({
+  id, provider: 'codex', input, output, cacheRead, fast: 2,
   cacheWriteShort: write?.[0] ?? input, cacheWriteLong: write?.[1] ?? input,
   ...(long && {
     longOver: 272_000 as const,
@@ -39,6 +41,7 @@ const o = (id: string, input: number, output: number, cacheRead: number, write?:
       cacheWriteShort: write ? write[0] * 2 : long[0], cacheWriteLong: write ? write[1] * 2 : long[0],
     },
   }),
+  ...extra,
 })
 
 export const DEFAULT_PRICES: Price[] = [
@@ -80,10 +83,10 @@ export const DEFAULT_PRICES: Price[] = [
   o('gpt-5.6-sol', 5, 30, 0.5, [6.25, 12.5], [10, 45, 1]),
   o('gpt-5.6-terra', 2, 12, 0.2, [2.5, 5], [4, 18, 0.4]),
   o('gpt-5.6-luna', 0.2, 1.2, 0.02, [0.25, 0.5], [0.4, 1.8, 0.04]),
-  o('gpt-5.5', 5, 30, 0.5, undefined, [10, 45, 1]),
-  o('gpt-5.4', 2.5, 15, 0.25, undefined, [5, 22.5, 0.5]),
+  o('gpt-5.5', 5, 30, 0.5, undefined, [10, 45, 1], { fast: 2.5, fastLong: false }),
+  o('gpt-5.4', 2.5, 15, 0.25, undefined, [5, 22.5, 0.5], { fastLong: false }),
   o('gpt-5.4-mini', 0.75, 4.5, 0.075),
-  o('gpt-5.4-nano', 0.2, 1.25, 0.02),
+  o('gpt-5.4-nano', 0.2, 1.25, 0.02, undefined, undefined, { fast: undefined }),
   o('gpt-5.3-codex', 1.75, 14, 0.175),
   o('gpt-5.2', 1.75, 14, 0.175),
   o('gpt-5.1', 1.25, 10, 0.125),
@@ -102,14 +105,45 @@ export function normalizeModel(model: string): string {
     .replace(/-20\d\d-\d\d-\d\d$/, '')
 }
 
+const RATES = ['input', 'output', 'cacheRead', 'cacheWriteShort', 'cacheWriteLong'] as const
+const rates = (x: any): Rates | null => (x && RATES.every((k) => typeof x[k] === 'number' && Number.isFinite(x[k]) && x[k] >= 0 && x[k] <= 100_000) ? (Object.fromEntries(RATES.map((k) => [k, x[k]])) as unknown as Rates) : null)
+
+/** Checks a price from a form or a file. A price is taken whole or not at all, so a cost is never worked out from half of one. */
+export function cleanPrice(x: any): Price | null {
+  const base = rates(x)
+  if (!base || typeof x.id !== 'string' || !x.id.trim() || x.id.length > 80 || (x.provider !== 'claude' && x.provider !== 'codex')) return null
+  const p: Price = { id: normalizeModel(x.id.trim()), provider: x.provider, ...base }
+  if (x.long !== undefined || x.longOver !== undefined) {
+    const long = rates(x.long)
+    if (!long || (x.longOver !== 100_000 && x.longOver !== 272_000)) return null
+    p.long = long
+    p.longOver = x.longOver
+  }
+  if (x.fast !== undefined) {
+    if (typeof x.fast !== 'number' || !(x.fast >= 1 && x.fast <= 20)) return null
+    p.fast = x.fast
+    if (x.fastLong === false) p.fastLong = false
+  }
+  return p
+}
+
 export function mergePrices(overrides: Price[]): Price[] {
   const map = new Map(DEFAULT_PRICES.map((p) => [p.id, p]))
   for (const p of overrides) map.set(p.id, { ...p, custom: true })
   return [...map.values()]
 }
 
-export function indexPrices(prices: Price[]): Map<string, Price> {
-  return new Map(prices.map((p) => [p.id.toLowerCase(), p]))
+const times = (r: Rates, k: number): Rates => ({ input: r.input * k, output: r.output * k, cacheRead: r.cacheRead * k, cacheWriteShort: r.cacheWriteShort * k, cacheWriteLong: r.cacheWriteLong * k })
+
+/**
+ * Codex logs do not say which speed a request ran at. `codexFast` is the person saying theirs run in the fast tier,
+ * and prices every Codex request that way.
+ */
+export function indexPrices(prices: Price[], codexFast = false): Map<string, Price> {
+  return new Map(prices.map((p) => {
+    const k = codexFast && p.provider === 'codex' ? (p.fast ?? 1) : 1
+    return [p.id.toLowerCase(), k === 1 ? p : { ...p, ...times(p, k), long: p.long && times(p.long, p.fastLong === false ? 1 : k), fast: undefined }]
+  }))
 }
 
 export interface CostParts {
@@ -125,8 +159,9 @@ export function costOf(b: UsageBucket, prices: Map<string, Price>): CostParts | 
   const p = prices.get(normalizeModel(b.model))
   if (!p) return null
   const floor = b.ctx === 2 ? 272_000 : b.ctx === 1 ? 100_000 : 0
-  const r: Rates = p.long && p.longOver && floor >= p.longOver ? p.long : p
-  const k = (b.fast ? (p.fast ?? 1) : 1) / 1e6
+  const long = p.long && p.longOver && floor >= p.longOver ? p.long : null
+  const r: Rates = long ?? p
+  const k = (b.fast && !(long && p.fastLong === false) ? (p.fast ?? 1) : 1) / 1e6
   const input = b.input * r.input * k
   const output = b.output * r.output * k
   const cacheRead = b.cacheRead * r.cacheRead * k
