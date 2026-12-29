@@ -51,6 +51,27 @@ jobs:
       # Starts the real app on the real system before packing it.
       - run: npm run test:desktop
       - run: npm run ${{ matrix.script }}
+      # Installs what was just built, the way a person would get it, and sees whether it starts and stays up.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item release/*.exe) -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Pharos\Pharos.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:LOCALAPPDATA\Programs\pharos\Pharos.exe" }
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 15
+          if ($p.HasExited -or -not (Get-Process Pharos -ErrorAction SilentlyContinue)) { throw "Pharos did not stay open" }
+          Get-Process Pharos | Format-Table Id, MainWindowTitle
+          Stop-Process -Name Pharos -Force
+      - if: runner.os == 'macOS'
+        run: |
+          hdiutil attach "$(ls release/*-$(uname -m | sed s/x86_64/x64/).dmg)" -mountpoint /tmp/pharos -nobrowse
+          cp -R /tmp/pharos/Pharos.app /Applications/
+          codesign --verify --deep /Applications/Pharos.app
+          open /Applications/Pharos.app
+          sleep 15
+          pgrep -x Pharos
+          pkill -x Pharos
       - uses: actions/upload-artifact@v4
         with:
           name: pharos-${{ matrix.name }}
