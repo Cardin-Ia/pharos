@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T17:57:34Z
+Heartbeat: 2026-12-29T18:04:54Z
 Status: IN PROGRESS
 
 ## Exact next step
-Astra reviews 3c9ca14..phase-3-base (buddies, connections, everyday widgets); fix findings, merge to main; helpers on phase 4 (pharos-a) and phase 5 (pharos-b)
+Fixing Astra's review of the connections in pharos-0 (phase-3-base)
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
