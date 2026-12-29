@@ -122,16 +122,17 @@ details[open] > summary { margin-bottom: 10px; }
 .palette [cmdk-empty] { padding: 26px 14px; color: var(--dim); }
 
 /* Token log */
-.toklog { display: grid; gap: 16px; }
+.toklog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.toklog .two { align-items: start; }
 .toklog > .segmented { justify-self: start; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.tiles { display: grid; grid-template-columns: minmax(0, 1.9fr) repeat(5, minmax(0, 1fr)); gap: 1px; border-radius: var(--r-in); overflow: hidden; background: var(--hair); }
+.tiles { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(6, minmax(0, 1fr)); gap: 1px; border-radius: var(--r-in); overflow: hidden; background: var(--hair); }
 .tile { display: grid; align-content: end; gap: 1px; padding: 13px 14px; background: color-mix(in oklab, var(--ink) 5%, var(--surface)); }
 .tile b { font: var(--display-weight) 1.24rem/1.1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); letter-spacing: -0.02em; white-space: nowrap; }
 .tile.lead b { font-size: 2.15rem; }
 .tile .nil, .tile .flag { font-size: 1.1rem; }
 .tile small { color: var(--dim); }
-@container dialog (max-width: 640px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tile.lead { grid-column: 1 / -1; } .tile:last-child { grid-column: span 2; } }
+@container dialog (max-width: 640px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tile.lead { grid-column: 1 / -1; } .data.by :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; } }
 .chart-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .data { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-variant-numeric: var(--nums); }
 .data th { padding: 5px 8px 6px 0; color: var(--dim); font-weight: 560; text-align: right; white-space: nowrap; }

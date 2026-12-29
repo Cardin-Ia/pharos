@@ -28,7 +28,7 @@ export function webPlatform(role: Role = 'main'): Platform {
         return { ok: true, data: true }
       },
       clear: async (n) => { sessionStorage.removeItem(KEY + n); localStorage.removeItem(KEY + n) },
-      present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, gmail: false }),
+      present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, xaiManagement: false, gmail: false }),
     },
     deck: { approve: async () => true, approvals: async () => ({}), begin: () => no(), runStep: () => no() },
     request: async (s) => {

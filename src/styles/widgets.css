@@ -199,6 +199,11 @@
 /* Token tracker */
 .s1 { background: var(--viz-1); }
 .s2 { background: var(--viz-2); }
+.s3 { background: var(--viz-3); }
+.s4 { background: var(--viz-4); }
+.data .dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; }
+.data tfoot td { border-top: 1px solid var(--line); font-weight: 640; }
+.tip .sum { padding-top: 4px; border-top: 1px solid color-mix(in oklab, var(--surface) 24%, transparent); }
 .tok { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 180px; }
 .tok-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .tok-num b { display: block; font: var(--display-weight) clamp(2.1rem, 15cqh, 3.4rem) / 1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.035em; font-variant-numeric: var(--nums); }
@@ -221,7 +226,7 @@
 .bar i:first-child { border-radius: 4px 4px 0 0; }
 .bar .unpriced { height: 7px; min-height: 7px; border: 1.5px dashed var(--dim); border-bottom: 0; background: none; }
 .bars .grid { position: absolute; inset-inline: 0; height: 0; border-top: 1px dashed var(--hair); pointer-events: none; }
-.bars .grid small { position: absolute; left: 0; top: 2px; color: var(--dim); font-size: 0.7rem; font-variant-numeric: var(--nums); }
+.bars .grid small { position: absolute; z-index: 1; left: 0; top: 2px; padding: 0 4px; border-radius: 4px; background: color-mix(in oklab, var(--surface) 78%, transparent); color: var(--dim); font-size: 0.7rem; font-variant-numeric: var(--nums); }
 .bars-x { display: flex; justify-content: space-between; padding-top: 5px; color: var(--dim); }
 .tip { position: absolute; z-index: 4; bottom: calc(100% - 34px); min-width: 164px; padding: 9px 12px; border-radius: var(--r-in); background: var(--ink); color: var(--surface); font-size: 0.78rem; box-shadow: var(--drop); pointer-events: none; }
 .tip em { margin-left: auto; font-weight: 640; font-variant-numeric: var(--nums); }

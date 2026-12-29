@@ -44,7 +44,7 @@ export interface Bulk {
   /** Text of an .ics file added by hand. */
   icsFile: { name: string; text: string } | null
   /** Usage read from log files added by hand, for the browser version. */
-  imported: { buckets: UsageBucket[]; files: number; at: number } | null
+  imported: { buckets: UsageBucket[]; files: number; at: number; /** Grok files without their session's summary. */ looseGrok?: number } | null
 }
 /** Big things that rarely change, saved apart so that ticking off a task does not write megabytes. */
 export const useBulk = saved<Bulk>('bulk', () => ({ icsFile: null, imported: null }))

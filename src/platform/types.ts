@@ -4,7 +4,7 @@ import type { Action, CalEvent, Mode, Step } from '../core/types'
 export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'remote'
 /** `note` is something the person should know about data that did arrive. */
 export type Result<T> = { ok: true; data: T; note?: string } | { ok: false; error: string }
-export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'gmail'
+export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'xaiManagement' | 'gmail'
 /** An account key, or one header value that belongs to a deck button. */
 export type SecretName = Account | `deck.${string}`
 
@@ -71,7 +71,8 @@ export interface Platform {
     fetch(query: string): Promise<Result<MailItem[]>>
   }
   tokens(): Promise<Result<ScanResult>>
-  officialUsage(provider: OfficialProvider, days: number): Promise<Result<OfficialUsage>>
+  /** `team` is only for xAI, whose billing address holds the team's ID. */
+  officialUsage(provider: OfficialProvider, days: number, team?: string): Promise<Result<OfficialUsage>>
   stats(): Promise<Result<Stats>>
   media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: 'toggle' | 'next' | 'previous'): Promise<void> }
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }

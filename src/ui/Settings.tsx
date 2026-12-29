@@ -119,6 +119,10 @@ function Connections() {
       <Gmail />
       <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />
       <Secret name="openaiAdmin" feed="officialCodex" badge={!caps.usageApi} title="OpenAI admin key" placeholder="sk-admin-…" hint="Optional, for official usage and cost. Only organization owners can create one." />
+      <Secret name="xaiManagement" feed="officialGrok" badge={!caps.usageApi} title="xAI management key" placeholder="xai-token-…" hint="Optional, for the cost xAI reports. Made in the xAI console under management keys, not the key you use for requests.">
+        {caps.usageApi && <input value={s.xaiTeam} placeholder="Team ID" aria-label="xAI team ID" maxLength={80} spellCheck={false} onChange={(e) => s.set({ xaiTeam: e.target.value.trim() })} onBlur={() => void reload('officialGrok')} />}
+      </Secret>
+      <p className="fine">Google has no such key for Gemini. What Gemini CLI logs on this computer is counted all the same.</p>
     </>
   )
 }

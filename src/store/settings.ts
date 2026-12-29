@@ -26,6 +26,8 @@ export interface Settings {
   celsius: boolean
   place: Place | null
   githubUser: string
+  /** xAI's team ID. Not a secret, unlike the key that goes with it. */
+  xaiTeam: string
   mailQuery: string
   buddy: { on: boolean; id: BuddyId; size: number; x: number }
   sound: { on: boolean; volume: number }
@@ -49,7 +51,7 @@ export interface Settings {
 export const defaults: Settings = {
   welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, customThemes: [], background: null, backgroundDim: 0.15,
   gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
-  performance: 'auto', motion: 'system', depth: '3d', tilt: true, clock24: false, celsius: false, place: null, githubUser: '',
+  performance: 'auto', motion: 'system', depth: '3d', tilt: true, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 },
   sound: { on: false, volume: 0.5 },

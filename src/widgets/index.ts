@@ -33,7 +33,7 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
   focus: { name: 'Focus timer', icon: 'timer', about: 'Work and break blocks', size: { w: 3, h: 4 }, view: Focus },
   github: { name: 'GitHub', icon: 'git-branch', about: 'Your activity and unread count', size: { w: 4, h: 6 }, view: GitHub },
   inbox: { name: 'Replies', icon: 'mail', about: 'Internship and application replies from Gmail', size: { w: 5, h: 4 }, desktop: true, view: Inbox },
-  tokens: { name: 'Token tracker', icon: 'chart-column', about: 'Claude and Codex use, with estimated value', size: { w: 7, h: 4 }, view: Tokens },
+  tokens: { name: 'Token tracker', icon: 'chart-column', about: 'Claude, Codex, Gemini and Grok use, with estimated value', size: { w: 7, h: 4 }, view: Tokens },
   stats: { name: 'System', icon: 'cpu', about: 'Processor, memory and disk', size: { w: 4, h: 4 }, desktop: true, view: Stats },
   media: { name: 'Now playing', icon: 'music', about: 'See and control your music', size: { w: 4, h: 3 }, desktop: true, view: Media },
   deck: { name: 'Shortcuts deck', icon: 'layout-grid', about: 'Your buttons and macros', size: { w: 4, h: 4 }, view: () => createElement(DeckGrid) },

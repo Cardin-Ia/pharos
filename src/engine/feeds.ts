@@ -54,11 +54,15 @@ const loaders: Record<FeedName, Loader> = {
   media: () => platform.media.read(),
   officialClaude: async () => ((await platform.secrets.present()).anthropicAdmin ? platform.officialUsage('claude', 30) : { ok: false, error: '' }),
   officialCodex: async () => ((await platform.secrets.present()).openaiAdmin ? platform.officialUsage('codex', 30) : { ok: false, error: '' }),
+  officialGrok: async () => {
+    if (!(await platform.secrets.present()).xaiManagement) return { ok: false, error: '' }
+    return settings().xaiTeam ? platform.officialUsage('grok', 30, settings().xaiTeam) : { ok: false, error: 'xAI also needs your team ID. Add it under Settings, Connections.' }
+  },
 }
 
 /** How old a copy can get before a visible widget asks again. */
 const STALE: Record<FeedName, number> = {
-  calendar: 10 * 60e3, github: 5 * 60e3, mail: 5 * 60e3, weather: 20 * 60e3, tokens: 3 * 60e3, stats: 2000, media: 3000, officialClaude: 30 * 60e3, officialCodex: 30 * 60e3,
+  calendar: 10 * 60e3, github: 5 * 60e3, mail: 5 * 60e3, weather: 20 * 60e3, tokens: 3 * 60e3, stats: 2000, media: 3000, officialClaude: 30 * 60e3, officialCodex: 30 * 60e3, officialGrok: 30 * 60e3,
 }
 const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ? caps.nowPlaying : k === 'tokens' ? caps.logs : k === 'mail' ? caps.gmail : k.startsWith('official') ? caps.usageApi : true)
 

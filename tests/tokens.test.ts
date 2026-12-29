@@ -555,3 +555,19 @@ describe('xAI daily costs', () => {
     expect(parseXaiUsage({}).ok).toBe(false)
   })
 })
+
+describe('all four tools together', () => {
+  const row = (provider: UsageBucket['provider'], model: string, more: Partial<UsageBucket> = {}): UsageBucket =>
+    ({ day: '2026-12-29', provider, model, project: 'p', ctx: 0, fast: false, input: 1000, output: 100, cacheRead: 0, cacheWriteShort: 0, cacheWriteLong: 0, reasoning: 0, requests: 1, ...more })
+  it('adds up to the same as each one apart', () => {
+    const prices = indexPrices(mergePrices([]))
+    const all = [row('claude', 'claude-opus-5-6'), row('codex', 'gpt-6.2-sol'), row('gemini', 'gemini-3.8-flash'), row('grok', 'grok-4.7', { billed: 0.5 })]
+    const each = all.map((b) => totals([b], prices))
+    const t = totals(all, prices)
+    expect(each.every((x) => x.cost > 0)).toBe(true)
+    expect(t.cost).toBeCloseTo(each.reduce((a, x) => a + x.cost, 0), 10)
+    expect(t.tokens).toBe(4400)
+    expect(t.billed).toBe(0.5)
+    expect(groupBy(all, 'model', prices).map((g) => g.provider).sort()).toEqual(['claude', 'codex', 'gemini', 'grok'])
+  })
+})
