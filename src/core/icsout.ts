@@ -42,7 +42,7 @@ export function repeatRules(r: Repeat, at: number): { at: number; rule: string; 
   const one = (rule: string) => [{ at, rule }]
   if (r.every === 'hour') return one(`FREQ=HOURLY${every}`)
   if (r.every === 'day') return one(`FREQ=DAILY${every}`)
-  if (r.every === 'week') return one(`FREQ=WEEKLY${every};BYDAY=${[...new Set(r.days?.length ? r.days : [d.getDay()])].sort().map((x) => DAYS[x]).join(',')}`)
+  if (r.every === 'week') return one(`FREQ=WEEKLY${every};WKST=SU;BYDAY=${[...new Set(r.days?.length ? r.days : [d.getDay()])].sort().map((x) => DAYS[x]).join(',')}`)
   if (r.every === 'year') {
     // Only February 29 is missing in some years. The last day of the month is the 28th then.
     const month = d.getMonth()
@@ -81,7 +81,11 @@ export function toICal({ reminders = [], deadlines = [], tasks = [] }: Dated, { 
       // Nothing here takes up time, so it should not make anyone look busy.
       'TRANSP:TRANSPARENT', ...[...new Set(alarms)].flatMap((m) => alarm(title, m)), 'END:VEVENT')
   }
-  const open = reminders.filter((r) => !r.firedAt || r.repeat)
+  const done = {
+    task: new Set(tasks.filter((t) => t.done).map((t) => t.id)),
+    deadline: new Set(deadlines.filter((d) => d.doneAt).map((d) => d.id)),
+  }
+  const open = reminders.filter((r) => (!r.firedAt || r.repeat) && (!r.before || !done[r.before.kind].has(r.before.id)))
   const dated = [
     ...deadlines.filter((d) => !d.doneAt).map((d) => ({ kind: 'deadline' as const, id: d.id, title: d.title, at: d.at, day: false, tag: d.tag })),
     ...tasks.flatMap((t) => (!t.done && t.due ? [{ kind: 'task' as const, id: t.id, title: t.title, at: t.due, day: !!t.dueDay, tag: undefined }] : [])),

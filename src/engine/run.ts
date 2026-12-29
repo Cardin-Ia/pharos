@@ -50,14 +50,14 @@ export function endQuiet() {
 }
 
 /** Steps the app can do by itself. */
-async function local(s: Step, own: boolean): Promise<void> {
+async function local(s: Step, how: { own?: true; rule?: true }): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
     case 'sound': playSound(s.sound, settings().sound.volume); return
     case 'theme': settings().set({ theme: s.theme, background: null }); return
     case 'mode': if (!setMode(s.mode)) throw new Error('This step needs the desktop app.'); return
     case 'timer': useData.getState().startTimer(s.minutes, 'work', s.label); toast(`${s.minutes} minute timer started`); return
-    case 'notify': notify({ title: s.title, body: s.body, source: 'Deck', ...(own && { own: true }) }); return
+    case 'notify': notify({ title: s.title, body: s.body, source: 'Deck', ...how }); return
     case 'dnd': toggleDnd(s.value); return
     case 'profile': {
       const l = useLayout.getState()
@@ -77,7 +77,7 @@ async function local(s: Step, own: boolean): Promise<void> {
  * Runs an action the person saved. Callers pass an id, never an action, so there is no path
  * from a notification, a webhook or a phone to a new command.
  */
-export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' | 'signal' | 'rule' = 'deck'): Promise<boolean> {
+export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' | 'phone' | 'signal' | 'rule' = 'deck', /** For a rule: it goes by the clock, so it is like a reminder the person set. */ byClock = false): Promise<boolean> {
   const a = findAction(useDeck.getState(), id)
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
@@ -111,7 +111,7 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
         if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
       } else {
         if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
-        await local(s, from !== 'phone')
+        await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true })
       }
     } catch (e) {
       toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')

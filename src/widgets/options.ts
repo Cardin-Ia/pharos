@@ -32,7 +32,7 @@ export const OPTIONS = {
     page: pick('Page', '', () => [{ id: '', name: 'The first' }, ...Object.values(useDeck.getState().boards).map((b) => ({ id: b.id, name: b.name }))]),
     columns: amount('Buttons across', 0, 0, 8, 1, (v) => (v ? String(v) : 'As in Settings')),
   },
-  signals: { from: pick('Only from', '', () => [{ id: '', name: 'Everything' }, ...[...new Set(useNotifs.getState().list.map((n) => n.source))].sort().map((s) => ({ id: s, name: s }))]) },
+  signals: { from: pick('Only from', '', () => [{ id: '', name: 'Everything' }, ...[...new Set(useNotifs.getState().list.map((n) => n.source))].sort().map((s) => ({ id: s, name: s }))], undefined, true) },
 } satisfies Partial<Record<WidgetType, Options>>
 type Own = typeof OPTIONS
 

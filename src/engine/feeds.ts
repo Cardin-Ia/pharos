@@ -112,6 +112,16 @@ export function reload(k: FeedName): Promise<void> {
 }
 hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settled().then(() => restart(w.reload as FeedName)) })
 
+const setup = () => { const s = settings(); return { weather: [s.place], github: [s.githubUser], mail: [s.mailQuery], officialGrok: [s.xaiTeam], calendar: [useBulk.getState().icsFile] } }
+/** Around anything that can replace a lot of settings at once, like a backup. A feed whose place or account is another one after it starts over. */
+export async function keepFeedsRight<T>(work: () => Promise<T>): Promise<T> {
+  const was = setup()
+  const out = await work()
+  const is = setup()
+  for (const k of Object.keys(is) as (keyof typeof is)[]) if (JSON.stringify(was[k]) !== JSON.stringify(is[k])) void reload(k)
+  return out
+}
+
 /** The controls of whatever is playing. A forced refresh leaves out answers to anything asked before the command. */
 export const playback = createPlayback({
   shown: () => useLive.getState().media.data,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { asReminder, parseCapture, parseWhen, unclear } from '../src/core/capture'
 import { cleanRepeat, keepClock, nextTime, parseRepeat, repeatAt, repeatText } from '../src/core/repeat'
 import { calc, convert, copyText, reckon } from '../src/core/sums'
@@ -12,6 +12,24 @@ const t = (...a: [number, number, number, number?, number?]) => new Date(a[0], a
 const rem = (s: string) => parseCapture(s, now) as Extract<ReturnType<typeof parseCapture>, { kind: 'reminder' }>
 
 describe('repeats', () => {
+  it('starts a relative repeat in the requested minute today', () => {
+    const start = new Date(2026, 11, 29, 11, 13, 35, 500)
+    for (const span of ['day', 'week', 'month', 'year']) {
+      expect(parseCapture(`remind me to stretch every ${span} starting in 20 minutes`, start)).toMatchObject({ at: t(2026, 12, 29, 11, 33) })
+    }
+    expect(parseCapture('remind me to stretch every hour starting in 20 minutes', start)).toMatchObject({ at: +start + 20 * 60e3 })
+  })
+  it('rejects a start outside the calendar and stops when no date can match', () => {
+    const far = 'in 9999999999999 days'
+    expect(parseWhen(far, now)).toBeNull()
+    expect(rem(`remind me to stretch every day starting ${far}`)).toBeNull()
+    expect(rem(`remind me to stretch every day starting ${far}.`)).toBeNull()
+    expect(unclear(`remind me to stretch every month starting ${far}`, now)?.why).toBeTruthy()
+    expect(nextTime(NaN, { every: 'day', n: 1 }, +now)).toBeNaN()
+    expect(nextTime(+now, { every: 'week', n: 1, days: [9] }, +now)).toBeNaN()
+    expect(nextTime(+now, { every: 'year', n: 1 }, 8.64e15)).toBeNaN()
+    expect(nextTime(+now, { every: 'week', n: 999, days: [2] }, +now)).toBe(t(2026, 12, 29 + 999 * 7, 11))
+  })
   it('reads the usual ways to say it', () => {
     for (const [s, r] of [['every day', 'every day'], ['daily', 'every day'], ['every other day', 'every other day'], ['every weekday', 'every weekday'], ['on weekdays', 'every weekday'], ['every 2 hours', 'every 2 hours'],
       ['every monday and thursday', 'every Mon and Thu'], ['every mon, wed and fri', 'every Mon, Wed and Fri'], ['every other friday', 'every 2 weeks on Fri'], ['weekly', 'every week'], ['every 3 months', 'every 3 months'], ['every year', 'every year']] as const) {
@@ -112,8 +130,9 @@ describe('more the command bar understands', () => {
 })
 
 describe('a repeat across a clock change', () => {
-  const zone = process.env.TZ
-  afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  // Taking TZ away again does not bring the old zone back on Windows, so it is named.
+  const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  afterEach(() => { process.env.TZ = zone })
   const said = (x: number) => { const d = new Date(x); return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
   /** Rings and moves on the way the app does it, from where the last one left off. */
   const run = (at: number, r: Parameters<typeof nextTime>[1], n: number) => Array.from({ length: n }, () => { const x = said(at); at = nextTime(at, r, at + 1000); return x })
@@ -234,5 +253,57 @@ describe('sums that came out wrong', () => {
   it('tells bits from bytes and knows how cold it can get', () => {
     for (const [s, v] of [['100 Mb in MB', '12.5 MB'], ['1 Gb to MB', '125 MB'], ['8 gb in mb', '8,000 MB'], ['100 mbit in mb', '12.5 MB'], ['10 MB in Mb', '80 Mbit'], ['5 KB in B', '5,000 B'], ['-40 f in c', '-40 °C']] as const) expect([s, text(s)]).toEqual([s, v])
     for (const s of ['-300c to f', '-500 f to c', '-1 k to c']) expect([s, reckon(s), copyText(s)]).toEqual([s, null, null])
+  })
+  it('takes a percentage off a price', () => {
+    for (const [s, v] of [['20% off 50', '40'], ['what is 20% off 50?', '40'], ['20 % off of 50', '40'], ['20% off $50', '40'], ['10% off 20% off 50', '36'], ['15% of 80', '12'], ['80 - 15%', '68'], ['12.5% off 200 + 10', '185']] as const) expect([s, reckon(s)?.text]).toEqual([s, v])
+    for (const s of ['20% off 50 shoes', '20% off', 'off 50', 'day off 5']) expect([s, reckon(s)]).toEqual([s, null])
+  })
+})
+
+describe('dates and days written in other ways', () => {
+  // A Tuesday. January 15 is a Friday.
+  const now = new Date(2026, 11, 29, 14, 0)
+  const read = (s: string) => { const c = parseCapture(s, now); return c && 'at' in c ? [c.title, new Date(c.at).toString().slice(0, 21)] : c?.kind === 'task' ? [c.title, c.due ? new Date(c.due).toString().slice(0, 21) : null] : null }
+  it('rings on the date that was written', () => {
+    for (const [s, ...want] of [
+      ['remind me on 1/15 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me 1/15 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me to pay by 1/25', 'pay', 'Mon Jan 25 2027 09:00'], ['remind me to pay on 12/29 at 5pm', 'pay', 'Tue Dec 29 2026 17:00'], ['remind me to pay on 12/28', 'pay', 'Tue Dec 28 2027 09:00'],
+      ['remind me to pay on 1/15/2028 at 9am', 'pay', 'Sat Jan 15 2028 09:00'], ['remind me to pay on 1/15/27', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me on 2027-01-15 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me on 15/1 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'],
+      ['remind me friday 1/15 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me to pay on friday, jan 15 at 9am', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me on the 15th at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me on the 31st to pay', 'pay', 'Thu Dec 31 2026 09:00'], ['remind me on the 15th of january to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me to pay on 15 january at 8am', 'pay', 'Fri Jan 15 2027 08:00'],
+      ['remind me the 15th at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me on 1-15 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me this friday 1/15 at 9am to pay', 'pay', 'Fri Jan 15 2027 09:00'], ['remind me this friday at 5pm to pay', 'pay', 'Fri Jan 01 2027 17:00'], ['remind me on 1/15 evening to pay', 'pay', 'Fri Jan 15 2027 19:00'], ['remind me on 1/15, 3pm, pay', 'pay', 'Fri Jan 15 2027 15:00'], ['remind me jan 15 to plan friday dinner', 'plan friday dinner', 'Fri Jan 15 2027 09:00'],
+      ['due essay 1/15 5pm', 'essay', 'Fri Jan 15 2027 17:00'], ['task pay rent on 1/15', 'pay rent', 'Fri Jan 15 2027 09:00'],
+    ] as const) expect([s, read(s)]).toEqual([s, want])
+  })
+  it('goes by the order this device writes dates in', async () => {
+    vi.resetModules()
+    const parts = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockReturnValue([{ type: 'day', value: '1' }, { type: 'month', value: '1' }] as Intl.DateTimeFormatPart[])
+    const there = await import('../src/core/capture')
+    parts.mockRestore()
+    const c = (s: string) => new Date((there.parseCapture(s, now) as { at: number }).at).toString().slice(4, 15)
+    expect([c('remind me on 5/1 at 9am to pay'), c('remind me on 1/15 at 9am to pay')]).toEqual(['Jan 05 2027', 'Jan 15 2027'])
+  })
+  it('leaves other numbers with a stroke alone', () => {
+    for (const [s, ...want] of [['remind me to read 1/2 of the book at 5pm', 'read 1/2 of the book', 'Tue Dec 29 2026 17:00'], ['remind me to buy a 3/16 drill bit at 5pm', 'buy a 3/16 drill bit', 'Tue Dec 29 2026 17:00'], ['task solve 1/2', 'solve 1/2', null], ['remind me to clean on the 1st floor at 5pm', 'clean on the 1st floor', 'Tue Dec 29 2026 17:00'], ['remind me on 24/7 support at 5pm', 'on 24/7 support', 'Tue Dec 29 2026 17:00'], ['remind me sunday to prep for monday and tuesday', 'prep for monday and tuesday', 'Sun Jan 03 2027 09:00'], ['remind me friday to read jan 5 notes', 'read jan 5 notes', 'Fri Jan 01 2027 09:00'], ['remind me at 5pm to catch the 6pm train', 'catch the 6pm train', 'Tue Dec 29 2026 17:00'], ['remind me to plan the 24/7 shift tomorrow', 'plan the 24/7 shift', 'Wed Dec 30 2026 09:00']] as const) expect([s, read(s)]).toEqual([s, want])
+  })
+  it('says so when there is no such date, or the day does not go with it', () => {
+    for (const s of ['on 2/30 at 9am to pay', 'on 13/45 at 9am to pay', 'monday 1/15 at 9am to pay', 'on feb 30 at 9am to pay']) { expect([s, parseCapture(`remind me ${s}`, now)]).toEqual([s, null]); expect(unclear(`remind me ${s}`, now)!.why).toMatch(/^There is no such date/) }
+    for (const s of ['on 1/15 and 1/20 at 9am to pay', 'on jan 5 and jan 7 at 9am to pay', 'on jan 5 or 6 to pay']) { expect([s, parseCapture(`remind me ${s}`, now)]).toEqual([s, null]); expect(unclear(`remind me ${s}`, now)!.why).toContain('more than one') }
+  })
+  it('starts a repeat on a written date', () => {
+    expect(read('remind me to go every monday starting 1/15 at 7am')).toEqual(['go', 'Mon Jan 18 2027 07:00']); expect(read('remind me every year on 1/15 to renew')).toEqual(['renew', 'Fri Jan 15 2027 09:00'])
+    expect(parseCapture('remind me to go every monday on 1/15', now)).toBeNull(); expect(parseCapture('remind me to go every monday starting 2/30', now)).toBeNull(); expect(read('remind me every month from the 15th to pay')).toEqual(['pay', 'Fri Jan 15 2027 09:00'])
+  })
+  it('has one time for a reminder, and says so when two were given', () => {
+    for (const s of ['at 9am and 5pm to take pills', 'mon at 9am and wed at 10am to go', 'to call at 9:00 or 17:00']) { expect([s, parseCapture(`remind me ${s}`, now)]).toEqual([s, null]); expect(unclear(`remind me ${s}`, now)!.why).toMatch(/^A reminder has one time/) }
+  })
+  it('asks which day when several were named, and never cuts the title in two', () => {
+    const offers = (s: string) => unclear(s, now)?.offer.map((o) => [o.title, new Date(o.at).toString().slice(0, 21), o.repeat ? repeatText(o.repeat) : null])
+    for (const s of ['remind me to meet Mon and Wed at 5pm', 'remind me to meet on Mon and Wed at 5pm', 'remind me Mon & Wed at 5pm to meet']) {
+      expect([s, parseCapture(s, now)]).toEqual([s, null]); expect(unclear(s, now)!.why).toContain('more than one day')
+      expect(offers(s)).toEqual([['meet', 'Mon Jan 04 2027 17:00', null], ['meet', 'Wed Dec 30 2026 17:00', null], ['meet', 'Wed Dec 30 2026 17:00', 'every Mon and Wed']])
+    }
+    expect(offers('remind me mon-fri at 9am to stand up')).toEqual([['stand up', 'Wed Dec 30 2026 09:00', 'every weekday']])
+    expect(offers('remind me to stand up from monday to wednesday at 9am')).toEqual([['stand up', 'Wed Dec 30 2026 09:00', 'every Mon, Tue and Wed']])
+    expect(read('task meet Mon and Wed at 5pm')).toEqual(['meet Mon and Wed at 5pm', null]); expect(read('remind me tomorrow to move monday and friday practice')).toEqual(['move monday and friday practice', 'Wed Dec 30 2026 09:00'])
+    expect(read('remind me every mon and wed at 5pm to meet')).toEqual(['meet', 'Wed Dec 30 2026 17:00'])
   })
 })

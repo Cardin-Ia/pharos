@@ -69,7 +69,7 @@
   .phone-bar .bell .count { top: 6px; right: 6px; background: var(--accent-ink); color: var(--accent); }
 }
 
-.edit-bar { position: fixed; z-index: 45; inset: auto 0 max(18px, env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100vw - 20px); display: flex; gap: 8px; padding: 8px; border-radius: min(calc(var(--r) + 6px), 26px); background: var(--surface); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 24px 50px -18px rgb(0 0 0 / 0.6); }
+.edit-bar { position: fixed; flex-wrap: wrap; justify-content: center; z-index: 45; inset: auto 0 max(18px, env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100vw - 20px); display: flex; gap: 8px; padding: 8px; border-radius: min(calc(var(--r) + 6px), 26px); background: var(--surface); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 24px 50px -18px rgb(0 0 0 / 0.6); }
 .edit-bar > .btn:nth-child(2) { max-width: 180px; overflow: hidden; }
 .way-back { position: fixed; z-index: 30; left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); opacity: 0.72; transition: opacity var(--t); }
 .way-back:hover, .way-back:focus-within { opacity: 1; }

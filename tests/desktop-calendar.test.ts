@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { parseCapture } from '../src/core/capture'
 import { parseICal } from '../src/core/ical'
 
-const original = process.env.TZ
+// Taking TZ away again does not bring the old zone back on Windows, so it is named.
+const original = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
 afterEach(() => {
-  if (original === undefined) delete process.env.TZ
-  else process.env.TZ = original
+  process.env.TZ = original
 })
 
 describe('reminder times across daylight saving changes', () => {

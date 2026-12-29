@@ -112,6 +112,20 @@ export const activePage = (s: Pick<LayoutState, 'profiles' | 'active'>) => {
   return p.pages.find((x) => x.id === p.page) ?? p.pages[0]!
 }
 
+/** Copies made before version 2 have the same page ids as what they were copied from. The new ones are the same each time this is read. */
+export function ownPages(profiles: Profile[]): Profile[] {
+  const used = new Set<string>()
+  return profiles.map((p) => {
+    const now = new Map<string, string>()
+    const pages = p.pages.map((g) => {
+      const id = used.has(g.id) ? `${g.id}-${p.id}` : g.id
+      used.add(id); now.set(g.id, id)
+      return id === g.id ? g : { ...g, id }
+    })
+    return { ...p, pages, page: now.get(p.page) ?? p.page }
+  })
+}
+
 export const useLayout = saved<LayoutState>('layout', (set, get) => {
   const editProfile = (id: string, fn: (p: Profile) => Profile) => set((s) => ({ profiles: s.profiles.map((p) => (p.id === id ? fn(p) : p)) }))
   const editPage = (fn: (p: Page) => Page, id = activePage(get()).id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? fn(x) : x)) }))
@@ -136,7 +150,8 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     setPage: (id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, page: id })),
     addProfile: (name, copy) => {
       const src = activeProfile(get())
-      const pages = copy ? structuredClone(src.pages) : [page('Home', [['clock', 0, 0, 6, 4]])]
+      // Pages of a copy get ids of their own. Undo goes by them, and must not reach the page it was copied from.
+      const pages = copy ? structuredClone(src.pages).map((p) => ({ ...p, id: uid() })) : [page('Home', [['clock', 0, 0, 6, 4]])]
       const p = { id: uid(), name, icon: 'layout-grid', pages, page: pages[0]!.id }
       set((s) => ({ profiles: [...s.profiles, p], active: p.id }))
     },
@@ -232,7 +247,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     })),
     putPage: (old) => set((s) => ({ profiles: s.profiles.map((p) => ({ ...p, pages: p.pages.map((x) => (x.id === old.id ? old : x)) })) })),
   }
-})
+}, { version: 2, migrate: (old) => ({ ...old, ...(Array.isArray(old?.profiles) && { profiles: ownPages(old.profiles) }) }) })
 
 const str = (v: unknown, d: string, max = 40) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : d)
 const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)

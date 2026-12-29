@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { caps } from '../platform'
 // Listens for the browser's offer to install, which can come before anything that shows it has loaded.
 import '../platform/install'
-import { settled } from '../store/persist'
-import { ui } from '../store/ui'
+import { settled, unsaved } from '../store/persist'
+import { toast, ui } from '../store/ui'
 
 /** True once a newer version has been fetched and only waits for the person to say so. */
 export const useNewVersion = create<{ ready: boolean }>(() => ({ ready: false }))
@@ -14,6 +14,11 @@ export async function loadNewVersion() {
   if (going) return
   going = true
   await settled()
+  if (unsaved()) {
+    going = false
+    toast('Your last changes could not be saved, and switching would lose them. Make some room and try again.', 'bad')
+    return
+  }
   const next = (await navigator.serviceWorker?.getRegistration())?.waiting
   const load = () => location.reload()
   // Another tab may have switched already. Then there is nothing to wait for.

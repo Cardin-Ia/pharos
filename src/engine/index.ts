@@ -109,7 +109,7 @@ export async function checkReminders(now: number) {
       const x = r.before && of(r)
       const at = x && ('at' in x ? x.at : x.due)
       const late = missed.includes(r) ? `Was due ${dueWordsAt(r.at, now, { h24: settings().clock24 }).replace(/^today /, '')}, while Pharos was closed or asleep.` : undefined
-      const say = fresh({ title: at ? `${r.title} ${dueWords(at, now)}` : r.title, body: late, source: 'Reminders', kind: 'info', priority: r.priority, own: true, about: r.before ? { kind: r.before.kind, id: r.before.id } : { kind: 'reminder', id: r.id }, ...(late && many && { held: 'away' as const }) }, now)
+      const say = fresh({ title: x ? `${x.title} ${dueWords(at!, now)}` : r.title, body: late, source: 'Reminders', kind: 'info', priority: r.priority, own: true, about: r.before ? { kind: r.before.kind, id: r.before.id } : { kind: 'reminder', id: r.id }, ...(late && many && { held: 'away' as const }) }, now)
       next = land(next, say, now) ?? next
     }
     if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed or asleep`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
@@ -122,17 +122,19 @@ export async function checkReminders(now: number) {
 function checkDue(now: number) {
   const d = useData.getState()
   const steps = [[86400e3, 'normal'], [3600e3, 'high'], [0, 'urgent']] as const
+  /** The person asked for a reminder at this very moment, and that one rings. */
+  const asked = (id: string, at: number) => d.reminders.some((r) => r.before?.id === id && r.at === at)
   for (const x of d.deadlines) {
     if (x.doneAt) continue
     const left = x.at - now
     // Only the closest step fires, and nothing that ended long ago.
     const hit = [...steps].reverse().find(([ms]) => left <= ms)
-    if (hit && left > -3600e3) {
+    if (hit && left > -3600e3 && !asked(x.id, x.at - hit[0])) {
       notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}`, about: { kind: 'deadline', id: x.id } })
     }
   }
   for (const t of d.tasks) {
-    if (!t.done && t.due && t.due <= now && now - t.due < 3600e3) notify({ title: t.title, body: t.dueDay ? 'This task is due today.' : 'This task is due.', source: 'Tasks', kind: 'info', priority: 'high', own: !t.dueDay, about: { kind: 'task', id: t.id }, dedupeKey: `task:${t.id}:${t.due}` })
+    if (!t.done && t.due && t.due <= now && now - t.due < 3600e3 && !asked(t.id, t.due)) notify({ title: t.title, body: t.dueDay ? 'This task is due today.' : 'This task is due.', source: 'Tasks', kind: 'info', priority: 'high', own: !t.dueDay, about: { kind: 'task', id: t.id }, dedupeKey: `task:${t.id}:${t.due}` })
   }
 }
 
@@ -257,6 +259,10 @@ function tellPhones() {
 export function lead() {
   // Listen first, so an alert that is already due at the first tick is announced like any other.
   onArrival(announce)
+  // The desktop side has to know which buttons there are before a rule for opening Pharos can press one.
+  const approvals = () => platform.deck.sync(allActions(useDeck.getState()))
+  approvals()
+  useDeck.subscribe(approvals)
   watchRules()
   keepBackups()
   tick()
@@ -274,9 +280,6 @@ export function lead() {
     void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey && isTrusted(a)).map((a) => ({ id: a.id, keys: a.hotkey! }))])
       .then((bad) => { if (bad.length) toast(`Another app already uses ${bad.join(', ')}.`, 'bad') })
   }
-  const approvals = () => platform.deck.sync(allActions(useDeck.getState()))
-  approvals()
-  useDeck.subscribe(approvals)
   if (caps.phone) {
     let soon: ReturnType<typeof setTimeout> | null = null
     const later = () => { soon ??= setTimeout(() => { soon = null; tellPhones() }, 150) }

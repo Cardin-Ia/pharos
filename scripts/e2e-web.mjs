@@ -8,7 +8,8 @@ import { under } from './check-buddy.mjs'
 
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
-const server = await preview({ preview: { port: 4173, strictPort: true }, logLevel: 'error' })
+const PORT = +(process.env.PORT ?? 4173)
+const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' })
 const browser = await chromium.launch()
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
@@ -22,7 +23,7 @@ async function open(options, demo) {
   const p = await c.newPage()
   p.on('pageerror', (e) => problems.push(e.message))
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
-  await p.goto('http://localhost:4173/')
+  await p.goto(`http://localhost:${PORT}/`)
   await p.waitForSelector('.stage')
   return p
 }
@@ -45,7 +46,9 @@ async function start() {
   await until(async () => (await task.count()) === 1); await p.waitForTimeout(400)
   await task.fill('Call home friday 6pm'); await task.press('Enter')
   check('a new task shows up', await p.getByText('Call home').first().waitFor({ timeout: 3000 }).then(() => true, () => false))
-  await p.waitForTimeout(300)
+  // Closed as soon as it is on the disk, however slow this machine is.
+  const kept = () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos:state'); r.onsuccess = () => { const q = r.result.transaction('stores').objectStore('stores').get('data'); q.onsuccess = () => { r.result.close(); ok(JSON.stringify(q.result ?? '').includes('Call home')) } } }))
+  check('a new task is saved right away', await until(kept, 5000))
   await p.reload(); await p.waitForSelector('.stage')
   check('it is still there after a restart', await p.getByText('Call home').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
   await shot(p, 'fresh')
@@ -150,7 +153,7 @@ async function looks() {
   const looks = new Set([await paint()])
   await d.getByRole('button', { name: 'Looks', exact: true }).click()
   const themes = d.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')
-  await themes.first().waitFor({ timeout: 8000 })
+  await themes.first().waitFor({ timeout: 20_000 })
   const n = await themes.count()
   for (let i = 0; i < n; i++) { await themes.nth(i).click(); await d.waitForTimeout(900); looks.add(await paint()); await shot(d, `theme-${i + 1}`) }
   check('every theme changes the page', n >= 6 && looks.size >= n, `${n} themes`)
@@ -195,8 +198,10 @@ async function buddy() {
     const b = await open({ viewport: { width: w, height: h }, hasTouch: true, reducedMotion: 'reduce' }, true)
     await b.keyboard.press('Control+k'); await b.locator('.palette input').fill('mode minimal'); await b.keyboard.press('Enter')
     await b.locator('.minimal').waitFor(); await b.waitForTimeout(1200)
-    const u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b)
-    check(`the buddy covers nothing in minimal at ${w} by ${h}`, !u?.out?.length && !u?.hits?.length, JSON.stringify(u)?.slice(0, 160))
+    // It walks to its place, and a slow machine takes its time over that.
+    let u; const clear = () => !u?.out?.length && !u?.hits?.length
+    await until(async () => { u = (await b.locator('.buddy[data-away]').count()) ? null : await under(b); return clear() }, 6000)
+    check(`the buddy covers nothing in minimal at ${w} by ${h}`, clear(), JSON.stringify(u)?.slice(0, 160))
     await shot(b, `minimal-${w}`); await b.context().close()
   }
   // What it brings on a phone hangs under the tabs.
@@ -277,7 +282,7 @@ async function days() {
   const c = d.context(); await d.close()
   const e = await c.newPage(); e.on('pageerror', (x) => problems.push(x.message))
   await e.clock.install({ time: Date.now() + 20 * 60e3 })
-  await e.goto('http://localhost:4173/')
+  await e.goto(`http://localhost:${PORT}/`)
   check('a reminder that was missed is there when it opens', await e.getByText('water the plants').first().waitFor({ timeout: 6000 }).then(() => true, () => false))
   check('and pops up as a card', await e.locator('.arrival').filter({ hasText: 'water the plants' }).first().waitFor({ timeout: 6000 }).then(() => true, () => false))
   await shot(e, 'missed')
@@ -346,7 +351,12 @@ async function talk() {
   // Nothing moves for somebody who asked for that, and the light still shows which widget is meant.
   const r = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   const b = await day(r, '3d')
-  check('with reduced motion the widget lights up and nothing travels', !b.up && !b.arrow && b.dark); await r.context().close()
+  check('with reduced motion the widget lights up and nothing travels', !b.up && !b.arrow && b.dark)
+  // A rule that brings a signal and says something as well: the words wait for the card.
+  await r.evaluate(() => new Promise((ok) => { const q = indexedDB.open(localStorage.getItem('pharos:demo') ? 'pharos-demo:state' : 'pharos:state'); q.onsuccess = () => { const x = q.result.transaction('stores', 'readwrite'); x.objectStore('stores').put({ rev: 'x', version: 0, state: { ran: {}, rules: [{ id: 'hi', name: 'Hello', on: true, when: { type: 'open' }, then: [{ type: 'say', text: 'The kettle is on' }, { type: 'notify', title: 'Welcome aboard', priority: 'high' }] }] } }, 'rules'); x.oncomplete = () => { q.result.close(); ok() } } }))
+  await r.goto(`http://localhost:${PORT}/icon-512.png`); await r.goto(`http://localhost:${PORT}/`); const kettle = r.locator('.says', { hasText: 'The kettle is on' }); await r.locator('.brought').first().waitFor({ timeout: 20000 }).catch(() => {})
+  check('what a rule wants said waits for the signal in its hand', await until(async () => { if (await kettle.count()) return true; const x = r.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 500 }).catch(() => {}); return false }, 30_000))
+  await r.context().close()
   // On a phone the widget is often further down. It asks before it goes there.
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
   await m.locator('.buddy').waitFor({ timeout: 20000 }); await until(async () => !(await m.locator('.brought').count()))

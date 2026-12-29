@@ -109,7 +109,7 @@ export function answerDue(a: Extract<Ask, { kind: 'due' }>, f: Facts, now: numbe
     ...f.tasks.filter((t) => !t.done && t.due).map((t) => ({ title: t.title, at: t.due!, allDay: t.dueDay })),
     ...f.deadlines.filter((d) => !d.doneAt).map((d) => ({ title: d.title, at: d.at, allDay: false })),
   ].sort((x, y) => x.at - y.at)
-  const late = a.from <= now ? items.filter((x) => (x.allDay ? daysTo(x.at, now) < 0 : x.at < now) && now - x.at < 30 * 86400e3 && f.tasks.some((t) => t.title === x.title && t.due === x.at)) : []
+  const late = a.from <= now ? items.filter((x) => (x.allDay ? daysTo(x.at, now) < 0 : x.at < now) && (a.late || now - x.at < 30 * 86400e3)) : []
   const list = a.late ? [] : items.filter((x) => !late.includes(x) && x.at >= (a.from <= now ? (x.allDay ? a.from : now) : a.from) && x.at < a.to)
   const loose = f.tasks.filter((t) => !t.done && !t.due).length
   const say = (x: (typeof items)[number]) => `${x.title}: ${dueText(x.at, now, { h24: f.h24, allDay: x.allDay })}`

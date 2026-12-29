@@ -3,7 +3,11 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { cleanKeys, taken } from '../src/core/keys'
 import { cleanSettings, valuesOf } from '../src/core/options'
+import { doneTasks } from '../src/core/numbers'
 import { onTime } from '../src/core/rules'
+import { useData } from '../src/store/data'
+import { useRules } from '../src/store/rules'
+import { planImport } from '../src/ui/io'
 import { cleanProfiles, activePage, useLayout } from '../src/store/layout'
 import { COMMON, OPTIONS, optionsFor } from '../src/widgets/options'
 
@@ -26,8 +30,24 @@ describe('settings of a widget', () => {
     l.setWidget(w.id, { seconds: undefined }); expect(now().set).toEqual({ title: 'Home' }); l.setWidget(w.id, { title: undefined }); expect(now()).not.toHaveProperty('set')
   })
 })
+describe('what the review of phase 1 found', () => {
+  it('a source that has gone quiet stays picked, and does not become everything', () => {
+    expect(valuesOf(OPTIONS.signals, { from: 'GitHub' })).toEqual({ from: 'GitHub' })
+  })
+  it('an old finished task without a date leaves the statistics whole when it is removed', () => {
+    useData.setState({ tasks: [{ id: 't', title: 'Old', done: true, createdAt: 1 }], doneLog: [{ id: 'bad', kind: 'task', title: 'Bad' } as never] })
+    useData.getState().removeTask('t'); expect(useData.getState().doneLog).toHaveLength(1); expect(doneTasks(useData.getState())).toEqual([])
+  })
+  it('a rule that is here already does not come in again, however it was written down', () => {
+    const when = { type: 'signal' as const, words: 'x', source: 'CI' }
+    useRules.setState({ rules: [{ id: 'r', name: 'A', on: true, when, then: [{ type: 'say', text: 'hi ' }] }] })
+    const again = { name: 'A', when: { source: 'CI', words: 'x', type: 'signal' }, then: [{ type: 'say', text: 'hi' }] }
+    expect(planImport({ app: 'pharos', rules: [again] }).rules).toEqual([]); expect(planImport({ app: 'pharos', rules: [{ ...again, name: 'B' }, { ...again, name: 'B' }] }).rules).toHaveLength(1)
+  })
+})
 describe('keys', () => {
   it('leaves the ones of the browser alone', () => {
+    for (const k of ['contextmenu', 'altgraph', 'printscreen', 'numlock', 'pause', 'mod+shift+z']) expect(taken(k), k).toBe(true)
     for (const k of ['f5', 'f11', 'f12', 'mod+1', 'mod+d', 'mod++', 'mod+-', 'mod+0', 'mod+shift+i', 'alt+arrowleft', 'alt+f4', 'mod+w', '1', 'escape']) expect([k, taken(k)]).toEqual([k, true])
     for (const k of ['k', 'mod+k', 'mod+e', 'shift+s', 'alt+k', '?', ',']) expect([k, taken(k)]).toEqual([k, false])
   })

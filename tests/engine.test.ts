@@ -48,7 +48,7 @@ describe('reminders', () => {
     d.toggleDeadline(lab)
     vi.setSystemTime(at(16)); await tick(a); expect(titles(a)).toEqual([])
     vi.setSystemTime(at(19)); await tick(a)
-    expect(a.alerts.getState().list).toMatchObject([{ title: 'task is in 2 hours', own: true, about: { kind: 'task', id: essay } }])
+    expect(a.alerts.getState().list).toMatchObject([{ title: 'Essay is in 2 hours', own: true, about: { kind: 'task', id: essay } }])
     // Done, right from the signal.
     a.deal.dealsFor(a.alerts.getState().list[0]!)[0]!.run()
     expect(a.data.getState().tasks[0]).toMatchObject({ done: true }); expect(a.alerts.getState().list[0]!.dismissedAt).toBeTruthy()
@@ -115,7 +115,82 @@ describe('reminders that come late', () => {
   })
 })
 
+describe('one signal for one thing', () => {
+  it('rings once when a reminder is set for the moment it is due, by the name it has now', async () => {
+    const a = await app()
+    a.engine.lead()
+    const d = a.data.getState()
+    const visit = d.addTask('Visit', at(12).getTime()), lab = d.addDeadline({ title: 'Lab', at: at(13).getTime() })
+    d.addReminder({ title: 'Visit', at: at(12).getTime(), priority: 'high', before: { kind: 'task', id: visit, ms: 0 } })
+    d.addReminder({ title: 'Lab', at: at(12).getTime(), priority: 'high', before: { kind: 'deadline', id: lab, ms: 3600e3 } })
+    d.editTask(visit, { title: 'Dentist' })
+    await tick(a); a.alerts.setState({ list: [] })
+    vi.setSystemTime(at(12)); await tick(a); await tick(a, 3000)
+    expect(titles(a).sort()).toEqual(['Dentist is due now', 'Lab is in 60 minutes'].sort())
+  })
+  it('puts cleared signals back as they were, and forgets only the history it is told to', async () => {
+    const a = await app()
+    const s = () => a.alerts.getState()
+    for (const x of ['one', 'two', 'three']) a.notify({ title: x, source: x })
+    s().read([s().list[0]!.id])
+    const was = s().list
+    s().dismiss(was.map((n) => n.id)); s().putBack(was); expect(s().list).toEqual(was)
+    s().dismiss(was.map((n) => n.id)); s().clearHistory([was[1]!.id]); expect(titles(a)).toEqual(['three', 'one'])
+  })
+  it('does not open a task again from a signal that is still up', async () => {
+    const a = await app()
+    const id = a.data.getState().addTask('Essay', at(12).getTime())
+    a.notify({ title: 'Essay', source: 'Tasks', about: { kind: 'task', id } })
+    const done = a.deal.dealsFor(a.alerts.getState().list[0]!)[0]!
+    a.data.getState().toggleTask(id); done.run()
+    expect(a.data.getState().tasks[0]!.done).toBe(true); expect(a.deal.dealsFor(a.alerts.getState().list[0]!).map((x) => x.id)).not.toContain('done')
+  })
+})
+
 describe('rules at work', () => {
+  it('runs once when two tabs see at the same moment that it is time', async () => {
+    const one = await app()
+    one.rules.getState().put({ name: 'Noon', on: true, when: { type: 'time', at: 720, days: [] }, then: [{ type: 'notify', title: 'Lunch', priority: 'normal' }] })
+    one.data.getState().addDeadline({ title: 'Lab', at: at(14).getTime() })
+    one.rules.getState().put({ name: 'Close', on: true, when: { type: 'deadline', hours: 3 }, then: [{ type: 'notify', title: '{title} is close', priority: 'normal' }] })
+    await one.persist.settled()
+    const two = await app()
+    expect(two.rules.getState().rules).toHaveLength(2)
+    vi.setSystemTime(at(12))
+    // Neither has heard from the other yet.
+    for (let i = 0; i < 2; i++) { one.acts.checkRules(Date.now()); two.acts.checkRules(Date.now()) }
+    for (const a of [one, two, one]) await a.persist.settled()
+    expect([...titles(one), ...titles(two)].filter((t) => t === 'Lunch')).toHaveLength(1)
+    expect([...titles(one), ...titles(two)].filter((t) => t === 'Lab is close')).toHaveLength(1)
+  })
+  it('does not hear its own button, and that button waits during quiet hours like the rest', async () => {
+    const a = await app()
+    const board = a.deck.getState().pages[0]!
+    const act = { id: 'tell', label: 'tell', icon: 'zap', color: '#fff', steps: [{ type: 'notify' as const, title: 'ping again' }] }
+    a.deck.setState((s) => { const b = s.boards[board]!; return { boards: { ...s.boards, [board]: { ...b, slots: [...b.slots, { kind: 'action' as const, id: 'tell', action: act }] } } } }); a.deck.getState().trust(act)
+    a.rules.getState().put({ name: 'Ping', on: true, when: { type: 'signal', words: 'ping' }, then: [{ type: 'button', id: 'tell' }] })
+    a.settings.getState().set({ dnd: true })
+    a.engine.lead()
+    a.notify({ title: 'ping', source: 'Webhook' }); await tick(a); await tick(a)
+    expect(titles(a)).toEqual(['ping again', 'ping']); expect(a.alerts.getState().list[0]).toMatchObject({ source: 'Deck', rule: true, held: 'dnd' })
+    // Pressed by hand it is the person's own and comes through.
+    a.rules.setState({ rules: [] }); await a.run.runAction('tell'); expect(a.alerts.getState().list[0]).toMatchObject({ own: true }); expect(a.alerts.getState().list[0]!.held).toBeUndefined()
+  })
+  it('tells the desktop side about the buttons before anything can press one, and sends an unread button to be looked at', async () => {
+    const a = await app()
+    deckOf(a)
+    const order: string[] = []
+    vi.spyOn(a.platform.deck, 'sync').mockImplementation(() => { order.push('sync') })
+    vi.spyOn(a.platform, 'openUrl').mockImplementation(() => { order.push('open') })
+    a.rules.getState().put({ name: 'Start', on: true, when: { type: 'open' }, then: [{ type: 'button', id: 'site' }] })
+    a.engine.lead(); await tick(a)
+    expect(order[0]).toBe('sync'); expect(order).toContain('open')
+    a.deck.getState().untrust('site')
+    a.rules.getState().put({ name: 'Fail', on: true, when: { type: 'signal', words: 'failed' }, then: [{ type: 'button', id: 'site' }] })
+    a.notify({ title: 'failed', source: 'Webhook' }); await tick(a)
+    const n = a.alerts.getState().list[0]!
+    expect(n.title).toBe('Fail: look at "site" before it can run'); a.deal.dealsFor(n)[0]!.run(); expect(a.ui.getState().sheet).toBe('review')
+  })
   const deckOf = (a: App) => { const board = a.deck.getState().pages[0]!; for (const [id, steps] of [['look', [{ type: 'theme', theme: 'fog' }]], ['site', [{ type: 'url', url: 'https://example.com' }]]] as const) { const act = { id, label: id, icon: 'zap', color: '#fff', steps: steps as never }; a.deck.setState((s) => ({ boards: { ...s.boards, [board]: { ...s.boards[board]!, slots: [...s.boards[board]!.slots, { kind: 'action' as const, id, action: act }] } } })); a.deck.getState().trust(act) } }
   it('offers a button that opens things when a webhook sets it off, and presses it when the clock does', async () => {
     const a = await app()
@@ -161,6 +236,7 @@ describe('rules at work', () => {
     const id = a.rules.getState().put({ name: 'R', on: true, when: { type: 'open' }, then: [{ type: 'profile', profile: 'nope' }, { type: 'theme', theme: 'nope' }] })
     const r = a.rules.getState().rules.find((x) => x.id === id)!
     await a.acts.tryOut(r, {}); expect(titles(a)).toEqual(['The rule "R" has lost its look', 'The rule "R" has lost its layout'])
+    vi.setSystemTime(Date.now() + 5); await a.acts.tryOut(r, {}); expect(titles(a)).toHaveLength(4)
     const hi = { ...r, id: 'h', then: [{ type: 'notify' as const, title: 'Hi', priority: 'normal' as const }] }
     for (let i = 0; i < 9; i++) await a.acts.tryOut(hi, {}); expect(titles(a).filter((t) => t === 'Hi')).toHaveLength(9)
   })

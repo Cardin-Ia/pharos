@@ -39,7 +39,9 @@ const offline: Plugin = {
       for (const c of Object.values(bundle)) if (c.type === 'chunk' && c.isEntry) need(c.fileName)
       for (const f of ['manifest.webmanifest', 'icon.svg', 'icon-192.png']) first.add(f)
       const list = (x: string[]) => JSON.stringify(x)
+      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry)!.fileName
       writeFileSync(join(dir!, 'sw.js'), `const VERSION = '${hash.digest('hex').slice(0, 16)}'
+const ENTRY = ${JSON.stringify(entry)}
 const FIRST = ${list(['./', ...first])}
 const REST = ${list(files.filter((f) => !first.has(f) && !skip(f)))}
 ${code}`)

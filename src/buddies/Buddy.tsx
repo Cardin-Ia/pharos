@@ -267,7 +267,7 @@ export default function Buddy() {
       for (const el of focusing ? (first ? [first] : []) : [...(first ? [first] : []), ...all]) if (climb(el, { peek: Math.random() < 0.3, seconds: focusing ? (f.timer!.endsAt! - f.now) / 1000 : 45 + Math.random() * 45 })) return
     },
   }
-  const { words, say, close: quiet, react, first } = useTalk(id, card, top, body)
+  const { words, say, relay, close: quiet, react, first } = useTalk(id, card, top, body)
 
   // Keeps clear of the page. Things move under it when somebody scrolls, so it is looked at then and a few times a second.
   useEffect(() => {
@@ -320,7 +320,7 @@ export default function Buddy() {
   }, [top, look, pose])
 
   const spoken = useUi((s) => s.spoken)
-  useEffect(() => { if (!spoken || spoken.n <= heard) return; heard = spoken.n; if (Date.now() - spoken.at > 10_000) return; look(); say(spoken.text) }, [spoken, say, look])
+  useEffect(() => { if (!spoken || spoken.n <= heard) return; heard = spoken.n; if (Date.now() - spoken.at > 10_000) return; look(); relay(spoken.text) }, [spoken, relay, look])
   // The words for it come from what was ticked off, if there is something to say about that.
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; cheer(brain.current, CHEERS[Math.floor(Math.random() * CHEERS.length)]!) }, [cheers])

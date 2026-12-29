@@ -22,7 +22,7 @@ import { taken, widgetInSight } from './page'
 import { theVoice } from './voice'
 
 export interface Choice { id: string; label: string; run: () => void }
-export interface Words { n: number; text: string; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number] }
+export interface Words { n: number; text: string; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number]; /** The person asked for these words, so they are not lost to a signal. */ keep?: true }
 /** What the rest of the buddy does along with the words. */
 export interface Body {
   /** Moves its mouth. */
@@ -52,11 +52,15 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   const script = useRef<{ lines: Line[]; at: number } | null>(null)
 
   const aloud = useCallback((text: string) => { const s = settings(); if (s.voice.on && !hushed(s, Date.now()) && !quietNow(s, new Date())) theVoice().speak(text, now.current.id, s.voice) }, [])
-  const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step'] } = {}) => {
+  const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true } = {}) => {
     now.current.body.chat(text)
     aloud(text)
-    setWords({ n: ++count, text, do: o.do ?? [], step: o.step })
+    setWords({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }) })
   }, [aloud])
+  /** Words that wait until the signal in its hand is gone. */
+  const later = useRef<string | null>(null)
+  /** For a rule the person made. */
+  const relay = useCallback((text: string) => { if (now.current.top) later.current = text; else say(text, { keep: true }) }, [say])
   /** The keyboard was on a button of the last line. It goes on to the next one, or back to the buddy. */
   const held = useRef(false)
   const onKeys = useCallback(() => !!card.current?.querySelector(':focus-visible'), [card])
@@ -88,7 +92,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   }, [words, card, next, close, onKeys])
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
-    if (top) { setWords(null); now.current.body.done(); theVoice().stop(); aloud(top.title) } else if (script.current) next()
+    if (top) { if (now.current.words?.keep) later.current = now.current.words.text; setWords(null); now.current.body.done(); theVoice().stop(); aloud(top.title) } else if (later.current) { const text = later.current; later.current = null; say(text, { keep: true }) } else if (script.current) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.id])
 
@@ -205,5 +209,5 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   /** For the first button of a line. */
   const first = useCallback((el: HTMLButtonElement | null) => { if (el && held.current) { held.current = false; el.focus({ preventScroll: true }) } }, [])
 
-  return { words, say, close, react, first }
+  return { words, say, relay, close, react, first }
 }
