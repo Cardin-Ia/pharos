@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { arrive, newBrain, step, type Mood, type Room } from '../src/buddies/brain'
-import { CELLS, CLIPS, clipOf, COLUMNS, frameOf, FRAMES, ORDER, START } from '../src/buddies/clips'
+import { ACTS, arrive, newBrain, perform, step, type Act, type Mood, type Room } from '../src/buddies/brain'
+import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, ACT_START, actClip, actFrame, CELLS, CLIPS, clipOf, COLUMNS, frameOf, FRAMES, ORDER, START } from '../src/buddies/clips'
 import faces from '../src/buddies/faces.json'
-import { feel, newPose } from '../src/buddies/pose'
+import { feel, newPose, said, stance, type Pose } from '../src/buddies/pose'
 
 const file = (name: string) => readFileSync(fileURLToPath(new URL(`../public/buddies/${name}`, import.meta.url)))
 /** Width and height from a PNG's own header. */
@@ -77,4 +77,51 @@ it('feels nothing move when calm, and still changes its face', () => {
   expect(p.t).toBe(0)
   expect(p.carrying).toBe(1)
   expect(p.stride).toBe(0)
+})
+
+describe('acts', () => {
+  const calm = (o: Partial<Room> = {}): Room => ({ width: 1000, calm: true, rest: false, rand: () => 0.9, ...o })
+  it('have a clip for each, except looking about, which is only the eyes', () => {
+    for (const act of Object.keys(ACTS) as Act[]) for (const dir of ['left', 'right', 'up']) {
+      const c = actClip({ mood: 'act', act, dir, night: false })
+      if (act === 'look') expect(c).toBeNull(); else expect(ACT_CLIPS[c!], act).toBeDefined()
+    }
+    expect(actClip({ mood: 'sleep', act: null, dir: 'up', night: true })).toBe('dream')
+    expect(actClip({ mood: 'sleep', act: null, dir: 'up', night: false })).toBeNull()
+    expect(actClip({ mood: 'walk', act: 'wave', dir: 'up', night: true })).toBeNull()
+    expect(clipOf('act', false)).toBe('idle')
+  })
+  it('never ask for a picture outside their clip, show all of them, and stand still when nothing may move', () => {
+    for (const c of ACT_ORDER) {
+      const seen = new Set(Array.from({ length: 3000 }, (_, i) => actFrame(c, i * 0.01, false)))
+      expect([...seen].sort((a, b) => a - b), c).toEqual(Array.from({ length: ACT_CLIPS[c].n }, (_, i) => i))
+      const rest = new Set([0, 1, 2.3, 9].map((t) => actFrame(c, t, true)))
+      expect(rest.size).toBe(1); expect([...rest][0]).toBeLessThan(ACT_CLIPS[c].n)
+    }
+  })
+  it.each(BUDDIES)('%s has a picture and a face for every frame of them', (id) => {
+    expect(size(`${id}.acts.png`)).toEqual([CELLS * COLUMNS, CELLS * Math.ceil(ACT_FRAMES / COLUMNS)])
+    expect(faces[id].acts).toHaveLength(ACT_FRAMES)
+    for (const c of ['pointSide', 'pointUp', 'wave', 'think', 'read', 'sit', 'peek', 'listen', 'umbrella'] as const) for (let i = 0; i < ACT_CLIPS[c].n; i++) expect(faces[id].acts[ACT_START[c] + i]!.eyes.filter(Boolean), `${c} ${i}`).toHaveLength(2)
+    expect(file(`${id}.acts.png`).length).toBeLessThan(40_000)
+  })
+  it('shows the pose at once and without movement when motion is reduced', () => {
+    for (const act of Object.keys(ACTS) as Act[]) {
+      const b = newBrain(0.5, 1000), p = newPose(), r = calm()
+      const shot = (q: Pose) => JSON.stringify([q.do, q.look, q.eyes, said(q), stance(q, true)])
+      perform(b, act, { seconds: 60 }); step(b, 0.1, r); feel(p, b, 0.1, true, { x: 0, y: 0 })
+      expect(p.do[act]).toBe(1)
+      const first = shot(p)
+      for (let i = 0; i < 40; i++) { step(b, 0.1, r); feel(p, b, 0.1, true, { x: 0, y: 0 }) }
+      expect(shot(p), act).toBe(first); expect(b.x).toBe(500)
+    }
+  })
+  it('goes from one act to the next without a jump', () => {
+    const b = newBrain(0.5, 1000), p = newPose(), r = calm({ calm: false })
+    perform(b, 'wave')
+    for (let i = 0; i < 60; i++) { step(b, 1 / 60, r); feel(p, b, 1 / 60, false, { x: 0, y: 0 }) }
+    expect(p.do.wave).toBeGreaterThan(0.95)
+    perform(b, 'think'); step(b, 1 / 60, r); feel(p, b, 1 / 60, false, { x: 0, y: 0 })
+    expect(p.do.wave).toBeGreaterThan(0.7); expect(p.do.think).toBeLessThan(0.3)
+  })
 })

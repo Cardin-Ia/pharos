@@ -4,10 +4,10 @@ import { useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import * as THREE from 'three'
 import { BODY } from '../../src/buddies/bodies'
-import { CLIPS, COLUMNS, FRAMES, ORDER, type Clip } from '../../src/buddies/clips'
+import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, type ActClip, CLIPS, COLUMNS, FRAMES, ORDER, type Clip } from '../../src/buddies/clips'
 import { drawFace, type Face } from '../../src/buddies/face'
 import { Held, PoseNow } from '../../src/buddies/parts'
-import { newPose, stance, type Pose } from '../../src/buddies/pose'
+import { doing, newPose, stance, type Pose } from '../../src/buddies/pose'
 import type { NotifKind } from '../../src/core/types'
 import { outlined, vote, type Look } from './pixels'
 
@@ -31,6 +31,36 @@ function poseFor(clip: Clip, i: number): Partial<Pose> & { face: number; breathe
     case 'nap': return { face: TURN, mood: 'sleep', nap: 1, eyes: 0.08, t: 0.4 + swing * 2, breathe: breathe * 0.9 }
     case 'hang': return { face: TURN, mood: 'dragged', hang: 1, t: k * 1.257 }
     case 'poke': return { face: TURN, mood: 'poked', age: k * 0.7, t: 0.5 + k * 0.7 }
+  }
+}
+
+/** The same for the acts. Everything that goes round has to end where it began. */
+function poseForAct(clip: ActClip, i: number): Partial<Pose> & { face: number; breathe?: number; shake?: number } {
+  const { n } = ACT_CLIPS[clip]
+  const k = i / n
+  const swing = n > 1 ? i / (n - 1) : 0
+  const breathe = 0.03 * Math.cos(swing * Math.PI)
+  const act = (o: Partial<Pose> & { breathe?: number; shake?: number }, name = clip as keyof Pose['do']) => ({ face: TURN, mood: 'act' as const, age: 9, do: doing(name), ...o })
+  const slow = { t: 0.3 + swing * 1.4, breathe }
+  switch (clip) {
+    case 'pointSide': return act({ t: swing * 0.78 - 0.39, dir: 1 }, 'point')
+    case 'pointUp': return act({ t: swing * 0.78 - 0.39, dir: 0, breathe, look: { x: 0, y: 0.8 } }, 'point')
+    case 'wave': return act({ t: k * 0.6283 })
+    case 'think': return act({ ...slow, since: 3 })
+    case 'read': return act({ ...slow, since: 1, look: { x: 0, y: -0.7 } })
+    case 'twirl': return act({ t: 0, since: k * 1.4, eyes: 0.25 })
+    case 'dance': return act({ t: k * 1.1636, eyes: 0.25 })
+    case 'toss': return act({ t: k * 1.5, since: k * 1.5, look: { x: 0, y: 0.6 } })
+    case 'worry': return act({ t: k * 1.25, shake: 2 })
+    case 'sleepy': return act({ t: k * 4.833, since: k * 4.6 })
+    case 'sit': return act({ t: 0.6 + swing * 1.2, breathe })
+    case 'listen': return act({ t: k * 1.848 })
+    case 'shiver': return act({ t: 0.034 + k * 0.1366, shake: 2.4 })
+    case 'dizzy': return act({ t: k * 1.366, since: 1 })
+    case 'startle': return act({ t: 0, since: 0.04 + k * 0.4 })
+    case 'stretch': return act({ t: 0.3, since: swing * 1.3, look: { x: 0, y: 0.5 } })
+    case 'dream': return { face: TURN, mood: 'sleep', nap: 1, cap: 1, eyes: 0.08, t: 0.4 + swing * 2, breathe: breathe * 0.9 }
+    default: return act(slow)
   }
 }
 
@@ -138,28 +168,32 @@ function find(px: Uint8Array, n: number, id: number): [number, number, number] |
   return [r(sx / c / SUB + 0.5 / SUB), r(n - sy / c / SUB - 0.5 / SUB), r((hi - lo + 1) / SUB)]
 }
 
-async function bakeBody(id: keyof typeof BODY, n: number) {
+async function bakeBody(id: keyof typeof BODY, n: number, acts = false) {
   const Body = BODY[id]
   await mount(<Body />)
   const paint = new Paint()
   const sheet = document.createElement('canvas')
-  sheet.width = n * COLUMNS; sheet.height = n * Math.ceil(FRAMES / COLUMNS)
+  sheet.width = n * COLUMNS; sheet.height = n * Math.ceil((acts ? ACT_FRAMES : FRAMES) / COLUMNS)
   const ctx = sheet.getContext('2d')!
   const faces: Face[] = []
   let held: [number, number] = [0, 0]
   let at = 0
-  for (const clip of ORDER) for (let i = 0; i < CLIPS[clip].n; i++) {
+  const all = acts ? ACT_ORDER.flatMap((clip) => Array.from({ length: ACT_CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: poseForAct(clip, i) }))) : ORDER.flatMap((clip) => Array.from({ length: CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: { shake: 1, ...poseFor(clip, i) } })))
+  for (const { clip, i, how } of all) {
     const { scene, advance, camera } = state!
-    const { face, breathe = 0, ...p } = poseFor(clip, i)
+    const { face, breathe = 0, shake = 1, ...p } = how
     Object.assign(pose, newPose(), { dt: 0 }, p)
     const s = stance(pose, false)
-    holder.position.y = s.hop; holder.scale.set(s.wide, s.tall + breathe, s.wide); holder.rotation.set(0, face * (0.6 + 0.45 * pose.walking), s.lean)
+    holder.position.y = s.hop; holder.scale.set(s.wide, s.tall + breathe, s.wide); holder.rotation.set(0, face * (0.6 + 0.45 * pose.walking) + s.spin, s.lean * shake)
     advance(0)
     scene.updateMatrixWorld(true)
     const get = (name: string) => scene.getObjectByName(name)
     const eyes = get('eyes')!, mouth = get('mouth'), cheeks = get('cheeks')
     if (clip === 'hold' && !i) { const v = get('held')!.getWorldPosition(new THREE.Vector3()).project(camera); held = [Math.round((v.x + 1) / 2 * n), Math.round((1 - v.y) / 2 * n)] }
     show(get('held'), false); show(get('glow'), false)
+    // On top of a widget there is no water.
+    if (acts) show(get('water'), clip !== 'sit' && clip !== 'peek')
+    scene.traverse((o) => { if (o.name === 'brow') o.visible = false })
     paint.dress(scene)
     // First pass: where is the face? Second pass: the body without it.
     const mark = (o: THREE.Object3D | undefined, v: number) => o?.traverse((x) => { if (x instanceof THREE.Mesh) { const u = (x.material as THREE.ShaderMaterial).uniforms; u.a!.value = v; u.mode!.value = 0 } })
