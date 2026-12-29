@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T12:12:40Z
+Heartbeat: 2026-12-29T12:14:16Z
 Status: IN PROGRESS
 
 ## Exact next step
-Reviewer (phase-0) and builder (offline/backups) running. A fixes Phase 1 screens. B starts at 13:00 UTC with the review queue
+Phase 0 review in (9 should-fix). A fixes them on phase-0 in worktree pharos-0, then merges into phase-1. New reviewer reads phase-1 f425372..c03f2db in pharos-r
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -12,6 +12,7 @@ Reviewer (phase-0) and builder (offline/backups) running. A fixes Phase 1 screen
 - Grid reflow with undo and tidy, buddy finds free floor or docks, five step setup, web runs multi-step buttons; browser test split in parts
 - Phase 0 complete on branch phase-0, pushed; unit 379 pass, web and desktop browser tests pass
 - Phase 1 core: repeats, rules, statistics, search, sums, keys (tests green)
+- Phase 0 review done, no blockers
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
