@@ -38,6 +38,9 @@ describe.each(['America/New_York', 'Europe/Berlin', 'Asia/Tokyo', 'UTC'])('repea
     expect(back(new Date(2026, 0, 5, 8), { every: 'week', n: 1, days: [1, 3, 5] }, 8)).toEqual(['2026-1-5 8:00', '2026-1-7 8:00', '2026-1-9 8:00', '2026-1-12 8:00'])
     expect(back(new Date(2026, 0, 5, 8), { every: 'week', n: 2 }, 30)).toEqual(['2026-1-5 8:00', '2026-1-19 8:00', '2026-2-2 8:00'])
   }))
+  it('keeps Sunday and Monday together every other week', go(() => {
+    expect(back(new Date(2027, 0, 3, 8), { every: 'week', n: 2, days: [0, 1] }, 16)).toEqual(['2027-1-3 8:00', '2027-1-4 8:00', '2027-1-17 8:00', '2027-1-18 8:00'])
+  }))
   it.each([[31, '2026-2-28 9:00', '2026-3-31 9:00', '2026-4-30 9:00'], [30, '2026-2-28 9:00', '2026-3-30 9:00', '2026-4-30 9:00'], [29, '2026-2-28 9:00', '2026-3-29 9:00', '2026-4-29 9:00'], [15, '2026-2-15 9:00', '2026-3-15 9:00', '2026-4-15 9:00']])('on day %i of each month, or the last one there is', (day, ...rest) => {
     process.env.TZ = zone
     expect(back(new Date(2026, 0, day, 9), { every: 'month', n: 1, day }, 101)).toEqual([`2026-1-${day} 9:00`, ...rest])
@@ -100,6 +103,11 @@ describe('the file itself', () => {
     const out = toICal({ reminders: [reminder(at, undefined, { firedAt: 1 })], deadlines: [{ id: 'd', title: 'Essay', at, createdAt: 1, doneAt: 2 }], tasks: [{ id: 'a', title: 'x', done: true, createdAt: 1, due: at }, { id: 'b', title: 'y', done: false, createdAt: 1 }] })
     expect(out).not.toContain('VEVENT')
     expect(toICal({ reminders: [reminder(at, { every: 'day', n: 1 }, { firedAt: 1 })] })).toContain('RRULE:FREQ=DAILY')
+  })
+  it('leaves out reminders for finished tasks and deadlines', () => {
+    const reminders = (['task', 'deadline'] as const).map((kind) => reminder(at - 60000, undefined, { id: kind, before: { kind, id: kind, ms: 60000 } }))
+    expect(toICal({ reminders, tasks: [{ id: 'task', title: 'Read', done: true, due: at, createdAt: 1 }],
+      deadlines: [{ id: 'deadline', title: 'Write', at, createdAt: 1, doneAt: 2 }] })).not.toContain('VEVENT')
   })
   it('writes a rule once, and twice only for the days February lacks', () => {
     const jan31 = +new Date(2026, 0, 31, 9)

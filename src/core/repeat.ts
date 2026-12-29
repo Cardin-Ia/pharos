@@ -10,30 +10,36 @@ const week = (d: Date) => Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.
 
 /** The next time after `after`. It keeps to the hour on the clock, also when the clocks change. */
 export function nextTime(at: number, r: Repeat, after: number): number {
-  const n = clamp(Math.round(r.n) || 1, 1, 999)
-  if (r.every === 'hour') return at > after ? at : at + Math.ceil((after - at + 1) / (n * 3600e3)) * n * 3600e3
   const first = new Date(at)
+  const now = new Date(after)
+  if (!Number.isFinite(+first) || !Number.isFinite(+now)) return NaN
+  const n = clamp(Math.round(r.n) || 1, 1, 999)
+  if (r.every === 'hour') return at > after ? at : +new Date(at + Math.ceil((after - at + 1) / (n * 3600e3)) * n * 3600e3)
   // `at` may be an hour off on the day the clocks go forward, so what was meant goes first.
   const on = (y: number, m: number, d: number) => (r.clock === undefined ? new Date(y, m, d, first.getHours(), first.getMinutes(), first.getSeconds()) : new Date(y, m, d, 0, r.clock))
   if (r.every === 'day' || r.every === 'week') {
     const days = r.every === 'week' ? (r.days?.length ? r.days : [first.getDay()]) : null
     const start = new Date(Math.max(at, after))
     const gap = Math.round((Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()) - Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())) / 86400e3)
-    for (let i = days ? gap : Math.floor(gap / n) * n; ; i += days ? 1 : n) {
+    // Two full intervals leave room for a skipped calendar day.
+    const end = gap + 2 * n * (days ? 7 : 1)
+    for (let i = days ? gap : Math.floor(gap / n) * n; i <= end; i += days ? 1 : n) {
       const d = on(first.getFullYear(), first.getMonth(), first.getDate() + i)
+      if (!Number.isFinite(+d)) break
       if (days && (!days.includes(d.getDay()) || (week(d) - week(first)) % n)) continue
       if (d.getTime() > after && d.getTime() >= at) return d.getTime()
     }
+    return NaN
   }
   const months = r.every === 'year' ? 12 * n : n
   const day = r.day ?? first.getDate()
-  const now = new Date(after)
   const gone = Math.max(0, (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth())
-  for (let i = Math.floor(gone / months) * months; ; i += months) {
+  for (let i = Math.floor(gone / months) * months; i <= gone + 2 * months; i += months) {
     const last = new Date(first.getFullYear(), first.getMonth() + i + 1, 0).getDate()
     const t = on(first.getFullYear(), first.getMonth() + i, Math.min(day, last)).getTime()
     if (t > after && t >= at) return t
   }
+  return NaN
 }
 
 const list = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x.at(-1)}`)

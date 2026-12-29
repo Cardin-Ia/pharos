@@ -52,6 +52,9 @@ const open = () => (opening ??= new Promise<IDBDatabase>((ok, no) => {
 }).catch((e) => { opening = null; throw e }))
 
 const entries = new Map<string, Entry>()
+// A fault in something that reacts to a save must not make it look unsaved.
+const safely = (job: () => void) => { try { job() } catch (x) { console.error(x) } }
+const stateOf = (e: Entry, d?: Doc | null) => ({ ...e.first(), ...e.read(d ?? undefined) })
 const step = (s: any, op: Patch<any>) => ({ ...s, ...(typeof op === 'function' ? op(s) : op) })
 const play = (s: any, ops: Entry['ops']) => ops.reduce((x, o) => step(x, o.op), s)
 /** Counts changes, so it is known which came before a transaction was asked for and which after. */
@@ -107,7 +110,7 @@ async function save<R>(es: Entry[], asked: number, fn?: (states: any[]) => reado
         // Nobody else saved since: what is on screen is the saved copy plus this window's own changes.
         const early = ops[i]!
         if ((d?.rev ?? '') === e.rev && early.length === e.ops.length) return { ...e.now() }
-        return play({ ...e.first(), ...e.read(d) }, early)
+        return play(stateOf(e, d), early)
       })
       const [patches, r] = fn ? fn(states) : [[], undefined as R]
       result = r
@@ -115,7 +118,7 @@ async function save<R>(es: Entry[], asked: number, fn?: (states: any[]) => reado
         const state = step(states[i], patches[i] ?? {})
         const took = ops[i]!.length
         const rev = crypto.randomUUID()
-        next[i] = { rev, took, state, was: { ...e.first(), ...e.read(docs[i]) }, show: !!patches[i] || (docs[i]?.rev ?? '') !== e.rev }
+        next[i] = { rev, took, state, was: stateOf(e, docs[i]), show: !!patches[i] || (docs[i]?.rev ?? '') !== e.rev }
         if (patches[i] || took) shelf.put({ rev, version: e.version, state: e.pick(state) } satisfies Doc, e.name)
         else next[i]!.rev = docs[i]?.rev ?? ''
       })
@@ -134,8 +137,6 @@ async function save<R>(es: Entry[], asked: number, fn?: (states: any[]) => reado
       }
     })
     tx.oncomplete = () => {
-      // It is on disk. A fault in something that only reacts to that must not make it look unsaved or hold up the next save.
-      const safely = (job: () => void) => { try { job() } catch (x) { console.error(x) } }
       es.forEach((e, i) => {
         const n = next[i]!
         e.ops.splice(0, n.took)
@@ -171,7 +172,7 @@ async function load(es: Entry[]) {
         if (gone) return
         if ((d?.rev ?? '') === e.rev) return
         e.rev = d?.rev ?? ''
-        e.show(play({ ...e.first(), ...e.read(d) }, e.ops))
+        e.show(play(stateOf(e, d), e.ops))
       }
     }
     tx.oncomplete = () => { if (gone) startOver(); ok() }
@@ -265,6 +266,13 @@ async function onDisk(names: string[], fn?: (now: Docs) => Docs): Promise<Docs> 
 }
 /** What is on disk once every change made so far is there too. With no names it only finds out whether all of it was erased. */
 export const readSaved = (names = [...entries.keys()]) => queue(() => onDisk(names))
+/** Applies a partial change to a snapshot, including defaults and migrations for older copies. */
+export function patchSaved<T extends object>(now: Docs, store: Saved<T>, patch: Patch<T> | null): Docs {
+  if (!patch) return {}
+  const e = store.entry
+  const state = step(stateOf(e, now[e.name]), patch)
+  return { [e.name]: { version: e.version, rev: '', state: e.pick(state) } }
+}
 /**
  * Puts other documents in place of the saved ones, all at once, in every window. `decide` sees what is there now and may
  * take its time. When another window saves something meanwhile it is asked again, so nothing goes unseen.
@@ -277,8 +285,9 @@ export function replaceSaved(decide: (now: Docs) => Promise<Docs>): Promise<void
     const late = [...entries.values()].filter((e) => e.ops.length && e.ops[0]!.at <= asked)
     if (late.length) await save(late, asked)
     let put: Docs | null = null
+    let seen: Docs = {}
     for (let tries = 0; !put; tries++) {
-      const seen = await onDisk([...entries.keys()])
+      seen = await onDisk([...entries.keys()])
       const next = await decide(seen)
       const moved = new Error('Another window keeps saving. Try again in a moment.')
       put = await onDisk([...entries.keys()], (now) => {
@@ -290,9 +299,11 @@ export function replaceSaved(decide: (now: Docs) => Promise<Docs>): Promise<void
       const e = entries.get(n)
       if (!e) continue
       e.rev = d?.rev ?? ''
-      e.show(play({ ...e.first(), ...e.read(d ?? undefined) }, e.ops))
+      const state = stateOf(e, d)
+      safely(() => e.show(play(state, e.ops)))
+      safely(() => e.after?.(stateOf(e, seen[n]), state))
     }
-    say({ saved: Object.keys(put) })
+    safely(() => say({ saved: Object.keys(put) }))
   })
 }
 

@@ -1,7 +1,7 @@
-import { allActions, boardsUnder, findAction, fingerprint } from '../core/actions'
+import { allActions, boardsUnder, findAction, fingerprint, needsApproval } from '../core/actions'
 import { savedKeys } from '../core/secrets'
 import type { Action, Board, Deck, Slot } from '../core/types'
-import { platform } from '../platform'
+import { caps, platform } from '../platform'
 import { saved, uid } from './persist'
 
 const act = (id: string, label: string, icon: string, color: string, steps: Action['steps']): Slot => ({ kind: 'action', id, action: { id, label, icon, color, steps } })
@@ -131,6 +131,18 @@ export const useDeck = saved<DeckState>('deck', (set, get) => {
     for (const k of new Set(allActions(was).flatMap(savedKeys))) if (!kept.has(k)) void platform.secrets.clear(k)
   },
 })
+
+/** A backup cannot bring back an approval the desktop app has since withdrawn. */
+export async function restoredTrust(deck: DeckState) {
+  const trusted = { ...deck.trusted }
+  if (!caps.commands) return trusted
+  const approved: Record<string, string> = await platform.deck.approvals().catch(() => ({}))
+  for (const id of Object.keys(trusted)) {
+    const a = findAction(deck, id)
+    if (!a || (needsApproval(a) && approved[id] !== fingerprint(a))) delete trusted[id]
+  }
+  return trusted
+}
 
 const prints = new WeakMap<Action, string>()
 const printOf = (a: Action) => { let p = prints.get(a); if (!p) prints.set(a, (p = fingerprint(a))); return p }

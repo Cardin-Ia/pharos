@@ -164,11 +164,12 @@ export function cleanAction(x: unknown): Action | null {
  * already here. Hotkeys, phone sharing and "do not ask" are left behind: only the person here can grant those.
  * Folders are walked from the pages down, so loops and boards nobody can reach never make it in.
  */
-export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID()): { deck: Deck; skipped: number; pages: number; keys: number } | null {
+export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID()): { deck: Deck; buttons: Map<string, string | null>; skipped: number; pages: number; keys: number } | null {
   if (!x || typeof x !== 'object') return null
   const d = x as Record<string, any>
   if (!Array.isArray(d.pages) || !d.boards || typeof d.boards !== 'object') return null
   const boards: Deck['boards'] = {}
+  const buttons = new Map<string, string | null>()
   const seen = new Set<string>()
   let skipped = 0
   let keys = 0
@@ -188,6 +189,8 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
         // A key written out in a file is not taken over. It belongs in the key store, typed in by the person.
         const steps = a.steps.map((q) => { if (q.type !== 'request' || !q.headers) return q; const h = stripHeaders(q.headers); keys += h.removed; return { ...q, headers: h.text } })
         const action: Action = { ...a, steps, id: id(), confirm: a.confirm || undefined, hotkey: undefined, phone: undefined }
+        // A rule cannot tell two buttons with the same old id apart.
+        buttons.set(a.id, buttons.has(a.id) ? null : action.id)
         board.slots.push({ kind: 'action', id: action.id, action })
       } else if (s?.kind === 'folder') {
         const to = take(s.board, me)
@@ -198,7 +201,7 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
     return me
   }
   const pages = d.pages.slice(0, 30).map((p: unknown) => take(p)).filter((p: string | null): p is string => !!p)
-  return pages.length ? { deck: { pages, boards }, skipped, pages: d.pages.length - pages.length, keys } : null
+  return pages.length ? { deck: { pages, boards }, buttons, skipped, pages: d.pages.length - pages.length, keys } : null
 }
 
 /** A board and everything inside its folders. */

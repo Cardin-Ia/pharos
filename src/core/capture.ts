@@ -74,15 +74,17 @@ function namedDay(s: string, now: Date): Named | null {
   return found.sort((a, b) => +b.lead - +a.lead || a.at - b.at)[0] ?? null
 }
 
+const RELATIVE = /\sin\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)(?:\s|[!.,;]+\s*$)/i
 /** Pulls a time phrase out of plain text: "in 20m", "tomorrow 9am", "friday at 17:30", "jan 14". */
 export function parseWhen(text: string, now = new Date()): { at: number; rest: string; /** A time was given, and not only a day. */ timed: boolean; /** A day was named. */ dated?: true; /** The time on the clock that was asked for, in minutes, also when that day skips it. */ clock?: number } | null {
   let s = ` ${text.replace(/[!.,;]+\s*$/, '')} `
     .replace(/\s(in\s+)half\s+an\s+hour(?=\s)/i, ' $130 minutes').replace(/\s(in\s+)an?\s+(?=(?:minute|hour|day|week)\s)/i, ' $11 ')
-  const rel = s.match(/\s(?:in\s+)(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)\s/i)
+  const rel = s.match(RELATIVE)
   if (rel) {
     const unit = rel[2]![0]!.toLowerCase()
     const ms = parseFloat(rel[1]!) * (unit === 'm' ? 60e3 : unit === 'h' ? 3600e3 : unit === 'd' ? 86400e3 : 604800e3)
-    return { at: now.getTime() + ms, rest: s.replace(rel[0], ' ').trim(), timed: true }
+    const at = new Date(now.getTime() + ms).getTime()
+    return Number.isFinite(at) ? { at, rest: s.replace(rel[0], ' ').trim(), timed: true } : null
   }
   let day: Date | null = null
   const take = (re: RegExp) => {
@@ -181,6 +183,7 @@ function firstTime(rest: string, repeat: Repeat, now: Date): { title: string; at
   if (named?.why && !named.days) return { why: named.why }
   if (named && !starts && !free && /^(?:slash|iso|day|nth)$/.test(named.kind) && !(repeat.every === 'year' && /^(?:slash|iso)$/.test(named.kind))) return { why: `${quote(named.cut)} does not go with this repeat. If it is the first day, write "starting" in front of it.` }
   const w = parseWhen(s.trim(), now)
+  if (!w && RELATIVE.test(s)) return { why: 'That date is too far away.' }
   if (!w && /\s(?:at|by)\s+\d|\d:\d|\d\s*[ap]m\b/i.test(s)) return { why: BADTIME }
   const title = ` ${w ? w.rest : s} `.replaceAll(HIDE, '').replace(/\s+/g, ' ')
   const second = title.match(SECOND) ?? (/month|year/.test(repeat.every) ? title.match(DAYTWO) : null)
@@ -190,6 +193,8 @@ function firstTime(rest: string, repeat: Repeat, now: Date): { title: string; at
   const base = w ? new Date(w.at) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9)
   // Only a time was given, so the first one can still be today.
   if (w?.clock !== undefined && !w.dated && base.toDateString() !== now.toDateString()) base.setDate(base.getDate() - 1)
+  // Calendar repeats keep the minute. Their start must use the same precision.
+  if (repeat.every !== 'hour') base.setUTCSeconds(0, 0)
   const after = Math.max(now.getTime(), base.getTime() - 1)
   if (repeat.every === 'hour') return { title, at: w ? nextTime(base.getTime(), repeat, after) : now.getTime() + repeat.n * 3600e3, repeat }
   const r: Repeat = { ...repeat, clock: w ? w.clock ?? base.getHours() * 60 + base.getMinutes() : 540 }
@@ -211,6 +216,7 @@ function readReminder(text: string, now: Date): Remind | Trouble {
   if (every && 'why' in every) return every
   if (every) {
     const f = firstTime(every.rest, every.repeat, now)
+    if ('at' in f && !Number.isFinite(new Date(f.at).getTime())) return { why: 'That date is too far away.' }
     return 'why' in f ? f : { kind: 'reminder', title: name(f.title), at: f.at, priority, repeat: f.repeat }
   }
   const w = parseWhen(words, now)
