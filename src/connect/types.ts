@@ -34,6 +34,8 @@ export interface SignIn {
 
 export interface Io {
   now: number
+  /** The day being viewed, if a calendar needs to reach further. */
+  day?: number
   /** In the desktop app, where a request may go to places a browser is not let into. */
   desktop: boolean
   set: Settings
@@ -55,7 +57,7 @@ export interface Dated { id: string; title: string; at: number; url?: string; do
 /** One true sentence, for the buddies, the briefing and the command bar. Higher `weight` goes first, from 0 to 10. */
 export interface Fact { id: string; text: string; weight: number; url?: string }
 export interface Count { name: string; /** 2026-12-29 to how many. */ days: Map<string, number>; unit: (n: number) => string }
-export type Group = 'School' | 'Code' | 'Music' | 'News' | 'Money' | 'Going out' | 'Games and sport' | 'Friends' | 'Your own'
+export type Group = 'Calendars' | 'School' | 'Code' | 'Music' | 'News' | 'Money' | 'Going out' | 'Games and sport' | 'Friends' | 'Your own'
 
 /**
  * Something Pharos can be connected to. Put one in src/connect/sources and it shows up by itself: in Connections with its

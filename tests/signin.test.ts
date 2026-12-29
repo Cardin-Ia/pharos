@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { createAsk } from '../electron/ask'
 import { playback } from '../src/connect/sources/spotify'
-import { redirectFor } from '../src/platform/popup'
+import { lockedSignIn, redirectFor } from '../src/platform/popup'
 import { loopback } from '../electron/signin'
 import { bearer, createSignIns, type Browser } from '../src/connect/signin'
 import type { Source } from '../src/connect/types'
@@ -246,6 +246,56 @@ describe('the built-in services', () => {
     ])
     await links.signOut('m')
     await links.signOut('s')
+    expect(stored.size).toBe(0)
+  })
+})
+
+describe('sign-in review', () => {
+  it('opens in the click and closes the blank window when another tab has the lock', async () => {
+    const close = vi.fn(), start = vi.fn()
+    const open = vi.fn(() => ({ close }))
+    const request = vi.fn(async (_: string, _opts: unknown, take: (lock: null) => void) => { await Promise.resolve(); return take(null) })
+    try {
+      vi.stubGlobal('window', { open, isSecureContext: true })
+      vi.stubGlobal('navigator', { locks: { request } })
+      const signing = lockedSignIn('calendar', start)
+      expect(open).toHaveBeenCalledOnce()
+      expect(open.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]!)
+      await expect(signing).rejects.toThrow(/another tab/)
+      expect(start).not.toHaveBeenCalled()
+      expect(close).toHaveBeenCalledOnce()
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('uses a Google Desktop app secret only in token posts, including refresh', async () => {
+    const forms: URLSearchParams[] = []
+    const stored = new Map<string, string>()
+    const ok = { ok: true, data: true } as const
+    const auth = createAsk({
+      get: () => null, set: async () => ok,
+      vault: { get: (id) => stored.get(id) ?? null, set: (id, value) => { stored.set(id, value); return ok }, clear: (id) => { stored.delete(id); return ok } },
+      open: async (url) => {
+        expect(url).not.toContain('sample-secret')
+        const q = new URL(url).searchParams
+        const back = new URL(q.get('redirect_uri')!)
+        back.search = new URLSearchParams({ state: q.get('state')!, code: 'yes' }).toString()
+        await fetch(back)
+      },
+      fetch: async (url, init) => {
+        if (url !== 'https://oauth2.googleapis.com/token') return Response.json({})
+        const form = init!.body as URLSearchParams
+        forms.push(form)
+        return form.has('client_secret') ? answer('access', 'refresh', 15) : Response.json({ error: 'invalid_request', error_description: 'client_secret is missing.' }, { status: 400 })
+      },
+    })
+    expect(await auth.signIn('m-try', 'gmailweb', 'client')).toMatchObject({ ok: false, error: expect.stringMatching(/Client secret/) })
+    expect(await auth.signIn('m-try', 'gmailweb', 'client', 'sample-secret')).toEqual(ok)
+    expect(stored.size).toBe(0)
+    await auth.finishSignIn('m', true)
+    expect((await auth.ask('m', { url: 'https://gmail.googleapis.com/', headers: bearer })).ok).toBe(true)
+    expect(forms.map((f) => f.get('client_secret'))).toEqual([null, 'sample-secret', 'sample-secret'])
+    expect(forms[2]!.get('grant_type')).toBe('refresh_token')
+    await auth.signOut('m')
     expect(stored.size).toBe(0)
   })
 })

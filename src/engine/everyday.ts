@@ -25,7 +25,7 @@ export function classEvents(now = Date.now(), known: CalEvent[] = [], days = 2):
     .map((s) => ({ uid: `class:${s.course.id}:${dayKey(s.start)}:${s.course.from}`, title: s.course.title, start: s.start, end: s.end, allDay: false, location: s.course.room, calendar: 'Classes' }))
 }
 /** Events next to the ones in the calendar: from connections, and classes. */
-export const alsoOn = (known: CalEvent[] = []) => { const theirs = eventsElsewhere(); return [...theirs, ...classEvents(Date.now(), [...known, ...theirs])] }
+export const alsoOn = (known: CalEvent[] = []) => { const theirs = eventsElsewhere(known); return [...theirs, ...classEvents(Date.now(), [...known, ...theirs])] }
 /** What is due next to the person's own deadlines. */
 export const alsoDue = () => [...dueElsewhere(), ...applyBy(useThings.getState().jobs).map((x) => ({ ...x, id: `apply:${x.id}`, createdAt: 0, from: 'Applications' }))]
 /** The same with the days to write to somebody again. */

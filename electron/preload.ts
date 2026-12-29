@@ -24,7 +24,7 @@ const bridge: Platform = {
     approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
     begin: (id) => call('deck.begin', id), runStep: (run, i) => call('deck.runStep', run, i),
   },
-  signIn: (link, source, client) => call('signIn', link, source, client),
+  signIn: (link, source, client, secret) => call('signIn', link, source, client, secret),
   finishSignIn: (link, remember) => call('finishSignIn', link, remember),
   signOut: (link) => call('signOut', link),
   control: (link, source, command, value) => call('control', link, source, command, value),

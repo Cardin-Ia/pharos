@@ -164,7 +164,7 @@ function start() {
     erase: async () => { links.stop(); gmail.forget(); deck.erase(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
-    signIn: (_, link, source, client) => links.signIn(link, source, client),
+    signIn: (_, link, source, client, secret) => links.signIn(link, source, client, secret),
     finishSignIn: (_, link, remember) => links.finishSignIn(link, remember),
     signOut: (_, link) => links.signOut(link),
     control: (_, link, source, command, value) => links.control(link, source, command, value),

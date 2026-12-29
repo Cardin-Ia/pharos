@@ -2,20 +2,39 @@ import type { Browser } from '../connect/signin'
 import { Trouble } from '../connect/types'
 
 export function redirectFor(source: string, desktop: boolean) {
-  if (desktop) return source === 'gmailweb' ? '' : 'http://127.0.0.1:4273/signin'
+  if (desktop && source === 'outlook') return 'http://localhost'
+  if (desktop) return source === 'gmailweb' || source === 'gcal' ? '' : 'http://127.0.0.1:4273/signin'
   const url = new URL('./signin.html', location.href)
   if (source === 'spotify' && url.hostname === 'localhost') url.hostname = '127.0.0.1'
   return url.href
 }
 
-export const popup: Browser = async ({ address, signal }, source) => {
+const waiting = new Map<string, Window>()
+function openTab() {
+  if (!window.isSecureContext) throw new Trouble('Open Pharos over https or on localhost to sign in.')
+  const tab = window.open('about:blank', '_blank', 'popup,width=540,height=720')
+  if (!tab) throw new Trouble('The browser blocked the pop-up. Allow pop-ups for this site and try again.')
+  return tab
+}
+
+/** Safari needs the window during the click. Only the tab that gets the lock may navigate it. */
+export async function lockedSignIn(link: string, start: () => Promise<void>) {
+  const tab = openTab()
+  try {
+    await navigator.locks.request('pharos:signin:' + link, { ifAvailable: true }, async (lock) => {
+      if (!lock) throw new Trouble('A sign-in for this connection is open in another tab.')
+      waiting.set(link, tab)
+      try { await start() } finally { waiting.delete(link) }
+    })
+  } finally { if (!tab.closed) tab.close() }
+}
+
+export const popup: Browser = async ({ link, address, signal }, source) => {
   if (!window.isSecureContext) throw new Trouble('Open Pharos over https or on localhost to sign in.')
   const back = redirectFor(source, false)
   const origin = new URL(back).origin
-  // Open during the click, before waiting for the proof to be made.
   let clean = () => {}
-  const tab = window.open('about:blank', '_blank', 'popup,width=540,height=720')
-  if (!tab) throw new Trouble('The browser blocked the pop-up. Allow pop-ups for this site and try again.')
+  const tab = waiting.get(link ?? '') ?? openTab()
   try {
     const url = await address(back)
     signal.throwIfAborted()

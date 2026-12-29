@@ -8,8 +8,8 @@ export function loopback(open: (url: string) => Promise<void>): Browser {
     const server = createServer()
     try {
       await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
-      const host = '127.0.0.1:' + (server.address() as { port: number }).port
-      const path = source === 'gmailweb' ? '/' : '/signin'
+      const host = (source === 'outlook' ? 'localhost:' : '127.0.0.1:') + (server.address() as { port: number }).port
+      const path = source === 'gmailweb' || source === 'gcal' || source === 'outlook' ? '/' : '/signin'
       const url = await address('http://' + host + (path === '/' ? '' : path))
       signal.throwIfAborted()
       return await new Promise<URLSearchParams>((resolve, reject) => {

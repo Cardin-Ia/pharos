@@ -40,6 +40,7 @@ export function ready(ask: Ask, link: string, get: (name: string) => string | nu
   const text = fill(ask.url, whole ? (v) => v.replace(/^webcal:/i, 'https:') : encodeURIComponent)
   try { u = new URL(text) } catch { throw new Trouble('That is not a web address.') }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Trouble('Only plain http and https addresses work here.')
+  if (whole) hide.push(u.href)
   const headers: Record<string, string> = {}
   for (const [k, v] of Object.entries(ask.headers ?? {})) {
     if (!/^[\w-]{1,80}$/.test(k) || typeof v !== 'string') throw new Trouble(`"${k.slice(0, 40)}" cannot be the name of a header.`)
@@ -56,7 +57,7 @@ export function ready(ask: Ask, link: string, get: (name: string) => string | nu
 }
 
 const MOST = 8_000_000
-const KEEP = ['retry-after', 'link', 'content-type', 'x-ratelimit-reset']
+const KEEP = ['retry-after', 'link', 'content-type', 'x-ratelimit-reset', 'x-poll-interval', 'last-modified']
 /** Sends it and reads the answer, but never more than a page could sensibly use. */
 export async function send(r: Ready, fetcher: typeof fetch): Promise<Answer> {
   const a = await fetcher(r.url, { method: r.method, headers: r.headers, body: r.body, credentials: 'omit', redirect: r.strict ? 'error' : 'follow', signal: AbortSignal.timeout(20_000) })
