@@ -1,5 +1,5 @@
 import type { Capture } from './capture'
-import { parseWhen } from './capture'
+import { parseWhen, unclear } from './capture'
 import { doneTasks, focusDays, streaks, type Kept } from './numbers'
 import type { CalEvent, Deadline, Task } from './types'
 import { describeWeather, type Weather } from './weather'
@@ -10,7 +10,7 @@ export type Ask =
   | { kind: 'weather'; day: number }
   | { kind: 'due'; from: number; to: number; label: string; late?: true }
   | { kind: 'agenda'; from: number; to: number; label: string }
-  | { kind: 'focus'; from: number; label: string }
+  | { kind: 'focus'; from: number; to: number; label: string }
   | { kind: 'done'; from: number; label: string }
   | { kind: 'streak' }
 
@@ -21,6 +21,8 @@ const WEATHERY = ['rain', 'raining', 'snow', 'snowing', 'umbrella', 'hot', 'cold
 const DUE = ['due', 'deadline', 'deadlines', 'task', 'tasks', 'todo', 'todos', 'homework', 'assignments', 'overdue']
 const AGENDA = ['calendar', 'agenda', 'schedule', 'event', 'events', 'meeting', 'meetings', 'class', 'classes', 'plans']
 const FOCUS = ['focus', 'focused', 'long', 'much', 'time', 'minutes', 'did', 'spend', 'spent', 'focusing', 'studied', 'study']
+/** Words that only make sense when asking about something that is over. */
+const PAST = ['yesterday', 'last', 'month']
 
 const DONE = ['finish', 'finished', 'complete', 'completed', 'done', 'task', 'tasks', 'many', 'did', 'done', 'get']
 
@@ -45,6 +47,28 @@ function span(w: string[], now: Date): { from: number; to: number; label: string
   return null
 }
 
+/** The stretch of the past that a question about focus means. Null when it names none that is known, or more than one. */
+function past(w: string[], now: Date): { from: number; to: number; label: string } | null {
+  const days = DAYS.flatMap((d, i) => (w.some((x) => x.length >= 3 && d.startsWith(x)) ? [i] : []))
+  const named = w.filter((x) => /^(today|tonight|yesterday|tomorrow|weekend|week|month)$/.test(x))
+  if (days.length + new Set(named).size > 1 || w.includes('next')) return null
+  const last = w.includes('last')
+  const monday = 1 - (now.getDay() || 7)
+  if (days.length) {
+    // The one that is over: asked on a Monday, "monday" is a week ago. The date in the answer tells which.
+    const from = day0(now, -((now.getDay() - days[0]! + 7) % 7 || 7))
+    return { from, to: day0(new Date(from), 1), label: `on ${new Date(from).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}` }
+  }
+  switch (named[0]) {
+    case undefined: return last ? null : { from: day0(now), to: day0(now, 1), label: 'today' }
+    case 'today': case 'tonight': return { from: day0(now), to: day0(now, 1), label: 'today' }
+    case 'yesterday': return { from: day0(now, -1), to: day0(now), label: 'yesterday' }
+    case 'week': return last ? { from: day0(now, monday - 7), to: day0(now, monday), label: 'last week' } : { from: day0(now, -6), to: day0(now, 1), label: 'in the last 7 days' }
+    case 'month': return { from: new Date(now.getFullYear(), now.getMonth() - (last ? 1 : 0), 1).getTime(), to: last ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : day0(now, 1), label: last ? 'last month' : 'this month' }
+    default: return null
+  }
+}
+
 /**
  * Tells a question from a thing to write down. One key word is enough when every other word is small talk,
  * as in "what is due". Any word it does not know, like "essay", means it was not this question.
@@ -59,8 +83,10 @@ export function parseAsk(input: string, now = new Date()): Ask | null {
   if (has(WEATHER) ? only(WEATHER, WEATHERY) || isQuestion(input) : has(WEATHERY.slice(0, -1)) && only(WEATHERY) && isQuestion(input)) {
     return { kind: 'weather', day: when ? Math.max(0, daysTo(when.from, now.getTime())) : 0 }
   }
-  if (has(['focus', 'focused', 'focusing', 'studied']) && only(FOCUS) && (isQuestion(input) || w.length > 1 && !!when)) {
-    return when && w.includes('week') ? { kind: 'focus', from: day0(now, -6), label: 'in the last 7 days' } : { kind: 'focus', from: day0(now), label: 'today' }
+  // Without a question, "focus friday" is a plan.
+  if (has(['focus', 'focused', 'focusing', 'studied']) && only(FOCUS, PAST) && (isQuestion(input) || has(['today', 'tonight', 'week', 'month', 'yesterday']))) {
+    const p = past(w, now)
+    return p && { kind: 'focus', ...p }
   }
   if (has(['streak']) && only(['streak', 'focus', 'long', 'current'])) return { kind: 'streak' }
   if (has(['finish', 'finished', 'completed', 'complete']) && only(DONE) || (w.includes('many') && has(['done']) && only(DONE))) return w.includes('week') ? { kind: 'done', from: day0(now, -6), label: 'in the last 7 days' } : when && !w.includes('today') ? null : { kind: 'done', from: day0(now), label: 'today' }
@@ -104,10 +130,19 @@ export function answerAgenda(a: Extract<Ask, { kind: 'agenda' }>, f: Facts, now:
 }
 
 export function answerFocus(a: Extract<Ask, { kind: 'focus' }>, f: Facts): Reply {
-  const list = f.focusLog.filter((x) => x.at >= a.from)
+  const list = f.focusLog.filter((x) => x.at >= a.from && x.at < a.to)
   const min = list.reduce((n, x) => n + x.minutes, 0)
   const h = Math.floor(min / 60)
-  return { widget: 'focus', title: min ? `${h ? `${h} h ` : ''}${min % 60 || !h ? `${min % 60} min ` : ''}of focus ${a.label}` : `No focus ${a.label} yet`, lines: list.length ? [`${list.length} session${list.length === 1 ? '' : 's'} finished.`] : ['Type "focus 25" to start one.'] }
+  const today = a.label === 'today'
+  const first = f.focusLog.reduce((n, x) => Math.min(n, x.at), Infinity)
+  // Before the first block nothing was counted, which is not the same as none.
+  const since = !today && first < Infinity && day0(new Date(first)) > a.from ? [`The first block here is from ${new Date(first).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`] : []
+  if (since.length && first >= a.to) return { widget: 'focus', title: `Focus ${a.label} was not counted`, lines: since }
+  return {
+    widget: 'focus',
+    title: min ? `${h ? `${h} h ` : ''}${min % 60 || !h ? `${min % 60} min ` : ''}of focus ${a.label}` : today ? 'No focus today yet' : first < Infinity ? `No focus ${a.label}` : 'No focus was counted yet',
+    lines: [...(list.length ? [`${list.length} session${list.length === 1 ? '' : 's'} finished.`] : today || first === Infinity ? ['Type "focus 25" to start one.'] : []), ...since],
+  }
 }
 
 export function answerDone(a: Extract<Ask, { kind: 'done' }>, k: Kept): Reply {
@@ -123,6 +158,8 @@ export function answerStreak(k: Kept, now: number): Reply {
 export function maybes(input: string, now = new Date()): Capture[] {
   const s = input.trim()
   if (s.length < 3) return []
+  // A reminder that could not be read as it was said must not come back here with half of it left out.
+  if (unclear(s, now)) return [{ kind: 'task', title: s.replace(/^.*?\b(?:remind(?:\s+me)?(?:\s+to)?|reminder)[:\s]\s*/i, '') }, { kind: 'note', text: s }]
   const w = parseWhen(s, now)
   if (isQuestion(s)) return [{ kind: 'note', text: s }]
   return [

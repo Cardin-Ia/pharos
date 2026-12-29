@@ -79,13 +79,24 @@ put('volume', 3.785411784, 'gal', 'gallon', 'gallons'); put('volume', 0.47317647
 put('speed', 1, 'm/s', 'mps'); put('speed', 1 / 3.6, 'km/h', 'kph', 'kmh'); put('speed', 0.44704, 'mph'); put('speed', 1852 / 3600, 'knots', 'knot', 'kn')
 put('time', 1, 'seconds', 's', 'sec', 'secs', 'second'); put('time', 60, 'minutes', 'min', 'mins', 'minute'); put('time', 3600, 'hours', 'h', 'hr', 'hrs', 'hour'); put('time', 86400, 'days', 'd', 'day'); put('time', 604800, 'weeks', 'week', 'w')
 put('data', 1, 'B', 'byte', 'bytes'); put('data', 1e3, 'KB', 'kilobyte', 'kilobytes'); put('data', 1e6, 'MB', 'megabyte', 'megabytes'); put('data', 1e9, 'GB', 'gigabyte', 'gigabytes'); put('data', 1e12, 'TB', 'terabyte', 'terabytes'); put('data', 1024, 'KiB'); put('data', 1048576, 'MiB'); put('data', 1073741824, 'GiB')
+put('data', 1 / 8, 'bits', 'bit'); put('data', 125, 'Kbit', 'kilobit', 'kilobits'); put('data', 125e3, 'Mbit', 'megabit', 'megabits'); put('data', 125e6, 'Gbit', 'gigabit', 'gigabits'); put('data', 125e9, 'Tbit', 'terabit', 'terabits')
 put('area', 1, 'm2', 'sqm', 'square meters', 'square metres'); put('area', 0.09290304, 'ft2', 'sqft', 'square feet'); put('area', 4046.8564224, 'acres', 'acre'); put('area', 10000, 'ha', 'hectare', 'hectares')
 const HEAT: Record<string, 'C' | 'F' | 'K'> = { c: 'C', celsius: 'C', f: 'F', fahrenheit: 'F', k: 'K', kelvin: 'K' }
 
+/** People write "mb" for megabytes, but "Mb" with that one capital is megabits. */
+const unit = (raw: string) => { const u = /^[KMGT]b$/.test(raw) ? `${raw[0]}bit`.toLowerCase() : raw.toLowerCase(); return Object.hasOwn(UNITS, u) ? UNITS[u] : undefined }
+
 export const tidyNumber = (n: number) => {
   const a = Math.abs(n)
-  if (a >= 1e15 || (a > 0 && a < 1e-6)) return n.toExponential(4).replace(/\.?0+e/, 'e')
-  return Number(n.toPrecision(12)).toLocaleString('en-US', { maximumFractionDigits: a >= 1000 ? 2 : a >= 1 ? 4 : 6 })
+  // Past these a number only holds its first digits, and showing the rest would make them up.
+  if ((a >= 1e15 && !Number.isSafeInteger(n)) || (a > 0 && a < 1e-6)) return n.toExponential(4).replace(/\.?0+e/, 'e')
+  return (Number.isSafeInteger(n) ? n : Number(n.toPrecision(15))).toLocaleString('en-US', { maximumFractionDigits: a >= 1 ? 4 : 6 })
+}
+/** All the digits there are, without commas or rounding, for pasting somewhere else. */
+const allDigits = (n: number) => {
+  if (Number.isSafeInteger(n)) return String(n)
+  const p = n.toPrecision(15)
+  return p.includes('e') ? p.replace(/\.?0+e/, 'e') : String(Number(p))
 }
 
 /** "5 km in miles", "72f to c", "convert 3 cups to ml". */
@@ -100,21 +111,37 @@ export function convert(text: string): { from: string; to: string; value: number
   const ht = Object.hasOwn(HEAT, t) && HEAT[t]
   if (hf && ht) {
     const c = hf === 'C' ? n : hf === 'F' ? (n - 32) / 1.8 : n - 273.15
+    // Nothing is colder than this, so the question was a slip.
+    if (c < -273.15 - 1e-9) return null
     return { from: `${tidyNumber(n)} ${hf === 'K' ? 'K' : `°${hf}`}`, to: ht === 'K' ? 'K' : `°${ht}`, value: ht === 'C' ? c : ht === 'F' ? c * 1.8 + 32 : c + 273.15 }
   }
-  const x = Object.hasOwn(UNITS, f) && UNITS[f]
-  const y = Object.hasOwn(UNITS, t) && UNITS[t]
+  const x = unit(m[2]!.trim())
+  const y = unit(m[3]!.trim())
   if (!x || !y || x[0] !== y[0]) return null
   return { from: `${tidyNumber(n)} ${x[2]}`, to: y[2], value: (n * x[1]) / y[1] }
 }
 
+/** Text that starts by asking for a sum is one, whatever it looks like. */
+const ASKED = /^(?:calculate|calc|=)\s*/i
+function work(text: string): { value: number; unit: string; about: string } | null {
+  const u = convert(text)
+  if (u) return { value: u.value, unit: ` ${u.to}`, about: u.from }
+  const s = text.trim().replace(ASKED, '').replace(/^(?:what\s+is|what's|how\s+much\s+is)\s*/i, '').replace(/[=?]+$/, '').trim()
+  if (!s || (!ASKED.test(text.trim()) && looksLikeDate(s))) return null
+  const v = calc(s)
+  return v === null ? null : { value: v, unit: '', about: s }
+}
+/** Dates and phone numbers hold the same signs as a sum. "12/29" is a day far more often than a fraction, "10/3" and "50-8" are not. */
+const looksLikeDate = (s: string) => /^\d{1,4}([-/])\d{1,2}\1\d{1,4}$/.test(s) || /^(?:0?[1-9]|1[0-2])\/(?:1[3-9]|2\d|3[01])$/.test(s) || /^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.test(s)
+  || (/^\+?\d[\d ()-]{8,}$/.test(s) && !/[*/^%+]/.test(s.slice(1)) && !/\s-\s/.test(s))
+
 /** What the command bar shows for a sum or a unit, or null. */
 export function reckon(text: string): { text: string; about: string } | null {
-  const u = convert(text)
-  if (u) return { text: `${tidyNumber(u.value)} ${u.to}`, about: u.from }
-  const s = text.trim().replace(/^(?:what\s+is|what's|calculate|calc|=)\s*/i, '').replace(/[=?]+$/, '').trim()
-  // A date like 12/29 or a phone number is not asking for a sum.
-  if (!s || /^\d{1,4}([-/])\d{1,2}(\1\d{1,4})?$/.test(s) || /^\+?\d[\d ()-]{8,}$/.test(s) && !/[*/^%+]/.test(s.slice(1)) && !/\s-\s/.test(s)) return null
-  const v = calc(s)
-  return v === null ? null : { text: tidyNumber(v), about: s }
+  const w = work(text)
+  return w && { text: `${tidyNumber(w.value)}${w.unit}`, about: w.about }
+}
+/** What to copy for it: the number alone, with every digit. */
+export function copyText(text: string): string | null {
+  const w = work(text)
+  return w && allDigits(w.value)
 }
