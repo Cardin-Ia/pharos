@@ -1,13 +1,14 @@
 # Work notes
 
-Heartbeat: 2026-12-29T10:51:46Z
+Heartbeat: 2026-12-29T10:57:51Z
 Status: IN PROGRESS
 
 ## Exact next step
-Phase 0 on branches phase-0 (A: scroll, reminders, command bar, grid, buddy, dates, setup) and phase-0-media (helper: music toggle, calendar speed, lighthouse check).
+Phase 0: write src/core/grid.ts (reflow), buddy free space/dock, setup steps, then tests.
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
+- Scroll trap, quiet hours, command bar answers, task dates, demo strip, dock clock written on phase-0 (uncommitted until tests)
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
