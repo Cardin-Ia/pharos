@@ -78,3 +78,16 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *Private addresses* of feeds, services and web pages stay out of files. So do pictures.
 - *Two windows, one text.* Changes in different places are both kept. In the same place both versions stay, one after the other.
 - *Command bar.* The full name of a command always means that command. After that a direct answer comes first.
+- *Signing in* happens in a page of its own, with an id the person made with the service and no secret. That page is never kept offline. Mail and calendars are asked for reading only.
+- *Calendars* from accounts, addresses and files are one calendar. The same event from two of them shows once. A tab that opens asks the ones already open first, so a service is asked once.
+- *Music.* One set of buttons steers whatever is playing: Spotify, or in the desktop app the player of the system. When the same song comes from both, it shows once. Windows has no way to set the volume of a player, so the card says so. Lyrics are off until switched on, because the name of the song goes to a public library of lyrics. They are not saved.
+- *What the computer is doing.* The list of programs is only looked up while somebody has it open.
+
+**Phase 4, decided along the way**
+
+- *Pop-outs.* In the desktop app each one is a window of its own that stays on top, up to six, and it remembers its place. A browser allows one floating window at a time, only after a click. Where it has none, an ordinary window opens and says that it cannot stay in front.
+- *Moving a video* into another window starts it over at its beginning, because a frame cannot be moved between windows while it plays. The place it left says so.
+- *Framed pages* get no storage of their own. Only the players of YouTube and Spotify do, since they do not work without it.
+- *What each mode shows* is chosen for each mode by itself. The small preview of the dashboard opens in place.
+- *Links to apps* come from a fixed list of kinds of address. Anything else is refused.
+- *Mini player.* The bar, the small window and the widget are three views of one player, so none of them can be out of step.
