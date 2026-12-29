@@ -1,0 +1,61 @@
+import { ui, useUi } from '../store/ui'
+import { useSettings } from '../store/settings'
+import { onArrival } from '../store/notifs'
+import type { Priority } from '../core/types'
+
+/** The newest signal, for scenes that answer to it. Read every frame, so it is a plain object and not state. */
+export const pulse = { at: -1e9, force: 0, urgent: false }
+const FORCE: Record<Priority, number> = { low: 0.25, normal: 0.7, high: 1, urgent: 1.6 }
+onArrival((n) => { if (!n.held) Object.assign(pulse, { at: performance.now(), force: FORCE[n.priority], urgent: n.priority === 'urgent' }) })
+/** Runs from 1 down to 0 in the given time after a signal lands. */
+export const since = (ms: number) => Math.max(0, 1 - (performance.now() - pulse.at) / ms)
+
+let touched = 0
+if (typeof addEventListener !== 'undefined') for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { touched = performance.now() }, { passive: true, capture: true })
+
+/** Share of full sharpness that this device has shown it can draw. Shared, so a new scene does not have to find out again. */
+export const sharp = { now: 1 }
+const STEPS = [1, 0.75, 0.55]
+
+/** The most pixels per point worth drawing. */
+export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState().performance === 'high' ? 2 : 1.35) * sharp.now
+
+/**
+ * Calls `draw` as often as is useful: up to 60 times a second while someone is there, slower when nobody has touched
+ * anything for a while, not at all when the window is hidden. If frames keep coming late it first asks for fewer pixels,
+ * and when that is not enough it switches the whole app to its low power look.
+ */
+export function pace(draw: (seconds: number, dt: number) => void, softer?: () => void): () => void {
+  let raf = 0
+  let last = 0
+  let before = 0
+  let late = 0
+  let seen = 0
+  const born = performance.now()
+  touched = Math.max(touched, born)
+  const tick = (now: number) => {
+    raf = requestAnimationFrame(tick)
+    const gap = now - before
+    before = now
+    const quiet = now - Math.max(touched, pulse.at)
+    const every = quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0
+    if (every && now - last < every - 4) return
+    const dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    draw((now - born) / 1000, dt)
+    // Judged only while drawing at full speed, and not while things are still loading.
+    if (every || gap > 400 || now - born < 2500) return
+    seen++
+    if (gap > 26) late++
+    if (seen < 120) return
+    const slow = late / seen > 0.45
+    seen = late = 0
+    if (!slow || useSettings.getState().performance !== 'auto') return
+    const next = STEPS[STEPS.indexOf(sharp.now) + 1]
+    if (next) { sharp.now = next; softer?.() } else if (!useUi.getState().lowPower) ui({ lowPower: true })
+  }
+  const vis = () => { cancelAnimationFrame(raf); if (!document.hidden) { before = last = performance.now(); raf = requestAnimationFrame(tick) } }
+  document.addEventListener('visibilitychange', vis)
+  vis()
+  return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis) }
+}

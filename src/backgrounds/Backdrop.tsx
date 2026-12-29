@@ -1,7 +1,30 @@
-import { useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useLook } from '../app/theme'
 import { useSettings } from '../store/settings'
+import type { BackgroundId } from '../theme/themes'
 import { getMedia } from './media'
+import { AURORA, CONTOURS, FLAGS, RADAR } from './shaders'
+
+const Lighthouse = lazy(() => import('./Lighthouse'))
+const Lens = lazy(() => import('./Lens'))
+const Quad = lazy(() => import('./Quad'))
+const Paper = lazy(() => import('./Paper'))
+const QUADS: Partial<Record<BackgroundId, string>> = { aurora: AURORA, contours: CONTOURS, radar: RADAR, flags: FLAGS }
+
+/** If a scene breaks or cannot be loaded, the gradient under it is still a background. */
+class Safe extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false }
+  static getDerivedStateFromError() { return { broken: true } }
+  render() { return this.state.broken ? null : this.props.children }
+}
+
+function Moving({ id, still }: { id: BackgroundId; still: boolean }) {
+  if (QUADS[id]) return <Quad key={id} code={QUADS[id]} still={still} />
+  if (id === 'lighthouse') return <Lighthouse still={still} />
+  if (id === 'lens') return <Lens still={still} />
+  if (id === 'godrays' || id === 'mesh') return <Paper key={id} kind={id} still={still} />
+  return null
+}
 
 /** The person's own picture or clip, read from this device. */
 function Mine({ kind, still }: { kind: 'image' | 'video'; still: boolean }) {
@@ -23,6 +46,7 @@ export function Backdrop() {
   return (
     <div className="backdrop" data-bg={background} aria-hidden style={picked === 'gradient' ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
       {(background === 'image' || background === 'video') && <Mine key={background} kind={background} still={calm || low} />}
+      <Safe key={background}><Suspense><Moving id={background} still={calm || low} /></Suspense></Safe>
       <i className="dimmer" style={{ opacity: backgroundDim }} />
     </div>
   )
