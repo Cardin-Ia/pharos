@@ -61,6 +61,20 @@ it('leaves settings alone that it did not set, and a place somebody else chose',
   change('Change', () => useLayout.getState().setWidget(w().id, { title: 'Away' })); undo()
   expect(w().set).toEqual({ title: 'Home' })
 })
+it('takes back only the fields it changed, in the settings and in the place of a widget', () => {
+  const [a] = only('webpage')
+  const it = () => page().items[0]!.widgets[0]!
+  const at = () => page().layouts.lg!.find((c) => c.i === a)!
+  useLayout.getState().setWidget(it().id, { url: 'https://a.example/', title: 'Old' })
+  change('Change', () => useLayout.getState().setWidget(it().id, { title: 'New' }))
+  elsewhere(() => useLayout.getState().setWidget(it().id, { url: 'https://b.example/' }))
+  undo(); expect(it().set).toEqual({ url: 'https://b.example/', title: 'Old' })
+  redo(); expect(it().set).toEqual({ url: 'https://b.example/', title: 'New' })
+  const { w, h } = at()
+  change('Resize', () => useLayout.getState().nudge(a!, 'lg', { w: 1 }))
+  elsewhere(() => useLayout.getState().nudge(a!, 'lg', { h: 2 }))
+  undo(); expect(at()).toMatchObject({ w, h: h + 2 })
+})
 it('never reaches a copy of the layout, also one from before copies had pages of their own', () => {
   const l = () => useLayout.getState()
   const first = l().active
