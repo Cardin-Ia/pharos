@@ -1,0 +1,234 @@
+import type { LayoutItem } from 'react-grid-layout'
+import { saved, uid } from './persist'
+
+export type Bp = 'lg' | 'md' | 'sm' | 'xs'
+export const BREAKPOINTS: Record<Bp, number> = { lg: 1180, md: 820, sm: 540, xs: 0 }
+export const COLS: Record<Bp, number> = { lg: 12, md: 8, sm: 6, xs: 4 }
+
+export interface WidgetRef { id: string; type: string }
+export interface Item { id: string; widgets: WidgetRef[]; active: number }
+export type Layouts = Partial<Record<Bp, LayoutItem[]>>
+export interface Page { id: string; name: string; items: Item[]; layouts: Layouts }
+export interface Profile { id: string; name: string; icon: string; pages: Page[]; page: string }
+
+export const WIDGET_TYPES = ['clock', 'weather', 'deadlines', 'calendar', 'tasks', 'notes', 'focus', 'github', 'inbox', 'tokens', 'stats', 'media', 'deck', 'signals', 'streak'] as const
+export type WidgetType = (typeof WIDGET_TYPES)[number]
+
+type Cell = [type: string | string[], x: number, y: number, w: number, h: number]
+
+/** Smaller screens get their own layout, flowed from the wide one in reading order. */
+function flow(cells: LayoutItem[], cols: number): LayoutItem[] {
+  const sorted = [...cells].sort((a, b) => a.y - b.y || a.x - b.x)
+  const out: LayoutItem[] = []
+  let x = 0
+  let y = 0
+  let rowH = 0
+  for (const c of sorted) {
+    const w = cols <= 4 ? 4 : Math.min(cols, Math.max(Math.ceil(cols / 2), Math.min(c.w, cols)))
+    const h = cols <= 4 ? Math.max(3, Math.min(c.h, 6)) : c.h
+    if (x + w > cols) { x = 0; y += rowH; rowH = 0 }
+    out.push({ i: c.i, x, y, w, h })
+    x += w
+    rowH = Math.max(rowH, h)
+  }
+  return out
+}
+
+export function page(name: string, cells: Cell[]): Page {
+  const items: Item[] = []
+  const lg: LayoutItem[] = []
+  for (const [type, x, y, w, h] of cells) {
+    const id = uid()
+    items.push({ id, active: 0, widgets: (Array.isArray(type) ? type : [type]).map((t) => ({ id: uid(), type: t })) })
+    lg.push({ i: id, x, y, w, h })
+  }
+  return { id: uid(), name, items, layouts: { lg, md: flow(lg, COLS.md), sm: flow(lg, COLS.sm), xs: flow(lg, COLS.xs) } }
+}
+
+const profile = (id: string, name: string, icon: string, pages: Page[]): Profile => ({ id, name, icon, pages, page: pages[0]!.id })
+
+export const defaultProfiles = (): Profile[] => [
+  profile('work', 'Work', 'briefcase', [
+    page('Today', [
+      ['clock', 0, 0, 6, 4], ['weather', 6, 0, 3, 4], ['focus', 9, 0, 3, 4],
+      ['deadlines', 0, 4, 4, 5], ['calendar', 4, 4, 4, 5], ['tasks', 8, 4, 4, 5],
+      ['deck', 0, 9, 5, 4], ['tokens', 5, 9, 7, 4],
+    ]),
+    page('Build', [
+      ['tokens', 0, 0, 8, 6], ['github', 8, 0, 4, 6],
+      ['deck', 0, 6, 4, 4], [['stats', 'media'], 4, 6, 4, 4], ['notes', 8, 6, 4, 4],
+    ]),
+  ]),
+  profile('school', 'School', 'graduation-cap', [
+    page('Classes', [
+      ['clock', 0, 0, 5, 3], ['deadlines', 5, 0, 7, 6], ['calendar', 0, 3, 5, 6],
+      ['tasks', 5, 6, 4, 5], ['focus', 9, 6, 3, 5], ['inbox', 0, 9, 5, 4],
+    ]),
+  ]),
+  profile('chill', 'Chill', 'sofa', [
+    page('Evening', [['clock', 0, 0, 8, 5], ['weather', 8, 0, 4, 5], [['media', 'streak'], 0, 5, 4, 4], ['notes', 4, 5, 4, 4], ['deck', 8, 5, 4, 4]]),
+  ]),
+]
+
+interface LayoutState {
+  profiles: Profile[]
+  active: string
+  setProfile: (id: string) => void
+  setPage: (id: string) => void
+  addProfile: (name: string, copy: boolean) => void
+  renameProfile: (id: string, name: string) => void
+  removeProfile: (id: string) => void
+  addPage: (name: string) => void
+  renamePage: (id: string, name: string) => void
+  removePage: (id: string) => void
+  movePage: (id: string, by: number) => void
+  setLayouts: (page: string, layouts: Layouts) => void
+  addWidget: (type: string, size: { w: number; h: number }) => string
+  removeWidget: (item: string, widget: string) => void
+  stack: (from: string, onto: string) => void
+  unstack: (item: string, widget: string) => void
+  flip: (item: string, to: number) => void
+  nudge: (item: string, bp: Bp, d: { x?: number; y?: number; w?: number; h?: number }) => void
+  replaceAll: (profiles: Profile[], active: string) => void
+}
+
+export const activeProfile = (s: Pick<LayoutState, 'profiles' | 'active'>) => s.profiles.find((p) => p.id === s.active) ?? s.profiles[0]!
+export const activePage = (s: Pick<LayoutState, 'profiles' | 'active'>) => {
+  const p = activeProfile(s)
+  return p.pages.find((x) => x.id === p.page) ?? p.pages[0]!
+}
+
+export const useLayout = saved<LayoutState>('layout', (set, get) => {
+  const editProfile = (id: string, fn: (p: Profile) => Profile) => set((s) => ({ profiles: s.profiles.map((p) => (p.id === id ? fn(p) : p)) }))
+  const editPage = (fn: (p: Page) => Page, id = activePage(get()).id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? fn(x) : x)) }))
+  const place = (p: Page, i: string, size: { w: number; h: number }): Layouts => {
+    const out: Layouts = {}
+    for (const bp of Object.keys(COLS) as Bp[]) {
+      const l = p.layouts[bp] ?? []
+      const bottom = l.reduce((m, c) => Math.max(m, c.y + c.h), 0)
+      out[bp] = [...l, { i, x: 0, y: bottom, w: bp === 'xs' ? 4 : Math.min(COLS[bp], Math.max(size.w, bp === 'lg' ? 2 : 3)), h: size.h }]
+    }
+    return out
+  }
+  const drop = (p: Page, id: string): Page => ({
+    ...p, items: p.items.filter((x) => x.id !== id),
+    layouts: Object.fromEntries(Object.entries(p.layouts).map(([k, l]) => [k, l!.filter((c) => c.i !== id)])),
+  })
+  const first = defaultProfiles()
+  return {
+    profiles: first,
+    active: first[0]!.id,
+    setProfile: (id) => { if (get().profiles.some((p) => p.id === id)) set({ active: id }) },
+    setPage: (id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, page: id })),
+    addProfile: (name, copy) => {
+      const src = activeProfile(get())
+      const pages = copy ? structuredClone(src.pages) : [page('Home', [['clock', 0, 0, 6, 4]])]
+      const p = { id: uid(), name, icon: 'layout-grid', pages, page: pages[0]!.id }
+      set((s) => ({ profiles: [...s.profiles, p], active: p.id }))
+    },
+    renameProfile: (id, name) => editProfile(id, (p) => ({ ...p, name })),
+    removeProfile: (id) => set((s) => {
+      if (s.profiles.length < 2) return s
+      const profiles = s.profiles.filter((p) => p.id !== id)
+      return { profiles, active: s.active === id ? profiles[0]!.id : s.active }
+    }),
+    addPage: (name) => {
+      const n = page(name, [])
+      editProfile(activeProfile(get()).id, (p) => ({ ...p, pages: [...p.pages, n], page: n.id }))
+    },
+    renamePage: (id, name) => editPage((p) => ({ ...p, name }), id),
+    removePage: (id) => editProfile(activeProfile(get()).id, (p) => {
+      if (p.pages.length < 2) return p
+      const pages = p.pages.filter((x) => x.id !== id)
+      return { ...p, pages, page: p.page === id ? pages[0]!.id : p.page }
+    }),
+    movePage: (id, by) => editProfile(activeProfile(get()).id, (p) => {
+      const i = p.pages.findIndex((x) => x.id === id)
+      const j = i + by
+      if (i < 0 || j < 0 || j >= p.pages.length) return p
+      const pages = [...p.pages]
+      pages.splice(j, 0, ...pages.splice(i, 1))
+      return { ...p, pages }
+    }),
+    setLayouts: (id, layouts) => editPage((p) => ({ ...p, layouts: { ...p.layouts, ...layouts } }), id),
+    addWidget: (type, size) => {
+      const id = uid()
+      editPage((p) => ({ ...p, items: [...p.items, { id, active: 0, widgets: [{ id: uid(), type }] }], layouts: place(p, id, size) }))
+      return id
+    },
+    removeWidget: (item, widget) => editPage((p) => {
+      const it = p.items.find((x) => x.id === item)
+      if (!it) return p
+      if (it.widgets.length < 2) return drop(p, item)
+      return { ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: 0, widgets: x.widgets.filter((w) => w.id !== widget) } : x)) }
+    }),
+    stack: (from, onto) => {
+      if (from === onto) return
+      editPage((p) => {
+        const a = p.items.find((x) => x.id === from)
+        if (!a || !p.items.some((x) => x.id === onto)) return p
+        const next = drop(p, from)
+        return { ...next, items: next.items.map((x) => (x.id === onto ? { ...x, active: x.widgets.length, widgets: [...x.widgets, ...a.widgets] } : x)) }
+      })
+    },
+    unstack: (item, widget) => editPage((p) => {
+      const it = p.items.find((x) => x.id === item)
+      const w = it?.widgets.find((x) => x.id === widget)
+      if (!it || !w || it.widgets.length < 2) return p
+      const id = uid()
+      const size = p.layouts.lg?.find((c) => c.i === item) ?? { w: 4, h: 4 }
+      return {
+        ...p, layouts: place(p, id, { w: size.w, h: size.h }),
+        items: [...p.items.map((x) => (x.id === item ? { ...x, active: 0, widgets: x.widgets.filter((y) => y.id !== widget) } : x)), { id, active: 0, widgets: [w] }],
+      }
+    }),
+    flip: (item, to) => editPage((p) => ({ ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: (to + x.widgets.length) % x.widgets.length } : x)) })),
+    nudge: (item, bp, d) => editPage((p) => ({
+      ...p,
+      layouts: {
+        ...p.layouts,
+        [bp]: (p.layouts[bp] ?? []).map((c) => {
+          if (c.i !== item) return c
+          const w = Math.min(COLS[bp], Math.max(2, c.w + (d.w ?? 0)))
+          // A step down has to clear the neighbour below, or the grid pulls it straight back up.
+          const below = (p.layouts[bp] ?? []).filter((o) => o.i !== item && o.x < c.x + c.w && o.x + o.w > c.x && o.y >= c.y + c.h).sort((a, b) => a.y - b.y)[0]
+          const y = d.y && d.y > 0 ? (below ? below.y + below.h : c.y) : d.y ? Math.max(0, c.y + d.y * Math.max(1, c.h)) : c.y
+          return { ...c, w, h: Math.max(2, c.h + (d.h ?? 0)), x: Math.min(COLS[bp] - w, Math.max(0, c.x + (d.x ?? 0))), y }
+        }),
+      },
+    })),
+    replaceAll: (profiles, active) => set({ profiles, active }),
+  }
+})
+
+const str = (v: unknown, d: string, max = 40) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : d)
+const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)
+
+/** Rebuilds layouts from an imported file. Widget types this version does not know are left out. */
+export function cleanProfiles(x: unknown): Profile[] | null {
+  if (!Array.isArray(x)) return null
+  const out: Profile[] = []
+  for (const p of x.slice(0, 20) as any[]) {
+    if (!p || !Array.isArray(p.pages)) continue
+    const pages: Page[] = []
+    for (const g of p.pages.slice(0, 20)) {
+      if (!g || !Array.isArray(g.items)) continue
+      const items: Item[] = []
+      for (const it of g.items.slice(0, 60)) {
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => WIDGET_TYPES.includes(w?.type)).slice(0, 8).map((w: any) => ({ id: str(w.id, uid()), type: w.type as string }))
+        if (widgets.length) items.push({ id: str(it.id, uid()), widgets, active: int(it.active, 0, widgets.length - 1, 0) })
+      }
+      const layouts: Layouts = {}
+      for (const bp of Object.keys(COLS) as Bp[]) {
+        layouts[bp] = items.map((it, n) => {
+          const c = (Array.isArray(g.layouts?.[bp]) ? g.layouts[bp] : []).find((q: any) => q?.i === it.id)
+          const w = int(c?.w, 1, COLS[bp], Math.min(4, COLS[bp]))
+          return { i: it.id, w, h: int(c?.h, 1, 40, 4), x: int(c?.x, 0, COLS[bp] - w, 0), y: int(c?.y, 0, 5000, n * 4) }
+        })
+      }
+      pages.push({ id: str(g.id, uid()), name: str(g.name, 'Page'), items, layouts })
+    }
+    if (pages.length) out.push({ id: str(p.id, uid()), name: str(p.name, 'Layout'), icon: str(p.icon, 'layout-grid'), pages, page: pages.some((q) => q.id === p.page) ? p.page : pages[0]!.id })
+  }
+  return out.length ? out : null
+}

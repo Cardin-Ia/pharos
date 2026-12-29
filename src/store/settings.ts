@@ -1,0 +1,69 @@
+import type { QuietHours } from '../core/notify'
+import type { Price } from '../core/tokens/pricing'
+import type { Mode } from '../core/types'
+import { DEFAULT_THEME, type BackgroundId, type Theme } from '../theme/themes'
+import { saved } from './persist'
+
+export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob'
+export interface Place { name: string; lat: number; lon: number }
+
+export interface Settings {
+  welcomed: boolean
+  name: string
+  mode: Mode
+  theme: string
+  customThemes: Theme[]
+  /** Overrides the theme's own background when set. */
+  background: BackgroundId | null
+  backgroundDim: number
+  gradient: { from: string; to: string; angle: number }
+  performance: 'auto' | 'high' | 'low'
+  motion: 'system' | 'full' | 'reduced'
+  tilt: boolean
+  clock24: boolean
+  celsius: boolean
+  place: Place | null
+  githubUser: string
+  mailQuery: string
+  buddy: { on: boolean; id: BuddyId; size: number; x: number }
+  sound: { on: boolean; volume: number }
+  dnd: boolean
+  dndUntil?: number
+  quiet: QuietHours
+  urgentBreaksThrough: boolean
+  eventLead: number
+  brief: boolean
+  budget: { on: boolean; amount: number; period: 'week' | 'month' }
+  prices: Price[]
+  focus: { work: number; short: number; long: number }
+  paletteKey: string
+  showKey: string
+  deckColumns: number
+  dockSide: 'left' | 'right'
+}
+
+export const defaults: Settings = {
+  welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, customThemes: [], background: null, backgroundDim: 0.15,
+  gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
+  performance: 'auto', motion: 'system', tilt: true, clock24: false, celsius: false, place: null, githubUser: '',
+  mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
+  buddy: { on: true, id: 'wick', size: 1, x: 0.86 },
+  sound: { on: false, volume: 0.5 },
+  dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, eventLead: 10, brief: true,
+  budget: { on: false, amount: 100, period: 'month' }, prices: [], focus: { work: 25, short: 5, long: 15 },
+  paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',
+}
+
+interface Actions {
+  set: (patch: Partial<Settings>) => void
+  saveTheme: (t: Theme) => void
+  removeTheme: (id: string) => void
+}
+
+export const useSettings = saved<Settings & Actions>('settings', (set) => ({
+  ...defaults,
+  set: (patch) => set(patch),
+  saveTheme: (t) => set((s) => ({ customThemes: [...s.customThemes.filter((x) => x.id !== t.id), { ...t, custom: true }], theme: t.id })),
+  removeTheme: (id) => set((s) => ({ customThemes: s.customThemes.filter((x) => x.id !== id), theme: s.theme === id ? DEFAULT_THEME : s.theme })),
+}))
+export const settings = () => useSettings.getState()

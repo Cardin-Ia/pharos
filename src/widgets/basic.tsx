@@ -1,0 +1,264 @@
+import { Check, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useRef, useState } from 'react'
+import { parseWhen } from '../core/capture'
+import { describeWeather } from '../core/weather'
+import { useFeed } from '../engine/feeds'
+import { useData } from '../store/data'
+import { useSettings } from '../store/settings'
+import { cheer } from '../store/ui'
+import { Button, cx, IconButton, localInput, timeOf, useNow } from '../ui/kit'
+import { Icon } from '../ui/Icon'
+import { FeedView } from './parts'
+
+const DAY = 86400e3
+
+export function Clock() {
+  const { clock24, name, set } = useSettings()
+  const now = useNow(1000)
+  const d = new Date(now)
+  const h = clock24 ? String(d.getHours()).padStart(2, '0') : String(d.getHours() % 12 || 12)
+  const m = String(d.getMinutes()).padStart(2, '0')
+  const hour = d.getHours()
+  const hello = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  return (
+    <button type="button" className="clock" onClick={() => set({ clock24: !clock24 })} aria-label={`${h}:${m}. Switch between 12 and 24 hour time`}>
+      <span className="clock-time"><Roll v={h} /><i>:</i><Roll v={m} /><small>{clock24 ? String(d.getSeconds()).padStart(2, '0') : hour < 12 ? 'AM' : 'PM'}</small></span>
+      <span className="clock-date">{hello}{name && `, ${name}`}. <em>{d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</em></span>
+    </button>
+  )
+}
+const Roll = ({ v }: { v: string }) => (
+  <span className="roll">
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.b key={v} initial={{ y: '60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '-60%', opacity: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 28 }}>{v}</motion.b>
+    </AnimatePresence>
+  </span>
+)
+
+export function Weather() {
+  const feed = useFeed('weather')
+  const { celsius, place, set, clock24 } = useSettings()
+  const [pick, setPick] = useState<number | null>(null)
+  const t = (c: number) => Math.round(celsius ? c : c * 1.8 + 32)
+  return (
+    <FeedView feed={feed} name="weather" tab="connections" connect={{ title: 'What is it like out?', text: 'Pick your town to see the weather.', button: 'Choose a place' }}>
+      {(w) => {
+        const h = pick === null ? null : w.hours[pick]
+        const code = describeWeather(h?.code ?? w.now.code)
+        const temps = w.hours.map((x) => x.temp)
+        const lo = Math.min(...temps)
+        const hi = Math.max(...temps, lo + 1)
+        return (
+          <div className="weather">
+            <button type="button" className="weather-now" onClick={() => set({ celsius: !celsius })} title="Switch between Fahrenheit and Celsius">
+              <Icon name={code.icon} size={34} stroke={1.6} />
+              <span className="big">{t(h?.temp ?? w.now.temp)}°</span>
+              <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place?.name}. High ${t(w.today.hi)}, low ${t(w.today.lo)}`}</small></span>
+            </button>
+            <div className="hours" onPointerLeave={() => setPick(null)} role="img" aria-label={`Next 24 hours, from ${t(lo)} to ${t(hi)} degrees`}>
+              {w.hours.map((x, i) => (
+                <span key={x.at} className={cx(pick === i && 'on')} onPointerEnter={() => setPick(i)} onPointerDown={() => setPick(i)}>
+                  <i style={{ height: `${18 + ((x.temp - lo) / (hi - lo)) * 82}%` }} className={cx(x.rain >= 40 && 'wet')} />
+                </span>
+              ))}
+            </div>
+            <div className="weather-days">
+              {w.days.slice(1).map((x) => {
+                const k = describeWeather(x.code)
+                return <span key={x.day} title={`${k.text}, ${x.rain}% chance of rain`}><small>{new Date(`${x.day}T12:00`).toLocaleDateString(undefined, { weekday: 'short' })}</small><Icon name={k.icon} size={16} /><b>{t(x.hi)}°</b><small>{t(x.lo)}°</small></span>
+              })}
+            </div>
+            <a className="credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+          </div>
+        )
+      }}
+    </FeedView>
+  )
+}
+
+const split = (ms: number) => ({ d: Math.floor(ms / DAY), h: Math.floor((ms % DAY) / 3600e3), m: Math.floor((ms % 3600e3) / 60e3), s: Math.floor((ms % 60e3) / 1000) })
+
+export function Deadlines() {
+  const { deadlines, addDeadline, editDeadline, removeDeadline } = useData()
+  const now = useNow(1000)
+  const [form, setForm] = useState<{ id?: string; title: string; at: string } | null>(null)
+  const list = deadlines.filter((d) => d.at > now - DAY)
+  const [first, ...rest] = list
+  const edit = (d: (typeof list)[number]) => setForm({ id: d.id, title: d.title, at: localInput(d.at) })
+  const save = () => {
+    if (!form?.title.trim() || !form.at) return
+    const at = new Date(form.at).getTime()
+    if (form.id) editDeadline(form.id, { title: form.title.trim(), at })
+    else addDeadline({ title: form.title.trim(), at })
+    setForm(null)
+  }
+  if (form) {
+    return (
+      <form className="stack-form" onSubmit={(e) => { e.preventDefault(); save() }}>
+        <input autoFocus placeholder="What is due?" aria-label="What is due" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <input type="datetime-local" aria-label="When it is due" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
+        <div className="btn-line">
+          <Button tone="main" small type="submit">{form.id ? 'Save' : 'Start the countdown'}</Button>
+          <Button small onClick={() => setForm(null)}>Cancel</Button>
+          {form.id && <IconButton label="Delete deadline" onClick={() => { removeDeadline(form.id!); setForm(null) }}><Trash2 size={15} /></IconButton>}
+        </div>
+      </form>
+    )
+  }
+  const add = () => setForm({ title: '', at: localInput(new Date(new Date().setHours(23, 59, 0, 0)).getTime() + DAY) })
+  if (!first) return <div className="empty"><b>Nothing due</b><p>Add a date and watch it come over the horizon.</p><Button small onClick={add}><Plus size={14} /> Add a deadline</Button></div>
+  const left = split(Math.max(0, first.at - now))
+  const over = first.at <= now
+  return (
+    <div className="deadlines">
+      <button type="button" className={cx('dl-hero', first.at - now < DAY && 'soon')} onClick={() => edit(first)}>
+        <span className="dl-count" role="timer" aria-label={`${left.d} days ${left.h} hours ${left.m} minutes`}>
+          {over ? <b>Due</b> : left.d > 0 ? <><b>{left.d}</b><small>d</small><b>{left.h}</b><small>h</small></> : <><b>{left.h}</b><small>h</small><b>{String(left.m).padStart(2, '0')}</b><small>m</small><b>{String(left.s).padStart(2, '0')}</b><small>s</small></>}
+        </span>
+        <span className="dl-title">{first.title}</span>
+        <Voyage from={first.createdAt} to={first.at} now={now} />
+      </button>
+      <ul className="dl-rest">
+        {rest.map((d) => {
+          const l = split(Math.max(0, d.at - now))
+          return <li key={d.id}><button type="button" onClick={() => edit(d)}><span>{d.title}</span><b>{l.d > 0 ? `${l.d}d` : `${l.h}h ${l.m}m`}</b></button></li>
+        })}
+        <li><button type="button" className="add" onClick={add}><Plus size={14} /> Add a deadline</button></li>
+      </ul>
+    </div>
+  )
+}
+/** A little boat sails toward the light as the deadline gets closer. */
+function Voyage({ from, to, now }: { from: number; to: number; now: number }) {
+  const p = Math.min(1, Math.max(0, (now - from) / Math.max(1, to - from)))
+  return (
+    <span className="voyage" aria-hidden>
+      <i style={{ width: `${p * 100}%` }} />
+      <svg viewBox="0 0 24 24" style={{ left: `${p * 100}%` }}><path d="M12 3v12M12 4l6 9h-6M11 6l-4 7h4M4 16h16l-3 4H7z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /></svg>
+    </span>
+  )
+}
+
+export function Tasks() {
+  const { tasks, addTask, toggleTask, removeTask, clearDone, editTask } = useData()
+  const { clock24 } = useSettings()
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const now = useNow(60e3)
+  const open = tasks.filter((t) => !t.done)
+  const done = tasks.filter((t) => t.done)
+  const add = () => {
+    const s = text.trim()
+    if (!s) return
+    const w = parseWhen(s)
+    addTask(w?.rest || s, w?.rest ? w.at : undefined)
+    setText('')
+  }
+  const row = (t: (typeof tasks)[number]) => (
+    <motion.li layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
+      <button type="button" className="tick" role="checkbox" aria-checked={t.done} aria-label={t.title} onClick={() => { if (toggleTask(t.id)) cheer() }}><Check size={13} strokeWidth={3} /></button>
+      {editing === t.id
+        ? <input autoFocus defaultValue={t.title} aria-label="Edit task" onBlur={(e) => { const v = e.target.value.trim(); if (v) editTask(t.id, { title: v }); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
+        : <button type="button" className="task-text" onClick={() => setEditing(t.id)}>{t.title}</button>}
+      {t.due && !t.done && <small className={cx(t.due < now && 'late')}>{new Date(t.due).toDateString() === new Date(now).toDateString() ? timeOf(t.due, clock24) : new Date(t.due).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</small>}
+      <IconButton label={`Delete ${t.title}`} onClick={() => removeTask(t.id)}><X size={14} /></IconButton>
+    </motion.li>
+  )
+  return (
+    <div className="tasks">
+      <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton></form>
+      <ul><AnimatePresence initial={false}>{open.map(row)}{done.slice(0, 8).map(row)}</AnimatePresence></ul>
+      {!tasks.length && <p className="quiet">A clear deck. Add the first thing above.</p>}
+      {done.length > 0 && <button type="button" className="link" onClick={clearDone}>Clear {done.length} done</button>}
+    </div>
+  )
+}
+
+export function Notes() {
+  const { notes, addNote, editNote, removeNote } = useData()
+  const [open, setOpen] = useState<string | null>(null)
+  const n = notes.find((x) => x.id === open)
+  if (n) {
+    return (
+      <div className="note-edit" data-tint={n.tint}>
+        <div className="btn-line"><Button small onClick={() => { if (!n.text.trim()) removeNote(n.id); setOpen(null) }}>Done</Button>
+          <button type="button" className="tint" aria-label="Change color" onClick={() => editNote(n.id, { tint: (n.tint + 1) % 6 })} />
+          <IconButton label="Delete note" onClick={() => { removeNote(n.id); setOpen(null) }}><Trash2 size={15} /></IconButton></div>
+        <textarea autoFocus aria-label="Note" value={n.text} placeholder="Write it down" onChange={(e) => editNote(n.id, { text: e.target.value })} />
+      </div>
+    )
+  }
+  return (
+    <div className="notes">
+      {notes.map((x) => {
+        const [head, ...body] = x.text.split('\n')
+        return <button type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></button>
+      })}
+      <button type="button" className="note add" onClick={() => setOpen(addNote())}><Plus size={18} /> New note</button>
+    </div>
+  )
+}
+
+export function Focus() {
+  const { timer, startTimer, pauseTimer, resumeTimer, stopTimer, focusLog } = useData()
+  const { focus } = useSettings()
+  const now = useNow(1000)
+  const [label, setLabel] = useState('')
+  const left = timer ? (timer.endsAt ? Math.max(0, timer.endsAt - now) : (timer.left ?? 0)) : focus.work * 60e3
+  const p = timer ? 1 - left / timer.total : 0
+  const mm = Math.floor(left / 60e3)
+  const ss = String(Math.floor((left % 60e3) / 1000)).padStart(2, '0')
+  const today = focusLog.filter((f) => new Date(f.at).toDateString() === new Date(now).toDateString())
+  const R = 45
+  const running = !!timer?.endsAt
+  return (
+    <div className={cx('focus', running && 'running')}>
+      <div className="lens">
+        <svg viewBox="0 0 100 100" aria-hidden>
+          <circle className="track" cx="50" cy="50" r={R} />
+          <circle className="fill" cx="50" cy="50" r={R} pathLength={100} strokeDasharray={`${p * 100} 100`} transform="rotate(-90 50 50)" />
+          {[36, 28, 20].map((r) => <circle key={r} className="ring" cx="50" cy="50" r={r} />)}
+        </svg>
+        <div className="lens-text" role="timer" aria-label={`${mm} minutes ${ss} seconds left`}><b>{mm}:{ss}</b><small>{timer?.label ?? (timer?.kind === 'break' ? 'Break' : today.length ? `${today.reduce((a, f) => a + f.minutes, 0)} min today` : 'Focus')}</small></div>
+      </div>
+      {timer ? (
+        <div className="btn-line">
+          <Button tone="main" small onClick={running ? pauseTimer : resumeTimer}>{running ? <><Pause size={14} /> Pause</> : <><Play size={14} /> Resume</>}</Button>
+          <IconButton label="Stop" onClick={stopTimer}><Square size={14} /></IconButton>
+          <IconButton label="Start over" onClick={() => startTimer(timer.total / 60e3, timer.kind, timer.label)}><RotateCcw size={14} /></IconButton>
+        </div>
+      ) : (
+        <div className="focus-start">
+          <input placeholder="On what?" aria-label="What are you focusing on" value={label} onChange={(e) => setLabel(e.target.value)} />
+          <div className="btn-line">
+            <Button tone="main" small onClick={() => startTimer(focus.work, 'work', label.trim() || undefined)}><Play size={14} /> {focus.work} min</Button>
+            <Button small onClick={() => startTimer(focus.short, 'break')}>Break {focus.short}</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Focus minutes over the last weeks, one cell a day. */
+export function Streak() {
+  const { focusLog } = useData()
+  const box = useRef<HTMLDivElement>(null)
+  const [tip, setTip] = useState<number | null>(null)
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const days = Array.from({ length: 35 }, (_, i) => {
+    const d = new Date(today); d.setDate(d.getDate() - 34 + i)
+    return { d, min: focusLog.filter((f) => new Date(f.at).toDateString() === d.toDateString()).reduce((a, f) => a + f.minutes, 0) }
+  })
+  let streak = 0
+  for (let i = 34; i >= 0; i--) { if (days[i]!.min) streak++; else if (i < 34) break }
+  const shown = days[tip ?? 34]!
+  return (
+    <div className="streak" ref={box}>
+      <div><span className="big">{streak}</span><span className="unit">day{streak === 1 ? '' : 's'} in a row</span></div>
+      <div className="cells" onPointerLeave={() => setTip(null)}>{days.map((x, i) => <i key={i} onPointerEnter={() => setTip(i)} data-l={x.min === 0 ? 0 : x.min < 30 ? 1 : x.min < 75 ? 2 : x.min < 150 ? 3 : 4} />)}</div>
+      <small className="quiet">{tip === null ? 'Today' : shown.d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: {shown.min} focus minutes</small>
+    </div>
+  )
+}

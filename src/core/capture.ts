@@ -1,0 +1,88 @@
+import type { Priority } from './types'
+
+export type Capture =
+  | { kind: 'task'; title: string; due?: number }
+  | { kind: 'reminder'; title: string; at: number; priority: Priority }
+  | { kind: 'timer'; minutes: number; label?: string }
+  | { kind: 'note'; text: string }
+  | { kind: 'deadline'; title: string; at: number }
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/** Pulls a time phrase out of plain text: "in 20m", "tomorrow 9am", "friday at 17:30", "jan 14". */
+export function parseWhen(text: string, now = new Date()): { at: number; rest: string } | null {
+  let s = ` ${text} `
+  const rel = s.match(/\s(?:in\s+)(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)\s/i)
+  if (rel) {
+    const unit = rel[2]![0]!.toLowerCase()
+    const ms = parseFloat(rel[1]!) * (unit === 'm' ? 60e3 : unit === 'h' ? 3600e3 : unit === 'd' ? 86400e3 : 604800e3)
+    return { at: now.getTime() + ms, rest: s.replace(rel[0], ' ').trim() }
+  }
+  let day: Date | null = null
+  const take = (re: RegExp) => {
+    const m = s.match(re)
+    if (m) s = s.replace(m[0], ' ')
+    return m
+  }
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (take(/\s(?:on\s+)?today(?=\s)/i)) day = new Date(base)
+  else if (take(/\s(?:on\s+)?tomorrow(?=\s)/i)) { day = new Date(base); day.setDate(day.getDate() + 1) }
+  else {
+    const wd = take(new RegExp(`\\s(?:on\\s+|by\\s+|next\\s+)?(${DAYS.join('|')}|sun|mon|tues?|wed|thu(?:rs)?|fri|sat)(?=\\s)`, 'i'))
+    if (wd) {
+      const target = DAYS.findIndex((d) => d.startsWith(wd[1]!.toLowerCase().slice(0, 3)))
+      day = new Date(base)
+      day.setDate(day.getDate() + (((target - day.getDay() + 7) % 7) || 7))
+    } else {
+      const md = take(new RegExp(`\\s(?:on\\s+|by\\s+)?(${MONTHS.join('|')})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?=\\s)`, 'i'))
+      if (md) {
+        const month = MONTHS.indexOf(md[1]!.toLowerCase().slice(0, 3))
+        day = new Date(md[3] ? +md[3] : now.getFullYear(), month, +md[2]!)
+        if (!md[3] && day < base) day.setFullYear(day.getFullYear() + 1)
+      }
+    }
+  }
+  const tm = take(/\s(?:at\s+|by\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s)/i) ?? take(/\s(?:at\s+|by\s+)?(\d{1,2}):(\d{2})()(?=\s)/)
+  if (!day && !tm) return null
+  const at = day ?? new Date(base)
+  if (tm) {
+    let h = +tm[1]!
+    const ap = tm[3]?.toLowerCase()
+    if (ap === 'pm' && h < 12) h += 12
+    if (ap === 'am' && h === 12) h = 0
+    if (h > 23) return null
+    at.setHours(h, +(tm[2] || 0), 0, 0)
+    if (!day && at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1)
+  } else at.setHours(9, 0, 0, 0)
+  return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim() }
+}
+
+export function parseCapture(input: string, now = new Date()): Capture | null {
+  const s = input.trim()
+  let m = s.match(/^(?:timer|focus)\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hours?)?\s*(.*)$/i)
+  if (m) {
+    const minutes = parseFloat(m[1]!) * (m[2]?.toLowerCase().startsWith('h') ? 60 : 1)
+    return minutes > 0 && minutes <= 1440 ? { kind: 'timer', minutes, label: m[3] || undefined } : null
+  }
+  m = s.match(/^note[:\s]\s*(.+)$/is)
+  if (m) return { kind: 'note', text: m[1]!.trim() }
+  m = s.match(/^(?:remind(?: me)?(?: to)?|reminder)[:\s]\s*(.+)$/i)
+  if (m) {
+    const w = parseWhen(m[1]!, now)
+    if (!w) return null
+    const urgent = /!!+$/.test(w.rest)
+    return { kind: 'reminder', title: w.rest.replace(/^to\s+/i, '').replace(/!+$/, '').trim() || 'Reminder', at: w.at, priority: urgent ? 'urgent' : 'high' }
+  }
+  m = s.match(/^(?:deadline|due)[:\s]\s*(.+)$/i)
+  if (m) {
+    const w = parseWhen(m[1]!, now)
+    return w ? { kind: 'deadline', title: w.rest || 'Deadline', at: w.at } : null
+  }
+  m = s.match(/^(?:task|todo|add)[:\s]\s*(.+)$/i)
+  if (m) {
+    const w = parseWhen(m[1]!, now)
+    return w ? { kind: 'task', title: w.rest || m[1]!, due: w.at } : { kind: 'task', title: m[1]! }
+  }
+  return null
+}

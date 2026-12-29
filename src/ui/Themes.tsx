@@ -1,0 +1,114 @@
+import { Check, Copy, Pencil, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { useSettings, type BuddyId } from '../store/settings'
+import { cheer, toast, ui, useUi } from '../store/ui'
+import { uid } from '../store/persist'
+import { findTheme, FONTS, THEMES, type BackgroundId, type Theme } from '../theme/themes'
+import { putMedia } from '../backgrounds/media'
+import { BUDDIES } from '../buddies/list'
+import { Button, cx, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
+
+const BGS: { id: BackgroundId; name: string; kind: '3D scene' | 'Shader' | 'Still' | 'Yours' }[] = [
+  { id: 'lighthouse', name: 'Lighthouse', kind: '3D scene' }, { id: 'lens', name: 'Great lens', kind: '3D scene' },
+  { id: 'aurora', name: 'Aurora', kind: 'Shader' }, { id: 'contours', name: 'Depth lines', kind: 'Shader' }, { id: 'radar', name: 'Radar sweep', kind: 'Shader' }, { id: 'flags', name: 'Signal flags', kind: 'Shader' },
+  { id: 'godrays', name: 'Lamp rays', kind: 'Shader' }, { id: 'mesh', name: 'Soft swirl', kind: 'Shader' },
+  { id: 'gradient', name: 'Gradient', kind: 'Still' }, { id: 'none', name: 'Plain', kind: 'Still' }, { id: 'image', name: 'My image', kind: 'Yours' }, { id: 'video', name: 'My video', kind: 'Yours' },
+]
+
+export function ThemeSheet() {
+  const open = useUi((s) => s.sheet === 'themes')
+  const [tab, setTab] = useState<'themes' | 'background' | 'buddy' | 'edit'>('themes')
+  if (!open) return null
+  return (
+    <Dialog open onClose={() => { setTab('themes'); ui({ sheet: 'none' }) }} title="Looks" className="drawer looks">
+      <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'themes', name: 'Themes' }, { id: 'edit', name: 'Editor' }, { id: 'background', name: 'Background' }, { id: 'buddy', name: 'Buddy' }]} />
+      {tab === 'themes' && <Pick edit={() => setTab('edit')} />}
+      {tab === 'edit' && <Edit />}
+      {tab === 'background' && <Backdrop />}
+      {tab === 'buddy' && <BuddyPick />}
+    </Dialog>
+  )
+}
+
+function Pick({ edit }: { edit: () => void }) {
+  const { theme, customThemes, set, removeTheme } = useSettings()
+  return (
+    <div className="theme-grid" role="radiogroup" aria-label="Theme">
+      {[...THEMES, ...customThemes].map((t) => (
+        <div key={t.id} className="theme-wrap">
+          <button type="button" role="radio" aria-checked={theme === t.id} className="theme-card" onClick={() => set({ theme: t.id, background: null })} style={{
+            background: `linear-gradient(150deg, ${t.colors.bg}, ${t.colors.bg2})`, color: t.colors.ink, fontFamily: FONTS[t.fonts.body], borderRadius: Math.min(22, t.radius),
+          }}>
+            <span className="theme-mini" style={{ background: t.colors.surface, borderRadius: t.radius / 2, border: `${t.border}px solid ${t.colors.line}` }}>
+              <b style={{ fontFamily: FONTS[t.fonts.display], fontWeight: t.fonts.displayWeight, fontStretch: t.fonts.stretch, textTransform: t.fonts.upper ? 'uppercase' : 'none' }}>{t.name}</b>
+              <small style={{ color: t.colors.dim }}>{t.blurb}</small><i style={{ background: t.colors.accent }} /><i style={{ background: t.colors.support }} />
+            </span>
+            {theme === t.id && <span className="picked" style={{ background: t.colors.accent, color: t.colors.accentInk }}><Check size={14} /></span>}
+          </button>
+          {t.custom && theme === t.id && <span className="btn-line"><Button small onClick={edit}><Pencil size={13} /> Edit</Button><IconButton label={`Delete ${t.name}`} onClick={() => removeTheme(t.id)}><Trash2 size={14} /></IconButton></span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const NAMES: [keyof Theme['colors'], string][] = [['bg', 'Background'], ['bg2', 'Background, second'], ['surface', 'Cards'], ['ink', 'Text'], ['dim', 'Quiet text'], ['line', 'Lines'], ['accent', 'Lamp'], ['accentInk', 'Text on lamp'], ['support', 'Second color']]
+const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number]; return (x + 0.05) / (y + 0.05) }
+
+function Edit() {
+  const { theme, customThemes, saveTheme } = useSettings()
+  const t = findTheme(theme, customThemes)
+  // Editing a built-in theme makes a copy, so the originals are always there to go back to.
+  const put = (patch: Partial<Theme>) => saveTheme({ ...t, ...patch, ...(t.custom ? {} : { id: `my-${uid()}`, name: `My ${t.name}`, blurb: `From ${t.name}` }) })
+  const low = ratio(t.colors.ink, t.colors.surface) < 4.5 ? 'Text on cards is hard to read.' : ratio(t.colors.accentInk, t.colors.accent) < 4.5 ? 'Text on the lamp color is hard to read.' : ratio(t.colors.dim, t.colors.surface) < 4.5 ? 'Quiet text on cards is hard to read.' : null
+  return (
+    <div className="theme-edit">
+      {t.custom ? <Row title="Name"><input value={t.name} aria-label="Theme name" maxLength={30} onChange={(e) => put({ name: e.target.value })} /></Row> : <p className="fine">Change anything and Pharos saves it as your own copy of {t.name}.</p>}
+      {low && <p className="warn">{low}</p>}
+      <div className="color-grid">{NAMES.map(([k, n]) => <label key={k}><input type="color" value={t.colors[k]} onChange={(e) => put({ colors: { ...t.colors, [k]: e.target.value } })} /><span>{n}</span></label>)}</div>
+      <Row title="Dark theme"><Switch label="Dark theme" on={t.dark} set={(dark) => put({ dark })} /></Row>
+      <Row title="Headline font"><select aria-label="Headline font" value={t.fonts.display} onChange={(e) => put({ fonts: { ...t.fonts, display: e.target.value } })}>{Object.keys(FONTS).map((f) => <option key={f}>{f}</option>)}</select></Row>
+      <Row title="Text font"><select aria-label="Text font" value={t.fonts.body} onChange={(e) => put({ fonts: { ...t.fonts, body: e.target.value } })}>{Object.keys(FONTS).map((f) => <option key={f}>{f}</option>)}</select></Row>
+      {([['Headline weight', t.fonts.displayWeight, 300, 900, 50, (v) => put({ fonts: { ...t.fonts, displayWeight: v } })], ['Card fill', t.opacity, 0.1, 1, 0.02, (v) => put({ opacity: v })], ['Blur', t.blur, 0, 40, 1, (v) => put({ blur: v })], ['Glow', t.glow, 0, 1, 0.05, (v) => put({ glow: v })], ['Corners', t.radius, 0, 40, 1, (v) => put({ radius: v })], ['Border', t.border, 0, 4, 1, (v) => put({ border: v })], ['Spacing', t.density, 0.8, 1.3, 0.01, (v) => put({ density: v })], ['Movement', t.motion, 0, 1.5, 0.05, (v) => put({ motion: v })]] as [string, number, number, number, number, (v: number) => void][])
+        .map(([n, v, a, b, st, on]) => <Row key={n} title={n}><Slider label={n} value={v} min={a} max={b} step={st} set={on} show={(x) => String(+x.toFixed(2))} /></Row>)}
+      <Button small onClick={() => saveTheme({ ...t, id: `my-${uid()}`, name: `${t.name} copy` })}><Copy size={13} /> Save as a new theme</Button>
+    </div>
+  )
+}
+
+function Backdrop() {
+  const s = useSettings()
+  const now = s.background ?? findTheme(s.theme, s.customThemes).background
+  const choose = async (id: BackgroundId) => {
+    if (id === 'image' || id === 'video') {
+      const [f] = await pickFile(id === 'image' ? 'image/*' : 'video/mp4,video/webm')
+      if (!f) return
+      if (f.size > 200e6) { toast('Pick a file under 200 MB.', 'bad'); return }
+      try { await putMedia(id, f) } catch { toast('There was no room to keep that file.', 'bad'); return }
+      s.set({ background: null })
+    }
+    s.set({ background: id })
+  }
+  return (
+    <>
+      <div className="bg-grid" role="radiogroup" aria-label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{b.kind}</small></button>)}</div>
+      {s.background && <Button small onClick={() => s.set({ background: null })}>Use the theme's own</Button>}
+      <Row title="Dim it"><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
+      {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={s.gradient.from} onChange={(e) => s.set({ background: 'gradient', gradient: { ...s.gradient, from: e.target.value } })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={s.gradient.to} onChange={(e) => s.set({ background: 'gradient', gradient: { ...s.gradient, to: e.target.value } })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={s.gradient.angle} set={(angle) => s.set({ background: 'gradient', gradient: { ...s.gradient, angle } })} /></Row></>}
+    </>
+  )
+}
+
+function BuddyPick() {
+  const { buddy, set } = useSettings()
+  const put = (p: Partial<typeof buddy>) => set({ buddy: { ...buddy, ...p } })
+  return (
+    <>
+      <Row title="Buddy" hint="Brings your signals in person. Drag it anywhere along the bottom."><Switch label="Buddy" on={buddy.on} set={(on) => put({ on })} /></Row>
+      <div className="buddy-grid" role="radiogroup" aria-label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><i style={{ background: b.color }} /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</div>
+      <Row title="Size"><Slider label="Buddy size" min={0.6} max={1.8} step={0.1} value={buddy.size} show={(v) => `${Math.round(v * 100)}%`} set={(size) => put({ size })} /></Row>
+      <Button small onClick={cheer} disabled={!buddy.on}>Make it celebrate</Button>
+    </>
+  )
+}

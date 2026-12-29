@@ -1,0 +1,225 @@
+import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import qr from 'qrcode'
+import { SOUNDS, playSound } from '../core/sound'
+import { findPlaces, type PlaceHit } from '../core/weather'
+import { refresh } from '../engine/feeds'
+import { caps, platform } from '../platform'
+import { isDemo, setDemo } from '../platform/storage'
+import type { DesktopSettings, PhoneInfo, SecretName } from '../platform/types'
+import { useData } from '../store/data'
+import type { FeedName } from '../store/live'
+import { useSettings } from '../store/settings'
+import { confirmBox, toast, ui, useUi } from '../store/ui'
+import { HotkeyInput } from './DeckEditor'
+import { eraseAll, exportFile, importFile } from './io'
+import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
+import { testSignal } from './Palette'
+
+const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
+
+export function SettingsSheet() {
+  const open = useUi((s) => s.sheet === 'settings')
+  const tab = useUi((s) => s.settingsTab)
+  if (!open) return null
+  const V = { general: General, alerts: Alerts, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
+  return (
+    <Dialog open onClose={() => ui({ sheet: 'none' })} title="Settings" className="wide settings">
+      <nav className="tabs" aria-label="Settings sections">{TABS.map(([id, name]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => ui({ settingsTab: id })}>{name}</button>)}</nav>
+      <div className="tab-body"><V /></div>
+    </Dialog>
+  )
+}
+
+const mins = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const fromTime = (s: string) => { const [h, m] = s.split(':').map(Number); return h! * 60 + m! }
+
+function General() {
+  const s = useSettings()
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<PlaceHit[] | null>(null)
+  const search = async () => { try { setHits(await findPlaces(q)) } catch (e) { toast((e as Error).message, 'bad') } }
+  return (
+    <>
+      <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
+      <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
+        <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
+          <IconButton label="Use where I am" onClick={() => navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void refresh('weather', true) }, () => toast('Location is not available.', 'bad'))}><MapPin size={15} /></IconButton></form>
+        {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void refresh('weather', true) }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
+      </Row>
+      <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
+      <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
+      <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
+      <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
+      <Row title="Tilting cards"><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>
+      <Row title="Focus lengths" hint="Work and break, in minutes."><span className="btn-line"><input type="number" min={1} max={240} aria-label="Work minutes" value={s.focus.work} onChange={(e) => s.set({ focus: { ...s.focus, work: Math.max(1, +e.target.value) } })} /><input type="number" min={1} max={120} aria-label="Break minutes" value={s.focus.short} onChange={(e) => s.set({ focus: { ...s.focus, short: Math.max(1, +e.target.value) } })} /></span></Row>
+      <Row title="Deck buttons across"><Slider label="Deck buttons across" min={2} max={8} step={1} value={s.deckColumns} set={(deckColumns) => s.set({ deckColumns })} /></Row>
+    </>
+  )
+}
+
+function Alerts() {
+  const s = useSettings()
+  const { reminders, removeReminder } = useData()
+  const waiting = reminders.filter((r) => !r.firedAt)
+  return (
+    <>
+      <Row title="Do not disturb" hint="Signals still land in the list, just without movement or sound."><Switch label="Do not disturb" on={s.dnd} set={(dnd) => s.set({ dnd, dndUntil: undefined })} /></Row>
+      <Row title="Quiet hours" hint="The same, on a schedule."><span className="btn-line"><input type="time" aria-label="Quiet hours start" value={mins(s.quiet.from)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, from: fromTime(e.target.value) } })} /><span>to</span><input type="time" aria-label="Quiet hours end" value={mins(s.quiet.to)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, to: fromTime(e.target.value) } })} /><Switch label="Quiet hours" on={s.quiet.enabled} set={(enabled) => s.set({ quiet: { ...s.quiet, enabled } })} /></span></Row>
+      <Row title="Let urgent signals through" hint="Even during quiet hours and do not disturb."><Switch label="Let urgent signals through" on={s.urgentBreaksThrough} set={(urgentBreaksThrough) => s.set({ urgentBreaksThrough })} /></Row>
+      <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
+      <Row title="Hear them" wide><span className="chips">{Object.entries(SOUNDS).map(([k, v]) => <Button small key={k} onClick={() => playSound(k, s.sound.volume)}>{v.name}</Button>)}</span></Row>
+      <Row title="Warn me before events" hint="Minutes ahead of each calendar event."><Slider label="Minutes before events" min={0} max={60} step={5} value={s.eventLead} show={(v) => `${v} min`} set={(eventLead) => s.set({ eventLead })} /></Row>
+      <Row title="First light" hint="One quiet summary of your day each morning."><Switch label="First light" on={s.brief} set={(brief) => s.set({ brief })} /></Row>
+      <Row title="Try it" wide><span className="chips">{(['low', 'normal', 'high', 'urgent'] as const).map((p) => <Button small key={p} onClick={() => { ui({ sheet: 'none' }); testSignal(p) }}>{p[0]!.toUpperCase() + p.slice(1)}</Button>)}</span></Row>
+      <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{new Date(r.at).toLocaleString()}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>
+    </>
+  )
+}
+
+function Secret({ name, title, hint, placeholder, feed, badge, children }: { name: SecretName; title: string; hint: ReactNode; placeholder: string; feed: FeedName; badge?: boolean; children?: ReactNode }) {
+  const [has, setHas] = useState<boolean | null>(null)
+  const [v, setV] = useState('')
+  const [keep, setKeep] = useState(false)
+  useEffect(() => { void platform.secrets.present().then((p) => setHas(p[name])) }, [name])
+  const save = async () => {
+    const r = await platform.secrets.set(name, v.trim(), keep)
+    if (!r.ok) { toast(r.error, 'bad'); return }
+    setV(''); setHas(true); toast('Saved', 'good'); void refresh(feed, true)
+  }
+  return (
+    <Row title={title} hint={hint} badge={badge} wide>
+      {!badge && (has ? <span className="btn-line"><span className="ok">Connected</span><Button small onClick={async () => { await platform.secrets.clear(name); setHas(false); void refresh(feed, true) }}>Disconnect</Button></span> : (
+        <form className="secret" onSubmit={(e) => { e.preventDefault(); void save() }}>
+          <input type="password" autoComplete="off" spellCheck={false} placeholder={placeholder} aria-label={title} value={v} onChange={(e) => setV(e.target.value)} /><Button small tone="main" type="submit" disabled={!v.trim()}>Save</Button>
+          {!caps.secureSecrets && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
+        </form>
+      ))}
+      {children}
+    </Row>
+  )
+}
+
+function Connections() {
+  const s = useSettings()
+  const { icsFile, put } = useData()
+  if (isDemo) return <p className="fine">Demo mode uses made-up data. Leave demo mode under Your data to connect real accounts.</p>
+  return (
+    <>
+      <p className="fine">{caps.secureSecrets ? "Links, tokens and keys are encrypted with your computer's own key store. Once saved, even this page cannot read them back." : 'In the browser, tokens last until you close this tab unless you choose to remember them.'}</p>
+      <Secret name="ical" feed="calendar" title="Calendar link" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" hint="Google Calendar: Settings, pick your calendar, Integrate calendar, copy the secret address in iCal format. Outlook and Apple have a similar link.">
+        {!caps.desktop && <p className="fine">Most calendars block browsers from reading this link. If that happens, add the file by hand. {icsFile ? <>Using <b>{icsFile.name}</b>. <button type="button" className="link" onClick={() => { put({ icsFile: null }); void refresh('calendar', true) }}>Remove</button></> : <button type="button" className="link" onClick={async () => { const [f] = await pickFile('.ics,text/calendar'); if (!f) return; if (f.size > 2e6) { toast('That file is over 2 MB. Export a smaller calendar.', 'bad'); return } put({ icsFile: { name: f.name, text: await f.text() } }); void refresh('calendar', true) }}>Add an .ics file</button>}</p>}
+      </Secret>
+      <Row title="GitHub username" hint="Enough for public activity."><input value={s.githubUser} aria-label="GitHub username" spellCheck={false} onChange={(e) => s.set({ githubUser: e.target.value.trim() })} onBlur={() => void refresh('github', true)} /></Row>
+      <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
+      <Gmail />
+      <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />
+      <Secret name="openaiAdmin" feed="officialCodex" badge={!caps.usageApi} title="OpenAI admin key" placeholder="sk-admin-…" hint="Optional, for official usage and cost. Only organization owners can create one." />
+    </>
+  )
+}
+
+function Gmail() {
+  const s = useSettings()
+  const [has, setHas] = useState(false)
+  const [id, setId] = useState('')
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void platform.secrets.present().then((p) => setHas(p.gmail)) }, [])
+  const connect = async () => {
+    setBusy(true)
+    const r = await platform.mail.connect(id.trim(), secret.trim())
+    setBusy(false)
+    if (!r.ok) { toast(r.error, 'bad'); return }
+    setHas(true); setId(''); setSecret(''); toast('Gmail connected, read only', 'good'); void refresh('mail', true)
+  }
+  return (
+    <Row title="Gmail replies" badge={!caps.gmail} hint="Read-only. Pharos can list matching messages and cannot send, change or delete anything." wide>
+      {caps.gmail && (has ? <><span className="btn-line"><span className="ok">Connected, read only</span><Button small onClick={async () => { await platform.secrets.clear('gmail'); setHas(false); void refresh('mail', true) }}>Disconnect</Button></span>
+        <label className="f"><span>What to look for</span><input value={s.mailQuery} onChange={(e) => s.set({ mailQuery: e.target.value })} onBlur={() => void refresh('mail', true)} /></label></> : (
+        <details><summary>Set it up, about five minutes</summary>
+          <ol className="guide">
+            <li>Open the <button type="button" className="link" onClick={() => platform.openUrl('https://console.cloud.google.com/projectcreate')}>Google Cloud console</button> and make a project. Any name works.</li>
+            <li>Search for <b>Gmail API</b> and press <b>Enable</b>.</li>
+            <li>Under <b>Google Auth Platform</b>, choose <b>External</b>, then add your own address under <b>Audience, Test users</b>.</li>
+            <li>Under <b>Clients</b>, create one of type <b>Desktop app</b>. Copy its ID and secret here.</li>
+          </ol>
+          <div className="secret"><input placeholder="Client ID" aria-label="Client ID" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} /><input type="password" placeholder="Client secret" aria-label="Client secret" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /><Button small tone="main" disabled={!id.trim() || !secret.trim() || busy} onClick={() => void connect()}>{busy ? 'Waiting for Google' : 'Connect'}</Button></div>
+          <p className="fine">Google will warn that the app is not verified, because it is your own private one. While it is in testing, Google signs you out every 7 days. Publishing the app in the console stops that.</p>
+        </details>
+      ))}
+    </Row>
+  )
+}
+
+function Desktop() {
+  const s = useSettings()
+  const [d, setD] = useState<DesktopSettings | null>(null)
+  const [token, setToken] = useState<string | null>(null)
+  useEffect(() => { void platform.settings.get().then(setD); void platform.webhookToken().then(setToken) }, [])
+  const put = async (patch: Partial<DesktopSettings>) => { const r = await platform.settings.set(patch); if (r.ok) { setD(r.data); void platform.webhookToken().then(setToken) } else toast(r.error, 'bad') }
+  const off = !caps.desktop
+  const url = `http://127.0.0.1:${d?.webhook.port ?? 4271}/notify`
+  const curl = `curl -X POST ${url} -H "Authorization: Bearer ${token ?? 'YOUR_TOKEN'}" -H "Content-Type: application/json" -d "{\\"title\\":\\"Build finished\\",\\"priority\\":\\"high\\"}"`
+  const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast('Copied', 'good'))
+  return (
+    <>
+      {off && <p className="fine">These need the Pharos app for Windows or Mac. They are listed here so you can see what it adds.</p>}
+      <Row title="Open when I sign in" badge={off}><Switch label="Open when I sign in" disabled={off} on={!!d?.launchAtLogin} set={(launchAtLogin) => void put({ launchAtLogin })} /></Row>
+      <Row title="Start hidden in the tray" badge={off}><Switch label="Start hidden" disabled={off} on={!!d?.startHidden} set={(startHidden) => void put({ startHidden })} /></Row>
+      <Row title="System notifications" badge={off} hint="Also show signals as Windows or Mac notifications when Pharos is out of sight."><Switch label="System notifications" disabled={off} on={!!d?.nativeNotifications} set={(nativeNotifications) => void put({ nativeNotifications })} /></Row>
+      <Row title="Command palette hotkey" badge={off}><HotkeyInput disabled={off} value={s.paletteKey} set={(paletteKey) => s.set({ paletteKey })} /></Row>
+      <Row title="Show or hide hotkey" badge={off}><HotkeyInput disabled={off} value={s.showKey} set={(showKey) => s.set({ showKey })} /></Row>
+      <Row title="Dock side" badge={off}><Segmented label="Dock side" value={s.dockSide} set={(dockSide) => s.set({ dockSide })} options={[{ id: 'left', name: 'Left' }, { id: 'right', name: 'Right' }]} /></Row>
+      <Row title="Local webhook" badge={off} hint="Lets your own scripts send a signal. It only listens on this computer, needs the token, and can only show text. It can never add or run a button." wide>
+        {!off && <><span className="btn-line"><Switch label="Local webhook" on={!!d?.webhook.enabled} set={(enabled) => void put({ webhook: { port: d!.webhook.port, enabled } })} /><label className="f inline"><span>Port</span><input type="number" min={1024} max={65535} defaultValue={d?.webhook.port} key={d?.webhook.port} onBlur={(e) => void put({ webhook: { enabled: !!d?.webhook.enabled, port: +e.target.value } })} /></label></span>
+          {d?.webhook.enabled && <><pre className="code">{curl}</pre><span className="btn-line"><Button small onClick={() => copy(curl)}><Copy size={13} /> Copy</Button><Button small onClick={() => void platform.webhookToken(true).then(setToken)}><RefreshCw size={13} /> New token</Button></span></>}</>}
+      </Row>
+    </>
+  )
+}
+
+function Phone() {
+  const [d, setD] = useState<DesktopSettings | null>(null)
+  const [p, setP] = useState<PhoneInfo | null>(null)
+  const [img, setImg] = useState('')
+  const load = (fresh = false) => void platform.phone.info(fresh).then(setP)
+  useEffect(() => { void platform.settings.get().then(setD); load(); const t = setInterval(load, 4000); return () => clearInterval(t) }, [])
+  useEffect(() => { if (p?.url) void qr.toDataURL(p.url, { margin: 1, width: 360 }).then(setImg) }, [p?.url])
+  const off = !caps.phone
+  return (
+    <>
+      <Row title="Phone and second screen" badge={off} hint="Serves your deck to a phone or tablet on the same Wi-Fi. Off unless you turn it on."><Switch label="Phone and second screen" disabled={off} on={!!d?.phone.enabled} set={async (enabled) => { const r = await platform.settings.set({ phone: { port: d!.phone.port, enabled } }); if (r.ok) { setD(r.data); load(true) } else toast(r.error, 'bad') }} /></Row>
+      {d?.phone.enabled && p && <div className="pair"><img src={img} alt={`QR code for ${p.url}`} /><div><p>Scan this, or open <code>{p.url}</code>, then type:</p><b className="pair-code">{p.code.slice(0, 3)} {p.code.slice(3)}</b><p className="fine">The code changes every 5 minutes and locks after 5 wrong tries. <button type="button" className="link" onClick={() => load(true)}>New code</button></p></div></div>}
+      {!!p?.devices.length && <ul className="plain">{p.devices.map((x) => <li key={x.id}><span><b>{x.name}</b><small>Last seen {new Date(x.lastSeen).toLocaleString()}</small></span><Button small onClick={() => void platform.phone.revoke(x.id).then(() => load())}>Remove</Button></li>)}</ul>}
+      <p className="fine">A paired device can only press buttons you saved and marked "Show on paired phones". It cannot see what a button does, change it, or add one. Anything destructive still asks on this computer. Traffic on your Wi-Fi is not encrypted, so use it at home and not on public networks.</p>
+    </>
+  )
+}
+
+function YourData() {
+  const [content, setContent] = useState(true)
+  return (
+    <>
+      <p className="fine">Everything is kept on this {caps.desktop ? 'computer' : 'browser'}. There is no account and no server.</p>
+      <Row title="Save a copy" hint="Layouts, themes, deck and settings. Keys and tokens are left out."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks and notes too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
+      <Row title="Bring in a copy" hint="Replaces your layouts and deck. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
+      <Row title="Review buttons" hint="See any buttons that are waiting for your approval."><Button small onClick={() => ui({ sheet: 'review' })}>Open</Button></Row>
+      <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => setDemo(!isDemo)}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>
+      <Row title="Start over" hint="Erases every layout, note, task and setting here."><Button small tone="danger" onClick={async () => { if (await confirmBox({ title: 'Erase everything?', body: 'Layouts, notes, tasks and settings on this device will be gone for good.', yes: 'Erase', danger: true })) eraseAll() }}>Erase</Button></Row>
+    </>
+  )
+}
+
+function About() {
+  return (
+    <div className="about">
+      <p><b>Pharos {__APP_VERSION__}</b></p>
+      <p>Named after the lighthouse of Alexandria: a lookout that sends signals.</p>
+      <p>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo <ExternalLink size={12} /></a>, CC BY 4.0. The buddies, the lighthouse, the icon and the sounds were all made in code for this app. Fonts are under the SIL Open Font License. The full list is in LICENSES.md.</p>
+      <p>Pharos does not mirror notifications from other apps. Neither Windows nor Mac offers a dependable way for an ordinary app to read them.</p>
+      {!caps.desktop && <p><DesktopBadge /> adds system stats, now playing, app and command buttons, global hotkeys, the floating island and buddies, local token logs, the webhook and the phone deck.</p>}
+      <p className="fine">Keys: Ctrl or ⌘ K opens commands. E edits the layout. N opens signals. 1 to 9 switch pages.</p>
+    </div>
+  )
+}
