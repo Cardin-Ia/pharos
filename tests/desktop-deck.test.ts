@@ -124,7 +124,35 @@ describe('desktop deck approvals', () => {
     expect((await deck.begin('other', { ...key, keys: 'F7' })).ok).toBe(false)
     expect((await deck.begin('work', { ...key, keys: 'F7' })).ok).toBe(false)
     expect((await deck.begin('work', 'webhook' as DeckSource)).ok).toBe(false)
-    expect(dialog).toHaveBeenCalledTimes(2)
+    // Two approvals, and one question because the phone pressed a command.
+    expect(dialog.mock.calls.map(([kind]) => kind)).toEqual(['approve', 'approve', 'run'])
+  })
+
+  it('asks here when a paired device presses something that runs, until that was allowed as well', async () => {
+    const phone = { kind: 'phone', id: 'work' } as const
+    for (const step of [first, { type: 'script', path: '/a.sh' }, { type: 'file', path: 'notes.txt' }] as Step[]) {
+      const { deck, dialog, start } = setup()
+      const a = button({ phone: true, steps: [step] })
+      await deck.approve(a)
+      expect(dialog.mock.lastCall![1]).toContain('each press there asks here')
+      await start('work'); expect(dialog).toHaveBeenCalledTimes(1)
+      dialog.mockResolvedValueOnce(false)
+      expect((await deck.begin('work', phone)).ok).toBe(false)
+      expect(dialog.mock.lastCall).toEqual(['run', expect.stringContaining('Pressed on a paired device.')])
+      // Turning that off is a change like any other: the old yes ends, and only a new one counts.
+      deck.sync([{ ...a, phoneFree: true }])
+      expect((await deck.begin('work', phone)).ok).toBe(false)
+      expect(await deck.approve({ ...a, phoneFree: true })).toBe(true)
+      expect(dialog.mock.lastCall![1]).toContain('Paired phones: yes, without asking here')
+      const n = dialog.mock.calls.length
+      await start('work', phone); expect(dialog).toHaveBeenCalledTimes(n)
+    }
+    const { deck, dialog, start } = setup()
+    await deck.approve(button({ phone: true, phoneFree: true, steps: [{ type: 'command', command: 'rm -rf x' }] }))
+    await start('work', phone); expect(dialog).toHaveBeenCalledTimes(2)
+    // Nothing that runs: it opens an app by its name.
+    await deck.approve(button({ phone: true, steps: [{ type: 'app', target: 'Notes' }] }))
+    await start('work', phone); expect(dialog).toHaveBeenCalledTimes(3)
   })
 
   it('revokes edited, missing and ambiguous buttons and their outstanding runs', async () => {

@@ -77,12 +77,21 @@ describe('switches and sliders', () => {
     const dialog = vi.fn(async (k: string, _t: string) => k === 'approve')
     const deck = createDeckRegistry({ dialog, execute: vi.fn() })
     await deck.approve({ ...both, off: [{ type: 'command', command: 'rm -rf build' }] })
-    expect((await deck.begin('a')).ok).toBe(true)
-    expect(dialog).toHaveBeenCalledTimes(1)
+    // One half that must ask is enough for both, also with asking turned off.
+    expect((await deck.begin('a')).ok).toBe(false)
+    expect(dialog).toHaveBeenCalledTimes(2)
+    expect(dialog.mock.lastCall![1]).toContain('Ask on every run: yes')
     expect(await deck.begin('a', 'local', 'off')).toEqual({ ok: false, error: '' })
     expect(dialog.mock.lastCall![0]).toBe('run')
     expect(dialog.mock.lastCall![1]).toContain('rm -rf build')
     expect(dialog.mock.lastCall![1]).not.toContain('echo on')
+  })
+
+  it('asks for the harmless half too when the other one needs it by itself', async () => {
+    const dialog = vi.fn(async (k: string, _t: string) => k === 'approve')
+    const deck = createDeckRegistry({ dialog, execute: vi.fn() })
+    await deck.approve({ ...both, confirm: undefined, steps: [{ type: 'app', target: 'Notes' }] })
+    expect((await deck.begin('a')).ok).toBe(false)
   })
 
   it('says every step in words and reads what the systems answer', () => {

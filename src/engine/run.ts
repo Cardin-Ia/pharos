@@ -1,4 +1,4 @@
-import { describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop } from '../core/actions'
+import { asksPhone, describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop } from '../core/actions'
 import { appLink } from '../core/applinks'
 import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
@@ -129,7 +129,7 @@ export async function runAction(id: string, from: 'deck' | 'hotkey' | 'palette' 
     return false
   }
   const native = caps.commands && steps.some(isPrivileged)
-  if (mustConfirm({ ...a, steps }) && !native) {
+  if ((from === 'phone' ? asksPhone(a) : mustConfirm(a)) && !native) {
     // The question has to be in sight, also when the press came from a phone.
     if (from === 'phone' || from === 'hotkey') platform.win('show')
     const ok = await confirmBox({ title: `Run "${a.label}"?`, body: 'This one asks first every time.', code: steps.map(describeStep).join('\n'), yes: 'Run it', danger: true })

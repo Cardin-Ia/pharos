@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { allActions, cleanStep, describeStep, isDestructive, isUnknowable, MAX_STEPS, mustConfirm, needsApproval, needsDesktop, SLIDES, stepNeedsDesktop, stepsOf } from '../core/actions'
+import { allActions, cleanStep, describeStep, isDestructive, isUnknowable, MAX_STEPS, mustConfirm, needsApproval, needsDesktop, runsCode, SLIDES, stepNeedsDesktop, stepsOf } from '../core/actions'
 import { savedKeys } from '../core/secrets'
 import { playSound, SOUNDS } from '../core/sound'
 import type { Action, Shows, SlideOf, Slot, Step, StepType } from '../core/types'
@@ -86,6 +86,7 @@ function Editor({ board, id, recorded }: { board: string; id: string | null; rec
   const [steps, setSteps] = useState<Step[]>(had?.steps ?? recorded ?? [{ type: 'url', url: 'https://' }])
   const [confirm, setConfirm] = useState(old?.kind === 'action' ? old.action.confirm : undefined)
   const [phone, setPhone] = useState(old?.kind === 'action' ? !!old.action.phone : false)
+  const [free, setFree] = useState(old?.kind === 'action' ? !!old.action.phoneFree : false)
   const [hotkey, setHotkey] = useState(old?.kind === 'action' ? (old.action.hotkey ?? '') : '')
   const [error, setError] = useState('')
   const close = () => ui({ editSlot: null })
@@ -93,6 +94,9 @@ function Editor({ board, id, recorded }: { board: string; id: string | null; rec
   /** The part that makes it a switch or a slider. */
   const more = kind === 'switch' ? { shows, ...(off && { off }) } : kind === 'slider' ? { slide } : {}
   const draft: Slot = kind === 'folder' ? { kind: 'folder', id: 'x', label: label || 'Folder', icon, color, board: '' } : { kind: 'action', id: 'x', action: { id: 'x', label: label || 'Button', icon, color, steps: [], ...(kind === 'slider' ? { slide } : kind === 'switch' ? { shows: { of: 'last' } } : {}) } }
+  const all = kind === 'slider' ? [] : stepsOf({ steps, ...more })
+  const runs = runsCode({ steps: all })
+  const asks = mustConfirm({ steps: all, confirm })
   const save = async () => {
     if (!label.trim()) { setError('Give it a name first.'); return }
     if (kind === 'folder') {
@@ -107,11 +111,10 @@ function Editor({ board, id, recorded }: { board: string; id: string | null; rec
     const bad = [clean, other ?? []].map((l) => l.findIndex((s) => !s))
     if (bad[0]! >= 0 || bad[1]! >= 0) { setError(`Step ${(bad[0]! >= 0 ? bad[0]! : bad[1]!) + 1}${bad[0]! >= 0 ? '' : ' for switching off'} is missing something.`); return }
     if (kind === 'switch' && 'id' in shows && !shows.id) { setError('Choose what the switch shows.'); return }
-    const a: Action = { id: actionId || uid(), label: label.trim().slice(0, 40), icon, color, steps: clean as Step[], ...more, ...(other && { off: other as Step[] }), confirm, phone: phone || undefined, hotkey: hotkey || undefined }
+    const a: Action = { id: actionId || uid(), label: label.trim().slice(0, 40), icon, color, steps: clean as Step[], ...more, ...(other && { off: other as Step[] }), confirm, phone: phone || undefined, ...(phone && free && runs && !asks && { phoneFree: true }), hotkey: hotkey || undefined }
     if (await saveAction(board, old?.id ?? null, a)) close()
     else setError('Not saved, because it was not approved.')
   }
-  const all = kind === 'slider' ? [] : stepsOf({ steps, ...more })
   const risky = all.some(isDestructive)
   const unknown = all.some(isUnknowable)
   const desk = needsDesktop({ steps: all, ...more }) && !caps.commands
@@ -159,11 +162,12 @@ function Editor({ board, id, recorded }: { board: string; id: string | null; rec
         </>}
         {risky && <p className="warn">A step here looks like it could delete or change things. Pharos will ask before every run.</p>}
         {desk && <p className="fine"><DesktopBadge /> {all.length > 1 ? 'One of these steps runs in the desktop app only.' : 'This kind of step runs in the desktop app only.'} You can save it here, export your deck, and approve it there.</p>}
-        <Row title="Ask before running" hint={risky ? 'Always on, because a step looks destructive.' : unknown ? 'On unless you turn it off, because nobody can tell from the text what this will do.' : 'Shows what it does and waits for a yes.'}><Switch label="Ask before running" on={mustConfirm({ steps: all, confirm })} disabled={risky} set={(v) => setConfirm(v || unknown ? v : undefined)} /></Row>
+        <Row title="Ask before running" hint={risky ? 'Always on, because a step looks destructive.' : unknown ? 'On unless you turn it off, because nobody can tell from the text what this will do.' : 'Shows what it does and waits for a yes.'}><Switch label="Ask before running" on={asks} disabled={risky} set={(v) => setConfirm(v || unknown ? v : undefined)} /></Row>
       </>}
       {kind !== 'folder' && <>
         {kind !== 'slider' && <Row title="Global hotkey" badge={!caps.hotkeys} hint="Works while other apps are in front."><HotkeyInput value={hotkey} set={setHotkey} disabled={!caps.hotkeys} /></Row>}
         <Row title="Show on paired phones" badge={!caps.phone}><Switch label="Show on paired phones" on={phone} disabled={!caps.phone} set={setPhone} /></Row>
+        {phone && runs && <Row title="Also run it from my phone without asking" hint={asks ? 'It asks here anyway, because Ask before running is on.' : 'Anyone who holds a paired phone can then start this on your computer, and nobody here has to say yes.'}><Switch label="Also run it from my phone without asking" on={free && !asks} disabled={asks} set={setFree} /></Row>}
       </>}
     </Dialog>
   )
@@ -252,7 +256,6 @@ function StepFields({ s, set }: { s: Step; set: (s: Step) => void }) {
 }
 
 const ruleName = (id: string) => useRules.getState().rules.find((r) => r.id === id)?.name || undefined
-const asksFirst = (a: Action) => mustConfirm({ ...a, steps: stepsOf(a) })
 /** Every imported button is listed with exactly what it does, and stays off until allowed here. */
 export function ReviewSheet() {
   const open = useUi((s) => s.sheet === 'review')
@@ -270,10 +273,10 @@ export function ReviewSheet() {
       {!list.length ? <Empty title="All clear" action={<ShieldCheck size={28} />}>{later.length ? 'Nothing else is waiting for you.' : 'Every button on your deck has been allowed by you.'}</Empty> : <>
         <p className="fine">These came from a file, or changed since you last allowed them. They are switched off. Read what each one does, then allow the ones you trust.</p>
         <ul className="review">{list.map((a) => (
-          <li key={a.id} className={cx(asksFirst(a) && 'risky')}>
-            <div className="step-head"><span className="review-icon" style={{ color: a.color }}><Icon name={a.icon} size={18} /></span><b>{a.label}</b>{asksFirst(a) && <em className="flag">{stepsOf(a).some(isDestructive) ? 'Looks destructive' : 'Asks before running'}</em>}</div>
+          <li key={a.id} className={cx(mustConfirm(a) && 'risky')}>
+            <div className="step-head"><span className="review-icon" style={{ color: a.color }}><Icon name={a.icon} size={18} /></span><b>{a.label}</b>{mustConfirm(a) && <em className="flag">{stepsOf(a).some(isDestructive) ? 'Looks destructive' : 'Asks before running'}</em>}</div>
             <pre>{a.slide ? `Slider: ${SLIDES[a.slide].name}` : [a.steps, ...(a.off ? [a.off] : [])].map((l, n) => `${a.off ? (n ? 'To switch it off:\n' : 'To switch it on:\n') : ''}${l.map((s, i) => `${i + 1}. ${describeStep(s)}`).join('\n') || 'Does nothing yet.'}`).join('\n\n')}</pre>
-            {(a.hotkey || a.phone || a.confirm === false) && <p className="fine">{[a.hotkey && `Also runs with ${a.hotkey.replace('CommandOrControl', 'Ctrl or ⌘')}.`, a.phone && 'Shows on paired phones.', a.confirm === false && 'Set to run without asking.'].filter(Boolean).join(' ')}</p>}
+            {(a.hotkey || a.phone || a.confirm === false) && <p className="fine">{[a.hotkey && `Also runs with ${a.hotkey.replace('CommandOrControl', 'Ctrl or ⌘')}.`, a.phone && (a.phoneFree ? 'Runs from paired phones without asking here.' : 'Shows on paired phones.'), a.confirm === false && 'Set to run without asking.'].filter(Boolean).join(' ')}</p>}
             <div className="btn-line"><Button small tone="main" onClick={() => void allow(a)}>Allow{needsApproval(a) && caps.commands ? ' (asks again)' : ''}</Button>
               <Button small onClick={() => { for (const b of Object.values(deck.boards)) if (b.slots.some((s) => s.kind === 'action' && s.action.id === a.id)) deck.removeSlot(b.id, b.slots.find((s) => s.kind === 'action' && s.action.id === a.id)!.id) }}>Delete</Button></div>
           </li>

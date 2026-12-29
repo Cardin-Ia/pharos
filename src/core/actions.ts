@@ -61,9 +61,13 @@ export function isUnknowable(s: Step): boolean {
 
 /**
  * Known destructive steps always ask. Everything whose effect cannot be known asks too, until the person
- * who made the button turns that off for it.
+ * who made the button turns that off for it. The question counts for the whole button, so for both halves of a switch.
  */
-export const mustConfirm = (a: Pick<Action, 'steps' | 'confirm'>) => a.steps.some(isDestructive) || (a.confirm ?? a.steps.some(isUnknowable))
+export const mustConfirm = (a: Pick<Action, 'steps' | 'off' | 'confirm'>) => stepsOf(a).some(isDestructive) || (a.confirm ?? stepsOf(a).some(isUnknowable))
+/** Whether something in it runs or opens on the computer in a way that a press from elsewhere should not start unseen. */
+export const runsCode = (a: Pick<Action, 'steps' | 'off'>) => stepsOf(a).some((s) => s.type === 'command' || s.type === 'script' || s.type === 'file' || (s.type === 'app' && isUnknowable(s)))
+/** Whether a press from a paired device waits for a yes at the computer. */
+export const asksPhone = (a: Pick<Action, 'steps' | 'off' | 'confirm' | 'phoneFree'>) => mustConfirm(a) || (runsCode(a) && !a.phoneFree)
 
 export function describeStep(s: Step): string {
   switch (s.type) {
@@ -95,7 +99,7 @@ export function fingerprint(a: Action): string {
   const norm = (all: object[]) => all.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && v !== '').sort(([x], [y]) => (x < y ? -1 : 1))))
   // Only a switch or a slider adds to it, so a plain button that was allowed before stays allowed.
   const more = a.shows || a.off || a.slide ? [norm([a.shows ?? {}]), norm(a.off ?? []), !!a.off, a.slide ?? null] : []
-  const text = JSON.stringify([a.id, norm(a.steps), a.confirm ?? null, a.hotkey ?? null, !!a.phone, ...more])
+  const text = JSON.stringify([a.id, norm(a.steps), a.confirm ?? null, a.hotkey ?? null, !!a.phone, ...more, ...(a.phoneFree ? ['phone free'] : [])])
   let h1 = 0xdeadbeef
   let h2 = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {
@@ -195,7 +199,7 @@ export function cleanAction(x: unknown): Action | null {
     steps: steps as Step[],
     confirm: typeof a.confirm === 'boolean' ? a.confirm : undefined,
     hotkey: opt(a.hotkey, 60),
-    phone: a.phone === true || undefined,
+    phone: a.phone === true || undefined, ...(a.phone === true && a.phoneFree === true && { phoneFree: true }),
     ...(shows && { shows }), ...(off && { off: off as Step[] }), ...(a.slide !== undefined && { slide: a.slide as SlideOf }),
   }
 }
@@ -230,7 +234,7 @@ export function cleanDeck(x: unknown, id: () => string = () => crypto.randomUUID
         if (!a) { skipped++; continue }
         // A key written out in a file is not taken over. It belongs in the key store, typed in by the person.
         const strip = (q: Step): Step => { if (q.type !== 'request' || !q.headers) return q; const h = stripHeaders(q.headers); keys += h.removed; return { ...q, headers: h.text } }
-        const action: Action = { ...a, steps: a.steps.map(strip), ...(a.off && { off: a.off.map(strip) }), id: id(), confirm: a.confirm || undefined, hotkey: undefined, phone: undefined }
+        const action: Action = { ...a, steps: a.steps.map(strip), ...(a.off && { off: a.off.map(strip) }), id: id(), confirm: a.confirm || undefined, hotkey: undefined, phone: undefined, phoneFree: undefined }
         // A rule cannot tell two buttons with the same old id apart.
         buttons.set(a.id, buttons.has(a.id) ? null : action.id)
         board.slots.push({ kind: 'action', id: action.id, action })

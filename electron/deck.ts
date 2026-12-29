@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { cleanAction, describeStep, fingerprint, halfOf, isPrivileged, MAX_STEPS, mustConfirm, needsApproval } from '../src/core/actions'
+import { asksPhone, cleanAction, describeStep, fingerprint, halfOf, isPrivileged, MAX_STEPS, mustConfirm, needsApproval } from '../src/core/actions'
 import type { Action, Step } from '../src/core/types'
 import type { Platform, Result } from '../src/platform/types'
 
@@ -45,7 +45,7 @@ function unique(actions: readonly Action[]) {
 
 // Fingerprints are for the UI. Compare the actual steps and permissions here.
 function matches(a: Action, b: Action | null | undefined) {
-  return b && a.id === b.id && a.phone === b.phone && a.hotkey === b.hotkey &&
+  return b && a.id === b.id && a.phone === b.phone && a.phoneFree === b.phoneFree && a.hotkey === b.hotkey &&
     a.confirm === b.confirm && isDeepStrictEqual([a.steps, a.off, a.shows, a.slide], [b.steps, b.off, b.shows, b.slide])
 }
 
@@ -57,14 +57,15 @@ function allowed(a: Action, source: DeckSource) {
 }
 
 /** The whole button when it is allowed, or only the half that is about to run. */
-function details(a: Action, half?: 'on' | 'off') {
+function details(a: Action, half?: 'on' | 'off', away = false) {
   const list = (steps: Step[]) => steps.map((s, i) => `${i + 1}. ${describeStep(s)}`)
   const both = a.off && !half
   return [
     JSON.stringify(a.label),
-    `Paired phones: ${a.phone ? 'yes' : 'no'}`,
+    ...(away ? ['Pressed on a paired device.'] : []),
+    `Paired phones: ${a.phone ? `yes, ${asksPhone(a) ? 'and each press there asks here' : 'without asking here'}` : 'no'}`,
     `Hotkey: ${a.hotkey ? JSON.stringify(a.hotkey) : 'none'}`,
-    `Ask on every run: ${mustConfirm(a) || (a.off && mustConfirm({ ...a, steps: a.off })) ? 'yes' : 'no'}`,
+    `Ask on every run: ${mustConfirm(a) ? 'yes' : 'no'}`,
     '',
     ...(both ? ['When it is switched on:'] : []),
     ...list(half === 'off' ? a.off! : a.steps),
@@ -102,8 +103,8 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     ready = true
   }
 
-  async function ask(kind: 'approve' | 'run', a: Action, half?: 'on' | 'off') {
-    try { return (await dialog(kind, details(a, half))) === true } catch { return false }
+  async function ask(kind: 'approve' | 'run', a: Action, half?: 'on' | 'off', away?: boolean) {
+    try { return (await dialog(kind, details(a, half, away))) === true } catch { return false }
   }
 
   async function approve(input: Action): Promise<boolean> {
@@ -143,7 +144,8 @@ export function createDeckRegistry({ dialog, execute, now = Date.now, store }: D
     if (half && !a.off) return denied('This button has only one half.')
     const steps = halfOf(a, half)
     if (!steps.some(isPrivileged)) return denied('Nothing here is for the desktop side.')
-    if (mustConfirm({ ...a, steps }) && !await ask('run', a, half ?? 'on')) return denied('')
+    const away = source !== 'local' && source.kind === 'phone'
+    if ((away ? asksPhone(a) : mustConfirm(a)) && !await ask('run', a, half ?? 'on', away)) return denied('')
     if (approved.get(id) !== a) return denied('This button changed.')
 
     const time = now()
