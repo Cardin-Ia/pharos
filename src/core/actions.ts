@@ -1,14 +1,16 @@
+import { appLink } from './applinks'
 import { stripHeaders } from './secrets'
 import type { Action, Deck, Slot, Step, StepType } from './types'
 
 /** Steps the operating system or network carries out. These need approval in the desktop app. */
 export const PRIVILEGED: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script', 'request'])
-/** Steps a browser tab cannot do at all. */
+/** Steps a browser tab cannot do, apart from apps that have a link. */
 export const DESKTOP_ONLY: ReadonlySet<StepType> = new Set(['app', 'file', 'command', 'script'])
 
 export const isPrivileged = (s: Step) => PRIVILEGED.has(s.type)
 /** Steps for the computer itself and the tray need the desktop app. Everything else runs in a browser too, several in a row included. */
-export const stepNeedsDesktop = (s: Step) => DESKTOP_ONLY.has(s.type) || (s.type === 'mode' && s.mode === 'tray')
+/** An app with a link of its own, like spotify: or vscode:, can be opened by a browser as well. */
+export const stepNeedsDesktop = (s: Step) => (DESKTOP_ONLY.has(s.type) && !(s.type === 'app' && !s.args && appLink(s.target))) || (s.type === 'mode' && s.mode === 'tray')
 export const needsDesktop = (a: Pick<Action, 'steps'>) => a.steps.some(stepNeedsDesktop)
 export const needsApproval = (a: Action) => a.steps.some(isPrivileged)
 

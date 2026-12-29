@@ -21,8 +21,11 @@ export const MOST_BYTES = 4e9
 
 const words = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
 
-async function readOne(f: File, all: UsageCollector, limit: number): Promise<number> {
-  const log = new LogReader(f.webkitRelativePath || f.name)
+/** A file read out of a followed folder does not know its own path, so that comes along. */
+export type LogFile = File | { file: File; path: string }
+
+async function readOne(f: File, path: string, all: UsageCollector, limit: number): Promise<number> {
+  const log = new LogReader(path)
   const text = new TextDecoder()
   const found: UsageRecord[] = []
   // One at a time: a big file holds more rows than a function call can take at once.
@@ -53,13 +56,15 @@ async function readOne(f: File, all: UsageCollector, limit: number): Promise<num
 }
 
 /** Reads log files one piece at a time and keeps only the daily totals. */
-export async function importLogs(files: File[], progress: (done: number, name: string) => void = () => {}, limit = MOST_BYTES): Promise<ImportResult> {
+export async function importLogs(files: LogFile[], progress: (done: number, name: string) => void = () => {}, limit = MOST_BYTES): Promise<ImportResult> {
   const all = new UsageCollector()
   const rejected: ImportResult['rejected'] = []
   let broken = 0
-  for (const [i, f] of files.entries()) {
+  for (const [i, x] of files.entries()) {
+    const f = 'file' in x ? x.file : x
+    const path = 'file' in x ? x.path : x.webkitRelativePath || x.name
     progress(i, f.name)
-    try { broken += await readOne(f, all, limit) } catch (e) {
+    try { broken += await readOne(f, path, all, limit) } catch (e) {
       const why = (e as Error)?.message ?? ''
       rejected.push({ name: f.name, why: /^(Holds|Not a)/.test(why) ? why : 'Damaged or not finished' })
     }

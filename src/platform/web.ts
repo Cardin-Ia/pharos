@@ -33,7 +33,7 @@ export function webPlatform(role: Role = 'main'): Platform {
         return { ok: true, data: true }
       },
       clear: async (n) => { sessionStorage.removeItem(KEY + n); localStorage.removeItem(KEY + n) },
-      present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: false, xaiManagement: false, gmail: false }),
+      present: async (): Promise<Record<Account, boolean>> => ({ github: !!read('github'), ical: !!read('ical'), anthropicAdmin: false, openaiAdmin: !!read('openaiAdmin'), xaiManagement: false, gmail: false }),
     },
     deck: { approve: async () => true, approvals: async () => ({}), sync: () => {}, begin: () => no(), runStep: () => no() },
     ask: async (link, ask) => {
@@ -74,7 +74,11 @@ export function webPlatform(role: Role = 'main'): Platform {
     },
     mail: { connect: () => no(), fetch: () => no() },
     tokens: () => no(),
-    officialUsage: () => no(),
+    officialUsage: async (who, days) => {
+      if (who !== 'codex') return no()
+      const { createUsage } = await import('../../electron/usage')
+      return createUsage({ fetch: (...a) => fetch(...a), key: read })(who, days)
+    },
     stats: () => no(),
     media: { read: () => no(), send: async () => {} },
     settings: { get: async () => null, set: () => no() },

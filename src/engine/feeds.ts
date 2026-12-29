@@ -65,7 +65,9 @@ const loaders: Record<FeedName, Loader> = {
 const STALE: Record<FeedName, number> = {
   calendar: 10 * 60e3, github: 5 * 60e3, mail: 5 * 60e3, weather: 20 * 60e3, tokens: 3 * 60e3, stats: 2000, media: 3000, officialClaude: 30 * 60e3, officialCodex: 30 * 60e3, officialGrok: 30 * 60e3,
 }
-const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ? caps.nowPlaying : k === 'tokens' ? caps.logs : k === 'mail' ? caps.gmail : k.startsWith('official') ? caps.usageApi : true)
+/** OpenAI lets a browser read an organization's own figures. The other two do not. */
+export const reports = (k: FeedName) => caps.usageApi || (k === 'officialCodex' && !isDemo)
+const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ? caps.nowPlaying : k === 'tokens' ? caps.logs : k === 'mail' ? caps.gmail : k.startsWith('official') ? reports(k) : true)
 
 /** In the desktop app only the main window may read accounts, logs and the computer. The others ask it, so each is also read once. */
 export const second = caps.desktop && platform.role !== 'main' && !isDemo

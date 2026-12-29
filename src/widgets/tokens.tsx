@@ -1,12 +1,11 @@
-import { Upload } from 'lucide-react'
+import { FolderSync, Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { localDay } from '../core/tokens/collector'
-import type { FromWorker } from '../core/tokens/import.worker'
-import type { ImportResult } from '../core/tokens/importer'
 import { cleanPrice, DEFAULT_PRICES, indexPrices, mergePrices, priceKey, PRICE_SOURCES, PRICES_CHECKED, withoutPrice, type ModelId, type Price, type Rates } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, futureTokens, groupBy, rangeStart, series, totals, unknownModels, worth, type Range, type SeriesPoint, type Totals } from '../core/tokens/report'
 import type { Provider, UsageBucket } from '../core/tokens/types'
-import { refresh, useFeed } from '../engine/feeds'
+import { refresh, reports, useFeed } from '../engine/feeds'
+import { addFolder, canFollow, forgetFolders, readFolders, readLogs, useFolders } from '../engine/logs'
 import { caps, platform } from '../platform'
 import { isDemo } from '../platform/storage'
 import { useBulk } from '../store/data'
@@ -47,15 +46,6 @@ function Cost({ t, none = 'No data' }: { t: Totals; none?: string }) {
 }
 const costWords = (t: Totals) => ({ none: 'no use', unknown: 'no price', partial: `${money(t.cost)} or more`, full: money(t.cost) })[worth(t)]
 
-/** Reads the files away from the page, so a big log never freezes it. */
-const readLogs = (files: File[], say: (done: number, name: string) => void, stop: AbortSignal) => new Promise<ImportResult | null>((ok, no) => {
-  const w = new Worker(new URL('../core/tokens/import.worker.ts', import.meta.url), { type: 'module' })
-  w.onmessage = (e: MessageEvent<FromWorker>) => { if ('result' in e.data) { w.terminate(); ok(e.data.result) } else say(e.data.done, e.data.name) }
-  w.onerror = () => { w.terminate(); no(new Error('Those files could not be read.')) }
-  stop.addEventListener('abort', () => { w.terminate(); ok(null) })
-  w.postMessage(files)
-})
-
 /** Reads log files picked by hand. They are parsed on this device and only the daily totals are kept. */
 async function addLogs(say: (text: string | null) => void, stop: AbortSignal) {
   const files = await pickFile('.jsonl,.zst,.json', true)
@@ -81,12 +71,25 @@ function AddLogs({ link }: { link?: boolean }) {
   return link ? <button type="button" className="link" onClick={go}>Add log files</button> : <Button small onClick={go}><Upload size={14} /> Add log files</Button>
 }
 
+/** A folder the browser may look in again, so new use shows up by itself. */
+function Folders() {
+  const { names, asks, busy } = useFolders()
+  if (!canFollow) return null
+  if (busy) return <span className="quiet" role="status">{busy}</span>
+  if (!names.length) return <Button small onClick={() => void addFolder()}><FolderSync size={14} /> Follow a log folder</Button>
+  return (
+    <span className="follow">Following {names.map((n, i) => <span key={i}>{i > 0 && ', '}<code>{n}</code></span>)}.{' '}
+      {asks ? <><b>Your browser wants a yes again.</b> <button type="button" className="link" onClick={() => void readFolders(true)}>Allow and read</button></> : <button type="button" className="link" onClick={() => void readFolders(true)}>Read again</button>}{' '}
+      <button type="button" className="link" onClick={() => void addFolder()}>Add a folder</button> <button type="button" className="link" onClick={() => void forgetFolders()}>Stop following</button></span>
+  )
+}
+
 const NoData = () => {
   const { feed, local } = useUsage()
   if (local && !feed.at) return <div className="loading" role="status" aria-label="Reading logs"><i /><i /><i /></div>
   return local
     ? <Empty title="No data" action={<Button small onClick={() => void refresh('tokens', true)}>Look again</Button>}>{feed.error || 'No logs from Claude Code, Codex, Gemini CLI or Grok Build were found on this computer yet.'}</Empty>
-    : <Empty title="No data yet" action={<AddLogs />}>Pick log files from Claude Code, Codex, Gemini CLI or Grok Build. They stay in this browser. The desktop app reads them by itself.</Empty>
+    : <Empty title="No data yet" action={<span className="btn-line"><Folders /><AddLogs /></span>}>{canFollow ? 'Pick the folder where Claude Code, Codex, Gemini CLI or Grok Build keeps its logs, like .claude or .codex in your home folder. Pharos reads it again while it is open. Those folders are hidden, so you may have to show hidden files first.' : 'Pick log files from Claude Code, Codex, Gemini CLI or Grok Build. This browser cannot look in a folder again by itself.'} Everything stays in this browser.</Empty>
 }
 
 /** One hue per provider, stacked. Pointer, touch and arrow keys all read a single period. */
@@ -177,6 +180,7 @@ export function TokenSheet() {
 function TokenLog() {
   const { buckets, prices, feed, imported, local, today } = useUsage()
   const s = useSettings()
+  const following = useFolders((s) => s.names.length > 0)
   const [range, setRange] = useState<Range>('month')
   const [who, setWho] = useState<'all' | Provider>('all')
   const [every, setEvery] = useState(false)
@@ -250,8 +254,9 @@ function TokenLog() {
           {t.grokEstimated && <p className="fine">Some Grok entries carry no charge and group several requests together. Long prompts cost double and cannot be told apart there, so the real figure may be higher.</p>}
           {!local && !!imported?.looseGrok && <p className="warn">{imported.looseGrok} Grok file{imported.looseGrok === 1 ? '' : 's'} came without the session's summary.json, so work done by helper agents may be counted twice. Add the whole session folder's files to be sure.</p>}
           <p className="fine">Tokens times list price. A subscription is not billed per token, so this is what the same use would cost through the API.{' '}
-            {isDemo ? 'These numbers are demo data.' : local && feed.data ? `Read ${feed.data.files} log files and skipped ${feed.data.duplicates.toLocaleString()} repeated entries.` : imported && `From ${imported.files} file${imported.files === 1 ? '' : 's'} added ${new Date(imported.at).toLocaleDateString()}. Adding files again replaces these.`}
-            {!local && <> <AddLogs link /> <button type="button" className="link" onClick={async () => { if (await confirmBox({ title: 'Remove this usage?', body: 'The totals go. Your log files are not touched.', yes: 'Remove', danger: true })) useBulk.setState({ imported: null }) }}>Remove</button></>}</p>
+            {isDemo ? 'These numbers are demo data.' : local && feed.data ? `Read ${feed.data.files} log files and skipped ${feed.data.duplicates.toLocaleString()} repeated entries.` : imported && `From ${imported.files} file${imported.files === 1 ? '' : 's'} added ${new Date(imported.at).toLocaleDateString()}. ${following ? '' : 'Adding files again replaces these.'}`}
+            {!local && <> {!following && <AddLogs link />} <button type="button" className="link" onClick={async () => { if (await confirmBox({ title: 'Remove this usage?', body: 'The totals go. Your log files are not touched.', yes: 'Remove', danger: true })) { await forgetFolders(); useBulk.setState({ imported: null }) } }}>Remove</button></>}</p>
+          {!local && <p className="fine"><Folders /></p>}
           {local && !isDemo && feed.data && <ul className="roots">{feed.data.roots.map((r) => <li key={r.path}><code>{r.path}</code> {r.found ? `${r.files} files` : 'not found'}</li>)}{feed.data.errors.map((e) => <li key={e} className="warn">{e}</li>)}</ul>}
         </>
       ))}
@@ -328,12 +333,11 @@ function Official() {
   const claude = useFeed('officialClaude')
   const codex = useFeed('officialCodex')
   const grok = useFeed('officialGrok')
-  if (!caps.usageApi) return <Empty title="Official figures" action={<DesktopBadge />}>With an organization admin key, the desktop app can show what Anthropic, OpenAI or xAI report for your account.</Empty>
   return (
     <div className="two">
       {([['Anthropic', claude, 'officialClaude'], ['OpenAI', codex, 'officialCodex'], ['xAI', grok, 'officialGrok']] as const).map(([name, f, k]) => (
-        <section key={name} className="official"><h3>{name}</h3>
-          {f.busy && !f.data ? <p className="quiet">Asking {name}</p> : f.data ? (
+        <section key={name} className="official"><h3>{name} {!reports(k) && <DesktopBadge why={`${name} does not let a browser ask for this. The desktop app can.`} />}</h3>
+          {!reports(k) ? <p>{name} does not let a browser ask for these figures. The desktop app can, with an organization key.</p> : f.busy && !f.data ? <p className="quiet">Asking {name}</p> : f.data ? (
             f.data.cost.length || f.data.buckets.length ? <>
               {f.data.cost.length ? <><b className="big">{money(f.data.cost.reduce((a, c) => a + c.usd, 0))}</b><small> {f.data.limitReached ? 'or more, billed in the last 30 days' : 'billed in the last 30 days'}</small></> : <b>No cost figures from {name}.</b>}
               {f.data.limitReached && <p className="warn">{name} cut this report short, so the figure is not complete.</p>}

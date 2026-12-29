@@ -216,7 +216,7 @@ function Connections() {
       <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
       <Gmail />
       <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />
-      <Secret name="openaiAdmin" feed="officialCodex" badge={!caps.usageApi} title="OpenAI admin key" placeholder="sk-admin-…" hint="Optional, for official usage and cost. Only organization owners can create one." />
+      <Secret name="openaiAdmin" feed="officialCodex" title="OpenAI admin key" placeholder="sk-admin-…" hint="Optional, for official usage and cost. Only organization owners can create one." />
       <Secret name="xaiManagement" feed="officialGrok" badge={!caps.usageApi} title="xAI management key" placeholder="xai-token-…" hint="Optional, for the cost xAI reports. Made in the xAI console under management keys, not the key you use for requests.">
         {caps.usageApi && <input value={s.xaiTeam} placeholder="Team ID" aria-label="xAI team ID" maxLength={80} spellCheck={false} onChange={(e) => s.set({ xaiTeam: e.target.value.trim() })} onBlur={() => void reload('officialGrok')} />}
       </Secret>
@@ -331,7 +331,7 @@ function About() {
       <p>Named after the lighthouse of Alexandria: a lookout that sends signals.</p>
       <p>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo <ExternalLink size={12} /></a>, CC BY 4.0. The buddies, the lighthouse, the icon and the sounds were all made in code for this app. Fonts are under the SIL Open Font License. The full list is in LICENSES.md.</p>
       <p>Pharos does not mirror notifications from other apps. Neither Windows nor Mac offers a dependable way for an ordinary app to read them.</p>
-      {!caps.desktop && <p><DesktopBadge /> adds system stats, now playing, app and command buttons, global hotkeys, the floating island and buddies, local token logs, the webhook and the phone deck.</p>}
+      {!caps.desktop && <p><DesktopBadge /> adds system stats, buttons that open any app or file and run commands, global hotkeys, the tray, starting at login, logs read by itself, the webhook and the phone deck. Its pop-outs can be as many as you like and open where you left them.</p>}
       <p className="fine">Keys: Ctrl or ⌘ K opens commands. E edits the layout. N opens signals. 1 to 9 switch pages.</p>
     </div>
   )

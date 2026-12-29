@@ -258,6 +258,7 @@ export function lead() {
   useDeck.subscribe(approvals)
   watchRules()
   keepBackups()
+  if (!caps.logs) void import('./logs').then((l) => l.followFolders())
   tick()
   void slow().catch(trouble)
   setInterval(tick, 1000)

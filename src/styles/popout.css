@@ -70,3 +70,5 @@ html[data-role='pop'] { background: var(--bg); }
 .dock.many { overflow: hidden auto; scrollbar-width: none; justify-content: flex-start; }
 .dock.many > * { flex: none; }
 .dock.many .dock-item::after { display: none; }
+
+.follow { display: inline; line-height: 1.7; }

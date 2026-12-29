@@ -503,7 +503,54 @@ async function modes() {
   check('on a phone nothing sticks out there', await ph.evaluate(() => { const d = document.querySelector('dialog.contents .dialog-body'); return d.scrollWidth <= d.clientWidth + 1 }))
   await ph.context().close()
 }
-const parts = { connect, modes, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+/** Things only the desktop app did before: a folder of logs that is read again, links into other apps, and OpenAI's own figures. */
+async function follow() {
+  // A folder of the browser itself stands in for one on the computer. It is stored and read the same way.
+  const c = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  const asked = []
+  await c.route((u) => u.hostname !== 'localhost', (r) => {
+    const u = r.request().url()
+    if (!u.startsWith('https://api.openai.com/')) return r.abort()
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' } })
+    asked.push(r.request().headers().authorization)
+    const start_time = Math.floor(Date.now() / 86400e3) * 86400
+    return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { has_more: false, data: [{ start_time, results: u.includes('/costs') ? [{ amount: { value: 12.5, currency: 'usd' } }] : [{ model: 'gpt-6.2-sol', input_tokens: 1000, output_tokens: 200 }] }] } })
+  })
+  await c.addInitScript(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('logs', { create: true }) })
+  const p = await c.newPage(); p.on('pageerror', (e) => problems.push(e.message)); await p.goto(`http://localhost:${PORT}/`); await p.waitForSelector('.stage'); await p.getByRole('button', { name: 'Skip setup' }).click()
+  const write = (name, tokens) => p.evaluate(async ([name, tokens]) => {
+    const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('logs', { create: true })).getDirectoryHandle('projects', { create: true })
+    const w = await (await dir.getFileHandle(name, { create: true })).createWritable()
+    await w.write(`${JSON.stringify({ type: 'assistant', sessionId: name, requestId: name, timestamp: new Date().toISOString(), message: { id: name, model: 'claude-opus-5-6', usage: { input_tokens: tokens, output_tokens: 0 } } })}\n`); await w.close()
+  }, [name, tokens])
+  await write('one.jsonl', 1000)
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('token'); await p.waitForTimeout(400); await p.locator('.palette [cmdk-item]', { hasText: /token/i }).first().click()
+  const log = p.locator('.toklog'); await log.waitFor()
+  await log.getByRole('button', { name: 'Follow a log folder' }).click()
+  check('a folder of logs is read', await log.getByText('1K tokens').first().waitFor({ timeout: 10_000 }).then(() => true, () => false)); await shot(p, 'follow')
+  await write('two.jsonl', 2000); await p.reload(); await p.waitForSelector('.stage')
+  check('and read again by itself on the next visit', await until(async () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos:state'); r.onsuccess = () => { const d = r.result, out = []; const names = [...d.objectStoreNames]; if (!names.length) { d.close(); ok(false); return } const t = d.transaction(names); for (const n of names) t.objectStore(n).getAll().onsuccess = (e) => out.push(...e.target.result); t.oncomplete = () => { d.close(); ok(JSON.stringify(out).includes('"files":2') || JSON.stringify(out).includes('\\"files\\":2')) } } }))))
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('token'); await p.waitForTimeout(400); await p.locator('.palette [cmdk-item]', { hasText: /token/i }).first().click(); await log.waitFor()
+  check('with both files counted', await log.getByText('3K tokens').first().waitFor({ timeout: 8000 }).then(() => true, () => false))
+  await log.getByRole('radio', { name: 'Official figures' }).click()
+  check('what a browser cannot ask for says so', await log.locator('.official', { hasText: 'Anthropic' }).getByText('does not let a browser').isVisible())
+  await log.locator('.official', { hasText: 'OpenAI' }).getByRole('button', { name: 'Add a key' }).click()
+  const key = p.getByLabel('OpenAI admin key'); await key.fill('made-up-key'); await key.press('Enter'); await until(async () => asked.length >= 2)
+  check('OpenAI is asked with the key', asked.every((a) => a === 'Bearer made-up-key') && asked.length >= 2, String(asked.length))
+  await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('token'); await p.waitForTimeout(400); await p.locator('.palette [cmdk-item]', { hasText: /token/i }).first().click(); await log.waitFor(); await log.getByRole('radio', { name: 'Official figures' }).click()
+  check('and its figure shows', await log.getByText('$12.50').waitFor({ timeout: 8000 }).then(() => true, () => false)); await shot(p, 'official'); await p.keyboard.press('Escape')
+
+  // A button for an app with a link of its own works here.
+  await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitemradio', { name: /^Deck/ }).click()
+  const deck = p.locator('.deck-mode'); await deck.getByRole('button', { name: 'Edit' }).click(); await deck.getByText('Add button').first().click()
+  const edit = p.locator('dialog[open]'); await edit.getByLabel('Label', { exact: true }).fill('Music'); await edit.getByRole('button', { name: 'Remove step' }).click(); await edit.getByRole('button', { name: 'Add a step' }).click(); await p.getByRole('menuitem', { name: /^Open an app/ }).click()
+  const app = edit.locator('.steps input').first(); await app.fill('notepad'); check('a program still needs the desktop app', await edit.getByText('runs in the desktop app only').isVisible())
+  await app.fill('spotify:'); check('an app with a link does not', !(await edit.getByText('runs in the desktop app only').count())); await edit.getByRole('button', { name: /^Save/ }).click(); await edit.waitFor({ state: 'detached' }).catch(() => {})
+  await deck.getByRole('button', { name: 'Done' }).click(); await deck.getByRole('button', { name: 'Music' }).click()
+  check('pressing it asks the browser, and says what that means', await p.getByText('Asked your browser to open Spotify').waitFor({ timeout: 5000 }).then(() => true, () => false) && await p.locator('.deck-mode').isVisible())
+  await c.close()
+}
+const parts = { connect, modes, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

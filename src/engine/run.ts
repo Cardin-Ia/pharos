@@ -1,4 +1,5 @@
 import { describeStep, findAction, fingerprint, isPrivileged, mustConfirm, needsApproval, needsDesktop, stepNeedsDesktop } from '../core/actions'
+import { appLink } from '../core/applinks'
 import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
 import type { Action, Step } from '../core/types'
@@ -49,10 +50,24 @@ export function endQuiet() {
   toast('Signals come through again')
 }
 
+/** Chromium hands the link over and stays on this page. Others may put an error page in its place, so there it goes to a new tab. */
+function openApp(url: string) {
+  if ('userAgentData' in navigator) location.href = url
+  else window.open(url, '_blank', 'noopener')
+}
+
 /** Steps the app can do by itself. */
 async function local(s: Step, how: { own?: true; rule?: true }): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
+    case 'app': {
+      const l = s.args ? null : appLink(s.target)
+      if (!l) throw new Error('This step needs the desktop app.')
+      openApp(l.url)
+      // A browser never says whether there was an app for it.
+      toast(`Asked your browser to open ${l.app}. If nothing happens, it is not installed here.`)
+      return
+    }
     case 'sound': playSound(s.sound, settings().sound.volume); return
     case 'theme': settings().set({ theme: s.theme, background: null }); return
     case 'mode': if (!setMode(s.mode)) throw new Error('This step needs the desktop app.'); return

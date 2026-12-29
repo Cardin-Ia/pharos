@@ -44,3 +44,7 @@ export async function putPicture(id: string, file: Blob): Promise<void> {
   bmp.close()
   try { await files('readwrite', (s) => s.put(out, key(id))) } catch (e) { throw (e as DOMException | null)?.name === 'QuotaExceededError' ? new Error('There is no room left for that picture.') : e }
 }
+
+/** Anything else that only this drawer can hold, like a folder the person picked. The name may not start with "picture:". */
+export const keepInDrawer = (name: string, v: unknown): Promise<unknown> => files<unknown>('readwrite', (s) => (v === null ? s.delete(name) : s.put(v, name)) as IDBRequest<unknown>)
+export const takeFromDrawer = async (name: string): Promise<unknown> => (await files<unknown>('readonly', (s) => s.get(name))) ?? null
