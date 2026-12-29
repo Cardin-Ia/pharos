@@ -28,6 +28,7 @@ export function demoPlatform(real: Platform): Platform {
     erase: async () => {},
     secrets: { set: async () => off, clear: async () => {}, present: async () => ({ github: false, ical: false, anthropicAdmin: false, openaiAdmin: false, xaiManagement: false, gmail: false }) },
     deck: { approve: async () => true, approvals: async () => ({}), sync: () => {}, begin: async () => ({ ok: true, data: 'demo' }), runStep: async () => { would('run a step on your computer'); return { ok: true, data: 'Demo mode. Nothing was run.' } } },
+    signIn: async () => off, finishSignIn: async () => off, signOut: async () => {}, control: async () => off,
     ask: async () => off, keep: async () => off,
     request: async (s) => { would(`send a ${s.method} request to ${new URL(s.url).hostname}`); return { ok: true, data: '' } },
     calendar: async () => off, github: async () => off, tokens: async () => off, officialUsage: async () => off, stats: async () => off,

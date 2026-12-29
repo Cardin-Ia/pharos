@@ -24,6 +24,10 @@ const bridge: Platform = {
     approve: (a) => call('deck.approve', a), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
     begin: (id) => call('deck.begin', id), runStep: (run, i) => call('deck.runStep', run, i),
   },
+  signIn: (link, source, client) => call('signIn', link, source, client),
+  finishSignIn: (link, remember) => call('finishSignIn', link, remember),
+  signOut: (link) => call('signOut', link),
+  control: (link, source, command, value) => call('control', link, source, command, value),
   ask: (link, ask) => call('ask', link, ask),
   keep: (name, value, hosts) => call('keep', name, value, hosts),
   // Buttons with a web request go through runStep, where the approved copy is used.

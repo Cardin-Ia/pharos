@@ -13,21 +13,23 @@ export function openKey(text: string | null | undefined): KeptKey | null {
 export const isNear = (host: string) => /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|\[::1\]|[\w-]+\.local)$/.test(host)
 const HOLE = /\{\{([a-zA-Z]\w{0,30})\}\}/g
 
-export interface Ready { url: string; method: 'GET' | 'POST'; headers: Record<string, string>; body?: string; /** A key is in the headers or the body, so it must not follow a redirect to somewhere else. */ strict: boolean; /** The keys in it, so they can be taken out of what comes back. */ used?: string[] }
+export interface Ready { url: string; method: 'GET' | 'POST' | 'PUT'; headers: Record<string, string>; body?: string; /** A key is in the headers or the body, so it must not follow a redirect to somewhere else. */ strict: boolean; /** The keys in it, so they can be taken out of what comes back. */ used?: string[] }
 /** What is tried before it is kept has its keys under a name of its own, so a wrong one never takes the place of one that works. */
 export const trial = (link: string) => `${link}-try`
 /** Requests that change something somewhere else. None are open to connections, whoever asks. */
-export const mayAsk = (ask: Ask) => { if (ask?.method && ask.method !== 'GET') throw new Trouble('Connections only read. A request that changes something has to be a saved button.') }
+export const mayAsk = (ask: Ask) => { if ((ask?.method && ask.method !== 'GET') || Object.keys(ask?.headers ?? {}).some((k) => /^x-(?:http-method(?:-override)?|method-override)$/i.test(k))) throw new Trouble('Connections only read. A request that changes something has to be a saved button.') }
 /**
  * Puts the keys in, right before a request goes out. A key only ever goes to the hosts it was saved for, over https unless
  * that host is on this network. Both the page and the desktop app go through here.
  */
 export function ready(ask: Ask, link: string, get: (name: string) => string | null | undefined): Ready {
   const used: KeptKey[] = []
+  const hide: string[] = []
   const key = (name: string) => {
     const k = openKey(get(keyName(link, name))) ?? (link.endsWith('-try') ? openKey(get(keyName(link.slice(0, -4), name))) : null)
     if (!k) throw new Trouble('The key for this is not on this device. Open the connection and fill it in again.')
     used.push(k)
+    if (name === 'signin' || k.v.length > 5) hide.push(k.v)
     return k.v
   }
   const fill = (text: string, how: (v: string) => string) => text.replace(HOLE, (_, n: string) => how(key(n)))
@@ -50,7 +52,7 @@ export function ready(ask: Ask, link: string, get: (name: string) => string | nu
     if (!k.hosts.includes(u.host)) throw new Trouble('The address changed since this key was saved. Type the key again to use it there.')
     if (u.protocol !== 'https:' && !isNear(u.hostname)) throw new Trouble('A key is only sent over https.')
   }
-  return { url: u.href, method, headers, body, strict: used.length > (whole ? 1 : 0), used: used.map((k) => k.v) }
+  return { url: u.href, method, headers, body, strict: used.length > (whole ? 1 : 0), used: hide }
 }
 
 const MOST = 8_000_000
@@ -59,6 +61,12 @@ const KEEP = ['retry-after', 'link', 'content-type', 'x-ratelimit-reset']
 export async function send(r: Ready, fetcher: typeof fetch): Promise<Answer> {
   const a = await fetcher(r.url, { method: r.method, headers: r.headers, body: r.body, credentials: 'omit', redirect: r.strict ? 'error' : 'follow', signal: AbortSignal.timeout(20_000) })
   const headers = Object.fromEntries(KEEP.flatMap((k) => { const v = a.headers.get(k); return v ? [[k, v]] : [] }))
+  const hide = new Set((r.used ?? []).flatMap((k) => [k, encodeURIComponent(k)]))
+  const clean = (text: string) => {
+    for (const k of hide) text = text.replaceAll(k, '(key)')
+    return text
+  }
+  for (const name in headers) headers[name] = clean(headers[name])
   if (!a.body) return { status: a.status, text: '', headers }
   const parts: Uint8Array[] = []
   let size = 0
@@ -78,7 +86,7 @@ export async function send(r: Ready, fetcher: typeof fetch): Promise<Answer> {
   let read = new TextDecoder()
   try { if (said) read = new TextDecoder(said) } catch { /* an unknown name, so UTF-8 it is */ }
   // Some services repeat the request in their answer. What is shown, kept or told to other windows never has the key in it.
-  const text = (r.used ?? []).reduce((t, k) => (k.length > 5 ? t.replaceAll(k, '(key)') : t), read.decode(all))
+  const text = clean(read.decode(all))
   return { status: a.status, text, headers }
 }
 

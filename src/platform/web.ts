@@ -1,7 +1,10 @@
 import { fetchGitHub } from '../core/github'
 import { safeUrl } from '../core/notify'
 import { fillHeaders } from '../core/secrets'
-import { mayAsk, packKey, ready, send } from '../connect/gate'
+import { accounts } from '../connect/accounts'
+import { createSignIns } from '../connect/signin'
+import { popup } from './popup'
+import { packKey, trial } from '../connect/gate'
 import { Trouble } from '../connect/types'
 import { parseICal } from '../core/ical'
 import { alertAway } from './alerts'
@@ -20,12 +23,42 @@ const KEY = `${PREFIX}secret:`
 const read = (n: string) => sessionStorage.getItem(KEY + n) ?? localStorage.getItem(KEY + n)
 
 export function webPlatform(role: Role = 'main'): Platform {
+  const auth = createSignIns({
+    ...accounts, desktop: false, visit: popup, fetch: (url, init) => fetch(url, init),
+    read: (id) => read('signin.' + id),
+    save: (id, value, remember) => {
+      const name = KEY + 'signin.' + id
+      const keep = remember ?? (sessionStorage.getItem(name) === null && localStorage.getItem(name) !== null)
+      try {
+        ;(keep ? localStorage : sessionStorage).setItem(name, value)
+        ;(keep ? sessionStorage : localStorage).removeItem(name)
+      } catch { throw new Trouble('This browser could not save the sign-in. Check your storage settings.') }
+    },
+    clear: (id) => { for (const s of [sessionStorage, localStorage]) s.removeItem(KEY + 'signin.' + id) },
+  })
+  // Session storage belongs to a tab. A disconnect elsewhere must forget that tab's copy too.
+  const changes = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(PREFIX + 'signin')
+  if (changes) changes.onmessage = ({ data }) => {
+    if (typeof data !== 'string' || !/^[\w-]{1,40}$/.test(data)) return
+    sessionStorage.removeItem(KEY + 'signin.' + data)
+    void auth.signOut(trial(data))
+  }
   return {
+    signIn: auth.signIn, control: auth.control,
+    finishSignIn: async (id, remember) => {
+      const result = await auth.finishSignIn(id, remember)
+      if (result.ok) changes?.postMessage(id)
+      return result
+    },
+    signOut: async (id) => {
+      await auth.signOut(id)
+      if (!id.endsWith('-try')) changes?.postMessage(id)
+    },
     os: 'web', role, caps,
     openUrl: (url) => { const u = safeUrl(url); if (u) window.open(u, '_blank', 'noopener,noreferrer') },
     setMode: async () => {},
     floating: () => {},
-    erase: async () => { for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (k.startsWith(KEY)) s.removeItem(k) },
+    erase: async () => { auth.stop(); for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (k.startsWith(KEY)) s.removeItem(k) },
     secrets: {
       set: async (n, v, remember) => {
         ;(remember ? localStorage : sessionStorage).setItem(KEY + n, v)
@@ -38,10 +71,8 @@ export function webPlatform(role: Role = 'main'): Platform {
     ask: async (link, ask) => {
       let host = 'It'
       try {
-        mayAsk(ask)
-        const r = ready(ask, link, read)
-        host = new URL(r.url).hostname
-        return { ok: true, data: await send(r, fetch) }
+        if (URL.canParse(ask.url)) host = new URL(ask.url).hostname
+        return { ok: true, data: await auth.ask(link, ask, read) }
       } catch (e) {
         if (e instanceof Trouble) return { ok: false, error: e.message }
         if ((e as Error).name === 'TimeoutError') return { ok: false, error: `${host} took too long to answer.` }

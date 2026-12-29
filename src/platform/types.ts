@@ -95,6 +95,8 @@ export interface Platform {
   keep(name: string, value: string, hosts: string[], remember?: boolean): Promise<Result<true>>
   /** Opens the sign-in page of a connection in the browser and waits for the answer. The tokens stay with the platform and are never returned. */
   signIn?(link: string, source: string, client: string): Promise<Result<true>>
+  /** Keeps the sign-in tried under trial(link) after the connection test succeeds. */
+  finishSignIn?(link: string, remember: boolean): Promise<Result<true>>
   signOut?(link: string): Promise<void>
   /** One of the few fixed things a connection may do besides reading, like pausing the music. What is sent for each is written in the app, never in the call. */
   control?(link: string, source: string, command: PlayerCommand, value?: number): Promise<Result<true>>

@@ -39,7 +39,7 @@ export function createSecrets({ path, vault }: Dependencies) {
   return {
     get,
     /** For main's own values, like the webhook token. Pages cannot use these names. */
-    own: { get: (name: string) => get(`main.${name}`), set: (name: string, value: string) => put(`main.${name}`, value) },
+    own: { clear: (name: string) => put(`main.${name}`, null), get: (name: string) => get(`main.${name}`), set: (name: string, value: string) => put(`main.${name}`, value) },
     async set(name: SecretName, value: string): Promise<Result<true>> {
       if (!allowed(name) || typeof value !== 'string' || !value || value.length > 8192) return { ok: false, error: 'That key cannot be saved.' }
       return put(name, value)

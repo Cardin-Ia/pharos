@@ -85,7 +85,7 @@ function start() {
     },
   })
 
-  const links = createAsk({ fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
+  const links = createAsk({ open: (url) => shell.openExternal(url), vault: parts.secrets.own, fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
   const gmail = createGmail({ fetch: get, open: openUrl, load: () => parts.secrets.get('gmail') ?? null, save: (v) => parts.secrets.set('gmail', v) })
 
   let list: Action[] = []
@@ -161,9 +161,13 @@ function start() {
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
-    erase: async () => { gmail.forget(); deck.erase(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); gmail.forget(); deck.erase(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
+    signIn: (_, link, source, client) => links.signIn(link, source, client),
+    finishSignIn: (_, link, remember) => links.finishSignIn(link, remember),
+    signOut: (_, link) => links.signOut(link),
+    control: (_, link, source, command, value) => links.control(link, source, command, value),
     ask: (_, link, ask) => links.ask(link, ask),
     keep: (_, name, value, hosts) => links.keep(name, value, hosts),
     'secrets.clear': (_, name) => { if (name === 'gmail') gmail.forget(); return parts.secrets.clear(name) },
@@ -241,7 +245,7 @@ function start() {
   app.on('activate', () => windows.show())
   app.on('window-all-closed', () => {})
   app.on('before-quit', () => windows.quit())
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); parts.stop() })
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); links.stop(); parts.stop() })
 }
 
 /** Serves the built pages, and nothing outside their folder. */
