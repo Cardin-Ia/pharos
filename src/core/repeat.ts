@@ -13,7 +13,8 @@ export function nextTime(at: number, r: Repeat, after: number): number {
   const n = clamp(Math.round(r.n) || 1, 1, 999)
   if (r.every === 'hour') return at > after ? at : at + Math.ceil((after - at + 1) / (n * 3600e3)) * n * 3600e3
   const first = new Date(at)
-  const on = (y: number, m: number, d: number) => new Date(y, m, d, first.getHours(), first.getMinutes(), first.getSeconds())
+  // `at` may be an hour off on the day the clocks go forward, so what was meant goes first.
+  const on = (y: number, m: number, d: number) => (r.clock === undefined ? new Date(y, m, d, first.getHours(), first.getMinutes(), first.getSeconds()) : new Date(y, m, d, 0, r.clock))
   if (r.every === 'day' || r.every === 'week') {
     const days = r.every === 'week' ? (r.days?.length ? r.days : [first.getDay()]) : null
     const start = new Date(Math.max(at, after))
@@ -48,7 +49,9 @@ export function repeatText(r: Repeat): string {
   return r.n === 1 ? `every ${names}` : `${lead} on ${names}`
 }
 /** "every day at 9 AM" */
-export const repeatAt = (r: Repeat, at: number, h24 = false) => (r.every === 'hour' ? repeatText(r) : `${repeatText(r)} at ${clockText(at, h24)}`)
+export const repeatAt = (r: Repeat, at: number, h24 = false) => (r.every === 'hour' ? repeatText(r) : `${repeatText(r)} at ${clockText(r.clock === undefined ? at : new Date(2026, 0, 1, 0, r.clock).getTime(), h24)}`)
+/** Adds the hour that was meant to a repeat from before it was kept. An hour count has none, it goes by real time. */
+export const keepClock = (r: Repeat, at: number): Repeat => (r.every === 'hour' || r.clock !== undefined ? r : { ...r, clock: new Date(at).getHours() * 60 + new Date(at).getMinutes() })
 
 const DAY = `(?:${DAYS.map((d) => `${d}s?`).join('|')}|sun|mon|tues?|wed|thu(?:rs)?|fri|sat)`
 const which = (s: string) => DAYS.findIndex((d) => d.startsWith(s.toLowerCase().slice(0, 3)))
@@ -79,5 +82,5 @@ export function parseRepeat(text: string): { repeat: Repeat; rest: string } | nu
 export function cleanRepeat(o: any): Repeat | undefined {
   if (!o || !['hour', 'day', 'week', 'month', 'year'].includes(o.every) || !Number.isInteger(o.n) || o.n < 1 || o.n > 999) return undefined
   const days = Array.isArray(o.days) ? [...new Set<number>(o.days.filter((d: unknown) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6))] : []
-  return { every: o.every, n: o.n, ...(days.length && { days }), ...(Number.isInteger(o.day) && o.day >= 1 && o.day <= 31 && { day: o.day }) }
+  return { every: o.every, n: o.n, ...(days.length && { days }), ...(Number.isInteger(o.day) && o.day >= 1 && o.day <= 31 && { day: o.day }), ...(Number.isInteger(o.clock) && o.clock >= 0 && o.clock < 1440 && { clock: o.clock }) }
 }

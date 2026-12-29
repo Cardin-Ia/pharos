@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { parseCapture, parseWhen } from '../src/core/capture'
-import { cleanRepeat, nextTime, parseRepeat, repeatText } from '../src/core/repeat'
+import { cleanRepeat, keepClock, nextTime, parseRepeat, repeatAt, repeatText } from '../src/core/repeat'
 import { calc, convert, reckon } from '../src/core/sums'
 import { parseAsk } from '../src/core/ask'
 import { parseOpen, search, snippet } from '../src/core/find'
@@ -108,5 +108,47 @@ describe('more the command bar understands', () => {
     expect(keyFrom('n', {})).toBe('signals'); expect(keyFrom('n', { signals: 'x' })).toBeUndefined(); expect(keyFrom('x', { signals: 'x' })).toBe('signals')
     expect(taken('escape')).toBe(true); expect(taken('mod+c')).toBe(true); expect(taken('q')).toBe(false)
     expect(cleanKeys({ signals: 'q', edit: 'escape', nope: 'a', looks: 5 })).toEqual({ signals: 'q' })
+  })
+})
+
+describe('a repeat across a clock change', () => {
+  const zone = process.env.TZ
+  afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  const said = (x: number) => { const d = new Date(x); return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
+  /** Rings and moves on the way the app does it, from where the last one left off. */
+  const run = (at: number, r: Parameters<typeof nextTime>[1], n: number) => Array.from({ length: n }, () => { const x = said(at); at = nextTime(at, r, at + 1000); return x })
+  it('goes back to the hour that was meant after an hour that did not exist', () => {
+    for (const [tz, y, m, d] of [['America/New_York', 2027, 3, 13], ['Europe/Berlin', 2027, 3, 27]] as const) {
+      process.env.TZ = tz
+      const c = parseCapture('remind me to feed the cat every day at 2:30am', new Date(y, m - 1, d - 1, 14)) as Extract<ReturnType<typeof parseCapture>, { kind: 'reminder' }>
+      expect(run(c.at, c.repeat!, 4)).toEqual([`${m}-${d} 2:30`, `${m}-${d + 1} 3:30`, `${m}-${d + 2} 2:30`, `${m}-${d + 3} 2:30`])
+      // Said on the day before, so the very first one falls in the gap.
+      const gap = parseCapture('remind me to feed the cat every day at 2:30am', new Date(y, m - 1, d, 14)) as typeof c
+      expect(run(gap.at, gap.repeat!, 3)).toEqual([`${m}-${d + 1} 3:30`, `${m}-${d + 2} 2:30`, `${m}-${d + 3} 2:30`])
+      expect(repeatAt(gap.repeat!, gap.at).replace(/\u202f/g, ' ')).toBe('every day at 2:30 AM')
+    }
+  })
+  it('rings once in the hour that comes twice', () => {
+    for (const [tz, m, d] of [['America/New_York', 11, 6], ['Europe/Berlin', 10, 30]] as const) {
+      process.env.TZ = tz
+      const h = tz.startsWith('A') ? 1 : 2
+      expect(run(new Date(2027, m - 1, d, h, 30).getTime(), { every: 'day', n: 1, clock: h * 60 + 30 }, 3).map((x) => x.split(' ')[1])).toEqual([`${h}:30`, `${h}:30`, `${h}:30`])
+      expect(run(new Date(2027, m - 1, d, h, 30).getTime(), { every: 'day', n: 1, clock: h * 60 + 30 }, 2).map((x) => +x.split(/[- ]/)[1]!)[1]).toBe(tz.startsWith('A') ? 7 : 31)
+    }
+  })
+  it('keeps weeks, months and years to it too', () => {
+    process.env.TZ = 'America/New_York'
+    const at = new Date(2027, 2, 14, 2, 30).getTime()
+    expect(run(at, { every: 'week', n: 1, days: [0], clock: 150 }, 2)).toEqual(['3-14 3:30', '3-21 2:30'])
+    expect(run(at, { every: 'month', n: 1, day: 14, clock: 150 }, 2)).toEqual(['3-14 3:30', '4-14 2:30'])
+    expect(run(at, { every: 'year', n: 1, day: 14, clock: 150 }, 2)).toEqual(['3-14 3:30', '3-14 2:30'])
+  })
+  it('works for what was saved before the hour was kept, and lets it be added', () => {
+    process.env.TZ = 'America/New_York'
+    const at = new Date(2027, 2, 12, 9).getTime()
+    expect(run(at, { every: 'day', n: 1 }, 4)).toEqual(['3-12 9:00', '3-13 9:00', '3-14 9:00', '3-15 9:00'])
+    expect(keepClock({ every: 'day', n: 1 }, at)).toEqual({ every: 'day', n: 1, clock: 540 }); expect(keepClock({ every: 'day', n: 1, clock: 150 }, at)).toMatchObject({ clock: 150 }); expect(keepClock({ every: 'hour', n: 2 }, at)).toEqual({ every: 'hour', n: 2 })
+    expect(cleanRepeat({ every: 'day', n: 1, clock: 150 })).toEqual({ every: 'day', n: 1, clock: 150 })
+    for (const clock of [-1, 1440, 1.5, '9', null]) expect(cleanRepeat({ every: 'day', n: 1, clock })).toEqual({ every: 'day', n: 1 })
   })
 })

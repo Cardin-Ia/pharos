@@ -135,6 +135,8 @@ export interface Repeat {
   days?: number[]
   /** For months and years: the day of the month that was meant, which short months cannot always keep. */
   day?: number
+  /** Minutes after midnight that were meant. A clock change can make one ring at another hour, and the next goes back to this. */
+  clock?: number
 }
 
 export interface Reminder {

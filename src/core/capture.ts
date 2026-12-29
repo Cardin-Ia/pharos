@@ -14,7 +14,7 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 /** Pulls a time phrase out of plain text: "in 20m", "tomorrow 9am", "friday at 17:30", "jan 14". */
-export function parseWhen(text: string, now = new Date()): { at: number; rest: string; /** A time was given, and not only a day. */ timed: boolean } | null {
+export function parseWhen(text: string, now = new Date()): { at: number; rest: string; /** A time was given, and not only a day. */ timed: boolean; /** A day was named. */ dated?: true; /** The time on the clock that was asked for, in minutes, also when that day skips it. */ clock?: number } | null {
   let s = ` ${text.replace(/[!.,;]+\s*$/, '')} `
     .replace(/\s(in\s+)half\s+an\s+hour(?=\s)/i, ' $130 minutes').replace(/\s(in\s+)an?\s+(?=(?:minute|hour|day|week)\s)/i, ' $11 ')
   const rel = s.match(/\s(?:in\s+)(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)\s/i)
@@ -67,6 +67,7 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
   if (!tm && /\s\d{1,2}:(?=[\d\s])|\s(?:at|by)\s+\d{1,2}(?=[\s.,:h]|[ap]\b)/i.test(s)) return null
   if (!day && !tm && part === null) return null
   const at = day ?? new Date(base)
+  let clock = part === null ? null : (part % 24) * 60
   if (tm) {
     let h = +tm[1]!
     const ap = tm[3]?.toLowerCase()
@@ -74,6 +75,7 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
     if (ap === 'am' && h === 12) h = 0
     if (h > 23 || +(tm[2] || 0) > 59 || (ap && (+tm[1]! < 1 || +tm[1]! > 12))) return null
     const minutes = +(tm[2] || 0)
+    clock = h * 60 + minutes
     at.setHours(h, minutes, 0, 0)
     if (!day && at.getTime() <= now.getTime()) {
       at.setDate(at.getDate() + 1)
@@ -86,7 +88,7 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
     if (part === null && at.getTime() <= now.getTime() && at.toDateString() === now.toDateString() && day) { at.setHours(18, 0, 0, 0); if (at <= now) at.setTime(Math.min(now.getTime() + 3600e3, new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59).getTime())) }
     if (!day && at.getTime() <= now.getTime()) { at.setDate(at.getDate() + 1); if (part !== 24) at.setHours(part ?? 9, 0, 0, 0) }
   }
-  return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim(), timed: !!tm || part !== null }
+  return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim(), timed: !!tm || part !== null, ...(day && { dated: true as const }), clock: clock ?? at.getHours() * 60 + at.getMinutes() }
 }
 
 const UNIT = { m: 60e3, h: 3600e3, d: 86400e3, w: 604800e3 }
@@ -106,8 +108,8 @@ function firstTime(rest: string, repeat: Repeat, now: Date): { title: string; at
   if (repeat.every === 'hour') return { title, at: w ? w.at : now.getTime() + repeat.n * 3600e3, repeat }
   const base = w ? new Date(w.at) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9)
   // Only a time was given, so the first one can still be today.
-  if (w && w.timed && !/\b(today|tomorrow|tonight|\w+day|mon|tues?|wed|thu(rs)?|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b/i.test(s.replace(title, ' ')) && base.toDateString() !== now.toDateString()) base.setDate(base.getDate() - 1)
-  const r: Repeat = { ...repeat }
+  if (w?.clock !== undefined && !w.dated && base.toDateString() !== now.toDateString()) base.setDate(base.getDate() - 1)
+  const r: Repeat = { ...repeat, clock: w ? w.clock ?? base.getHours() * 60 + base.getMinutes() : 540 }
   if (r.every === 'week' && !r.days) r.days = [base.getDay()]
   if (r.every === 'month') { r.day = on ? +on[1]! : base.getDate(); base.setDate(1); base.setDate(Math.min(r.day, new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate())) }
   if (r.every === 'year') r.day = base.getDate()
