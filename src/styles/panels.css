@@ -72,7 +72,8 @@ details[open] > summary { margin-bottom: 10px; }
 .bg-grid [data-bg='video'] { --pic: linear-gradient(90deg, #000 10%, transparent 10% 90%, #000 90%), repeating-linear-gradient(#fff 0 6px, #000 6px 15px) 3px 0 / 7px 100% no-repeat, repeating-linear-gradient(#fff 0 6px, #000 6px 15px) calc(100% - 3px) 0 / 7px 100% no-repeat, #2b5364; }
 .buddy-grid button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 11px; border-radius: var(--r-in); background: var(--well); transition: background var(--t); }
 .buddy-grid button:hover { background: var(--well-2); }
-.buddy-grid i { grid-row: span 2; width: 40px; height: 40px; border-radius: 50%; }
+.buddy-grid img { grid-row: span 2; width: 72px; height: 72px; object-fit: contain; transition: transform var(--t); }
+.buddy-grid button:hover img { transform: translateY(-3px) rotate(-3deg); }
 .buddy-grid em { color: var(--dim); font-size: 0.78rem; }
 .buddy-grid small { grid-column: 1 / -1; margin-top: 6px; color: var(--dim); }
 .buddy-grid .off { opacity: 0.6; }

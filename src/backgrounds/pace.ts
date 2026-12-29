@@ -13,6 +13,9 @@ export const since = (ms: number) => Math.max(0, 1 - (performance.now() - pulse.
 let touched = 0
 if (typeof addEventListener !== 'undefined') for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { touched = performance.now() }, { passive: true, capture: true })
 
+/** Milliseconds since anyone touched the mouse, screen or keyboard here. */
+export const alone = () => performance.now() - touched
+
 /** Share of full sharpness that this device has shown it can draw. Shared, so a new scene does not have to find out again. */
 export const sharp = { now: 1 }
 const STEPS = [1, 0.75, 0.55]
@@ -23,9 +26,10 @@ export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState(
 /**
  * Calls `draw` as often as is useful: up to 60 times a second while someone is there, slower when nobody has touched
  * anything for a while, not at all when the window is hidden. If frames keep coming late it first asks for fewer pixels,
- * and when that is not enough it switches the whole app to its low power look.
+ * and when that is not enough it switches the whole app to its low power look. `least` is for something that can do
+ * with fewer frames right now: the shortest wait between two, in milliseconds.
  */
-export function pace(draw: (seconds: number, dt: number) => void, softer?: () => void): () => void {
+export function pace(draw: (seconds: number, dt: number) => void, softer?: () => void, least?: () => number): () => void {
   let raf = 0
   let last = 0
   let before = 0
@@ -38,7 +42,7 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     const gap = now - before
     before = now
     const quiet = now - Math.max(touched, pulse.at)
-    const every = quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0
+    const every = Math.max(least?.() ?? 0, quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0)
     if (every && now - last < every - 4) return
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now

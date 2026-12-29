@@ -237,9 +237,11 @@ function tint(theme: Theme, u: U) {
   u.dark.value = theme.dark ? 1 : 0
   u.lamp.value.copy(theme.dark ? lampOf(c(accent)) : c('#fff0c8'))
   u.orbColor.value.copy(theme.dark ? L(c('#f3ecd8'), support, 0.12) : c('#fffdf4'))
-  u.orbUp.value = theme.dark ? 0.15 + 0.85 * night : 1
+  u.orbUp.value = theme.dark ? Math.max(0, night * 1.4 - 0.4) : 1
   return { day, night, glow }
 }
+/** A lamp shows less by day. Behind the clock on the dashboard it is softer too, so the time stays easy to read. */
+const lampPower = (dark: boolean, night: number, mode: string) => (dark ? 0.5 + 0.5 * night : 0.5) * (mode === 'dashboard' ? 0.72 : 1)
 
 function World({ still }: { still: boolean }) {
   const { theme } = useLook()
@@ -251,7 +253,7 @@ function World({ still }: { still: boolean }) {
   const light = useRef<THREE.PointLight>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
   const sky = useRef<THREE.HemisphereLight>(null)
-  const head = useRef({ angle: 2.5, speed: 0.34, minute: -1 })
+  const head = useRef({ angle: 2.5, speed: 0.34, minute: -1, power: 1 })
   const mats = useMemo(() => {
     const stone = new THREE.MeshLambertMaterial({ flatShading: true })
     const trim = new THREE.MeshLambertMaterial({ flatShading: true })
@@ -265,6 +267,7 @@ function World({ still }: { still: boolean }) {
 
   const paint = () => {
     const { day, night } = tint(theme, u)
+    head.current.power = lampPower(theme.dark, night, mode)
     const { bg, bg2, ink } = theme.colors
     mats.stone.color.set(theme.dark ? '#d9d3c0' : '#fbf6e9')
     mats.trim.color.set(theme.dark ? bg2 : ink).lerp(new THREE.Color(theme.dark ? '#7fa5a3' : '#d9b27c'), theme.dark ? 0.25 : 0.55)
@@ -312,7 +315,7 @@ function World({ still }: { still: boolean }) {
     if (!still) h.angle += h.speed * dt
     u.t.value = clock.elapsedTime
     u.turn.value.set(Math.cos(h.angle), Math.sin(h.angle))
-    u.power.value = (theme.dark ? 1 : 0.55) * (1 + 0.8 * wake * pulse.force)
+    u.power.value = h.power * (1 + 0.8 * wake * pulse.force)
     // The beam points along x, so the lamp faces the camera when it is turned towards z.
     flare.value = Math.pow(Math.abs(Math.sin(h.angle)), 26)
     if (beams.current) beams.current.rotation.y = -h.angle

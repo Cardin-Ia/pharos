@@ -1,7 +1,8 @@
 import { MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect } from 'react'
 import { setMode } from '../engine/run'
-import { Backdrop } from '../backgrounds/Backdrop'
+import { Backdrop, Safe } from '../backgrounds/Backdrop'
+import { canDraw } from '../backgrounds/can'
 import { Dock } from '../modes/Dock'
 import { DeckMode } from '../modes/DeckMode'
 import { Island } from '../modes/Island'
@@ -20,6 +21,7 @@ import { Arrivals } from './Arrivals'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 
+const Buddy = lazy(() => import('../buddies/Buddy'))
 const Palette = lazy(() => import('../ui/Palette').then((m) => ({ default: m.Palette })))
 const SettingsSheet = lazy(() => import('../ui/Settings').then((m) => ({ default: m.SettingsSheet })))
 const ThemeSheet = lazy(() => import('../ui/Themes').then((m) => ({ default: m.ThemeSheet })))
@@ -70,6 +72,7 @@ function Main() {
   const mode = useSettings((s) => s.mode)
   const editing = useUi((s) => s.editing)
   const cheers = useUi((s) => s.cheer)
+  const buddy = useSettings((s) => s.buddy.on)
   useKeys()
   useTitle()
   useEffect(() => platform.on('mode', (m) => setMode(m)), [])
@@ -87,7 +90,8 @@ function Main() {
         {view === 'deck' && <DeckMode />}
       </div>
       <Beam />
-      {view !== 'island' && <Arrivals />}
+      {/* Until the buddy has loaded, or where 3D cannot be drawn, signals land in the corner instead. */}
+      {view === 'island' ? null : buddy && view !== 'dock' && canDraw() ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
       <Confetti n={cheers} />
       <DemoLabel />
       <Sheets />
@@ -104,6 +108,7 @@ export function App() {
         {role === 'main' && <Main />}
         {role === 'island' && <Island />}
         {role === 'dock' && <Dock />}
+        {role === 'buddy' && <Suspense><Buddy /></Suspense>}
       </MotionConfig>
     </LookNow>
   )

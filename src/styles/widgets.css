@@ -256,3 +256,5 @@
 .folded ul { position: relative; padding-bottom: 9px; }
 .folded ul::after { content: ''; position: absolute; inset: auto 12px 2px; height: 14px; border-radius: 0 0 var(--r-in) var(--r-in); background: var(--well); }
 .sig-tools { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 2px; padding-bottom: 8px; background: color-mix(in oklab, var(--surface) 97%, transparent); }
+/* Small words that stand straight on a moving background carry a bit of the page's own color with them. */
+:is([data-bg='lighthouse'], [data-bg='lens'], [data-bg='aurora'], [data-bg='godrays'], [data-bg='mesh'], [data-bg='image'], [data-bg='video']) ~ .stage :is(.clock-date, .clock-time > small) { text-shadow: 0 0 2px var(--bg), 0 0 14px var(--bg), 0 1px 26px var(--bg); opacity: 1; }

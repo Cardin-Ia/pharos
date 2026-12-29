@@ -110,7 +110,7 @@ function BuddyPick() {
   return (
     <>
       <Row title="Buddy" hint="Brings your signals in person. Drag it anywhere along the bottom."><Switch label="Buddy" on={buddy.on} set={(on) => put({ on })} /></Row>
-      <Radios className="buddy-grid" label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><i style={{ background: b.color }} /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</Radios>
+      <Radios className="buddy-grid" label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><img src={`./buddies/${b.id}.webp`} alt="" width={72} height={72} loading="lazy" /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</Radios>
       <Row title="Size"><Slider label="Buddy size" min={0.6} max={1.8} step={0.1} value={buddy.size} show={(v) => `${Math.round(v * 100)}%`} set={(size) => put({ size })} /></Row>
       <Button small onClick={cheer} disabled={!buddy.on}>Make it celebrate</Button>
     </>

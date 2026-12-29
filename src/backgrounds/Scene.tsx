@@ -1,19 +1,8 @@
 import { Canvas, useThree, type RootState } from '@react-three/fiber'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLook } from '../app/theme'
+import { canDraw } from './can'
 import { pace, ratio } from './pace'
-
-let can: boolean | null = null
-/** Whether this device can draw 3D at all. Asked once. */
-export function canDraw() {
-  if (can !== null) return can
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2')
-    can = !!gl
-    gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  } catch { can = false }
-  return can
-}
 
 /** Turns the crank of a scene: paced when it may move, single pictures when it should hold still. */
 function Crank({ still, at }: { still: boolean; at: number }) {

@@ -11,11 +11,11 @@ const Quad = lazy(() => import('./Quad'))
 const Paper = lazy(() => import('./Paper'))
 const QUADS: Partial<Record<BackgroundId, string>> = { aurora: AURORA, contours: CONTOURS, radar: RADAR, flags: FLAGS }
 
-/** If a scene breaks or cannot be loaded, the gradient under it is still a background. */
-class Safe extends Component<{ children: ReactNode }, { broken: boolean }> {
+/** If a scene breaks or cannot be loaded, the page goes on without it, or with something plainer in its place. */
+export class Safe extends Component<{ children: ReactNode; instead?: ReactNode }, { broken: boolean }> {
   state = { broken: false }
   static getDerivedStateFromError() { return { broken: true } }
-  render() { return this.state.broken ? null : this.props.children }
+  render() { return this.state.broken ? this.props.instead ?? null : this.props.children }
 }
 
 function Moving({ id, still }: { id: BackgroundId; still: boolean }) {
