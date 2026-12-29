@@ -7,7 +7,7 @@ vi.mock('../src/platform', async (original) => {
   const real = await original<typeof import('../src/platform')>()
   return { ...real, caps: { ...real.caps, desktop: true }, platform: { ...real.platform, role: 'pop' } }
 })
-const { refresh } = await import('../src/engine/feeds')
+const { reachTo, refresh } = await import('../src/engine/feeds')
 const { loadLink } = await import('../src/engine/links')
 const { useLinks } = await import('../src/store/links')
 const { useLive } = await import('../src/store/live')
@@ -39,4 +39,11 @@ it('shows the calendar from a file and the one from an account, whichever comes 
 it('tells the main window which day somebody looks at', async () => {
   await loadLink('g', true, 123)
   expect(asked.at(-1)).toMatchObject({ want: 'g', link: true, force: true, day: 123 })
+})
+it('sends the day along for a calendar from a file too, also when it asks again later', async () => {
+  const day = new Date(new Date().getFullYear() + 1, 5, 1).getTime()
+  reachTo(day)
+  await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ want: 'calendar', force: true, day }))
+  await refresh('calendar')
+  expect(asked.at(-1)).toMatchObject({ want: 'calendar', force: false, day })
 })

@@ -18,11 +18,18 @@ type Loader = () => Promise<Result<any>>
 /** The stretch of calendar that is loaded: from last month until two months ahead, and wider once someone looks further. */
 const month = (off: number) => new Date(new Date().getFullYear(), new Date().getMonth() + off, 1).getTime()
 const reach = { from: month(-1), to: month(3) }
-/** Makes sure this day is loaded. */
-export function reachTo(t: number) {
-  if (t >= reach.from && t + 7 * DAY <= reach.to) return
+/** The furthest day looked at here. Another window sends it along each time, because Main does the reading. */
+let far: number | undefined
+function widen(t: number) {
+  if (t >= reach.from && t + 7 * DAY <= reach.to) return false
   reach.from = Math.min(reach.from, t - 31 * DAY)
   reach.to = Math.max(reach.to, t + 62 * DAY)
+  return true
+}
+/** Makes sure this day is loaded. */
+export function reachTo(t: number) {
+  if (!widen(t)) return
+  far = t
   void refresh('calendar', true)
 }
 
@@ -85,7 +92,7 @@ const asked = new Map<FeedName, number>()
  * so an account that was just disconnected cannot show up again.
  */
 export function refresh(k: FeedName, force = false): Promise<void> {
-  if (second) return fromMain(k, undefined, force)
+  if (second) return fromMain(k, undefined, force, k === 'calendar' ? far : undefined)
   const cur = k === 'calendar' ? localCalendar : useLive.getState()[k]
   const now = busy.get(k)
   if (now && !force) return now.done
@@ -129,7 +136,7 @@ hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settle
 hear((w) => {
   // Somebody pressed a button of the pretend player in another window.
   if ('demoPlayer' in w && isDemo && useLive.getState().media.at) void refresh('media', true)
-  if ('want' in w && !w.link && caps.desktop && platform.role === 'main' && Object.hasOwn(loaders, w.want)) { const k = w.want as FeedName; void refresh(k, w.force === true).then(() => { const s = useLive.getState(); say({ have: k, feed: k === 'calendar' ? localCalendar : s[k], ...(k === 'stats' && { history: s.history }) }) }) }
+  if ('want' in w && !w.link && caps.desktop && platform.role === 'main' && Object.hasOwn(loaders, w.want)) { const k = w.want as FeedName; const more = k === 'calendar' && Number.isFinite(w.day) && widen(w.day!); void refresh(k, more || w.force === true).then(() => { const s = useLive.getState(); say({ have: k, feed: k === 'calendar' ? localCalendar : s[k], ...(k === 'stats' && { history: s.history }) }) }) }
   if ('have' in w && !w.link && second && Object.hasOwn(loaders, w.have)) {
     // Connected calendars come on their own, so this is only the part from a file or link.
     if (w.have === 'calendar') setCalendar(w.feed as LiveState['calendar'])
