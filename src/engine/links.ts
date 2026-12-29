@@ -33,6 +33,7 @@ export async function tryLink(l: Link): Promise<{ ok: true; found: string; data:
   try { const data = await src.load(ioFor(l, src)); return { ok: true, data, found: src.found(data) } } catch (e) { return { ok: false, error: words(e, src) } }
 }
 
+const paceOf = (l: Link) => { const s = SOURCES[l.source]!; return s.pace?.(linkSet(l)) ?? s.every }
 const busy = new Map<string, { run: number; done: Promise<void> }>()
 /** When each may be asked again after it asked for a pause or failed. Each failure in a row doubles the time. */
 const later = new Map<string, { at: number; fails: number }>()
@@ -46,7 +47,7 @@ export function loadLink(id: string, force = false): Promise<void> {
   const cur = broughtBy(id)
   const going = busy.get(id)
   if (going && !force) return going.done
-  if (!force && ((cur.okAt && !cur.error && now - cur.okAt < src.every - 50) || (later.get(id)?.at ?? 0) > now)) return Promise.resolve()
+  if (!force && ((cur.okAt && !cur.error && now - cur.okAt < paceOf(l) - 50) || (later.get(id)?.at ?? 0) > now)) return Promise.resolve()
   const run = ++runs
   const done = (async () => {
     put(id, { busy: true })
@@ -58,7 +59,7 @@ export function loadLink(id: string, force = false): Promise<void> {
       patch = { data, error: null, busy: false, at, okAt: at }
     } catch (e) {
       const fails = (later.get(id)?.fails ?? 0) + 1
-      later.set(id, { fails, at: Date.now() + Math.max((e as Trouble).wait ?? 0, Math.min(3600e3, Math.min(src.every, 60e3) * 2 ** (fails - 1))) })
+      later.set(id, { fails, at: Date.now() + Math.max((e as Trouble).wait ?? 0, Math.min(3600e3, Math.min(paceOf(l), 60e3) * 2 ** (fails - 1))) })
       patch = { error: words(e, src), busy: false, at: Date.now() }
     }
     // Something newer was started, or it was disconnected in the meantime.

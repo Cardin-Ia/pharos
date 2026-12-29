@@ -58,6 +58,8 @@ export interface Source<D = any> {
   hosts?(set: Settings, keys: Record<string, string>): string[]
   /** How long a copy stays fresh, in milliseconds. */
   every: number
+  /** The same, when the person can choose it. */
+  pace?(set: Settings): number
   load(io: Io): Promise<D>
   /** What the test says when it worked, like "Found 4 courses and 12 assignments". Real numbers from the answer. */
   found(data: D): string
