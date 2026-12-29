@@ -7,7 +7,7 @@ const js = (code) => main().webContents.executeJavaScript(code)
 app.whenReady().then(async () => {
   while (!main()?.isVisible()) await wait(200)
   await wait(6000)
-  await js(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Start fresh')?.click(); window.pharos.floating({ buddy: false, dock: 'left' }); window.frames_ = 0; (function f() { window.frames_++; requestAnimationFrame(f) })(); 0`)
+  await js(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Skip setup')?.click(); window.pharos.floating({ buddy: false, dock: 'left' }); window.frames_ = 0; (function f() { window.frames_++; requestAnimationFrame(f) })(); 0`)
   await wait(3000)
   const drawn = await js('window.frames_')
   main().close()

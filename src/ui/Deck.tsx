@@ -26,8 +26,8 @@ export function DeckKey({ slot, onPress, editing, state }: { slot: Slot; onPress
       onClick={onPress} aria-label={`${face.label}${slot.kind === 'folder' ? ', folder' : ''}${locked ? ', needs the desktop app' : ''}${review ? ', needs review' : ''}`} title={locked ? 'Needs the desktop app' : face.label}>
       <span className="key-cap"><Icon name={face.icon} size={26} stroke={1.9} /></span>
       <span className="key-label">{face.label}</span>
-      {locked && <span className="key-tag"><Monitor size={11} aria-hidden /> Desktop app</span>}
-      {review && <span className="key-tag"><ShieldAlert size={11} aria-hidden /> Review</span>}
+      {locked && <span className="key-tag"><Monitor size={11} aria-hidden /><span>Desktop app</span></span>}
+      {review && <span className="key-tag"><ShieldAlert size={11} aria-hidden /><span>Review</span></span>}
       {editing && <span className="key-edit"><Pencil size={12} aria-hidden /></span>}
     </button>
   )

@@ -7,6 +7,7 @@ import { useData } from '../store/data'
 import { isTrusted, useDeck, withSlot } from '../store/deck'
 import { useLayout } from '../store/layout'
 import { notify } from '../store/notifs'
+import { quietNow } from '../core/notify'
 import { transact, uid } from '../store/persist'
 import { settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
@@ -25,6 +26,16 @@ export function toggleDnd(value: 'on' | 'off' | 'toggle', until?: number) {
   toast(dnd ? 'Do not disturb is on' : 'Do not disturb is off')
 }
 
+/** Ends whichever quiet is on. Quiet hours start again the next time they come round. */
+export function endQuiet() {
+  const s = settings()
+  const now = Date.now()
+  if (quietNow(s, new Date(now))?.by === 'dnd') s.set({ dnd: false, dndUntil: undefined })
+  const left = quietNow(settings(), new Date(now))
+  if (left?.until) s.set({ quietSkip: left.until })
+  toast('Signals come through again')
+}
+
 /** Steps the app can do by itself. */
 async function local(s: Step): Promise<void> {
   switch (s.type) {
@@ -33,7 +44,7 @@ async function local(s: Step): Promise<void> {
     case 'theme': settings().set({ theme: s.theme, background: null }); return
     case 'mode': if (!setMode(s.mode)) throw new Error('This step needs the desktop app.'); return
     case 'timer': useData.getState().startTimer(s.minutes, 'work', s.label); toast(`${s.minutes} minute timer started`); return
-    case 'notify': notify({ title: s.title, body: s.body, source: 'Deck' }); return
+    case 'notify': notify({ title: s.title, body: s.body, source: 'Deck', own: true }); return
     case 'dnd': toggleDnd(s.value); return
     case 'profile': {
       const l = useLayout.getState()

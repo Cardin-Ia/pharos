@@ -95,7 +95,7 @@ try {
   check('websites go to the normal browser, and nothing else does', await until(() => app.evaluate(() => globalThis.sites.length > 0)) && await app.evaluate(() => globalThis.sites.join()) === 'https://example.com/')
 
   // A macro, made and pressed in the real editor.
-  await page.getByRole('button', { name: 'Start fresh' }).click()
+  await page.getByRole('button', { name: 'Skip setup' }).click()
   await page.getByRole('button', { name: 'Change mode' }).first().click()
   await page.getByRole('menuitemradio', { name: /^Deck/ }).click()
   const deck = page.locator('.deck-mode')

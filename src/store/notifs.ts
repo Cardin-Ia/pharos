@@ -28,7 +28,7 @@ const MANY = /^(gh|mail):/
 /** A signal as it goes on the list. */
 export const fresh = (n: NewNotif, now = Date.now()): Notif => ({
   id: uid(), title: n.title, body: n.body, source: n.source, kind: n.kind, priority: n.priority,
-  url: safeUrl(n.url), dedupeKey: n.dedupeKey, ts: n.ts ?? now, read: false, held: heldBy(n, settings(), new Date(now)),
+  url: safeUrl(n.url), dedupeKey: n.dedupeKey, ts: n.ts ?? now, read: false, held: heldBy(n, settings(), new Date(now)), ...(n.own && { own: true }),
 })
 
 type Listed = Pick<NotifState, 'list' | 'sent'>
@@ -64,9 +64,10 @@ export const useNotifs = saved<NotifState>('notifs', (set, get) => ({
     if (!get().list.some((n) => n.snoozedUntil && n.snoozedUntil <= now)) return
     // A woken item gets a new id so every window treats it as a fresh arrival.
     // It goes to the front, or the next arrival could push it straight off the end.
+    // The person picked the moment it comes back, so quiet hours do not hold it.
     set((s) => {
       const due = (n: Notif) => !!n.snoozedUntil && n.snoozedUntil <= now
-      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: heldBy(n, settings(), new Date(now)) })), ...s.list.filter((n) => !due(n))] }
+      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: undefined, own: true })), ...s.list.filter((n) => !due(n))] }
     })
   },
   read: (ids) => { if (ids.length) set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)) })) },

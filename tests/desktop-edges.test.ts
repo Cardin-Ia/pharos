@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { allActions, describeStep, mustConfirm } from '../src/core/actions'
+import { allActions, describeStep, mustConfirm, needsDesktop } from '../src/core/actions'
 
 // Separate queues and snapshots sharing one database. Delay cross-tab updates until an explicit ready().
 async function tab() {
@@ -28,6 +28,15 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'], now: new Date(2026, 11, 29, 12) })
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+describe('ready-made buttons', () => {
+  it('all work in a browser', async () => {
+    const { deck } = await tab()
+    const all = allActions(deck.starterDeck())
+    expect(all.length).toBeGreaterThan(8)
+    expect(all.filter(needsDesktop).map((a) => a.label)).toEqual([])
+  })
+})
 
 describe('reminder delivery', () => {
   it('checks newly scheduled reminders after a clock rollback and catches up only once after a jump', async () => {

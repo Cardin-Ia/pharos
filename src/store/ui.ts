@@ -36,7 +36,7 @@ let n = 0
 export function toast(text: string, tone: Toast['tone'] = 'info') {
   const id = ++n
   ui((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }))
-  setTimeout(() => ui((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 4200)
+  setTimeout(() => ui((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), Math.max(4200, text.length * 75))
 }
 export const confirmBox = (a: Omit<Ask, 'done'>) =>
   new Promise<boolean>((resolve) => ui({ ask: { ...a, done: (ok) => { ui({ ask: null }); resolve(ok) } } }))

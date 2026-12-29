@@ -24,7 +24,7 @@
 .card.bare::before, .card.bare::after { display: none; }
 .card-in { container: card / size; position: relative; height: 100%; border-radius: inherit; overflow: hidden; perspective: 900px; }
 .card.bare .card-in { overflow: visible; }
-.card-body { height: 100%; padding: var(--pad); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.card-body { height: 100%; padding: var(--pad); overflow: hidden auto; scrollbar-width: none; }
 .card.bare .card-body { padding: 0; overflow: visible; }
 .stale { position: sticky; top: 0; z-index: 2; margin-bottom: 8px; padding: 5px 9px; border-radius: 8px; background: color-mix(in oklab, var(--warm) 16%, var(--surface)); font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blank { display: grid; place-items: center; min-height: 52dvh; }
@@ -53,3 +53,8 @@
 .stack-handle { cursor: copy; touch-action: none; }
 .stack-target .card { outline: 3px solid var(--accent); outline-offset: 4px; scale: 0.97; }
 .stack-ghost { position: fixed; z-index: 99; left: 14px; top: 10px; pointer-events: none; padding: 8px 15px; border-radius: 20px; background: var(--accent); color: var(--accent-ink); font-weight: 640; box-shadow: var(--drop); }
+
+/* A widget somebody was just sent to. */
+.react-grid-item.spot { z-index: 4; }
+.spot > .card { animation: spot 2.4s ease-out both; }
+@keyframes spot { 0%, 100% { outline: 3px solid transparent; outline-offset: 3px; } 12%, 70% { outline: 3px solid var(--accent); outline-offset: 5px; } }

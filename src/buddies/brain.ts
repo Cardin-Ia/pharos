@@ -6,6 +6,9 @@ export type Mood = 'idle' | 'walk' | 'deliver' | 'urgent' | 'celebrate' | 'sleep
 export interface Room {
   /** How far there is to walk, in pixels from the left. */
   width: number
+  /** The stretch it may stand on, when something is in the way elsewhere. */
+  from?: number
+  to?: number
   /** Holds still: no strolls, no running, no bouncing. */
   calm: boolean
   /** Time to nap: quiet hours, do not disturb, or nobody around. */
@@ -52,7 +55,7 @@ export function delivered(b: Brain, room: Room) {
   b.carrying = null
   if (b.mood !== 'deliver' && b.mood !== 'urgent') return
   settle(b, room)
-  if (!room.calm && Math.abs(b.x - b.home * room.width) > 4) { b.goal = b.home * room.width; go(b, 'walk') }
+  if (!room.calm && Math.abs(b.x - within(b.home * room.width, room)) > 4) { b.goal = b.home * room.width; go(b, 'walk') }
 }
 export function celebrate(b: Brain) { if (b.mood !== 'dragged' && b.mood !== 'fall') { go(b, 'celebrate'); b.age = 0 } }
 export function poke(b: Brain) { if (b.mood !== 'dragged' && b.mood !== 'fall') { go(b, 'poked'); b.age = 0 } }
@@ -60,9 +63,10 @@ export function lift(b: Brain) { b.goal = null; go(b, 'dragged') }
 export function carry(b: Brain, x: number, y: number, room: Room) { b.face += (Math.sign(x - b.x || b.face) - b.face) * 0.3; b.x = clamp(x, 0, room.width); b.y = Math.max(0, y) }
 export function drop(b: Brain, room: Room) { b.x = clamp(b.x, 0, room.width); b.home = room.width ? b.x / room.width : b.home; b.vy = 0; go(b, 'fall'); if (room.calm) { b.y = 0; settle(b, room) } }
 /** A nudge with the arrow keys. */
-export function nudge(b: Brain, by: number, room: Room) { b.x = clamp(b.x + by, 0, room.width); b.home = room.width ? b.x / room.width : b.home; b.face = Math.sign(by) }
+export function nudge(b: Brain, by: number, room: Room) { b.x = within(b.x + by, room); b.home = room.width ? b.x / room.width : b.home; b.face = Math.sign(by) }
 
 const clamp = (v: number, a: number, z: number) => Math.min(z, Math.max(a, v))
+const within = (v: number, r: Room) => clamp(v, r.from ?? 0, r.to ?? r.width)
 
 export function step(b: Brain, dt: number, room: Room) {
   b.age += dt
@@ -89,9 +93,9 @@ export function step(b: Brain, dt: number, room: Room) {
     settle(b, room)
     return
   }
-  b.x = clamp(b.x, 0, room.width)
+  b.x = within(b.x, room)
   if (b.goal !== null) {
-    const goal = clamp(b.goal, 0, room.width)
+    const goal = within(b.goal, room)
     const left = goal - b.x
     const most = SPEED[b.mood === 'urgent' ? 'urgent' : 'walk'] * dt
     if (Math.abs(left) <= most) { b.x = goal; b.goal = null; if (b.mood === 'walk') settle(b, room) } else { b.x += Math.sign(left) * most; b.face += (Math.sign(left) - b.face) * Math.min(1, dt * 12) }
@@ -107,7 +111,7 @@ export function step(b: Brain, dt: number, room: Room) {
   if (b.mood === 'sleep' && !room.rest) go(b, 'idle')
   if (b.mood === 'idle' && !room.calm && b.age > b.nextStroll) {
     const home = b.home * room.width
-    b.goal = clamp(Math.abs(b.x - home) > 30 ? home : home + (room.rand() - 0.5) * 320, 0, room.width)
+    b.goal = within(Math.abs(b.x - within(home, room)) > 30 ? home : home + (room.rand() - 0.5) * 320, room)
     b.nextStroll = 12 + room.rand() * 30
     go(b, 'walk')
   }

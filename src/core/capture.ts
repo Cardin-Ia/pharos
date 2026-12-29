@@ -1,7 +1,7 @@
 import type { Priority } from './types'
 
 export type Capture =
-  | { kind: 'task'; title: string; due?: number }
+  | { kind: 'task'; title: string; due?: number; dueDay?: boolean }
   | { kind: 'reminder'; title: string; at: number; priority: Priority }
   | { kind: 'timer'; minutes: number; label?: string }
   | { kind: 'note'; text: string }
@@ -11,13 +11,13 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 /** Pulls a time phrase out of plain text: "in 20m", "tomorrow 9am", "friday at 17:30", "jan 14". */
-export function parseWhen(text: string, now = new Date()): { at: number; rest: string } | null {
+export function parseWhen(text: string, now = new Date()): { at: number; rest: string; /** A time was given, and not only a day. */ timed: boolean } | null {
   let s = ` ${text.replace(/[!.,;]+\s*$/, '')} `
   const rel = s.match(/\s(?:in\s+)(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)\s/i)
   if (rel) {
     const unit = rel[2]![0]!.toLowerCase()
     const ms = parseFloat(rel[1]!) * (unit === 'm' ? 60e3 : unit === 'h' ? 3600e3 : unit === 'd' ? 86400e3 : 604800e3)
-    return { at: now.getTime() + ms, rest: s.replace(rel[0], ' ').trim() }
+    return { at: now.getTime() + ms, rest: s.replace(rel[0], ' ').trim(), timed: true }
   }
   let day: Date | null = null
   const take = (re: RegExp) => {
@@ -67,11 +67,12 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
       at.setHours(h, minutes, 0, 0)
     }
   } else at.setHours(9, 0, 0, 0)
-  return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim() }
+  return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim(), timed: !!tm }
 }
 
 export function parseCapture(input: string, now = new Date()): Capture | null {
-  const s = input.trim()
+  // "add task read chapter 3" and "new note" mean what "task" and "note" mean.
+  const s = input.trim().replace(/^(?:please\s+)?(?:add|new|create|make|set|start)\s+(?:an?\s+|the\s+|me\s+an?\s+)?(?=(?:task|to-?do|note|reminder|deadline|timer|focus)\b)/i, '')
   let m = s.match(/^(?:timer|focus)\s+(\d+(?:\.\d+)?)(?:\s*(minutes?|mins?|m|hours?|hrs?|h)(?=\s|$))?(?:\s+(.*))?$/i)
   if (m) {
     const minutes = parseFloat(m[1]!) * (m[2]?.toLowerCase().startsWith('h') ? 60 : 1)
@@ -91,10 +92,10 @@ export function parseCapture(input: string, now = new Date()): Capture | null {
     const w = parseWhen(m[1]!, now)
     return w ? { kind: 'deadline', title: w.rest || 'Deadline', at: w.at } : null
   }
-  m = s.match(/^(?:task|todo|add)[:\s]\s*(.+)$/i)
+  m = s.match(/^(?:(?:task|to-?do)[:\s]\s*(?:to\s+)?|add[:\s]\s*)(.+)$/i)
   if (m) {
     const w = parseWhen(m[1]!, now)
-    return w ? { kind: 'task', title: w.rest || m[1]!, due: w.at } : { kind: 'task', title: m[1]! }
+    return w ? { kind: 'task', title: w.rest || m[1]!, due: w.at, ...(!w.timed && { dueDay: true }) } : { kind: 'task', title: m[1]! }
   }
   return null
 }

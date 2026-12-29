@@ -1,5 +1,5 @@
 /* Minimal */
-.minimal { display: grid; align-content: center; gap: clamp(20px, 4vh, 46px); min-height: 100dvh; padding: 6vh clamp(20px, 6vw, 110px); }
+.minimal { display: grid; align-content: center; gap: clamp(20px, 4vh, 46px); min-height: calc(100dvh - var(--demo)); padding: 6vh clamp(20px, 6vw, 110px); }
 .minimal .clock { height: auto; gap: 18px; }
 .minimal .clock-time { font-size: min(25vw, 40vh); }
 .minimal .clock-date { font-size: clamp(1.05rem, 2.1vw, 1.7rem); }
@@ -9,7 +9,7 @@
 .minimal-next .btn { background: color-mix(in oklab, var(--surface) 76%, transparent); }
 
 /* Island: always black, the way the hardware one is, in every theme. */
-.island-place { position: fixed; z-index: 50; inset: max(10px, env(safe-area-inset-top)) 0 auto; display: grid; justify-items: center; pointer-events: none; }
+.island-place { position: fixed; z-index: 50; inset: calc(var(--demo) + max(10px, env(safe-area-inset-top))) 0 auto; display: grid; justify-items: center; pointer-events: none; }
 .island { --ink: #f5f7f6; --dim: #a4adab; --surface: #0d1011; --well: rgb(255 255 255 / 0.09); --well-2: rgb(255 255 255 / 0.16); --hair: rgb(255 255 255 / 0.13); --bad: #ff8a78; --r: 24px; --r-in: 15px; --r-ctl: 12px; color-scheme: dark; position: relative; pointer-events: auto; overflow: hidden; border-radius: 30px; background: #050707; color: var(--ink); outline: none; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.11), 0 22px 50px -18px rgb(0 0 0 / 0.8); }
 .island.high { box-shadow: 0 0 0 1.5px var(--accent), 0 0 40px -8px var(--accent), 0 22px 50px -18px rgb(0 0 0 / 0.8); }
 .island.urgent { box-shadow: 0 0 0 2px var(--bad), 0 0 60px -6px var(--bad), 0 22px 50px -18px rgb(0 0 0 / 0.8); }
@@ -54,9 +54,9 @@
 .dock-btn.lit { color: var(--accent); }
 .dock-btn .count { position: absolute; top: -3px; right: -3px; }
 .dock-btn .over { position: absolute; }
-.dock-clock { display: grid; justify-items: center; font: var(--display-weight) 1.36rem/1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); letter-spacing: -0.02em; padding: 2px 0 6px; }
-.dock-clock b { font-weight: inherit; }
-.dock-clock b + b { color: var(--dim); }
+.dock-clock { display: grid; justify-items: center; gap: 2px; padding: 2px 0 6px; white-space: nowrap; }
+.dock-clock b { font: var(--display-weight) 1.12rem/1 var(--font-display); font-stretch: var(--display-stretch); font-variant-numeric: var(--nums); letter-spacing: -0.03em; }
+.dock-clock small { color: var(--dim); font-size: 0.66rem; font-weight: 640; letter-spacing: 0.04em; }
 .dock hr { width: 30px; flex: none; }
 .dock-key .key { width: 48px; height: 48px; --lift: 3px; border-radius: min(var(--r), 15px); }
 .dock-key .key-label, .dock-key .key-tag { display: none; }
@@ -70,11 +70,10 @@
 [data-role='dock'] body { overflow: hidden; }
 
 /* Deck on a phone or a small second screen */
-.deck-mode { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 10px; min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: color-mix(in oklab, var(--bg) 46%, transparent); }
+.deck-mode { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 10px; min-height: calc(100dvh - var(--demo)); padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: color-mix(in oklab, var(--bg) 46%, transparent); }
 .deck-mode > header { display: flex; align-items: center; gap: 12px; }
 .deck-mode > header > b { font: var(--display-weight) 1.75rem/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
 .deck-mode > header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); opacity: 0.8; }
 .deck-mode > header .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--well); }
 /* Close to square whatever the screen, so a phone held upright gets keys and not planks. */
 .deck-mode .keys { align-content: start; grid-auto-rows: clamp(92px, calc((100vw - 28px) / var(--cols) * 1.06), min(34vh, 240px)); }
-.stage:has(~ .demo-label) .deck-mode { padding-bottom: 64px; }

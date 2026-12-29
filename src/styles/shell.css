@@ -6,13 +6,16 @@
 @keyframes scene-in { from { opacity: 0; } }
 .dimmer { position: absolute; inset: 0; background: var(--bg); }
 
-.stage { position: relative; min-height: 100dvh; }
+.stage { position: relative; min-height: calc(100dvh - var(--demo)); }
 .stage[data-mode='dashboard'] { display: grid; grid-template-rows: auto 1fr; }
 .page { width: 100%; max-width: 1560px; margin-inline: auto; padding: 8px clamp(12px, 2.4vw, 32px) 40px; }
 
 /* Top bar */
-.top { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 64px; padding: 0 clamp(12px, 2.4vw, 32px); }
-.top::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; pointer-events: none; background: linear-gradient(var(--bg), color-mix(in oklab, var(--bg) 66%, transparent) 45%, transparent); opacity: 0.94; }
+.top { position: sticky; top: var(--demo); z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0 16px; grid-template-rows: 64px; padding: 0 clamp(12px, 2.4vw, 32px); }
+.top::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; pointer-events: none; background: linear-gradient(var(--bg) calc(100% - 34px), transparent); opacity: 0.97; }
+/* At the top of a page the scene shows behind the bar. Once something scrolls under it, it turns solid. */
+@supports (animation-timeline: scroll()) { .top::before { animation: top-solid linear both; animation-timeline: scroll(root); animation-range: 0 56px; } }
+@keyframes top-solid { from { opacity: 0.35; } to { opacity: 0.97; } }
 .top-left, .top-do { display: flex; align-items: center; min-width: 0; }
 .top-left { gap: 14px; }
 .top-do { gap: 2px; justify-content: flex-end; }
@@ -49,7 +52,7 @@
 @media (max-width: 1080px) { .ask-bar span, .ask-bar kbd { display: none; } .ask-bar { padding: 0 11px; margin: 0; background: none; color: var(--ink); } }
 @media (max-width: 760px) {
   .wide-only, .ask-bar { display: none; }
-  .top { grid-template-columns: minmax(0, 1fr) auto; height: auto; gap: 0 8px; padding: 8px 12px 0; }
+  .top { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; gap: 0 8px; padding: 8px 12px 0; }
   .top-left, .top-do { height: 44px; }
   .brand b { display: none; }
   .pages { grid-column: 1 / -1; grid-row: 2; max-width: none; height: 42px; margin-inline: -12px; padding-inline: 12px; }
@@ -72,11 +75,11 @@
 .way-back:hover, .way-back:focus-within { opacity: 1; }
 .way-back .btn { background: color-mix(in oklab, var(--surface) 82%, transparent); }
 
-.demo-label { position: fixed; z-index: 44; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 12px; padding: 5px 6px 5px 15px; border-radius: 30px; background: var(--ink); color: var(--surface); font-size: 0.78rem; white-space: nowrap; box-shadow: var(--drop); }
-.demo-label button { min-height: 28px; padding: 0 12px; border-radius: 20px; background: var(--surface); color: var(--ink); font-weight: 640; }
-@media (max-width: 760px) { .demo-label { bottom: calc(86px + env(safe-area-inset-bottom)); } }
-.stage:has(.edit-bar) ~ .demo-label { bottom: calc(84px + env(safe-area-inset-bottom)); }
-@media (max-width: 760px) { .stage:has(~ .demo-label) .way-back { bottom: 64px; } .stage:is([data-mode='deck'], [data-mode='minimal'], [data-mode='island'], [data-mode='dock']) ~ .demo-label { bottom: max(12px, env(safe-area-inset-bottom)); left: auto; right: 12px; translate: 0 0; } }
+/* Says what this is without lying on top of anything: a strip above the page that takes its own room. */
+:root { --demo: 0px; }
+:root:has(.demo-label) { --demo: 38px; }
+.demo-label { position: sticky; top: 0; z-index: 44; display: flex; align-items: center; justify-content: center; gap: 12px; height: var(--demo); padding: 0 12px; background: var(--ink); color: var(--surface); font-size: 0.78rem; white-space: nowrap; }
+.demo-label button { min-height: 26px; padding: 0 12px; border-radius: 20px; background: var(--surface); color: var(--ink); font-weight: 640; }
 
 /* When a signal lands the lamp goes round once. Urgent goes round three times, a quiet one only glows. */
 .beam { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; --beam: var(--accent); animation: beam-life calc(1500ms * max(var(--motion), 0.01)) linear both; }
@@ -140,5 +143,29 @@
 @keyframes zzz { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 25% { opacity: 0.9; } 100% { transform: translate(22px, -46px) scale(1.35); opacity: 0; } }
 [data-calm='true'] .zzz b { animation: none; opacity: 0.8; } [data-calm='true'] .zzz b:nth-child(2) { translate: 10px -14px; } [data-calm='true'] .zzz b:nth-child(3) { translate: 20px -28px; }
 .stage:has(~ .buddy) .page { padding-bottom: 150px; }
-@media (max-width: 760px) { .buddy { bottom: calc(62px + env(safe-area-inset-bottom)); } .buddy:has(~ .demo-label) { bottom: calc(108px + env(safe-area-inset-bottom)); } .stage:not([data-mode='dashboard']) ~ .buddy { bottom: calc(env(safe-area-inset-bottom) - 8px); } }
-.stage:has(.edit-bar) ~ .buddy { visibility: hidden; }
+@media (max-width: 760px) { .stage:has(~ .buddy) .page { padding-bottom: calc(206px + env(safe-area-inset-bottom)); } .buddy { bottom: calc(62px + env(safe-area-inset-bottom)); } .stage:not([data-mode='dashboard']) ~ .buddy { bottom: calc(env(safe-area-inset-bottom) - 8px); } }
+/* Room to stand at the end of a page. */
+@media (min-width: 761px) { .stage:has(~ .buddy) .page { padding-bottom: 184px; } }
+.buddy-slot { flex: none; width: 44px; height: 44px; }
+.stage:not(:has(~ .buddy)) .buddy-slot { display: none; }
+/* Waiting in the bar at the top. What it brings hangs below it there. */
+.buddy[data-docked] { animation: buddy-dock calc(280ms * var(--motion)) var(--out); }
+.buddy:not([data-docked]) { animation: buddy-floor calc(280ms * var(--motion)) var(--out); }
+@keyframes buddy-dock { from { opacity: 0; } }
+@keyframes buddy-floor { from { opacity: 0; } }
+.buddy[data-docked] .buddy-card { bottom: auto; top: 96%; }
+.buddy[data-docked] :is(.brought, .says) { transform-origin: var(--tip) 0; }
+.buddy[data-docked] :is(.brought, .says)::after { bottom: auto; top: -7px; border-width: var(--border) 0 0 var(--border); }
+.buddy[data-docked] .buddy-touch { left: 10%; top: 8%; width: 80%; height: 90%; }
+.way-back { display: flex; align-items: center; gap: 6px; }
+
+/* Quiet hours and do not disturb, always in sight while they hold something back. */
+.quiet-badge { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 20px; background: color-mix(in oklab, var(--accent) 16%, var(--surface)); border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); color: var(--ink); font-size: 0.78rem; white-space: nowrap; }
+.quiet-badge span { color: var(--dim); }
+.quiet-badge em { padding: 1px 8px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-style: normal; font-weight: 640; }
+.quiet-panel { display: grid; justify-items: start; gap: 6px; margin-bottom: 14px; padding: 12px 14px; border-radius: var(--r-in); background: color-mix(in oklab, var(--accent) 12%, var(--well)); font-size: 0.83rem; }
+.quiet-panel p { color: var(--dim); }
+.quiet-line { display: flex; justify-content: center; padding: 6px 12px 0; }
+.quiet-line:empty { display: none; }
+@media (max-width: 760px) { .edit-bar { gap: 5px; padding: 6px; } .edit-bar .wide-text { display: none; } .edit-bar > .btn { padding-inline: 11px; } .edit-bar > .btn:nth-child(2) { max-width: 96px; } }
+.top > .quiet-badge { grid-column: 1 / -1; justify-self: center; margin-bottom: 8px; }

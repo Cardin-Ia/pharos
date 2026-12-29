@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { parseWhen } from '../core/capture'
 import { describeWeather } from '../core/weather'
+import { daysTo, dueText } from '../core/when'
 import { useFeed } from '../engine/feeds'
 import { useData } from '../store/data'
 import { useSettings } from '../store/settings'
@@ -153,7 +154,7 @@ export function Tasks() {
     const s = text.trim()
     if (!s) return
     const w = parseWhen(s)
-    addTask(w?.rest || s, w?.rest ? w.at : undefined)
+    addTask(w?.rest || s, w?.rest ? w.at : undefined, !!w && !w.timed)
     setText('')
   }
   const row = (t: (typeof tasks)[number]) => (
@@ -162,7 +163,7 @@ export function Tasks() {
       {editing === t.id
         ? <input autoFocus defaultValue={t.title} aria-label="Edit task" onBlur={(e) => { const v = e.target.value.trim(); if (v) editTask(t.id, { title: v }); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
         : <button type="button" className="task-text" onClick={() => setEditing(t.id)}>{t.title}</button>}
-      {t.due && !t.done && <small className={cx(t.due < now && 'late')}>{new Date(t.due).toDateString() === new Date(now).toDateString() ? timeOf(t.due, clock24) : new Date(t.due).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</small>}
+      {t.due && !t.done && <small className={cx((t.dueDay ? daysTo(t.due, now) < 0 : t.due < now) && 'late')}>{dueText(t.due, now, { h24: clock24, allDay: t.dueDay })}</small>}
       <IconButton label={`Delete ${t.title}`} onClick={() => removeTask(t.id)}><X size={14} /></IconButton>
     </motion.li>
   )

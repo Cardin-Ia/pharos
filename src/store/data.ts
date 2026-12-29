@@ -21,7 +21,7 @@ export interface DataState {
   reminders: Reminder[]
   focusLog: FocusEntry[]
   timer: Timer | null
-  addTask: (title: string, due?: number) => void
+  addTask: (title: string, due?: number, dueDay?: boolean) => void
   toggleTask: (id: string) => boolean
   editTask: (id: string, patch: Partial<Task>) => void
   removeTask: (id: string) => void
@@ -51,7 +51,7 @@ export const useBulk = saved<Bulk>('bulk', () => ({ icsFile: null, imported: nul
 
 export const useData = saved<DataState>('data', (set, get) => ({
   tasks: [], deadlines: [], notes: [], reminders: [], focusLog: [], timer: null,
-  addTask: (title, due) => { const t = { id: uid(), title, done: false, createdAt: Date.now(), due }; set((s) => ({ tasks: [t, ...s.tasks] })) },
+  addTask: (title, due, dueDay) => { const t = { id: uid(), title, done: false, createdAt: Date.now(), due, ...(due && dueDay && { dueDay }) }; set((s) => ({ tasks: [t, ...s.tasks] })) },
   toggleTask: (id) => {
     const done = !get().tasks.find((t) => t.id === id)?.done
     const now = Date.now()

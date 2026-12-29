@@ -124,10 +124,11 @@ describe('deck actions', () => {
     for (const part of ['POST', 'https://x.dev/', 'X-Mode: wipe', '{"all":true}']) expect(t).toContain(part)
     expect(describeStep({ type: 'command', command: 'ls', cwd: '/srv' })).toContain('/srv')
   })
-  it('leaves anything with several steps to the desktop app', () => {
+  it('runs in a browser unless one of its steps cannot, however many there are', () => {
     const url = { type: 'url', url: 'https://x.dev' } as const
     expect(needsDesktop(act([url]))).toBe(false)
-    expect(needsDesktop(act([url, url]))).toBe(true)
+    expect(needsDesktop(act([url, url]))).toBe(false)
+    for (const type of ['app', 'file', 'command', 'script'] as const) expect(needsDesktop(act([url, { type } as never])), type).toBe(true)
     expect(needsDesktop(act([{ type: 'mode', mode: 'tray' }]))).toBe(true)
   })
 })
@@ -188,7 +189,7 @@ describe('keys inside buttons', () => {
 describe('quick capture', () => {
   const now = new Date(2026, 11, 29, 10, 0) // a Tuesday
   it('reads times', () => {
-    expect(parseWhen('call mum in 20m', now)).toEqual({ at: now.getTime() + 20 * 60e3, rest: 'call mum' })
+    expect(parseWhen('call mum in 20m', now)).toEqual({ at: now.getTime() + 20 * 60e3, rest: 'call mum', timed: true })
     expect(new Date(parseWhen('gym tomorrow 7am', now)!.at)).toEqual(new Date(2026, 11, 30, 7))
     expect(new Date(parseWhen('essay friday at 17:30', now)!.at)).toEqual(new Date(2027, 0, 1, 17, 30))
     expect(new Date(parseWhen('exam jan 14', now)!.at)).toEqual(new Date(2027, 0, 14, 9))

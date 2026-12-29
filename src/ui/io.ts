@@ -29,7 +29,7 @@ const CARRY = {
   theme: text(60),
   background: one(null, 'lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'none'),
   backgroundDim: num(0, 0.8), gradient: shape({ from: hex, to: hex, angle: num(0, 360) }), performance: one('auto', 'high', 'low'), motion: one('system', 'full', 'reduced'),
-  depth: one('3d', '2d'), tilt: flag, clock24: flag, celsius: flag, buddy: shape({ on: flag, id: one('wick', 'gus', 'pinch', 'bob'), size: num(0.6, 1.8), x: num(0, 1) }), sound: shape({ on: flag, volume: num(0, 1) }),
+  depth: one('3d', '2d'), tilt: flag, clock24: flag, celsius: flag, buddy: shape({ on: flag, id: one('wick', 'gus', 'pinch', 'bob'), size: num(0.6, 1.8), x: num(0, 1) }), sound: shape({ on: flag, volume: num(0, 1) }), ring: flag,
   quiet: shape({ enabled: flag, from: whole(0, 1439), to: whole(0, 1439) }), urgentBreaksThrough: flag, eventLead: whole(0, 60), brief: flag,
   budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
   codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),
@@ -148,7 +148,7 @@ export function planImport(j: any): Plan {
     const title = (v: unknown) => (typeof v === 'string' && v.trim() ? v.slice(0, 500) : null)
     const now = Date.now()
     const all = {
-      tasks: () => rows(j.content.tasks, (o): Task | null => (title(o.title) ? { id: id(o.id), title: title(o.title)!, done: o.done === true, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(isNum(o.due) && { due: o.due }), ...(isNum(o.doneAt) && { doneAt: o.doneAt }) } : null)),
+      tasks: () => rows(j.content.tasks, (o): Task | null => (title(o.title) ? { id: id(o.id), title: title(o.title)!, done: o.done === true, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(isNum(o.due) && { due: o.due, ...(o.dueDay === true && { dueDay: true }) }), ...(isNum(o.doneAt) && { doneAt: o.doneAt }) } : null)),
       deadlines: () => rows(j.content.deadlines, (o): Deadline | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, createdAt: isNum(o.createdAt) ? o.createdAt : now, ...(title(o.tag) && { tag: o.tag.slice(0, 40) as string }) } : null)).sort((a, b) => a.at - b.at),
       notes: () => rows(j.content.notes, (o): Note | null => (typeof o.text === 'string' && o.text.length <= 1_000_000 ? { id: id(o.id), text: o.text, updatedAt: isNum(o.updatedAt) ? o.updatedAt : now, tint: whole(0, 5)(o.tint) ? o.tint : 0 } : null)),
       reminders: () => rows(j.content.reminders, (o): Reminder | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, priority: one('low', 'normal', 'high', 'urgent')(o.priority) ? o.priority : 'normal', ...(isNum(o.firedAt) && { firedAt: o.firedAt }) } : null)).sort((a, b) => a.at - b.at),
