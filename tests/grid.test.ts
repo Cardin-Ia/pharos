@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { bottomOf, firstFit, gaps, reflow, rise, step, tidy, type Cell } from '../src/core/grid'
+import { COLS, defaultProfiles, type Bp } from '../src/store/layout'
+
+const overlaps = (all: Cell[]) => all.some((a, i) => all.some((b, j) => j > i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h))
+const plain = (all: Cell[]) => all.map(({ i, x, y, w, h }) => `${i}:${x},${y},${w},${h}`)
+/** The first page of a new install, with names to read. */
+const today = (): Cell[] => ([['clock', 0, 0, 6, 4], ['weather', 6, 0, 3, 4], ['focus', 9, 0, 3, 4], ['deadlines', 0, 4, 4, 5], ['calendar', 4, 4, 4, 5], ['tasks', 8, 4, 4, 5], ['deck', 0, 9, 5, 4], ['tokens', 5, 9, 7, 4]] as const).map(([i, x, y, w, h]) => ({ i, x, y, w, h }))
+const at = (all: Cell[], i: string) => { const c = all.find((o) => o.i === i)!; return [c.x, c.y] }
+let seed = 7
+const rnd = (n: number) => { seed = (seed * 16807) % 2147483647; return seed % n }
+const random = (cols: number, n: number) => { const all: Cell[] = []; for (let i = 0; i < n; i++) { const w = 2 + rnd(Math.min(6, cols - 1)); const h = 2 + rnd(5); all.push({ i: `c${i}`, w, h, ...firstFit(all, w, h, cols) }) } return rise(all) }
+
+describe('moving a card', () => {
+  it('swaps two of the same size and touches nothing else', () => {
+    const next = reflow(today(), 'calendar', { x: 8, y: 4 }, 12)
+    expect(at(next, 'calendar')).toEqual([8, 4])
+    expect(at(next, 'tasks')).toEqual([4, 4])
+    expect(plain(next).filter((c) => !/^(calendar|tasks)/.test(c))).toEqual(plain(today()).filter((c) => !/^(calendar|tasks)/.test(c)))
+  })
+  it('does not react to a shaky hand', () => {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) expect(plain(reflow(today(), 'calendar', { x: 4 + dx, y: 4 + dy }, 12))).toEqual(plain(today()))
+  })
+  it('puts everything back when it goes back', () => {
+    const start = today()
+    for (const c of start) expect(plain(reflow(start, c.i, { x: c.x, y: c.y }, 12))).toEqual(plain(start))
+  })
+  it('leaves no hole when a whole row changes places', () => {
+    const next = reflow(today(), 'deck', { x: 0, y: 4 }, 12)
+    expect(overlaps(next)).toBe(false)
+    expect(at(next, 'deck')[1]).toBeLessThanOrEqual(5)
+  })
+  it('never overlaps, never leaves the grid and never loses a card, wherever it is dropped', () => {
+    for (let n = 0; n < 60; n++) {
+      const cols = [12, 8, 6, 4][n % 4]!
+      const start = random(cols, 4 + rnd(10))
+      const me = start[rnd(start.length)]!
+      const next = reflow(start, me.i, { x: rnd(cols), y: rnd(bottomOf(start) + 3) }, cols)
+      expect(next.map((c) => c.i)).toEqual(start.map((c) => c.i))
+      expect(overlaps(next)).toBe(false)
+      expect(next.every((c) => c.x >= 0 && c.y >= 0 && c.x + c.w <= cols)).toBe(true)
+      expect(plain(rise(next))).toEqual(plain(next))
+    }
+  })
+  it('lands close to where it was let go', () => {
+    const start = today()
+    for (const c of start) for (let x = 0; x + c.w <= 12; x++) for (let y = 0; y <= 9; y++) {
+      const to = reflow(start, c.i, { x, y }, 12).find((o) => o.i === c.i)!
+      expect(Math.abs(to.x - x)).toBeLessThanOrEqual(Math.max(2, c.w / 2))
+    }
+  })
+  it('opens far fewer gaps than pushing everything down', () => {
+    const start = today()
+    let ours = 0; let pushed = 0
+    for (const c of start) for (let x = 0; x + c.w <= 12; x += 1) for (let y = 0; y <= 9; y += 1) {
+      ours += gaps(reflow(start, c.i, { x, y }, 12), 12)
+      // What used to happen: whoever is in the way goes below.
+      const all: Cell[] = [{ ...c, x, y }]
+      for (const o of start.filter((q) => q.i !== c.i).sort((a, b) => a.y - b.y || a.x - b.x)) { const p = { ...o }; while (overlaps([...all, p])) p.y++; all.push(p) }
+      pushed += gaps(rise(all), 12)
+    }
+    expect(ours).toBeLessThan(pushed * 0.55)
+  })
+  it('is quick enough to run while dragging, even on a full page', () => {
+    const start = random(12, 40)
+    const t = performance.now()
+    for (let y = 0; y < 10; y++) reflow(start, 'c20', { x: 3, y: y * 3 }, 12)
+    expect((performance.now() - t) / 10).toBeLessThan(60)
+  })
+})
+
+describe('resizing, arrow keys and tidying', () => {
+  it('grows into free space and moves only who is in the way', () => {
+    const next = reflow(today(), 'deadlines', { x: 0, y: 4, w: 4, h: 7 }, 12)
+    expect(overlaps(next)).toBe(false)
+    expect(next.find((c) => c.i === 'deadlines')).toMatchObject({ x: 0, y: 4, w: 4, h: 7 })
+    expect(at(next, 'calendar')).toEqual([4, 4])
+  })
+  it('one press of an arrow key always does something when there is somewhere to go', () => {
+    expect(at(step(today(), 'calendar', 1, 0, 12), 'calendar')[0]).toBeGreaterThan(4)
+    expect(at(step(today(), 'calendar', -1, 0, 12), 'calendar')[0]).toBeLessThan(4)
+    expect(at(step(today(), 'calendar', 0, 1, 12), 'calendar')[1]).toBeGreaterThan(4)
+    expect(at(step(today(), 'calendar', 0, -1, 12), 'calendar')[1]).toBeLessThan(4)
+    expect(plain(step(today(), 'clock', -1, 0, 12))).toEqual(plain(today()))
+  })
+  it('tidying closes gaps, keeps every card and never makes one smaller', () => {
+    for (let n = 0; n < 30; n++) {
+      const start = random(12, 9).filter((_, i) => i % 3 !== 1)
+      const next = tidy(start, 12)
+      expect(overlaps(next)).toBe(false)
+      expect(gaps(next, 12)).toBeLessThanOrEqual(gaps(start, 12))
+      expect(next.every((c, i) => c.w >= start[i]!.w && c.h === start[i]!.h)).toBe(true)
+    }
+  })
+  it('new installs start without gaps on every screen size', () => {
+    for (const p of defaultProfiles()) for (const g of p.pages) for (const bp of Object.keys(COLS) as Bp[]) expect(gaps(rise(g.layouts[bp]!), COLS[bp]), `${p.name} ${g.name} ${bp}`).toBeLessThanOrEqual(bp === 'lg' ? 12 : 60)
+  })
+})

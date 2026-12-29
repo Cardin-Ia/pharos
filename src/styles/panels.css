@@ -180,3 +180,12 @@ details[open] > summary { margin-bottom: 10px; }
 .new-price > .f { width: 100%; }
 .rate-line { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; width: 100%; }
 .official { display: grid; gap: 6px; align-content: start; justify-items: start; padding: 16px; border-radius: var(--r-in); background: var(--well); }
+
+.palette .answer { display: grid; gap: 2px; padding: 9px 0; min-width: 0; }
+.palette .answer b { font-size: 0.98rem; }
+.palette .answer small { color: inherit; opacity: 0.8; font-size: 0.81rem; }
+.palette [cmdk-item][data-value^='answer'] { align-items: start; background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.palette [cmdk-item][data-value^='answer'] > svg { margin-top: 11px; }
+.demo-note { display: grid; justify-items: start; gap: 10px; margin-bottom: 14px; padding: 13px 15px; border-radius: var(--r-in); background: var(--well); font-size: 0.85rem; }
+.demo-off { display: contents; }
+.demo-off :is(input, .btn, .icon-btn, .switch) { opacity: 0.6; cursor: not-allowed; }

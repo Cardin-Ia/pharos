@@ -1,5 +1,5 @@
 import { cheer, toast } from '../store/ui'
-import { inQuietHours, parseWebhook } from '../core/notify'
+import { heldBack, parseWebhook, quietNow, quietSummary } from '../core/notify'
 import { playSound } from '../core/sound'
 import { localDay } from '../core/tokens/collector'
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
@@ -66,8 +66,8 @@ export async function checkTimer(now: number) {
     const minutes = Math.round(t.total / 60e3)
     const work = t.kind === 'work'
     const say: NewNotif = work
-      ? { title: 'Focus block done', body: `${minutes} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.`, source: 'Focus', kind: 'focus', priority: 'high' }
-      : { title: t.kind === 'break' ? 'Break is over' : (t.label ?? 'Timer finished'), body: t.kind === 'break' ? 'Ready when you are.' : undefined, source: 'Focus', kind: 'focus', priority: 'high' }
+      ? { title: 'Focus block done', body: `${minutes} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.`, source: 'Focus', kind: 'focus', priority: 'high', own: true }
+      : { title: t.kind === 'break' ? 'Break is over' : (t.label ?? 'Timer finished'), body: t.kind === 'break' ? 'Ready when you are.' : undefined, source: 'Focus', kind: 'focus', priority: 'high', own: true }
     return [[{ timer: null, ...(work && { focusLog: [...d.focusLog, { at: t.endsAt, minutes, label: t.label }].slice(-2000) }) }, land(n, fresh(say, now), now)], t.kind]
   })
   if (done === 'work') cheer()
@@ -78,7 +78,7 @@ async function checkReminders(now: number) {
   if (!useData.getState().reminders.some(due)) return
   await transact([useData, useNotifs], (d, n) => {
     let next: Pick<typeof n, 'list' | 'sent'> = n
-    for (const r of d.reminders.filter(due)) next = land(next, fresh({ title: r.title, body: now - r.at > 5 * 60e3 ? `Was due at ${clock(r.at)}` : undefined, source: 'Reminders', kind: 'info', priority: r.priority }, now), now) ?? next
+    for (const r of d.reminders.filter(due)) next = land(next, fresh({ title: r.title, body: now - r.at > 5 * 60e3 ? `Was due at ${clock(r.at)}` : undefined, source: 'Reminders', kind: 'info', priority: r.priority, own: true }, now), now) ?? next
     return [[{ reminders: d.reminders.map((r) => (due(r) ? { ...r, firedAt: now } : r)) }, { list: next.list, sent: next.sent }], null]
   })
 }
@@ -95,7 +95,7 @@ function checkDue(now: number) {
     }
   }
   for (const t of d.tasks) {
-    if (!t.done && t.due && t.due <= now && now - t.due < 3600e3) notify({ title: t.title, body: 'This task is due.', source: 'Tasks', kind: 'info', priority: 'high', dedupeKey: `task:${t.id}:${t.due}` })
+    if (!t.done && t.due && t.due <= now && now - t.due < 3600e3) notify({ title: t.title, body: t.dueDay ? 'This task is due today.' : 'This task is due.', source: 'Tasks', kind: 'info', priority: 'high', own: !t.dueDay, dedupeKey: `task:${t.id}:${t.due}` })
   }
 }
 
@@ -143,9 +143,23 @@ export function briefText(now = new Date()): string {
 
 function checkBrief(now: Date) {
   const s = settings()
-  if (!s.brief || !s.welcomed || now.getHours() < 5 || inQuietHours(s.quiet, now)) return
+  if (!s.brief || !s.welcomed || now.getHours() < 5 || quietNow(s, now)) return
   const body = briefText(now)
   if (body) notify({ title: 'First light', body, source: 'Pharos', kind: 'info', priority: 'low', dedupeKey: `brief:${localDay(now.getTime())}` })
+}
+
+/**
+ * Once it is no longer quiet, one signal sums up what was held. It goes by what is on the list and not by the clock,
+ * so it also comes when the app was closed at the moment the quiet ended.
+ */
+async function checkHeld(now: number) {
+  if (quietNow(settings(), new Date(now)) || !heldBack(useNotifs.getState().list).length) return
+  await transact([useNotifs], (n) => {
+    const held = heldBack(n.list)
+    const say = quietSummary(held.filter((x) => now - x.ts < 36 * 3600e3))
+    const list = n.list.map((x) => (held.includes(x) ? { ...x, told: true } : x))
+    return [[say ? land({ list, sent: n.sent }, fresh(say, now), now) : { list }], null]
+  })
 }
 
 let told = 0
@@ -168,6 +182,7 @@ function tick() {
   // One that could not be saved is still there at the next tick, and the person has been told.
   void checkTimer(now).catch(trouble)
   void checkReminders(now).catch(trouble)
+  void checkHeld(now).catch(trouble)
   checkDue(now)
   checkEvents(now)
 }
@@ -239,7 +254,7 @@ export function lead() {
 function announce(n: Notif) {
   if (n.held) return
   const s = settings()
-  if (s.sound.on) playSound(n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'bell' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
+  if (s.sound.on || (n.own && s.ring)) playSound(n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'bell' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
   platform.notify({ title: n.title, body: n.body, silent: true })
 }
 

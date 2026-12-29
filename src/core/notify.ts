@@ -12,6 +12,8 @@ export interface DeliveryRules {
   dndUntil?: number
   quiet: QuietHours
   urgentBreaksThrough: boolean
+  /** Quiet hours ended early by hand. They count again after this moment. */
+  quietSkip?: number
 }
 
 export function inQuietHours(q: QuietHours, now: Date): boolean {
@@ -22,12 +24,55 @@ export function inQuietHours(q: QuietHours, now: Date): boolean {
 
 export const dndActive = (r: DeliveryRules, now: number) => r.dnd && (!r.dndUntil || r.dndUntil > now)
 
-/** Held notifications still land in the list. They just arrive without motion, sound or a buddy. */
-export function heldBy(n: Pick<Notif, 'priority'>, r: DeliveryRules, now: Date): 'dnd' | 'quiet' | undefined {
+/** When the quiet hours that cover this moment end. */
+export function quietEnds(q: QuietHours, now: Date): number {
+  const d = new Date(now)
+  d.setHours(0, q.to, 0, 0)
+  if (d <= now) { d.setDate(d.getDate() + 1); d.setHours(0, q.to, 0, 0) }
+  return d.getTime()
+}
+
+/** Which kind of quiet is on right now, if any, and until when. */
+export function quietNow(r: DeliveryRules, now: Date): { by: 'dnd' | 'quiet'; until?: number } | null {
+  if (dndActive(r, now.getTime())) return { by: 'dnd', until: r.dndUntil }
+  return inQuietHours(r.quiet, now) && !(r.quietSkip && r.quietSkip > now.getTime()) ? { by: 'quiet', until: quietEnds(r.quiet, now) } : null
+}
+
+/**
+ * Held notifications still land in the list. They just arrive without motion, sound or a buddy.
+ * What the person set themselves is never held: quiet is for things nobody asked for.
+ */
+export function heldBy(n: Pick<Notif, 'priority' | 'own'>, r: DeliveryRules, now: Date): 'dnd' | 'quiet' | undefined {
+  if (n.own) return undefined
   if (n.priority === 'urgent' && r.urgentBreaksThrough) return undefined
-  if (dndActive(r, now.getTime())) return 'dnd'
-  if (inQuietHours(r.quiet, now)) return 'quiet'
-  return undefined
+  return quietNow(r, now)?.by
+}
+
+/** The sentence that goes with a reminder or timer set for a quiet moment. Empty when nothing is quiet then. */
+export function ringsAnyway(at: number, r: DeliveryRules): string {
+  const q = quietNow(r, new Date(at))
+  return q ? `${q.by === 'dnd' ? 'Do not disturb is on then' : 'That is during quiet hours'}, and it will still ring.` : ''
+}
+
+/** What came in while it was quiet and has not been looked at or summed up yet. */
+export const heldBack = (list: Notif[]) => list.filter((n) => n.held && !n.told && !n.read && !n.dismissedAt && !n.snoozedUntil)
+
+/** "3 from GitHub, 2 from Inbox" */
+export function bySource(list: Pick<Notif, 'source'>[]): string {
+  const count = new Map<string, number>()
+  for (const n of list) count.set(n.source, (count.get(n.source) ?? 0) + 1)
+  const all = [...count].sort((a, b) => b[1] - a[1])
+  const more = all.slice(4).reduce((n, [, k]) => n + k, 0)
+  return [...all.slice(0, 4).map(([s, k]) => `${k} from ${s}`), ...(more ? [`${more} more`] : [])].join(', ')
+}
+
+/** One signal in place of all that was held, once the quiet is over. */
+export function quietSummary(held: Notif[]): NewNotif | null {
+  if (!held.length) return null
+  return {
+    title: held.length === 1 ? `While it was quiet: ${held[0]!.title}` : `${held.length} signals came in while it was quiet`,
+    body: held.length === 1 ? held[0]!.body : `${bySource(held)}.`, source: 'Pharos', kind: 'info', priority: held.some((n) => n.priority === 'high' || n.priority === 'urgent') ? 'high' : 'normal',
+  }
 }
 
 const RANK: Record<Priority, number> = { urgent: 3, high: 2, normal: 1, low: 0 }

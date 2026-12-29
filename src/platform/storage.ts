@@ -5,7 +5,10 @@ export const isDemo = (() => {
 })()
 export const PREFIX = isDemo ? 'pharos-demo:' : 'pharos:'
 
-export async function setDemo(on: boolean) {
+/** Opens this part of Settings after the page has loaded again. */
+export const OPEN_NEXT = 'pharos:open'
+export async function setDemo(on: boolean, then?: string) {
+  if (then) sessionStorage.setItem(OPEN_NEXT, then)
   if (on) localStorage.setItem(FLAG, '1')
   else {
     localStorage.removeItem(FLAG)

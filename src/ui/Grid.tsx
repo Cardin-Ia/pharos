@@ -1,10 +1,12 @@
 import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, Plus, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Layout } from 'react-grid-layout'
-import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type WidgetType } from '../store/layout'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
+import { reflow } from '../core/grid'
+import { activePage, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { ui, useUi } from '../store/ui'
+import { change } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
 import { useCalm } from './calm'
@@ -55,10 +57,35 @@ export function Dashboard() {
   const wrap = useRef<HTMLDivElement>(null)
   useLamp(wrap, tilt && !editing && !calm)
   const save = useCallback((_l: Layout, all: Partial<Record<string, Layout>>) => {
-    if (!useUi.getState().editing) return
+    // In the middle of a drag this is only a preview. It is kept once the card is let go.
+    if (!useUi.getState().editing || held.current) return
     // Only the size on screen. The others may have been changed in another window, and this one has an old copy of them.
     if (all[bp]) setLayouts(page.id, { [bp]: all[bp].map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) })
   }, [page.id, bp, setLayouts])
+  /** The card in the hand, and how the page was when it was picked up. */
+  const held = useRef<{ id: string; start: LayoutItem[]; page: Page } | null>(null)
+  const last = useRef<{ key: string; out: Layout } | null>(null)
+  /** The grid asks this for every new position, so what shows while dragging is what you get when you let go. */
+  const compactor = useMemo<Compactor>(() => ({
+    type: 'vertical', allowOverlap: false,
+    compact: (all, cols) => {
+      const h = held.current
+      const me = h && all.find((c) => c.i === h.id)
+      if (!h || !me) return verticalCompactor.compact(all, cols)
+      const key = [me.x, me.y, me.w, me.h].join()
+      if (last.current?.key !== key) {
+        const next = new Map(reflow(h.start, h.id, me, cols).map((c) => [c.i, c]))
+        last.current = { key, out: all.map((c) => { const n = next.get(c.i); return n ? { ...c, x: n.x, y: n.y, w: n.w, h: n.h } : c }) }
+      }
+      return last.current.out.map((c) => ({ ...c }))
+    },
+  }), [])
+  const pick = (l: Layout, it: LayoutItem | null) => { last.current = null; held.current = it && { id: it.i, start: l.map((c) => ({ ...c })), page: activePage(useLayout.getState()) } }
+  const letGo = (what: string) => (l: Layout) => {
+    const h = held.current
+    held.current = null
+    if (h) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), h.page)
+  }
   return (
     <div ref={wrap} className={cx('board', editing && 'editing')}>
       <div ref={containerRef}>
@@ -68,8 +95,8 @@ export function Dashboard() {
               {page.items.length ? (
                 <Responsive
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
-                  compactor={verticalCompactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
-                  onLayoutChange={save}>
+                  compactor={compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
+                  onDragStart={pick} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
                   {page.items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target')}><Card item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={page.items} /></div>)}
                 </Responsive>
               ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>This page has no widgets yet.</Empty></div>}
@@ -111,7 +138,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
       btn.removeEventListener('pointercancel', up)
       ghost.remove()
       setStackOn(null)
-      if (target) stack(item.id, target)
+      if (target) { const onto = target; change('Stack', () => stack(item.id, onto)) }
     }
     move(e.nativeEvent)
     btn.addEventListener('pointermove', move)
@@ -119,9 +146,9 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     btn.addEventListener('pointercancel', up)
   }
   const menu: (MenuItem | 'line')[] = [
-    ...others.filter((o) => o.id !== item.id).map((o) => ({ label: `Stack onto ${name(o)}`, icon: <Layers size={14} />, run: () => stack(item.id, o.id) })),
-    ...(many ? (['line', { label: `Take ${def.name} out of the stack`, run: () => unstack(item.id, w.id) }] as const) : []),
-    'line', { label: `Remove ${def.name}`, icon: <X size={14} />, danger: true, run: () => removeWidget(item.id, w.id) },
+    ...others.filter((o) => o.id !== item.id).map((o) => ({ label: `Stack onto ${name(o)}`, icon: <Layers size={14} />, run: () => change('Stack', () => stack(item.id, o.id)) })),
+    ...(many ? (['line', { label: `Take ${def.name} out of the stack`, run: () => change('Take out of the stack', () => unstack(item.id, w.id)) }] as const) : []),
+    'line', { label: `Remove ${def.name}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },
   ]
   return (
     <section className={cx('card', def.bare && 'bare', `w-${w.type}`)} aria-label={def.name}>
@@ -142,7 +169,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
           const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
           if (!d) return
           e.preventDefault()
-          nudge(item.id, bp, e.shiftKey ? { w: d[0], h: d[1] } : { x: d[0], y: d[1] })
+          change(e.shiftKey ? 'Resize' : 'Move', () => nudge(item.id, bp, e.shiftKey ? { w: d[0], h: d[1] } : { x: d[0], y: d[1] }))
         }}><GripVertical size={15} /><Icon name={def.icon} size={14} /> {def.name}</button>
         <span className="grow" />
         <button type="button" className="icon-btn stack-handle" aria-label={`Drag onto another widget to stack ${def.name}`} title="Drag onto another widget to stack them" onPointerDown={startStack}><Layers size={15} /></button>

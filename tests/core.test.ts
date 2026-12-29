@@ -188,7 +188,7 @@ describe('keys inside buttons', () => {
 describe('quick capture', () => {
   const now = new Date(2026, 11, 29, 10, 0) // a Tuesday
   it('reads times', () => {
-    expect(parseWhen('call mum in 20m', now)).toEqual({ at: now.getTime() + 20 * 60e3, rest: 'call mum' })
+    expect(parseWhen('call mum in 20m', now)).toEqual({ at: now.getTime() + 20 * 60e3, rest: 'call mum', timed: true })
     expect(new Date(parseWhen('gym tomorrow 7am', now)!.at)).toEqual(new Date(2026, 11, 30, 7))
     expect(new Date(parseWhen('essay friday at 17:30', now)!.at)).toEqual(new Date(2027, 0, 1, 17, 30))
     expect(new Date(parseWhen('exam jan 14', now)!.at)).toEqual(new Date(2027, 0, 14, 9))

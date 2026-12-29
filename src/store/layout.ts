@@ -1,4 +1,5 @@
 import type { LayoutItem } from 'react-grid-layout'
+import { firstFit, reflow, rise, step, tidy } from '../core/grid'
 import { saved, uid } from './persist'
 
 export type Bp = 'lg' | 'md' | 'sm' | 'xs'
@@ -94,6 +95,10 @@ interface LayoutState {
   unstack: (item: string, widget: string, id?: string) => void
   flip: (item: string, to: number) => void
   nudge: (item: string, bp: Bp, d: { x?: number; y?: number; w?: number; h?: number }) => void
+  /** Closes the gaps on this page at the size on screen. */
+  tidy: (bp: Bp) => void
+  /** Puts a page back as it was. */
+  putPage: (p: Page) => void
 }
 
 export const activeProfile = (s: Pick<LayoutState, 'profiles' | 'active'>) => s.profiles.find((p) => p.id === s.active) ?? s.profiles[0]!
@@ -109,14 +114,14 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     const out: Layouts = {}
     for (const bp of Object.keys(COLS) as Bp[]) {
       const l = p.layouts[bp] ?? []
-      const bottom = l.reduce((m, c) => Math.max(m, c.y + c.h), 0)
-      out[bp] = [...l, { i, x: 0, y: bottom, w: bp === 'xs' ? 4 : Math.min(COLS[bp], Math.max(size.w, bp === 'lg' ? 2 : 3)), h: size.h }]
+      const w = bp === 'xs' ? 4 : Math.min(COLS[bp], Math.max(size.w, bp === 'lg' ? 2 : 3))
+      out[bp] = [...l, { i, w, h: size.h, ...firstFit(l, w, size.h, COLS[bp]) }]
     }
     return out
   }
   const drop = (p: Page, id: string): Page => ({
     ...p, items: p.items.filter((x) => x.id !== id),
-    layouts: Object.fromEntries(Object.entries(p.layouts).map(([k, l]) => [k, l!.filter((c) => c.i !== id)])),
+    layouts: Object.fromEntries(Object.entries(p.layouts).map(([k, l]) => [k, rise(l!.filter((c) => c.i !== id))])),
   })
   const first = defaultProfiles()
   return {
@@ -193,20 +198,17 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       }
     }),
     flip: (item, to) => editPage((p) => ({ ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: (to + x.widgets.length) % x.widgets.length } : x)) })),
-    nudge: (item, bp, d) => editPage((p) => ({
-      ...p,
-      layouts: {
-        ...p.layouts,
-        [bp]: (p.layouts[bp] ?? []).map((c) => {
-          if (c.i !== item) return c
-          const w = Math.min(COLS[bp], Math.max(2, c.w + (d.w ?? 0)))
-          // A step down has to clear the neighbour below, or the grid pulls it straight back up.
-          const below = (p.layouts[bp] ?? []).filter((o) => o.i !== item && o.x < c.x + c.w && o.x + o.w > c.x && o.y >= c.y + c.h).sort((a, b) => a.y - b.y)[0]
-          const y = d.y && d.y > 0 ? (below ? below.y + below.h : c.y) : d.y ? Math.max(0, c.y + d.y * Math.max(1, c.h)) : c.y
-          return { ...c, w, h: Math.max(2, c.h + (d.h ?? 0)), x: Math.min(COLS[bp] - w, Math.max(0, c.x + (d.x ?? 0))), y }
-        }),
-      },
-    })),
+    nudge: (item, bp, d) => editPage((p) => {
+      const all = p.layouts[bp] ?? []
+      const me = all.find((c) => c.i === item)
+      if (!me) return p
+      const next = d.w || d.h
+        ? reflow(all, item, { x: me.x, y: me.y, w: Math.min(COLS[bp] - me.x, Math.max(2, me.w + (d.w ?? 0))), h: Math.max(2, me.h + (d.h ?? 0)) }, COLS[bp])
+        : step(all, item, d.x ?? 0, d.y ?? 0, COLS[bp])
+      return { ...p, layouts: { ...p.layouts, [bp]: next } }
+    }),
+    tidy: (bp) => editPage((p) => ({ ...p, layouts: { ...p.layouts, [bp]: tidy(p.layouts[bp] ?? [], COLS[bp]) } })),
+    putPage: (old) => editPage(() => old, old.id),
   }
 })
 

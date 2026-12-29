@@ -5,6 +5,7 @@ import { useLayout, WIDGET_TYPES } from '../store/layout'
 import { settled } from '../store/persist'
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
+import { change } from '../store/undo'
 import { onlyDesktop, WIDGETS } from '../widgets'
 import { setDemo } from '../platform/storage'
 import { Icon } from './Icon'
@@ -19,7 +20,7 @@ export function WidgetSheet() {
       <ul className="picker">{WIDGET_TYPES.map((t) => {
         const w = WIDGETS[t]
         const off = onlyDesktop(t)
-        return <li key={t}><button type="button" onClick={() => { const id = add(t, w.size); toast(`${w.name} added at the bottom`, 'good'); setTimeout(() => document.querySelector(`[data-item="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80) }}><span className="glyph"><Icon name={w.icon} size={20} /></span><span><b>{w.name} {off && <DesktopBadge />}</b><small>{w.about}</small></span><Plus size={16} /></button></li>
+        return <li key={t}><button type="button" onClick={() => { let id = ''; change(`Add ${w.name}`, () => { id = add(t, w.size) }); toast(`${w.name} added`, 'good'); setTimeout(() => document.querySelector(`[data-item="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80) }}><span className="glyph"><Icon name={w.icon} size={20} /></span><span><b>{w.name} {off && <DesktopBadge />}</b><small>{w.about}</small></span><Plus size={16} /></button></li>
       })}</ul>
     </Dialog>
   )

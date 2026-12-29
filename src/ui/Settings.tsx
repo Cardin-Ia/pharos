@@ -2,7 +2,9 @@ import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
 import { SOUNDS, playSound } from '../core/sound'
+import { quietNow } from '../core/notify'
 import { findPlaces, type PlaceHit } from '../core/weather'
+import { dueText } from '../core/when'
 import { refresh, reload } from '../engine/feeds'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
@@ -67,15 +69,16 @@ function Alerts() {
   const waiting = reminders.filter((r) => !r.firedAt)
   return (
     <>
-      <Row title="Do not disturb" hint="Signals still land in the list, just without movement or sound."><Switch label="Do not disturb" on={s.dnd} set={(dnd) => s.set({ dnd, dndUntil: undefined })} /></Row>
-      <Row title="Quiet hours" hint="The same, on a schedule."><span className="btn-line"><input type="time" aria-label="Quiet hours start" value={mins(s.quiet.from)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, from: fromTime(e.target.value) } })} /><span>to</span><input type="time" aria-label="Quiet hours end" value={mins(s.quiet.to)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, to: fromTime(e.target.value) } })} /><Switch label="Quiet hours" on={s.quiet.enabled} set={(enabled) => s.set({ quiet: { ...s.quiet, enabled } })} /></span></Row>
+      <Row title="Do not disturb" hint="Signals still land in the list, just without movement or sound. Your own reminders and timers always ring."><Switch label="Do not disturb" on={s.dnd} set={(dnd) => s.set({ dnd, dndUntil: undefined })} /></Row>
+      <Row title="Quiet hours" hint="The same, on a schedule. When they end you get one summary of what was held."><span className="btn-line"><input type="time" aria-label="Quiet hours start" value={mins(s.quiet.from)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, from: fromTime(e.target.value) } })} /><span>to</span><input type="time" aria-label="Quiet hours end" value={mins(s.quiet.to)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, to: fromTime(e.target.value) } })} /><Switch label="Quiet hours" on={s.quiet.enabled} set={(enabled) => s.set({ quiet: { ...s.quiet, enabled } })} /></span></Row>
       <Row title="Let urgent signals through" hint="Even during quiet hours and do not disturb."><Switch label="Let urgent signals through" on={s.urgentBreaksThrough} set={(urgentBreaksThrough) => s.set({ urgentBreaksThrough })} /></Row>
       <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
+      <Row title="Sound for reminders and timers" hint="Rings even when other sounds are off. A browser only allows sound after you have clicked on the page once."><Switch label="Sound for reminders and timers" on={s.ring} set={(ring) => { s.set({ ring }); if (ring) playSound('bell', s.sound.volume) }} /></Row>
       <Row title="Hear them" wide><span className="chips">{Object.entries(SOUNDS).map(([k, v]) => <Button small key={k} onClick={() => playSound(k, s.sound.volume)}>{v.name}</Button>)}</span></Row>
       <Row title="Warn me before events" hint="Minutes ahead of each calendar event."><Slider label="Minutes before events" min={0} max={60} step={5} value={s.eventLead} show={(v) => `${v} min`} set={(eventLead) => s.set({ eventLead })} /></Row>
       <Row title="First light" hint="One quiet summary of your day each morning."><Switch label="First light" on={s.brief} set={(brief) => s.set({ brief })} /></Row>
       <Row title="Try it" wide><span className="chips">{(['low', 'normal', 'high', 'urgent'] as const).map((p) => <Button small key={p} onClick={() => { ui({ sheet: 'none' }); testSignal(p) }}>{p[0]!.toUpperCase() + p.slice(1)}</Button>)}</span></Row>
-      <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{new Date(r.at).toLocaleString()}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>
+      <Row title="Reminders waiting" hint={waiting.length ? undefined : 'None. Press Ctrl K and type "remind me to stretch in 20m".'} wide>{waiting.length > 0 && <ul className="plain">{waiting.map((r) => <li key={r.id}><span><b>{r.title}</b><small>{dueText(r.at, Date.now(), { h24: s.clock24 })}{quietNow(s, new Date(r.at)) && '. During quiet hours, and it will still ring'}</small></span><Button small onClick={() => removeReminder(r.id)}>Cancel</Button></li>)}</ul>}</Row>
     </>
   )
 }
@@ -107,8 +110,7 @@ function Connections() {
   const s = useSettings()
   const { icsFile } = useBulk()
   const setFile = (f: { name: string; text: string } | null) => { useBulk.setState({ icsFile: f }); void reload('calendar') }
-  if (isDemo) return <p className="fine">Demo mode uses made-up data. Leave demo mode under Your data to connect real accounts.</p>
-  return (
+  const page = (
     <>
       <p className="fine">{caps.secureSecrets ? "Links, tokens and keys are encrypted with your computer's own key store. Once saved, even this page cannot read them back." : 'In the browser, tokens last until you close this tab unless you choose to remember them.'}</p>
       <Secret name="ical" feed="calendar" title="Calendar link" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" hint="Google Calendar: Settings, pick your calendar, Integrate calendar, copy the secret address in iCal format. Outlook and Apple have a similar link.">
@@ -123,6 +125,13 @@ function Connections() {
         {caps.usageApi && <input value={s.xaiTeam} placeholder="Team ID" aria-label="xAI team ID" maxLength={80} spellCheck={false} onChange={(e) => s.set({ xaiTeam: e.target.value.trim() })} onBlur={() => void reload('officialGrok')} />}
       </Secret>
       <p className="fine">Google has no such key for Gemini. What Gemini CLI logs on this computer is counted all the same.</p>
+    </>
+  )
+  if (!isDemo) return page
+  return (
+    <>
+      <div className="demo-note"><p><b>This is the real page, switched off.</b> The demo runs on made-up data, so nothing here can be filled in. Leave it to connect your own.</p><Button small tone="main" onClick={() => setDemo(false, 'connections')}>Leave the demo and connect</Button></div>
+      <fieldset className="demo-off" disabled>{page}</fieldset>
     </>
   )
 }

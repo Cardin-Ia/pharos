@@ -31,10 +31,14 @@ export interface Settings {
   mailQuery: string
   buddy: { on: boolean; id: BuddyId; size: number; x: number }
   sound: { on: boolean; volume: number }
+  /** Reminders and timers make a sound even when other sounds are off. */
+  ring: boolean
   dnd: boolean
   dndUntil?: number
   quiet: QuietHours
   urgentBreaksThrough: boolean
+  /** Quiet hours ended early by hand, until this moment. */
+  quietSkip?: number
   eventLead: number
   brief: boolean
   budget: { on: boolean; amount: number; period: 'week' | 'month' }
@@ -54,7 +58,7 @@ export const defaults: Settings = {
   performance: 'auto', motion: 'system', depth: '3d', tilt: true, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
   buddy: { on: true, id: 'wick', size: 1, x: 0.86 },
-  sound: { on: false, volume: 0.5 },
+  sound: { on: false, volume: 0.5 }, ring: true,
   dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, eventLead: 10, brief: true,
   budget: { on: false, amount: 100, period: 'month' }, prices: [], codexFast: false, focus: { work: 25, short: 5, long: 15 },
   paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',

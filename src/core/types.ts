@@ -20,6 +20,10 @@ export interface Notif {
   dedupeKey?: string
   /** Set when quiet hours or do not disturb held back the animation. */
   held?: 'dnd' | 'quiet'
+  /** Something the person set or asked for themselves, like a reminder or a timer. Never held back. */
+  own?: boolean
+  /** The summary after a quiet stretch has counted this one. */
+  told?: boolean
 }
 
 export type NewNotif = Omit<Notif, 'id' | 'ts' | 'read'> & { ts?: number }
@@ -93,6 +97,8 @@ export interface Task {
   createdAt: number
   doneAt?: number
   due?: number
+  /** The date was given without a time. */
+  dueDay?: boolean
 }
 
 export interface Deadline {

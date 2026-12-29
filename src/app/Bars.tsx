@@ -1,16 +1,19 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, Plus, Redo2, Settings, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import { setMode } from '../engine/run'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
-import { activePage, activeProfile, useLayout } from '../store/layout'
+import { getBreakpointFromWidth } from 'react-grid-layout'
+import { activePage, activeProfile, BREAKPOINTS, useLayout, type Bp } from '../store/layout'
+import { change, redo, undo, useUndo } from '../store/undo'
 import { useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
 import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
 import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
 import { Mark } from '../ui/Mark'
+import { QuietBadge } from '../ui/Quiet'
 import { MODES } from '../ui/modes-list'
 
 const isMac = platform.os === 'darwin' || /Mac|iPhone|iPad/.test(navigator.platform)
@@ -74,6 +77,7 @@ export function TopBar() {
     <header className="top">
       <div className="top-left"><span className="brand"><Mark size={28} /><b>Pharos</b></span><ProfileMenu /></div>
       <Pages />
+      <QuietBadge />
       <div className="top-do">
         <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
         <IconButton label={editing ? 'Done editing' : 'Edit layout'} aria-pressed={editing} className="wide-only" onClick={() => ui({ editing: !editing })}>{editing ? <Check size={18} /> : <Pencil size={17} />}</IconButton>
@@ -99,7 +103,11 @@ export function PhoneBar() {
   )
 }
 
+/** The grid's size on screen, for changes that only touch what is in sight. */
+const shownSize = () => getBreakpointFromWidth(BREAKPOINTS, document.querySelector('.board')?.clientWidth ?? innerWidth) as Bp
+
 export function EditBar() {
+  const { past, next } = useUndo()
   const s = useLayout()
   const p = activeProfile(s)
   const page = activePage(s)
@@ -114,6 +122,9 @@ export function EditBar() {
         'line',
         { label: 'Delete page', icon: <Trash2 size={14} />, danger: true, disabled: p.pages.length < 2, run: async () => { if (!page.items.length || await confirmBox({ title: `Delete the page ${page.name}?`, body: 'The widgets on it go. What is in them stays.', yes: 'Delete', danger: true })) s.removePage(page.id) } },
       ]} />
+      <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
+      <IconButton label={next.length ? `Redo: ${next.at(-1)!.what}` : 'Nothing to redo'} disabled={!next.length} onClick={redo}><Redo2 size={17} /></IconButton>
+      <Button onClick={() => change('Tidy up', () => s.tidy(shownSize()))} title="Close the gaps between widgets"><Wand size={15} /> <span className="wide-text">Tidy up</span></Button>
       <Button onClick={() => ui({ editing: false })}><Check size={16} /> Done</Button>
     </motion.div>
   )
