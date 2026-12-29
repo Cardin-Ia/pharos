@@ -80,8 +80,8 @@ export function createErrands(send: (x: { n: number; until: number; verb: Verb }
       const n = ++last
       const stop = setTimeout(() => { waiting.delete(n); yes('It did not arrive. Pharos on your computer is still starting, or busy. Try again.') }, patience)
       waiting.set(n, (error) => { clearTimeout(stop); waiting.delete(n); yes(error) })
-      // After that moment the window leaves it alone, so what was reported as lost does not turn up later.
-      send({ n, until: Date.now() + patience, verb })
+      // After that moment the window leaves it alone, so what was reported as lost does not turn up later. It gets a little less time than is waited here, to save it.
+      send({ n, until: Date.now() + patience * 0.9, verb })
     }),
     done(n: unknown, error: unknown) { waiting.get(n as number)?.(typeof error === 'string' ? error.slice(0, 200) : null) },
   }
