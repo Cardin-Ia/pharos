@@ -9,6 +9,17 @@ const at = (h: number, m = 0) => new Date(2026, 11, 29, h, m)
 const rules = { dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true }
 
 describe('what quiet hours hold', () => {
+  it('ends in the second 1:30 when the clock has already gone back', () => {
+    vi.stubEnv('TZ', 'America/New_York')
+    try {
+      const r = { ...rules, quiet: { enabled: true, from: 1320, to: 90 } }
+      for (const offset of ['-04:00', '-05:00']) {
+        const until = quietNow(r, new Date(`2026-11-01T01:15:00${offset}`))?.until
+        expect(until).toBe(Date.parse(`2026-11-01T01:30:00${offset}`))
+        expect(quietNow({ ...r, quietSkip: until }, new Date(2026, 10, 1, 23))?.by).toBe('quiet')
+      }
+    } finally { vi.unstubAllEnvs() }
+  })
   it('never holds what the person set themselves, whatever kind of quiet is on', () => {
     for (const priority of ['low', 'normal', 'high', 'urgent'] as const) {
       expect(heldBy({ priority, own: true }, { ...rules, urgentBreaksThrough: false }, at(3))).toBeUndefined()

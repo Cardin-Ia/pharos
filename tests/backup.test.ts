@@ -95,6 +95,46 @@ describe('making backups', () => {
 })
 
 describe('putting one back', () => {
+  it('backs up what another window saves while an import is making its copy', async () => {
+    const a = await openWindow()
+    const b = await openWindow()
+    a.data.getState().addTask('before')
+    await calm(a, b)
+    const put = IDBObjectStore.prototype.put
+    let copies = 0
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === 'docs' && !copies++) b.data.getState().addTask('meanwhile')
+      return put.apply(this, args)
+    })
+    const going = a.io.applyImport({ app: 'pharos', content: { tasks: [{ title: 'file' }] } })
+    a.data.getState().addTask('after')
+    await going
+    await calm(a, b)
+    expect(titles(a)).toEqual(['after', 'file'])
+    const before = (await a.backup.backups()).filter((x) => x.why === 'import')
+    expect(before).toHaveLength(1)
+    expect(copies).toBe(2)
+    await a.backup.restore(before[0]!.id)
+    expect(titles(a)).toEqual(['before', 'meanwhile'])
+  })
+  it('keeps the next undelivered repeat only for the same schedule', async () => {
+    const a = await openWindow()
+    const { checkReminders } = await import('../src/engine')
+    const at = noon + 65000
+    for (const title of ['Same', 'Changed', 'Moved']) {
+      a.data.getState().addReminder({ title, at, priority: 'normal', repeat: { every: 'day', n: 1 } })
+    }
+    const old = (await a.backup.backupNow('day'))!
+    vi.setSystemTime(at + DAY)
+    await checkReminders(Date.now())
+    const [, changed, moved] = a.data.getState().reminders
+    a.data.getState().editReminder(changed!.id, { repeat: { every: 'day', n: 2 } })
+    a.data.getState().editReminder(moved!.id, { at: at + 2 * DAY + 3600e3 })
+    await a.backup.restore(old.id)
+    expect(a.data.getState().reminders.map((r) => [r.title, r.at])).toEqual([['Changed', at], ['Moved', at], ['Same', at + 2 * DAY]])
+    await checkReminders(Date.now())
+    expect(a.notifs.getState().list.map((n) => n.title).sort()).toEqual(['Changed', 'Moved'])
+  })
   it('shows in every window, stays after a restart, and can be undone', async () => {
     const a = await openWindow()
     const b = await openWindow()

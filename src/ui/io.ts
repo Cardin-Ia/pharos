@@ -1,6 +1,7 @@
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
 import { deckForExport } from '../core/secrets'
 import { cleanKeys } from '../core/keys'
+import { archived } from '../core/numbers'
 import { cleanRepeat } from '../core/repeat'
 import { cleanRule } from '../core/rules'
 import { cleanPrice, priceKey, type Price } from '../core/tokens/pricing'
@@ -9,12 +10,12 @@ import { caps, platform } from '../platform'
 import { say } from '../platform/channel'
 import { PREFIX } from '../platform/storage'
 import { dropMedia } from '../backgrounds/media'
-import { backupNow } from '../store/backup'
+import { BackupFailed, importSaved } from '../store/backup'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
 import { useRules } from '../store/rules'
-import { clearSaved, transact, uid } from '../store/persist'
+import { clearSaved, patchSaved, uid } from '../store/persist'
 import { settings, useSettings, type Settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 import { cleanTheme, THEMES, type Theme } from '../theme/themes'
@@ -153,7 +154,8 @@ export function planImport(j: any): Plan {
       return out
     }
     const seen = new Set<string>()
-    const id = (v: unknown) => { const k = typeof v === 'string' && v && v.length <= 80 && !seen.has(v) ? v : uid(); seen.add(k); return k }
+    const validId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80
+    const id = (v: unknown) => { const k = validId(v) && !seen.has(v) ? v : uid(); seen.add(k); return k }
     const title = (v: unknown) => (typeof v === 'string' && v.trim() ? v.slice(0, 500) : null)
     const now = Date.now()
     const all = {
@@ -163,7 +165,7 @@ export function planImport(j: any): Plan {
       reminders: () => rows(j.content.reminders, (o): Reminder | null => (title(o.title) && isNum(o.at) ? { id: id(o.id), title: title(o.title)!, at: o.at, priority: one('low', 'normal', 'high', 'urgent')(o.priority) ? o.priority : 'normal', ...(isNum(o.firedAt) && { firedAt: o.firedAt }), ...(cleanRepeat(o.repeat) && { repeat: cleanRepeat(o.repeat) }),
         ...(o.before && one('task', 'deadline')(o.before.kind) && text(80)(o.before.id) && num(0, 366 * 86400e3)(o.before.ms) && { before: { kind: o.before.kind, id: o.before.id, ms: o.before.ms } }) } : null)).sort((a, b) => a.at - b.at),
       focusLog: () => rows(j.content.focusLog, (o): FocusEntry | null => (isNum(o.at) && num(0, 1440)(o.minutes) ? { at: o.at, minutes: o.minutes, ...(title(o.label) && { label: o.label.slice(0, 80) as string }) } : null)),
-      doneLog: () => rows(j.content.doneLog, (o): DoneEntry | null => (title(o.title) && isNum(o.at) && one('task', 'deadline')(o.kind) ? { id: id(o.id), kind: o.kind, title: title(o.title)!, at: o.at, ...(isNum(o.due) && { due: o.due }) } : null)),
+      doneLog: () => rows(j.content.doneLog, (o): DoneEntry | null => (title(o.title) && isNum(o.at) && one('task', 'deadline')(o.kind) ? { id: validId(o.id) ? o.id : uid(), kind: o.kind, title: title(o.title)!, at: o.at, ...(isNum(o.due) && { due: o.due }) } : null)),
     }
     // Only lists that are in the file take the place of yours, and only when they hold something.
     const got = (Object.keys(all) as (keyof typeof all)[]).filter((k) => list(j.content[k]).length).map((k) => [k, all[k]()] as const).filter(([, rs]) => rs.length)
@@ -174,7 +176,15 @@ export function planImport(j: any): Plan {
     }
     lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
-  const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => { const r = cleanRule(o); return r ? [{ ...r, id: uid() }] : [] })
+  const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => {
+    const r = cleanRule(o)
+    if (!r) return []
+    for (const e of r.then) {
+      if (e.type === 'button') e.id = got?.buttons.get(e.id) ?? e.id
+      if (e.type === 'notify' && e.button) e.button = got?.buttons.get(e.button) ?? e.button
+    }
+    return [{ ...r, id: uid() }]
+  })
   lose(list(j.rules).length - rules.length, 'rule')
   // The same file twice, or a copy of what is here, adds nothing.
   const same = (r: Rule) => { const c = cleanRule(r) ?? r; return JSON.stringify([c.name, c.when, c.then]) }
@@ -186,24 +196,27 @@ export function planImport(j: any): Plan {
   return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules: news, has, replaces, left }
 }
 
-/** Puts a checked file in place, in one transaction: all of it lands, or none of it does. */
-export async function commitImport(p: Plan): Promise<void> {
+// Only the lists in the file change. A live task or deadline takes its old place back from the log.
+export async function commitImport(p: Plan, withBackup = true): Promise<void> {
+  const content = p.content
   try {
-    await transact([useSettings, useLayout, useData, useDeck, useRules], (...[s, , , , r]): [[Partial<Settings>, Plan['layouts'], Plan['content'], { pages: string[]; boards: Deck['boards']; trusted: Record<string, string> } | null, { rules: Rule[] } | null], null] => [[
-      // Your own themes and prices are added to as they are now, not as they were when the file was opened.
-      {
+    await importSaved((now) => ({
+      ...patchSaved(now, useSettings, (s) => ({
         ...p.settings,
         ...(p.themes.length && { customThemes: [...s.customThemes.filter((x) => !p.themes.some((t) => t.id === x.id)), ...p.themes] }),
         ...(p.prices.length && { prices: [...s.prices.filter((x) => !p.prices.some((t) => priceKey(t) === priceKey(x))), ...p.prices] }),
-      },
-      p.layouts,
-      p.content,
-      // Approvals go with the old buttons. Nothing from a file runs until it has been read here.
-      p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} },
-      // Added to the person's own, and off, so nothing from a file acts before it was looked at.
-      p.rules.length ? { rules: [...r.rules, ...p.rules] } : null,
-    ], null])
+      })),
+      ...patchSaved(now, useLayout, p.layouts),
+      ...patchSaved(now, useData, content && ((d) => {
+        if (!content.tasks && !content.deadlines && !content.doneLog) return content
+        return { ...content, doneLog: archived({ ...d, ...content }) }
+      })),
+      // Approvals go with the old buttons. Rules from a file stay switched off.
+      ...patchSaved(now, useDeck, p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} }),
+      ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
+    }), withBackup)
   } catch (e) {
+    if (e instanceof BackupFailed) throw e
     throw new Error((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is not enough room here for that file. Nothing was changed.' : 'That could not be saved. Nothing was changed.')
   }
 }
@@ -224,9 +237,11 @@ export async function importFile() {
       code: plan.left.length ? `Not coming along, because they could not be used here:\n${plan.left.join('\n')}` : undefined,
     })
     if (!ok) return
-    const kept = await backupNow('import').then(() => true, () => false)
-    if (!kept && plan.replaces.length && !(await confirmBox({ title: 'Go on without a backup?', body: `No backup could be made here, so your ${listed(plan.replaces)} would be gone for good. Export a copy first if you want to keep those.`, yes: 'Bring it in anyway', danger: true }))) return
-    await commitImport(plan)
+    try { await commitImport(plan) } catch (e) {
+      if (!(e instanceof BackupFailed)) throw e
+      if (plan.replaces.length && !(await confirmBox({ title: 'Go on without a backup?', body: `No backup could be made here, so your ${listed(plan.replaces)} would be gone for good. Export a copy first if you want to keep those.`, yes: 'Bring it in anyway', danger: true }))) return
+      await commitImport(plan, false)
+    }
     toast(`Brought in ${listed(plan.has)}.`, 'good')
     if (plan.deck && allActions(useDeck.getState()).some((a) => !isTrusted(a) && (caps.commands || !needsDesktop(a)))) ui({ sheet: 'review' })
   } catch (e) {
