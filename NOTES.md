@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T19:10:02Z
+Heartbeat: 2026-12-29T19:21:55Z
 Status: IN PROGRESS
 
 ## Exact next step
-Mini player on phase-4-modes (uncommitted): finish e2e part mini, look at shots, commit; then merge phase 4 to main
+Merge phase 4 (branch phase-4-modes) to main, then merge phase-5-phone into it. Helpers: phase-6-world, phase-6-tools
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -32,6 +32,7 @@ Mini player on phase-4-modes (uncommitted): finish e2e part mini, look at shots,
 - Astra's calendars reviewed: 2 faults found and fixed; Astra out until 22:58 UTC
 - Phase 3 calendars merged and pushed (5a941b5 + 1), offline list fixed; phase 6 world helper started in pharos-b
 - Phase 4 reviewed
+- Mini player done; phase 5 finished and reviewed
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
