@@ -73,12 +73,12 @@ function AddLogs({ link }: { link?: boolean }) {
 
 /** A folder the browser may look in again, so new use shows up by itself. */
 function Folders() {
-  const { names, asks, busy } = useFolders()
+  const { names, asks, busy, trouble } = useFolders()
   if (!canFollow) return null
   if (busy) return <span className="quiet" role="status">{busy}</span>
   if (!names.length) return <Button small onClick={() => void addFolder()}><FolderSync size={14} /> Follow a log folder</Button>
   return (
-    <span className="follow">Following {names.map((n, i) => <span key={i}>{i > 0 && ', '}<code>{n}</code></span>)}.{' '}
+    <span className="follow">{trouble && <b role="status">{trouble} </b>}Following {names.map((n, i) => <span key={i}>{i > 0 && ', '}<code>{n}</code></span>)}.{' '}
       {asks ? <><b>Your browser wants a yes again.</b> <button type="button" className="link" onClick={() => void readFolders(true)}>Allow and read</button></> : <button type="button" className="link" onClick={() => void readFolders(true)}>Read again</button>}{' '}
       <button type="button" className="link" onClick={() => void addFolder()}>Add a folder</button> <button type="button" className="link" onClick={() => void forgetFolders()}>Stop following</button></span>
   )
