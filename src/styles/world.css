@@ -32,8 +32,6 @@ button.brand { position: relative; min-height: 44px; }
 @keyframes come-up { from { opacity: 0; } }
 /* The pixel look moves in steps, here as well. */
 [data-depth='2d']::view-transition-new(root) { animation-timing-function: steps(9); }
-/* What is under the sweep can be used while it is still going round. */
-::view-transition { pointer-events: none; }
 [data-calm='true'] .stage > *, [data-calm='true'] .backdrop > .scene { animation: none; }
 
 .world-set { display: grid; margin-top: 18px; }
