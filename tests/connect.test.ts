@@ -7,8 +7,8 @@ import { keyName, packKey, ready, refuse, send, waitOf } from '../src/connect/ga
 import { Trouble, type Answer } from '../src/connect/types'
 import { readFeed } from '../src/connect/xml'
 import { valuesOf } from '../src/core/options'
-import { connect, dated, disconnect, facts, gather, keepKeys, loadLink, tryLink } from '../src/engine/links'
-import { broughtBy, cleanLinks, useLinks } from '../src/store/links'
+import { connect, dated, disconnect, dueElsewhere, facts, gather, keepKeys, loadLink, tryLink } from '../src/engine/links'
+import { broughtBy, cleanLinks, useBrought, useLinks } from '../src/store/links'
 import { buildExport, commitImport, planImport } from '../src/ui/io'
 
 const kept = (keys: Record<string, [string, string[]]>) => (name: string) => { const k = Object.entries(keys).find(([n]) => keyName('l', n) === name)?.[1]; return k ? packKey(...k) : null }
@@ -100,6 +100,13 @@ describe('every source', () => {
     if (s.keys) expect(s.hosts, 'a key needs hosts').toBeTypeOf('function')
     for (const list of [s.news?.(d, set), s.dates?.(d, set), s.events?.(d, set), s.facts?.(d, set, now)]) { const ids = (list ?? []).map((x: any) => x.id ?? x.uid); expect(new Set(ids).size, 'ids differ').toBe(ids.length) }
     for (const x of s.dates?.(d, set) ?? []) expect(Number.isFinite(x.at)).toBe(true)
+  })
+  it('tells the rest of the app what is due, once for each step', async () => {
+    const { checkDue } = await import('../src/engine'); const { useNotifs } = await import('../src/store/notifs')
+    const now = Date.now(); useLinks.setState({ links: [{ ...link({ host: 'c.edu' }, 'c1'), source: 'canvas' }] })
+    useBrought.setState({ c1: { ...broughtBy('c1'), okAt: now, data: { courses: [], notices: [], assignments: [{ id: '1', title: 'Lab', course: 'CS', at: now + 1800e3, done: false, url: 'https://c.edu/1' }, { id: '2', title: 'Old', course: 'CS', at: now + 1800e3, done: true }] } } })
+    expect(dueElsewhere()).toMatchObject([{ title: 'Lab', from: 'Canvas' }]); checkDue(now); checkDue(now); await new Promise((r) => setTimeout(r, 50))
+    expect(useNotifs.getState().list.filter((n) => n.source === 'Canvas')).toMatchObject([{ title: expect.stringMatching(/^Lab /), url: 'https://c.edu/1', priority: 'high' }])
   })
   it('that breaks does not take the others with it', () => {
     useLinks.setState({ links: [link()] }); expect(gather('news')).toEqual([]); expect(facts()).toEqual([]); expect(dated()).toEqual([])

@@ -4,14 +4,15 @@ import { doneDeadlines, doneTasks, focusDays, hoursText, onTimeRate, plusDays, s
 import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { totals } from '../core/tokens/report'
 import { useFeed } from '../engine/feeds'
+import { counted } from '../engine/links'
 import { caps } from '../platform'
 import { isDemo } from '../platform/storage'
 import { useBulk, useData } from '../store/data'
+import { useBrought } from '../store/links'
 import { useSettings } from '../store/settings'
 import { ui, useUi } from '../store/ui'
 import { chartKeys, compact, cx, Dialog, Empty, IconButton, money, Segmented, useNow } from './kit'
 
-type Metric = 'focus' | 'tasks' | 'github' | 'tokens'
 const date = (t: number, o: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString(undefined, o)
 
 /** What was used and spent on each day, from the logs this device has read. */
@@ -78,7 +79,7 @@ function Numbers() {
   const github = useFeed('github').data
   const tokens = useTokenDays()
   const now = useNow(60e3)
-  const [metric, setMetric] = useState<Metric>('focus')
+  const [metric, setMetric] = useState('focus')
   const [back, setBack] = useState(0)
   const focus = useMemo(() => focusDays(data), [data])
   const tasks = useMemo(() => taskDays(data), [data])
@@ -92,11 +93,15 @@ function Numbers() {
   const than = soFar < 7 ? 'last week by this day' : 'the week before'
   const run = streaks(focus, now)
   const rate = onTimeRate(data)
-  const days = { focus, tasks, github: git, tokens: tokens?.cost ?? null }[metric]
-  const unit = { focus: hoursText, tasks: (n: number) => `${n} task${n === 1 ? '' : 's'}`, github: (n: number) => `${n} event${n === 1 ? '' : 's'}`, tokens: (n: number) => money(n) }[metric]
+  const brought = useBrought()
+  // What connections count for each day, like songs or commits. Each has its own unit.
+  const others = useMemo(() => counted().map((c) => ({ ...c, id: `${c.from}:${c.name}` })), [brought])
+  const other = others.find((c) => c.id === metric)
+  const days = other?.days ?? ({ focus, tasks, github: git, tokens: tokens?.cost ?? null } as Record<string, Days | null>)[metric] ?? null
+  const unit = other?.unit ?? ({ focus: hoursText, tasks: (n: number) => `${n} task${n === 1 ? '' : 's'}`, github: (n: number) => `${n} event${n === 1 ? '' : 's'}`, tokens: (n: number) => money(n) } as Record<string, (n: number) => string>)[metric] ?? String
   const all = [...focus.values()].reduce((a, b) => a + b, 0)
   const first = Math.min(...data.focusLog.map((f) => f.at), ...doneTasks(data).map((t) => t.at), ...doneDeadlines(data).map((t) => t.at))
-  const nothing = !Number.isFinite(first) && !git && !tokens
+  const nothing = !Number.isFinite(first) && !git && !tokens && !others.length
   // Days before the first one that was recorded have no number, rather than a zero.
   const start = (d: Days) => new Date(`${[...d.keys()].sort()[0]}T00:00`).getTime()
   const part = (d: Days, a: { from: number; to: number }, whole: boolean) => (d.size && (whole ? a.from >= start(d) : a.to > start(d)) ? sumDays(d, a.from, a.to) : null)
@@ -111,7 +116,7 @@ function Numbers() {
             <div><dt>Deadlines in time</dt><dd>{rate.done ? `${rate.inTime} of ${rate.done}` : 'No data'}</dd><small>{rate.unmarked ? `${rate.unmarked} passed without a mark` : rate.done ? 'of those you marked as handed in' : 'Mark one as handed in to start'}</small></div>
           </dl>
           <section aria-label="Your year">
-            <div className="chart-head"><h3>Your year</h3><Segmented label="What to show" value={metric} set={setMetric} options={[{ id: 'focus', name: 'Focus' }, { id: 'tasks', name: 'Tasks' }, { id: 'github', name: 'GitHub' }, { id: 'tokens', name: 'Tokens' }]} /></div>
+            <div className="chart-head"><h3>Your year</h3><Segmented label="What to show" value={metric} set={setMetric} options={[{ id: 'focus', name: 'Focus' }, { id: 'tasks', name: 'Tasks' }, { id: 'github', name: 'GitHub' }, { id: 'tokens', name: 'Tokens' }, ...others.map((c) => ({ id: c.id, name: c.name }))]} /></div>
             {days ? <Year key={metric} days={days} now={day} unit={unit} also={metric === 'tokens' ? tokens!.count : undefined} /> : <p className="quiet no-days">{metric === 'github' ? 'No GitHub data. Add your username in Settings, under Connections.' : caps.logs ? 'No token logs were found on this computer yet.' : 'No token logs yet. Add log files in the token tracker, or use the desktop app, which reads them by itself.'}</p>}
             {metric === 'github' && git && <p className="fine">GitHub's public feed goes back 90 days at most, so older days are empty here.</p>}
           </section>
@@ -123,6 +128,7 @@ function Numbers() {
               <Pair than={than} name="Tasks finished" now={w.tasks} was={p.tasks} show={String} />
               <Pair than={than} name="Deadlines handed in" now={w.deadlines} was={p.deadlines} show={String} />
               {git && <Pair than={than} name="GitHub activity" now={part(git, w, true)} was={part(git, p, true)} show={compact} />}
+              {others.map((c) => <Pair key={c.id} than={than} name={c.name} now={part(c.days, w, false)} was={part(c.days, p, false)} show={c.unit} />)}
               {tokens && <Pair than={than} name="Tokens used" now={part(tokens.count, w, false)} was={part(tokens.count, p, false)} show={compact} />}
               {tokens && <Pair than={than} name="Token cost, estimated" now={part(tokens.cost, w, false)} was={part(tokens.cost, p, false)} show={money} />}
             </ul>

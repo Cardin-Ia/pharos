@@ -19,7 +19,7 @@ import { settings, useSettings } from '../store/settings'
 import { seedDemo } from './demo'
 import { deliver, listed } from './deliver'
 import { refresh } from './feeds'
-import { gather, loadAll, type Told } from './links'
+import { dueElsewhere, eventsElsewhere, gather, loadAll, type Told } from './links'
 import type { News } from '../connect/types'
 import { runAction } from './run'
 import { checkRules, watchRules } from './rules'
@@ -99,16 +99,18 @@ export async function checkReminders(now: number) {
   })
 }
 
-function checkDue(now: number) {
+export function checkDue(now: number) {
   const d = useData.getState()
   const steps = [[86400e3, 'normal'], [3600e3, 'high'], [0, 'urgent']] as const
-  for (const x of d.deadlines) {
-    if (x.doneAt) continue
+  const others = dueElsewhere()
+  for (const x of [...d.deadlines, ...others]) {
+    if ('doneAt' in x && x.doneAt) continue
+    const other = 'from' in x ? x : null
     const left = x.at - now
     // Only the closest step fires, and nothing that ended long ago.
     const hit = [...steps].reverse().find(([ms]) => left <= ms)
     if (hit && left > -3600e3) {
-      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}`, about: { kind: 'deadline', id: x.id } })
+      notify({ title: `${x.title} ${dueWords(x.at, now)}`, body: `${other?.of ? `${other.of}. ` : ''}Due ${new Date(x.at).toLocaleDateString(undefined, { weekday: 'long' })} at ${clock(x.at)}`, source: other?.from ?? 'Deadlines', kind: 'deadline', priority: hit[1], dedupeKey: `dl:${x.id}:${x.at}:${hit[0]}`, ...(other ? { url: other.url } : { about: { kind: 'deadline' as const, id: x.id } }) })
     }
   }
   for (const t of d.tasks) {
@@ -116,12 +118,13 @@ function checkDue(now: number) {
   }
 }
 
+const allEvents = () => [...(useLive.getState().calendar.data?.events ?? []), ...eventsElsewhere()].sort((a, b) => a.start - b.start)
 function checkEvents(now: number) {
   const lead = settings().eventLead * 60e3
-  for (const e of useLive.getState().calendar.data?.events ?? []) {
+  for (const e of allEvents()) {
     if (e.allDay || e.start - lead > now || e.start < now - 60e3) continue
     const mins = Math.round((e.start - now) / 60e3)
-    notify({ title: e.title, body: [mins > 0 ? `Starts in ${mins} min` : 'Starting now', e.location].filter(Boolean).join(' · '), source: 'Calendar', kind: 'event', priority: 'high', url: /^https?:/.test(e.url ?? '') ? e.url : undefined, dedupeKey: `ev:${e.uid}` })
+    notify({ title: e.title, body: [mins > 0 ? `Starts in ${mins} min` : 'Starting now', e.location].filter(Boolean).join(' · '), source: e.calendar && !useLive.getState().calendar.data?.events.includes(e) ? e.calendar : 'Calendar', kind: 'event', priority: 'high', url: /^https?:/.test(e.url ?? '') ? e.url : undefined, dedupeKey: `ev:${e.uid}` })
   }
 }
 
@@ -148,9 +151,9 @@ function checkBudget() {
 export function briefText(now = new Date()): string {
   const d = useData.getState()
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()
-  const ev = (useLive.getState().calendar.data?.events ?? []).filter((e) => e.start >= now.getTime() && e.start < end)
+  const ev = allEvents().filter((e) => e.start >= now.getTime() && e.start < end)
   const open = d.tasks.filter((t) => !t.done)
-  const next = d.deadlines.find((x) => !x.doneAt && x.at > now.getTime())
+  const next = [...d.deadlines.filter((x) => !x.doneAt), ...dueElsewhere()].filter((x) => x.at > now.getTime()).sort((a, b) => a.at - b.at)[0]
   const parts: string[] = []
   if (ev.length) parts.push(`${ev.length} event${ev.length > 1 ? 's' : ''}, first at ${clock(ev[0]!.start)}`)
   if (open.length) parts.push(`${open.length} open task${open.length > 1 ? 's' : ''}`)
@@ -227,7 +230,7 @@ function tellPhones() {
   const { timer, deadlines } = useData.getState()
   const now = Date.now()
   const c = findTheme(s.theme, s.customThemes).colors
-  const next = [...(useLive.getState().calendar.data?.events ?? []).filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...deadlines.filter((d) => !d.doneAt && d.at > now)].sort((a, b) => a.at - b.at)[0]
+  const next = [...allEvents().filter((e) => !e.allDay && e.start > now).map((e) => ({ title: e.title, at: e.start })), ...dueElsewhere().filter((d) => d.at > now), ...deadlines.filter((d) => !d.doneAt && d.at > now)].sort((a, b) => a.at - b.at)[0]
   platform.phone.publish({
     buttons: allActions(useDeck.getState()).filter((a) => a.phone && isTrusted(a)).map(({ id, label, icon, color }) => ({ id, label, icon, color, phone: true })),
     time24: s.clock24, theme: { bg: c.bg, surface: c.surface, ink: c.ink, accent: c.accent },

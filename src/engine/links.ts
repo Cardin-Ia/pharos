@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { SOURCES } from '../connect'
 import { keyName, refuse } from '../connect/gate'
 import { Trouble, type Answer, type Ask, type Count, type Dated, type Fact, type Io, type Link, type Source } from '../connect/types'
+import type { CalEvent } from '../core/types'
 import { platform } from '../platform'
 import { hear, say } from '../platform/channel'
 import { isDemo } from '../platform/storage'
@@ -133,5 +134,9 @@ export function gather<K extends 'news' | 'dates' | 'events' | 'facts' | 'counts
 export const facts = (now = Date.now()) => (gather('facts', now) as Told<Fact>[]).flatMap((t) => t.items.map((f) => ({ ...f, from: t.name, id: `${t.link.id}:${f.id}` }))).sort((a, b) => b.weight - a.weight)
 export const dated = () => (gather('dates') as Told<Dated>[]).flatMap((t) => t.items.map((d) => ({ ...d, from: t.name, id: `${t.link.id}:${d.id}` }))).sort((a, b) => a.at - b.at)
 export const counted = () => (gather('counts') as Told<Count>[]).flatMap((t) => t.items.map((c) => ({ ...c, from: t.name })))
+/** What is still due somewhere else, in the shape of a deadline, for everything that looks at both. */
+export const dueElsewhere = () => dated().filter((d) => !d.done).map((d) => ({ id: d.id, title: d.title, at: d.at, createdAt: 0, of: d.of, from: d.from, url: d.url }))
+/** Events that connections bring, next to the ones in the calendar. */
+export const eventsElsewhere = () => (gather('events') as Told<CalEvent>[]).flatMap((t) => t.items.map((e) => ({ ...e, uid: `${t.link.id}:${e.uid}`, calendar: e.calendar ?? t.name })))
 /** Loads what has something to tell even when no widget shows it. */
 export const loadAll = () => Promise.all(allLinks().filter((l) => { const s = SOURCES[l.source]; return l.on && s && (s.news || s.dates || s.events || s.facts) }).map((l) => loadLink(l.id)))
