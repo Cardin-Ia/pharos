@@ -1,10 +1,11 @@
 // Makes the 2D buddies: pixel sheets drawn from the 3D models in src/buddies. Run it again after changing a body.
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { createServer } from 'vite'
 
-const root = new URL('..', import.meta.url).pathname
+const root = fileURLToPath(new URL('..', import.meta.url))
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, server: { port: 5199, strictPort: true }, logLevel: 'error' })
 await server.listen()
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })

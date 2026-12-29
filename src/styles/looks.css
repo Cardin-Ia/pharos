@@ -107,3 +107,10 @@ html[data-look='lamp'] .key.folder::before { background: #1b3a3e; }
 html[data-look='lamp'][data-depth='2d'] .key:not(.new, .nope) { --lift: 0px; background: #12292c; box-shadow: none; }
 html[data-look='lamp'][data-depth='2d'] .key:not(.new, .nope) > .key-cap { background: none; box-shadow: none; }
 html[data-look='lamp'][data-depth='2d'] .key:not(.new, .nope) > .key-cap svg { filter: none; }
+
+/* 2D keeps each theme's colors and drops its rims, bevels and hollow keys. */
+html[data-depth='2d']:is([data-look='glass'], [data-look='puff'], [data-look='mist'], [data-look='lamp']) .card:not(.bare) { box-shadow: 0 0 0 1px var(--hair); }
+html[data-depth='2d'][data-look='puff'] .btn { box-shadow: none; }
+html[data-depth='2d'][data-look='puff'] .key:hover { transform: none; }
+html[data-depth='2d'][data-look='tube'] .key:not(.new) { background: color-mix(in oklab, var(--key) 13%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--key) 60%, transparent); }
+html[data-depth='2d'][data-look='mist'] .key:not(.new) { background: color-mix(in oklab, var(--key) 34%, var(--surface)); }

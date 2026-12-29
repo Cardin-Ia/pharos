@@ -27,11 +27,13 @@ export interface Brain {
   goal: number | null
   nextStroll: number
   carrying: Priority | null
+  /** The room's width when it last looked. */
+  room: number
   /** How hard it last hit the floor, from 1 down to 0. */
   thud: number
 }
 
-export const newBrain = (home: number, width: number): Brain => ({ mood: 'idle', age: 0, x: home * width, y: 0, vy: 0, face: home > 0.5 ? -1 : 1, home, goal: null, nextStroll: 14, carrying: null, thud: 0 })
+export const newBrain = (home: number, width: number): Brain => ({ mood: 'idle', age: 0, x: home * width, y: 0, vy: 0, face: home > 0.5 ? -1 : 1, home, goal: null, nextStroll: 14, carrying: null, room: width, thud: 0 })
 
 const go = (b: Brain, mood: Mood) => { if (b.mood !== mood) { b.mood = mood; b.age = 0 } }
 const settle = (b: Brain, room: Room) => { b.goal = null; b.nextStroll = 12 + room.rand() * 30; go(b, b.carrying === 'urgent' ? 'urgent' : b.carrying ? 'deliver' : room.rest ? 'sleep' : 'idle') }
@@ -56,7 +58,7 @@ export function celebrate(b: Brain) { if (b.mood !== 'dragged' && b.mood !== 'fa
 export function poke(b: Brain) { if (b.mood !== 'dragged' && b.mood !== 'fall') { go(b, 'poked'); b.age = 0 } }
 export function lift(b: Brain) { b.goal = null; go(b, 'dragged') }
 export function carry(b: Brain, x: number, y: number, room: Room) { b.face += (Math.sign(x - b.x || b.face) - b.face) * 0.3; b.x = clamp(x, 0, room.width); b.y = Math.max(0, y) }
-export function drop(b: Brain, room: Room) { b.home = room.width ? b.x / room.width : b.home; b.vy = 0; go(b, 'fall'); if (room.calm) { b.y = 0; settle(b, room) } }
+export function drop(b: Brain, room: Room) { b.x = clamp(b.x, 0, room.width); b.home = room.width ? b.x / room.width : b.home; b.vy = 0; go(b, 'fall'); if (room.calm) { b.y = 0; settle(b, room) } }
 /** A nudge with the arrow keys. */
 export function nudge(b: Brain, by: number, room: Room) { b.x = clamp(b.x + by, 0, room.width); b.home = room.width ? b.x / room.width : b.home; b.face = Math.sign(by) }
 
@@ -64,6 +66,16 @@ const clamp = (v: number, a: number, z: number) => Math.min(z, Math.max(a, v))
 
 export function step(b: Brain, dt: number, room: Room) {
   b.age += dt
+  // When the window changes size it keeps its place in it, instead of being swept into a corner for good.
+  if (room.width !== b.room) {
+    const by = b.room > 0 ? room.width / b.room : 0
+    if (by && b.mood !== 'dragged') { b.x *= by; if (b.goal !== null) b.goal *= by } else if (!by) b.x = b.home * room.width
+    b.room = room.width
+  }
+  if (room.calm) {
+    b.goal = null
+    if (b.mood === 'fall') { b.y = b.vy = 0; settle(b, room) }
+  }
   b.thud = Math.max(0, b.thud - dt * 3.2)
   if (b.mood === 'dragged') return
   if (b.mood === 'fall') {

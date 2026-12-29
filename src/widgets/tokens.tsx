@@ -173,6 +173,7 @@ function TokenLog() {
   const s = useSettings()
   const [range, setRange] = useState<Range>('month')
   const [who, setWho] = useState<'all' | Provider>('all')
+  const [every, setEvery] = useState(false)
   const [unit, setUnit] = useState<'day' | 'week' | 'month'>('day')
   const [tab, setTab] = useState<'use' | 'prices' | 'official'>('use')
   const view = useMemo(() => (buckets ?? []).filter((b) => who === 'all' || b.provider === who), [buckets, who])
@@ -225,8 +226,8 @@ function TokenLog() {
               return (
                 <table key={dim} className="data by">
                   <thead><tr><th>{dim === 'model' ? 'Model' : 'Project'}</th><th>In</th><th>Out</th><th>Cached</th><th>Total</th><th>Value</th></tr></thead>
-                  <tbody>{rows.slice(0, 30).map((g) => <tr key={g.name}><td title={g.name}>{dim === 'model' && <i className={cx('dot', swatchOf(g.provider))} title={PROVIDERS.find((p) => p.id === g.provider)!.name} />}{g.name}</td><td>{compact(g.input)}</td><td>{compact(g.output)}</td><td>{compact(g.cacheRead + g.cacheWrite)}</td><td>{compact(g.tokens)}</td><td><Cost t={g} /></td></tr>)}
-                    {rows.length > 30 && <tr><td colSpan={6} className="quiet">And {rows.length - 30} smaller ones.</td></tr>}
+                  <tbody>{rows.slice(0, every ? undefined : 30).map((g) => <tr key={g.name}><td title={g.name}>{dim === 'model' && <i className={cx('dot', swatchOf(g.provider))} title={PROVIDERS.find((p) => p.id === g.provider)!.name} />}{g.name}<small className="both">{compact(g.input)} in, {compact(g.output)} out</small></td><td>{compact(g.input)}</td><td>{compact(g.output)}</td><td>{compact(g.cacheRead + g.cacheWrite)}</td><td>{compact(g.tokens)}</td><td><Cost t={g} /></td></tr>)}
+                    {rows.length > 30 && <tr><td colSpan={6} className="quiet"><button type="button" className="link" onClick={() => setEvery(!every)}>{every ? 'Show fewer' : `Show ${rows.length - 30} more`}</button></td></tr>}
                     {!inRange.length && <tr><td colSpan={6} className="quiet">Nothing in this range.</td></tr>}</tbody>
                 </table>
               )

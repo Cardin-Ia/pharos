@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLook } from '../app/theme'
 import { useSettings } from '../store/settings'
 import type { BackgroundId } from '../theme/themes'
@@ -27,7 +27,8 @@ function Moving({ id, still, flat }: { id: BackgroundId; still: boolean; flat: b
   // The pixel lighthouse needs no WebGL, so it also stands in where there is none.
   if (id === 'lighthouse' && (flat || !canDraw())) return <Lighthouse2d still={still} />
   const code = (flat && PIXEL[id]) || QUADS[id]
-  if (code) return <Quad key={id} code={code} still={still} flat={flat} />
+  // A new canvas each way. The old one gives its graphics memory back for good when it goes.
+  if (code) return <Quad key={`${id} ${still}`} code={code} still={still} flat={flat} />
   if (id === 'lighthouse') return <Lighthouse still={still} />
   if (id === 'lens') return <Lens still={still} />
   if (id === 'godrays' || id === 'mesh') return <Paper key={id} kind={id} still={still} />
@@ -43,8 +44,15 @@ function Mine({ kind, still }: { kind: 'image' | 'video'; still: boolean }) {
     void getMedia(kind).then((f) => { if (!f || gone) return; u = URL.createObjectURL(f); setUrl(u) }).catch(() => {})
     return () => { gone = true; if (u) URL.revokeObjectURL(u) }
   }, [kind])
+  const clip = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const set = () => { const v = clip.current; if (!v) return; if (still || document.hidden) v.pause(); else void v.play().catch(() => {}) }
+    set()
+    document.addEventListener('visibilitychange', set)
+    return () => document.removeEventListener('visibilitychange', set)
+  }, [url, still])
   if (!url) return null
-  return kind === 'image' ? <img src={url} alt="" /> : <video src={url} muted loop playsInline autoPlay={!still} />
+  return kind === 'image' ? <img src={url} alt="" /> : <video ref={clip} src={url} muted loop playsInline preload="auto" />
 }
 
 export function Backdrop() {

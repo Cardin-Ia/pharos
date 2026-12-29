@@ -23,11 +23,14 @@ const STEPS = [1, 0.78, 0.6, 0.45]
 /** The most pixels per point worth drawing. */
 export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState().performance === 'high' ? 2 : 1.75) * sharp.now
 
+/** How lively the theme's Movement setting makes things. */
+export const tempo = { now: 1 }
+
 /**
  * Calls `draw` as often as is useful: up to 60 times a second while someone is there, slower when nobody has touched
  * anything for a while, not at all when the window is hidden. If frames keep coming late it first asks for fewer pixels,
  * and when that is not enough it switches the whole app to its low power look. `least` is for something that can do
- * with fewer frames right now: the shortest wait between two, in milliseconds.
+ * with fewer frames right now: the shortest wait between two, in milliseconds. `seconds` counts only time that was drawn.
  */
 export function pace(draw: (seconds: number, dt: number) => void, softer?: () => void, least?: () => number): () => void {
   let raf = 0
@@ -35,6 +38,7 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
   let before = 0
   let late = 0
   let seen = 0
+  let seconds = 0
   const born = performance.now()
   touched = Math.max(touched, born)
   const tick = (now: number) => {
@@ -43,10 +47,12 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     before = now
     const quiet = now - Math.max(touched, pulse.at)
     const every = Math.max(least?.() ?? 0, quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0)
-    if (every && now - last < every - 4) return
+    // Fast screens skip frames too. More than about 60 a second costs power and shows nothing new here.
+    if (now - last < (every ? every - 4 : 10.5)) return
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
-    draw((now - born) / 1000, dt)
+    seconds += dt * tempo.now
+    draw(seconds, dt)
     // Judged only while drawing at full speed, and not while things are still loading.
     if (every || gap > 400 || now - born < 2500) return
     seen++

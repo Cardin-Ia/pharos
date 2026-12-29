@@ -65,6 +65,8 @@ export default function Buddy() {
       const w = c.offsetWidth
       const left = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2))
       c.style.left = `${left - b.x}px`
+      // A tall card on a low screen sits lower rather than losing its top.
+      c.style.translate = `0 ${Math.max(0, Math.round(8 - (el.offsetTop + s * 0.12 - b.y - c.offsetHeight)))}px`
       c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - left))}px`)
     }
   }, [calm, look, pose])

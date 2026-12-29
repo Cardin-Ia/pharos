@@ -1,5 +1,5 @@
 import { Canvas, useThree, type RootState } from '@react-three/fiber'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLook } from '../app/theme'
 import { canDraw } from './can'
 import { pace, ratio } from './pace'
@@ -10,11 +10,16 @@ function Crank({ still, at }: { still: boolean; at: number }) {
   const setDpr = useThree((s) => s.setDpr)
   const size = useThree((s) => s.size)
   const { theme } = useLook()
+  // Goes on from where it was when the window is resized or the theme changes. Time never runs backwards.
+  const clock = useRef(0)
   useEffect(() => {
     const fit = () => setDpr(ratio())
     fit()
-    if (!still) return pace((s) => advance(at + s), fit)
-    const once = () => advance(at)
+    if (!still) {
+      const from = clock.current
+      return pace((s) => { clock.current = from + s; advance(at + clock.current) }, fit)
+    }
+    const once = () => advance(at + clock.current)
     // Twice, because some materials only finish compiling after the first picture.
     once()
     const soon = setTimeout(once, 120)

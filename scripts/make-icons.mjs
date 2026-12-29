@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import pngToIco from 'png-to-ico'
 import sharp from 'sharp'
 
-const tower = 'M382 806 424 566h176l42 240zM446 536l18-150h96l18 150zM470 360v-94h84v94z'
+const tower = 'M382 806 424 566h176l42 240zM446 536l18-150h96l18 150zM470 360V238h84v122z'
 const roof = 'M512 168 568 240H456z'
 /** `inset` leaves the margin Mac icons are drawn with. `full` fills the square, for phones that cut their own shape. */
 const icon = ({ inset = 0, full = false } = {}) => {
@@ -22,7 +22,7 @@ const icon = ({ inset = 0, full = false } = {}) => {
     <path d="M540 292 1024 96v392L540 336z" fill="url(#r)"/><path d="M484 292 0 190v248l484-102z" fill="url(#l)"/>
     <circle cx="512" cy="312" r="230" fill="url(#glow)"/>
     <path d="M0 800q128-44 256 0t256 0 256 0 256 0v224H0z" fill="#07262b"/>
-    <path d="${tower}" fill="url(#stone)"/><path d="${roof}" fill="#fffaf0"/>
+    <path d="M410 536h204v32H410zM448 358h128v30H448z" fill="#c9b27c"/><path d="${tower}" fill="url(#stone)"/><path d="${roof}" fill="#fffaf0"/>
     <rect x="484" y="278" width="56" height="70" rx="8" fill="#ffc861"/>
     <path d="M0 866q128-40 256 0t256 0 256 0 256 0v158H0z" fill="#041a1e"/>
   </g></svg>`

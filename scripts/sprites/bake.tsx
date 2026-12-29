@@ -66,7 +66,11 @@ async function mount(body: React.ReactNode) {
   state = null
   root = createRoot(document.getElementById('root')!)
   root.render(<Canvas key={Math.random()} frameloop="never" camera={{ position: [0, 1.62, 6.2], fov: 31, near: 1, far: 20 }} onCreated={(s) => { s.camera.lookAt(0, 1.24, 0); s.camera.updateMatrixWorld(); state = s }}><Stage>{body}</Stage></Canvas>)
-  while (!state) await new Promise((r) => setTimeout(r, 20))
+  const end = Date.now() + 20_000
+  while (!state || !holder?.children.length) {
+    if (Date.now() > end) throw new Error('The 3D view did not start. WebGL may be missing.')
+    await new Promise((r) => setTimeout(r, 20))
+  }
   await new Promise((r) => setTimeout(r, 60))
 }
 

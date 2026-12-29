@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { tempo } from '../backgrounds/pace'
 import { platform } from '../platform'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
@@ -26,9 +27,11 @@ export function useThemeOnPage(): Look {
   const custom = useSettings((s) => s.customThemes)
   const override = useSettings((s) => s.background)
   const depth = useSettings((s) => s.depth)
-  const calm = useCalm()
   const low = useLow()
   const theme = findTheme(id, custom)
+  // Movement turned all the way down in the theme editor means the same as reduced motion.
+  const calm = useCalm() || theme.motion === 0
+  tempo.now = theme.motion
   const want: Look = { theme, background: override ?? theme.background, calm, low, depth }
   const [shown, setShown] = useState<Look>(() => { applyTheme(theme, { calm, lowPower: low, depth }); return want })
   const sweeping = useRef<ViewTransition | null>(null)
