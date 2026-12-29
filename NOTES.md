@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T23:09:52Z
+Heartbeat: 2026-12-29T23:29:05Z
 Status: IN PROGRESS
 
 ## Exact next step
-phase-6 (pharos-4) holds world, tools and themes; helpers fix review 41 on fix-phone (pharos-5) and fix-deck (pharos-r); model key module on ask-model (pharos-a). Next: full e2e of phase-6, PLAN.md, watch CI run 52633121097, merge the three, push
+waiting for fix-deck, then full checks, push main, Astra reviews 3f8458b..main (phase 6, themes, fixes)
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -37,6 +37,7 @@ phase-6 (pharos-4) holds world, tools and themes; helpers fix review 41 on fix-p
 - Both helpers resumed 22:52
 - phase 6 world merged into local branch phase-6
 - themes + widget styles done; day view, codes, sounds, keys merged; review 41 received (25 findings)
+- phone fixes and the optional model for the command bar merged into phase-6
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
