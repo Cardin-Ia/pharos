@@ -154,9 +154,8 @@ export interface Platform {
   on(event: 'tick', cb: () => void): () => void
   /** What a script sent to the webhook, exactly as it came. It goes through parseWebhook here too. */
   on(event: 'incoming', cb: (body: unknown) => void): () => void
-  on(event: 'press', cb: (actionId: string) => void): () => void
-  /** Something a paired device asked for, other than a press. */
-  on(event: 'verb', cb: (verb: Verb) => void): () => void
+  /** Something a paired device asked for. Resolves with what went wrong, or null once it is done. After `until` nobody waits for it any more. */
+  on(event: 'verb', cb: (asked: { verb: Verb; until: number }) => Promise<string | null>): () => void
   /** The name of a device that was just paired. */
   on(event: 'joined', cb: (name: string) => void): () => void
   /** How many devices are looking right now. */

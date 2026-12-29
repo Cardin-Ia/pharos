@@ -13,8 +13,8 @@ interface Device { id: string; name: string; kind: Kind; lastSeen: number; key: 
 export interface SavedDevice { id: string; name: string; kind: Kind; lastSeen: number; key: string }
 interface Options {
   page: string
-  /** What a device asked for, already checked. Resolves once it was passed on, not when it is done. */
-  act(verb: Verb, device: { id: string; name: string }): void | Promise<void>
+  /** What a device asked for, already checked. Resolves once it is done, with what went wrong if something did. */
+  act(verb: Verb, device: { id: string; name: string }): void | Promise<string | null | void>
   store: { load(): unknown; save(devices: SavedDevice[]): void }
   vault: { available(): boolean; encrypt(text: string): Buffer; decrypt(data: Buffer): string }
   /** Asks the person here before a website, or a program on this computer, is let in. */
@@ -70,6 +70,22 @@ function deviceName(name: unknown) {
 
 /** How often each thing may happen in a minute. Strangers share one small allowance and cannot use up a paired device's. */
 const LIMITS = { strangers: 30, open: 40, say: 600 }
+
+/** Passes on what devices ask for and waits until the main window says it is done. A window that is still loading hears nothing, so silence means no. Shorter than a request may take, so that the phone hears of it. */
+export function createErrands(send: (x: { n: number; until: number; verb: Verb }) => void, patience = 4000) {
+  const waiting = new Map<number, (error: string | null) => void>()
+  let last = 0
+  return {
+    ask: (verb: Verb) => new Promise<string | null>((yes) => {
+      const n = ++last
+      const stop = setTimeout(() => { waiting.delete(n); yes('It did not arrive. Pharos on your computer is still starting, or busy. Try again.') }, patience)
+      waiting.set(n, (error) => { clearTimeout(stop); waiting.delete(n); yes(error) })
+      // After that moment the window leaves it alone, so what was reported as lost does not turn up later.
+      send({ n, until: Date.now() + patience, verb })
+    }),
+    done(n: unknown, error: unknown) { waiting.get(n as number)?.(typeof error === 'string' ? error.slice(0, 200) : null) },
+  }
+}
 
 /** One registry survives disabling or changing ports. Nothing listens until main calls start. */
 export function createPhone({ page, act, store, vault, allow, joined, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000, retryMs = 5000 }: Options) {
@@ -144,10 +160,16 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     pairing.clear()
   }
 
-  const asked = new WeakMap<Device, Set<string>>()
+  /** What was asked for lately, and what came of it. */
+  const asked = new WeakMap<Device, Map<string, Promise<string | null>>>()
+  /** The last place of each slider, for each page of a device that moves it. */
+  const slid = new WeakMap<Device, Map<string, number>>()
   const opened = new WeakMap<Device, Set<string>>()
   const seenOf = (all: WeakMap<Device, Set<string>>, d: Device) => { let s = all.get(d); if (!s) all.set(d, (s = new Set())); return s }
   const remember = (all: Set<string>, x: string, max: number) => { all.add(x); if (all.size > max) all.delete(all.values().next().value!) }
+
+  const mapOf = <T,>(all: WeakMap<Device, Map<string, T>>, d: Device) => { let m = all.get(d); if (!m) all.set(d, (m = new Map())); return m }
+  const put = <T,>(all: Map<string, T>, k: string, v: T, max: number) => { all.delete(k); all.set(k, v); if (all.size > max) all.delete(all.keys().next().value!) }
 
   type Reply = (status: number, data?: unknown) => void
 
@@ -226,17 +248,33 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     if (!got) return
     const { s, n, data } = got
     const answer = (a: unknown) => reply(200, { d: seal(s.down, n, 'say', a) })
+    // A page that was open since before an update sends the whole list, which would undo what another phone did.
+    if (data.do === 'pages') return answer({ ok: false, error: 'This page is older than Pharos on your computer. Load it again to arrange it.' })
     const verb = cleanVerb(data)
     if (!verb) return answer({ ok: false, error: 'Pharos on your computer does not know that. Is it up to date?' })
-    // A phone that got no answer may ask again. What was done is not done twice.
-    const did = seenOf(asked, s.device)
-    if (typeof data.once === 'string') { if (did.has(data.once)) return answer({ ok: true }); remember(did, data.once.slice(0, 40), 200) }
     if (verb.do === 'press' || verb.do === 'slide') {
       const key = state.deck.boards.flatMap(b => b.keys).find(k => k.id === verb.id)
       if (!key || (verb.do === 'slide') !== (key.kind === 'slider') || key.kind === 'folder') return answer({ ok: false, error: 'That button is not shared with this device any more.' })
     }
-    try { await act(verb, { id: s.device.id, name: s.device.name }) } catch { did.delete(String(data.once)); return answer({ ok: false, error: 'That did not work.' }) }
-    answer({ ok: true })
+    if (verb.do === 'slide') {
+      // Messages can overtake each other. A place from before the last one is old news. Pages from before the counter go by the number of the message.
+      const counted = typeof data.run === 'string' && count(data.turn)
+      const [who, turn] = counted ? [String(data.run).slice(0, 40), data.turn as number] : [String(body.s), n]
+      const places = mapOf(slid, s.device), k = `${who} ${verb.id}`
+      if (turn <= (places.get(k) ?? -1)) return answer({ ok: true })
+      put(places, k, turn, 200)
+    }
+    // A phone that got no answer may ask again. What was done is not done twice.
+    const did = mapOf(asked, s.device)
+    const once = typeof data.once === 'string' ? data.once.slice(0, 40) : null
+    let job = once === null ? undefined : did.get(once)
+    if (!job) {
+      job = (async () => (await act(verb, { id: s.device.id, name: s.device.name })) ?? null)().catch(() => 'That did not work.')
+      if (once !== null) put(did, once, job, 200)
+    }
+    const error = await job
+    if (error && once !== null && did.get(once) === job) did.delete(once)
+    answer(error ? { ok: false, error } : { ok: true })
   }
   function remove(id: string | null) {
     // Stop access immediately even if the disk write fails. Then it is tried again, and the caller hears of it.
