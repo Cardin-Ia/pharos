@@ -17,12 +17,12 @@ const problems = []
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) if (await f()) return true; return false }
 async function open(options, demo) {
   const c = await browser.newContext(options)
-  // Nothing leaves the machine during a test.
+  // Nothing leaves the machine during a test. A made-up service (https) may refuse or not know something, a file of the app itself (http) may not.
   await c.route((u) => u.hostname !== 'localhost', (r) => r.abort())
   if (demo) await c.addInitScript(() => localStorage.setItem('pharos:demo', '1'))
   const p = await c.newPage()
   p.on('pageerror', (e) => problems.push(e.message))
-  p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text())) problems.push(m.text()) })
+  p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|WebGL/.test(m.text()) && !(/status of 40[34]/.test(m.text()) && /^https:/.test(m.location().url))) problems.push(m.text()) })
   await p.goto(`http://localhost:${PORT}/`)
   await p.waitForSelector('.stage')
   return p
@@ -487,6 +487,46 @@ async function signin() {
   } finally { await c.close() }
 }
 
+/** The player, with a made-up Spotify and a made-up library of lyrics. */
+async function music() {
+  const p = await open({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' }); const c = p.context(); p.setDefaultTimeout(9000)
+  const songs = [['Night crossing', 120e3], ['Second boat', 90e3]]; let at = { song: 0, playing: true, from: 20e3, since: Date.now(), volume: 50 }; const sent = []; let words = 0; let allowed = true
+  const place = () => at.from + (at.playing ? Date.now() - at.since : 0); const move = (o) => { at = { ...at, from: place(), since: Date.now(), ...o } }
+  await c.route((u) => u.hostname === '127.0.0.1' && /^\/signin\.(html|js)$/.test(u.pathname), (r) => r.continue())
+  await c.route((u) => ['accounts.spotify.com', 'api.spotify.com', 'lrclib.net'].includes(u.hostname), async (r) => {
+    const q = r.request(); const u = new URL(q.url()); const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Lrclib-Client', 'access-control-allow-methods': 'GET, PUT, POST' }
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
+    if (u.hostname === 'lrclib.net') { words++; return u.searchParams.get('track_name') === 'Night crossing' ? r.fulfill({ headers, json: { instrumental: false, plainLyrics: 'x', syncedLyrics: '[00:01.00]Harbor behind us\n[00:15.00]Lamps on the water\n[01:00.00]Morning ahead' } }) : r.fulfill({ status: 404, headers, json: { statusCode: 404 } }) }
+    if (u.pathname === '/authorize') return r.fulfill({ contentType: 'text/html', body: `<a href="${u.searchParams.get('redirect_uri')}?code=yes&state=${encodeURIComponent(u.searchParams.get('state'))}">Continue</a>` })
+    if (u.pathname === '/api/token') return r.fulfill({ headers, json: { access_token: 'made-up-player', refresh_token: 'made-up-refresh', expires_in: 3600 } })
+    if (q.method() !== 'GET') {
+      sent.push(u.pathname.split('/').pop() + u.search); if (!allowed) return r.fulfill({ status: 403, headers, body: '' })
+      const n = +(u.search.split('=')[1] ?? 0)
+      if (/pause$/.test(u.pathname)) move({ playing: false }); if (/play$/.test(u.pathname)) move({ playing: true }); if (/seek$/.test(u.pathname)) move({ from: n }); if (/volume$/.test(u.pathname)) move({ volume: n }); if (/next$/.test(u.pathname)) move({ song: 1, from: 0 }); if (/previous$/.test(u.pathname)) move({ song: 0, from: 0 })
+      return r.fulfill({ status: 204, headers })
+    }
+    const [name, duration_ms] = songs[at.song]
+    return r.fulfill({ headers, json: { item: { name, artists: [{ name: 'Ferries' }], duration_ms, album: { name: 'Tides', images: [{ url: `data:nothing` }] }, external_urls: { spotify: 'https://open.spotify.com/track/1' } }, is_playing: at.playing, progress_ms: Math.round(place()), device: { name: 'Kitchen', supports_volume: true, volume_percent: at.volume } } })
+  })
+  await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
+  const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(400); await p.keyboard.press('Enter') }
+  await command('add a widget'); await p.getByLabel('Find a widget').fill('now playing'); await p.locator('.picker button').first().click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' })
+  const card = p.locator('.card.w-media'); await p.getByRole('button', { name: 'Done' }).last().click(); await card.locator('.handle').first().waitFor({ state: 'detached' }).catch(() => {}); await card.getByRole('button', { name: 'Connect Spotify' }).click()
+  const sheet = p.locator('dialog.connect'); await sheet.getByLabel('Client ID').fill('sample-client'); const pop = p.waitForEvent('popup'); await sheet.getByRole('button', { name: /^Sign in/ }).click(); await (await pop).getByText('Continue').click(); await sheet.waitFor({ state: 'detached' })
+  check('the song is there, with where it plays', await card.getByText('Night crossing').waitFor().then(() => true, () => false) && (await card.innerText()).includes('on Kitchen')); await card.scrollIntoViewIfNeeded(); await shot(p, 'music')
+  await card.getByRole('button', { name: 'Pause' }).click(); check('pause turns into play', await card.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false) && sent[0] === 'pause')
+  const far = card.getByRole('slider', { name: 'Place in the song' }); await far.focus(); await p.keyboard.press('End'); check('the place can be moved with keys', await until(() => sent.includes('seek?position_ms=120000')) && await until(async () => (await far.inputValue()) === '120000'))
+  move({ from: 20e3 }); await card.getByRole('button', { name: 'Volume' }).click(); const loud = card.getByRole('slider', { name: 'Volume' }); check('the volume is the real one', await loud.inputValue() === '50')
+  await loud.focus(); await p.keyboard.press('Home'); check('and can be changed', await until(() => at.volume === 0) && await until(async () => (await loud.inputValue()) === '0'))
+  await card.getByRole('button', { name: 'Play', exact: true }).click(); await card.getByRole('button', { name: 'Pause' }).waitFor()
+  await card.getByRole('button', { name: 'Lyrics' }).click(); check('no lyrics are asked for before that is allowed', words === 0 && await card.getByRole('button', { name: 'Look up lyrics' }).isVisible()); await shot(p, 'music-ask')
+  await card.getByRole('button', { name: 'Look up lyrics' }).click(); const now = card.locator('[data-now]'); check('they follow the song', await until(async () => (await now.count()) === 1 && (await now.innerText()) === 'Lamps on the water')); await shot(p, 'music-lyrics')
+  await card.getByRole('button', { name: 'Morning ahead' }).click(); check('a line jumps to its place', await until(() => sent.includes('seek?position_ms=60000')) && await until(async () => (await now.innerText()) === 'Morning ahead'))
+  await card.getByRole('button', { name: 'Next' }).click(); check('the next song has none, and that is said', await card.getByText('There are no lyrics for this one.').waitFor().then(() => true, () => false))
+  allowed = false; await card.getByRole('button', { name: 'Pause' }).click(); const told = await p.getByText(/Control needs Spotify Premium/).first().waitFor().then(() => true, () => false); await shot(p, 'music-no'); check('a refusal is told, and the button keeps the truth', told && await card.getByRole('button', { name: 'Pause' }).isVisible())
+  await c.close()
+}
+
 async function connect() {
   const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' })
   let asked = [], knots = 14
@@ -525,7 +565,7 @@ async function connect() {
   check('disconnecting empties the other tab as well, and deletes the key', await until(async () => !(await b.locator('body').innerText()).includes('Gull Point')) && !(await b.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('the-right-key'))))
   await c.close()
 }
-const parts = { signin, connect, looks, edit, buddy, talk, start, scroll, signal, phone, days }
+const parts = { signin, music, connect, looks, edit, buddy, talk, start, scroll, signal, phone, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

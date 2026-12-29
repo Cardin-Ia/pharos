@@ -19,11 +19,11 @@ const mix = (s: string) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.charCod
 /** A sleeve of our own for music without a picture. The same song always gets the same one. */
 function Drawn({ of }: { of: string }) {
   const n = mix(of)
-  const [kind, turn, far] = [n % 3, (n >> 3) % 40, 16 + ((n >> 9) % 22)]
+  const [kind, turn, far] = [n % 3, (n >>> 3) % 40, 16 + ((n >>> 9) % 22)]
   return (
     <svg className="sleeve drawn" data-kind={kind} viewBox="0 0 100 100" aria-hidden>
       <rect width="100" height="100" />
-      {kind === 0 && [0, 1, 2, 3, 4, 5].map((i) => <path key={i} d={`M-10 ${34 + i * 12} q 15 ${-far / 3} 30 0 t 30 0 t 30 0 t 30 0`} transform={`translate(${-((turn + i * 7) % 30)} 0)`} />)}
+      {kind === 0 && [0, 1, 2, 3, 4, 5].map((i) => <path key={i} d={`M-10 ${34 + i * 12} q 15 ${-far / 3} 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0`} transform={`translate(${-((turn + i * 7) % 30)} 0)`} />)}
       {kind === 1 && <><path className="ray" d={`M${20 + turn} 70 L110 ${-far} L110 ${far + 22} Z`} /><circle cx={20 + turn} cy="70" r="5" /><path d="M-5 84 H105" /></>}
       {kind === 2 && [1, 2, 3, 4, 5].map((i) => <circle key={i} className="ring" cx={30 + turn} cy="100" r={i * 15} />)}
     </svg>
@@ -108,8 +108,8 @@ export function Where({ player: p }: { player: Player }) {
   const h24 = useSettings((s) => s.clock24)
   const { track, stale, okAt, via } = p.shown!
   if (p.trouble) return <small className="p-where" role="status">{p.trouble}</small>
-  if (stale) return <small className="p-where">Not answering. This is from {timeOf(okAt, h24)}.</small>
-  if (!Object.keys(via).length && track.cannot) return <small className="p-where">{track.cannot}</small>
+  if (stale) return <small className="p-where" role="status">Not answering. This is from {timeOf(okAt, h24)}.</small>
+  if (!Object.keys(via).length && track.cannot) return <small className="p-where" role="note">{track.cannot}</small>
   return <small className="p-where">{track.url ? <button type="button" className="link" title={`Open in ${track.app}`} onClick={() => platform.openUrl(track.url!)}>{track.app}</button> : track.app}{track.device && ` on ${track.device}`}</small>
 }
 

@@ -14,7 +14,8 @@ import { allLinks, loadLink, useLinked } from './links'
 const PLAYERS = Object.values(SOURCES).filter((s) => s.signIn?.controls)
 export const SYSTEM = 'system'
 const here = () => isDemo || caps.nowPlaying
-const links = () => allLinks().filter((l) => l.on && PLAYERS.some((p) => p.id === l.source))
+/** The demo has a player of its own, which can be pressed. */
+const links = () => (isDemo ? [] : allLinks()).filter((l) => l.on && PLAYERS.some((p) => p.id === l.source))
 /** Whether there is anything at all that could say what is playing. */
 export const canHear = () => here() || links().length > 0
 
