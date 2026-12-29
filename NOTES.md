@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T22:51:55Z
+Heartbeat: 2026-12-29T23:01:12Z
 Status: IN PROGRESS
 
 ## Exact next step
-Fix CI of main 3082745 (web e2e, two Windows tests), then push phase-5-merge to main, then new themes incl. pastel with per-widget colors (user asked)
+themes and per-widget looks in pharos-4 (phase-6); Astra review 41 running
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -35,6 +35,7 @@ Fix CI of main 3082745 (web e2e, two Windows tests), then push phase-5-merge to 
 - Mini player done; phase 5 finished and reviewed
 - Phases 3 and 4 pushed to main 3082745
 - Both helpers resumed 22:52
+- phase 6 world merged into local branch phase-6
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
