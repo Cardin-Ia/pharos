@@ -16,8 +16,14 @@ export interface Shown {
 /** What a player can do when it does not say. */
 const BASIC: PlayerCommand[] = ['toggle', 'next', 'previous']
 const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '')
-/** The same player seen from two sides, like Spotify on this computer and in the account. */
-const twins = (a: NowPlaying, b: NowPlaying) => {
+/** As far apart as the two sides may be in one song. The clocks and the news of both are never quite even. */
+const NEAR = 10e3
+/** The same player seen from two sides, like Spotify on this computer and in the account. The same song alone is not enough: the account may be playing it somewhere else. */
+const twins = (x: Heard & { now: NowPlaying }, y: Heard & { now: NowPlaying }, now: number) => {
+  const [a, b] = [x.now, y.now]
+  if (a.playing !== b.playing) return false
+  const [at, bt] = [x, y].map((h) => placeOf({ ...h.now, positionAt: h.now.positionAt ?? h.okAt }, now))
+  if (typeof at === 'number' && typeof bt === 'number' && Math.abs(at - bt) > NEAR) return false
   if (![a, b].every((x) => plain(x.app).includes('spotify')) || plain(a.title) !== plain(b.title)) return false
   const known = !!a.length && !!b.length
   if (known && Math.abs(a.length! - b.length!) > 3000) return false
@@ -36,7 +42,7 @@ export function choose(all: Heard[], want = '', last = '', now = Date.now()): Sh
   const rank = (h: Heard & { now: NowPlaying }) => (isStale(h, now) ? 0 : 4) + (h.now.playing ? 2 : 0) + (h.from === last ? 1 : 0)
   const main = want ? on.find((h) => h.from === want) : [...on].sort((a, b) => rank(b) - rank(a))[0]
   if (!main) return null
-  const twin = on.find((h) => h !== main && !isStale(h, now) && twins(h.now, main.now))
+  const twin = on.find((h) => h !== main && !isStale(h, now) && twins(h, main, now))
   const via: Shown['via'] = {}
   // The second one only does what the first cannot, since the account may lag behind the computer, or not allow it.
   for (const h of [twin, main]) for (const c of h ? (h.now.can ?? BASIC) : []) via[c] = h!.from

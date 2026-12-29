@@ -1,19 +1,19 @@
 import { ArrowDown, ArrowUp, ArrowUpRight, CalendarArrowDown, Check, ChevronLeft, ChevronRight, Clock, Clock3, Ellipsis, Play, Plus, Timer, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { dayKey, plusDays, weekStartOf } from '../core/numbers'
-import { describeWeather } from '../core/weather'
-import { daysTo, dueText } from '../core/when'
+import { plusDays, weekStartOf } from '../core/numbers'
+import { daysTo, dueText, dueWordsAt } from '../core/when'
 import { useFeed } from '../engine/feeds'
 import { platform } from '../platform'
 import { useSettings } from '../store/settings'
 import { openSettings, ui } from '../store/ui'
 import { Icon } from '../ui/Icon'
 import { Button, cx, Dialog, IconButton, Menu, timeOf, type MenuItem } from '../ui/kit'
-import { leftText, readAdd, roomFor, stepTime, timeAt, type Day, type Row } from './day'
+import { isBefore, leftText, readAdd, roomFor, stepTime, timeAt, type Day, type Row } from './day'
 import { add, carry, dropReminder, focusOn, forgetPlan, handIn, movable, moveTo, noTime, planFocus, startPlan, tick } from './do'
 import { Horizon } from './Horizon'
 import { Timeline, type Place } from './Timeline'
-import { useDays } from './useDay'
+import { useDays, type Gap } from './useDay'
+import { weatherOn } from './sky'
 
 const PER_HOUR = 60
 /** What a held thing turns into once it has a time. */
@@ -22,9 +22,9 @@ const long = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday:
 
 export default function Today() {
   const [picked, pick] = useState<number | null>(null)
-  const { of, now, feed, knows } = useDays(picked ?? 0)
+  const { of, now, feed, knows, gap } = useDays(picked ?? 0)
   const { clock24: h24, celsius, place: town, focus } = useSettings()
-  const weather = useFeed('weather').data
+  const { data: weather, okAt } = useFeed('weather')
   const day = picked ?? plusDays(now, 0)
   const d = of(day)
   const n = daysTo(day, now)
@@ -35,6 +35,7 @@ export default function Today() {
   const all = whole || (!!held && !held.drag && (held.at < d.lo || held.at >= d.hi))
   // On a phone the lists come below the line, so the hours that are over stay folded.
   const lo = all ? d.from : d.today && innerWidth <= 860 ? Math.max(d.lo, new Date(now).setMinutes(0, 0, 0) - 3600e3) : d.lo, hi = all ? d.to : d.hi
+  const earlier = d.timed.filter((r) => isBefore(r, lo)).length
   const go = (to: number) => { hold(null); setWhole(false); pick(plusDays(to, 0) === plusDays(Date.now(), 0) ? null : plusDays(to, 0)) }
 
   // Opens where the day is: a little before now, or at the first thing of another day.
@@ -122,9 +123,8 @@ export default function Today() {
     ]
   }
 
-  const w = weather && (d.today ? { ...weather.today, code: weather.now.code, now: weather.now.temp } : weather.days.find((x) => x.day === dayKey(day)))
+  const w = weatherOn(weather, okAt, now, day)
   const t = (c: number) => `${Math.round(celsius ? c : c * 1.8 + 32)}°`
-  const sky = w && describeWeather(w.code)
   const mine = d.todo.filter((x) => x.due), any = d.todo.filter((x) => !x.due)
   const loose = d.left.filter((r) => r.kind === 'task')
   const dayWord = n === 0 ? 'today' : n === 1 ? 'tomorrow' : new Date(day).toLocaleDateString(undefined, { weekday: 'long' })
@@ -145,14 +145,14 @@ export default function Today() {
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title={n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : new Date(day).toLocaleDateString(undefined, { weekday: 'long' })} className="today">
       <div className="td-head">
-        <p className="td-date"><b>{long(day)}</b>{w && sky && <span><Icon name={sky.icon} size={16} />{sky.text}{d.today && town ? ` in ${town.name}` : ''}, {'now' in w && <>{t(w.now)} now, </>}{t(w.lo)} to {t(w.hi)}{!d.today && w.rain >= 30 && `, ${w.rain}% chance of rain`}</span>}</p>
+        <p className="td-date"><b>{long(day)}</b>{w && <span><Icon name={w.icon} size={16} />{w.text}{d.today && town ? ` in ${town.name}` : ''}, {w.now !== undefined && <>{t(w.now)} now, </>}{t(w.lo)} to {t(w.hi)}{!d.today && w.rain >= 30 && `, ${w.rain}% chance of rain`}{w.old && `. Forecast from ${dueWordsAt(okAt, now, { h24 })}`}</span>}</p>
         <Week day={day} now={now} of={of} go={go} blind={(x) => !!feed.data && !knows(x)} />
       </div>
       <div className="td-main">
         <div className="td-line" ref={line}>
           {d.allDay.length > 0 && <ul className="td-all" aria-label="All day">{d.allDay.map((r) => <li key={r.key} data-kind={r.kind}><b>{r.title}</b>{r.note && <small>{r.note}</small>}{r.url && <IconButton label={`Open ${r.title}`} onClick={() => platform.openUrl(r.url!)}><ArrowUpRight size={13} /></IconButton>}</li>)}</ul>}
-          {!all && lo > d.from && <button type="button" className="link td-rest" onClick={() => { setWhole(true); requestAnimationFrame(() => { if (line.current) line.current.scrollTop = 0 }) }}>Show the whole day</button>}
-          <Timeline d={d} lo={lo} hi={hi} now={now} perHour={PER_HOUR} weather={weather} place={held} track={track} menu={menu} onPlace={keys}
+          {!all && lo > d.from && <button type="button" className="link td-rest" onClick={() => { setWhole(true); requestAnimationFrame(() => { if (line.current) line.current.scrollTop = 0 }) }}>{earlier > 0 && `${earlier} earlier. `}Show the whole day</button>}
+          <Timeline d={d} lo={lo} hi={hi} now={now} perHour={PER_HOUR} weather={w && !w.old ? weather : null} place={held} track={track} menu={menu} onPlace={keys}
             grab={(r, e) => { if (movable(r)) grab(r.title, r.end ? (r.end - r.at) / 60e3 : 30, (at) => { if (at !== r.at) moveTo(r, at) })(e) }}
             onEmpty={(y) => { setText(` ${timeOf(timeAt(y, lo, PER_HOUR, day), h24)}`); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(0, 0) }) }} />
           {held && !held.drag && (
@@ -164,7 +164,7 @@ export default function Today() {
           )}
         </div>
         <div className="td-side" ref={side}>
-          <Ahead d={d} now={now} h24={h24} word={dayWord} />
+          <Ahead d={d} now={now} h24={h24} word={dayWord} gap={gap(day)} />
           <form className="td-add" onSubmit={(e) => { e.preventDefault(); const a = readAdd(text, day, Date.now()); if (a) { add(a); setText('') } }}>
             <input ref={box} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Add something for ${dayWord}`} placeholder={`Add for ${dayWord}: call home ${h24 ? '18:00' : '6pm'}`} maxLength={300} />
             <IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={17} /></IconButton>
@@ -194,7 +194,7 @@ export default function Today() {
 
           <p className="fine td-foot">
             {[d.done.length > 0 && `${d.done.length} done`, d.focus > 0 && `${leftText(d.focus * 60e3)} of focus`].filter(Boolean).join(', ')}{(d.done.length > 0 || d.focus > 0) && '. '}
-            {feed.data ? !knows(day) && 'Your calendar is not loaded for this day.' : <>No calendar is connected. <button type="button" className="link" onClick={() => openSettings('connections')}>Connect one</button></>}
+            {feed.data || feed.error ? gap(day) === 'missing' && (feed.error || 'Your calendar is not loaded for this day.') : <>No calendar is connected. <button type="button" className="link" onClick={() => openSettings('connections')}>Connect one</button></>}
           </p>
         </div>
       </div>
@@ -203,13 +203,13 @@ export default function Today() {
 }
 
 /** What is on and what comes next. With nothing ahead there is the sea, with the sun or the moon where it stands. */
-export function Ahead({ d, now, h24, word }: { d: Day; now: number; h24: boolean; word: string }) {
+export function Ahead({ d, now, h24, word, gap }: { d: Day; now: number; h24: boolean; word: string; /** Without the calendar nobody can say that a day is open. */ gap: Gap }) {
   const { on, next } = d
   return (
     <div className="td-ahead" role="status">
       {on.map((r) => <div key={r.key} className="td-on"><p><b>{r.title}</b><small>{leftText(r.end! - now)} left{r.note && `, ${r.note}`}</small></p><span className="fillbar" aria-hidden><i style={{ width: `${((now - r.at) / (r.end! - r.at)) * 100}%` }} /></span></div>)}
       {next ? <div className="td-next"><small>{d.today ? `Next, at ${timeOf(next.at, h24)}` : `First, at ${timeOf(next.at, h24)}`}</small><b>{next.title}</b>{next.note && <small>{next.note}</small>}{d.today && <span className="td-in">in {leftText(next.at - now)}</span>}</div>
-        : !on.length && <div className="td-free"><Horizon now={now} today={d.today} /><b>{d.today && d.timed.length ? 'Nothing else is planned' : `Nothing is planned ${/^to/.test(word) ? word : `on ${word}`}`}</b><small>{d.todo.length || d.left.length ? 'Give something from the list a time, or leave it open.' : 'The day is open.'}</small></div>}
+        : !on.length && <div className="td-free"><Horizon now={now} today={d.today} />{gap ? <><b>{gap === 'loading' ? 'Looking in your calendar' : 'Your calendar is missing here'}</b><small>{gap === 'loading' ? 'This day is being loaded.' : 'It is not loaded for this day, so there may be more than you see.'}</small></> : <><b>{d.today && d.timed.length ? 'Nothing else is planned' : `Nothing is planned ${/^to/.test(word) ? word : `on ${word}`}`}</b><small>{d.todo.length || d.left.length ? 'Give something from the list a time, or leave it open.' : 'The day is open.'}</small></>}</div>}
     </div>
   )
 }

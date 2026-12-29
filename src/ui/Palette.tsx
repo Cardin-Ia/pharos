@@ -36,6 +36,7 @@ import { reveal } from './reveal'
 import { datedLike, describe, saveCapture, when } from './save'
 import { WIDGETS } from '../widgets'
 import { SETTINGS_INDEX } from './settings-index'
+import { STALE } from '../world/sky'
 
 /** An answer in the command bar itself. Pressing Enter on it goes to the widget it came from. */
 function Answer({ ask, go }: { ask: Ask; go: (fn: () => void) => () => void }) {
@@ -47,7 +48,7 @@ function Answer({ ask, go }: { ask: Ask; go: (fn: () => void) => () => void }) {
   const now = Date.now()
   let r: Reply | null = null
   if (ask.kind === 'weather') {
-    if (feed.data) r = answerWeather(ask, feed.data as Parameters<typeof answerWeather>[1], { place: place?.name ?? '', celsius, h24: clock24 })
+    if (feed.data && now - feed.okAt <= STALE) r = answerWeather(ask, feed.data as Parameters<typeof answerWeather>[1], { place: place?.name ?? '', celsius, h24: clock24 })
     else if (!place) return <Command.Item value="answer place" onSelect={go(() => openSettings('general'))}><Icon name="cloud-sun" size={18} /><span className="answer"><b>Which town?</b><small>Pick your town in Settings and this answers right here.</small></span></Command.Item>
   } else {
     const mine = (feed.data as { events: Parameters<typeof answerAgenda>[1]['events'] } | null)?.events ?? null

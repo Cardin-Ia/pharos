@@ -13,6 +13,8 @@ export interface ImportResult {
   broken: number
   /** The files those rows are in. */
   torn: string[]
+  /** Every file with usage in it, by where it is: how many tokens its own rows add up to, copies of other files included. */
+  each: Record<string, { tokens: number; torn: boolean }>
   /** Bare usage files may include child sessions already counted by a parent. */
   unverifiedGrokSessions: number
   rejected: { name: string; path: string; why: string }[]
@@ -21,12 +23,14 @@ export interface ImportResult {
 /** Enough for years of logs. A small packed file that unfolds past this is a mistake or a trap. */
 export const MOST_BYTES = 4e9
 
+/** Everything that went through, new or from a cache. */
+export const tokensOf = (r: Pick<UsageBucket, 'input' | 'output' | 'cacheRead' | 'cacheWriteShort' | 'cacheWriteLong'>) => r.input + r.output + r.cacheRead + r.cacheWriteShort + r.cacheWriteLong
 const words = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
 
 /** A file read out of a followed folder does not know its own path, so that comes along. */
 export type LogFile = File | { file: File; path: string }
 
-async function readOne(f: File, path: string, all: UsageCollector, limit: number): Promise<number> {
+async function readOne(f: File, path: string, all: UsageCollector, limit: number): Promise<{ broken: number; tokens: number }> {
   const log = new LogReader(path)
   const text = new TextDecoder()
   const found: UsageRecord[] = []
@@ -54,7 +58,7 @@ async function readOne(f: File, path: string, all: UsageCollector, limit: number
   // Only counted once the whole file has been read, so half a file never slips in.
   if (log.session) all.addGrokSession(log.session)
   all.addAll(found, log.removedGemini)
-  return log.broken
+  return { broken: log.broken, tokens: found.reduce((n, r) => n + tokensOf(r), 0) }
 }
 
 /** Reads log files one piece at a time and keeps only the daily totals. */
@@ -62,15 +66,16 @@ export async function importLogs(files: LogFile[], progress: (done: number, name
   const all = new UsageCollector()
   const rejected: ImportResult['rejected'] = []
   const torn: string[] = []
+  const each: ImportResult['each'] = {}
   let broken = 0
   for (const [i, x] of files.entries()) {
     const f = 'file' in x ? x.file : x
     const path = 'file' in x ? x.path : x.webkitRelativePath || x.name
     progress(i, f.name)
-    try { const rows = await readOne(f, path, all, limit); broken += rows; if (rows) torn.push(f.name) } catch (e) {
+    try { const r = await readOne(f, path, all, limit); broken += r.broken; if (r.broken) torn.push(f.name); if (r.tokens) each[path] = { tokens: r.tokens, torn: r.broken > 0 } } catch (e) {
       const why = (e as Error)?.message ?? ''
       rejected.push({ name: f.name, path, why: /^(Holds|Not a)/.test(why) ? why : 'Damaged or not finished' })
     }
   }
-  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, unverifiedGrokSessions: all.unverifiedGrokSessions, broken, torn, rejected }
+  return { replies: all.size, buckets: all.buckets(), files: files.length - rejected.length, duplicates: all.duplicates, unverifiedGrokSessions: all.unverifiedGrokSessions, broken, torn, each, rejected }
 }

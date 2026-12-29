@@ -2,7 +2,9 @@
 import 'fake-indexeddb/auto'
 import { expect, it } from 'vitest'
 import { activePage, ownPages, useLayout } from '../src/store/layout'
-import { change, redo, undo, useUndo } from '../src/store/undo'
+import { change, redo, refill, undo, useUndo } from '../src/store/undo'
+import type { Part } from '../src/store/contents'
+import { useUi } from '../src/store/ui'
 
 const page = () => activePage(useLayout.getState())
 const kinds = () => page().items.flatMap((x) => x.widgets.map((w) => w.type))
@@ -91,4 +93,29 @@ it('never reaches a copy of the layout, also one from before copies had pages of
   const old = [{ id: 'one', name: '1', icon: '', pages: [g], page: 'g' }, { id: 'two', name: '2', icon: '', pages: [g, { ...g, id: 'h' }], page: 'g' }]
   const own2 = ownPages(old); expect(own2.map((p) => [p.page, ...p.pages.map((x) => x.id)])).toEqual([['g', 'g'], ['g-two', 'g-two', 'h']])
   expect(ownPages(old)).toEqual(own2); expect(ownPages(own2)).toEqual(own2)
+})
+it('keeps what another window set since in the same place, and says so when nothing is left to undo', () => {
+  const [a, b, c] = only('webpage', 'clock', 'tasks')
+  const it = () => page().items.find((x) => x.id === a)!.widgets[0]!
+  const set = (patch: Record<string, string>) => useLayout.getState().setWidget(it().id, patch)
+  set({ url: 'https://a.example/', title: 'Old' })
+  change('Change', () => set({ url: 'https://b.example/', title: 'New' })); elsewhere(() => set({ url: 'https://c.example/' }))
+  undo(); expect(it().set).toEqual({ url: 'https://c.example/', title: 'Old' }); expect(useUi.getState().toasts.at(-1)!.text).toBe('Undid: Change')
+  redo(); expect(it().set).toEqual({ url: 'https://c.example/', title: 'New' })
+  useUndo.setState({ past: [], next: [] })
+  change('Change', () => set({ url: 'https://d.example/' })); elsewhere(() => set({ url: 'https://e.example/' }))
+  undo(); expect(it().set!.url).toBe('https://e.example/'); expect(useUi.getState().toasts.at(-1)!.text).toMatch(/changed again since/); expect(useUndo.getState()).toMatchObject({ past: [], next: [] })
+  // The same for where a widget is, which stack it is in, and whether a phone shows it.
+  const at = () => page().layouts.lg!.find((x) => x.i === b)!.h
+  change('Resize', () => useLayout.getState().nudge(b!, 'lg', { h: 2 })); elsewhere(() => useLayout.getState().nudge(b!, 'lg', { h: 3 })); const h = at(); undo(); expect(at()).toBe(h)
+  change('Stack', () => useLayout.getState().stack(c!, a!)); const w = page().items.find((x) => x.id === a)!.widgets[1]!.id
+  elsewhere(() => { useLayout.getState().unstack(a!, w); useLayout.getState().stack(page().items.at(-1)!.id, b!) }); undo(); expect(stacks()).toEqual([['webpage'], ['clock', 'tasks']])
+  change('Hide', () => useLayout.getState().showOn(a!, 'wide')); elsewhere(() => useLayout.getState().showOn(a!, 'phone')); undo(); expect(page().items.find((x) => x.id === a)!.on).toBe('phone')
+})
+it('does the same in a mode, also for the order', () => {
+  const p = (id: string, title?: string): Part => ({ id, type: 'clock', size: 'm', ...(title && { set: { title } }) })
+  const order = (l: Part[]) => l.map((x) => x.id).join('')
+  expect(refill({ place: 'island', was: [p('a', '1')], after: [p('a', '2')] }, [p('a', '3')])).toEqual([p('a', '3')])
+  const move = { place: 'island' as const, was: [p('a'), p('b'), p('c')], after: [p('b'), p('a'), p('c')] }
+  expect(order(refill(move, move.after))).toBe('abc'); expect(order(refill(move, [p('c'), p('b'), p('a')]))).toBe('cba')
 })

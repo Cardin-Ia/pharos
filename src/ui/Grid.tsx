@@ -113,7 +113,9 @@ export function Dashboard() {
     const h = held.current
     held.current = null
     if (h?.off) { setLayouts(page.id, h.page.layouts); return }
-    if (h) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), h.page)
+    // As it is now, not as it was when the card was picked up: what another window did meanwhile is no part of this.
+    const here = useLayout.getState().profiles.flatMap((p) => p.pages).find((p) => p.id === page.id)
+    if (h && here) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), here)
   }
   return (
     <div ref={wrap} className={cx('board', editing && 'editing')}>

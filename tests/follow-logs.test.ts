@@ -60,3 +60,19 @@ it('a file that is no log is nothing to worry about', async () => {
   holds(file('one.jsonl', reply('a', 10)), file('notes.jsonl', '{"a":1}\n')); await readFolders(false)
   expect(total()).toBe(10); expect(trouble()).toBeNull()
 })
+it('misses a file that was counted before and is no log at all any more', async () => {
+  holds(file('one.jsonl', reply('a', 10)), file('two.jsonl', reply('b', 20))); await readFolders(false)
+  // Garbled from the first letter on, or emptied. The other one has grown by more than that.
+  for (const junk of ['\u0000\u0000\u0000\n', '']) {
+    holds(file('one.jsonl', reply('a', 10) + reply('c', 500)), file('two.jsonl', junk)); await readFolders(false)
+    expect(total()).toBe(30); expect(trouble()).toContain('two.jsonl could not be read')
+  }
+  // Going on without it is a choice, and it stays said.
+  const done = readFolders(true); await vi.waitFor(() => expect(useUi.getState().ask?.code).toContain('two.jsonl')); useUi.getState().ask!.done(true); await done
+  expect(total()).toBe(510); expect(trouble()).toContain('two.jsonl could not be read'); await readFolders(false); expect(trouble()).toContain('two.jsonl could not be read')
+})
+it('misses rows of one file also when another one has grown by more', async () => {
+  holds(file('one.jsonl', reply('a', 10)), file('two.jsonl', reply('b', 20) + reply('d', 5))); await readFolders(false); expect(total()).toBe(35)
+  holds(file('one.jsonl', reply('a', 10) + reply('c', 500)), file('two.jsonl', `{"type":"assistant","message":{"usage":{"inp\n${reply('d', 5)}`)); await readFolders(false)
+  expect(total()).toBe(35); expect(trouble()).toContain('two.jsonl'); expect(trouble()).not.toContain('one.jsonl')
+})

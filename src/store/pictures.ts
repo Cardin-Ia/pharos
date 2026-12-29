@@ -14,16 +14,56 @@ async function files<T>(mode: IDBTransactionMode, job: (s: IDBObjectStore) => ID
 const key = (id: string) => `picture:${id}`
 export const getPicture = async (id: string): Promise<Blob | null> => (await files<Blob | undefined>('readonly', (s) => s.get(key(id)))) ?? null
 
-let swept = false
+/** When each picture that nothing goes by was first found like that. It is in the drawer too, so every window goes by the same. */
+const LOOSE = 'loose'
+const DAY = 86400e3
+const SOON = 5 * 60e3
+let looked = -Infinity
+/** Whether there is any picture at all, so that nothing is opened or read for somebody who has none. */
+let some = true
 /**
- * Throws away pictures that nothing goes by any more. It looks twice with a minute in between, so one that is just coming
- * in, or that comes back with Undo, is never lost.
+ * Throws away pictures that nothing has gone by for a day. Every window looks, and one that still has a picture in use,
+ * even if only to undo something, takes it off the list. A computer that slept leaves windows no time for that, so nothing
+ * goes unless this window saw the same a few minutes before. True when it is worth looking again in a few minutes.
  */
-export function sweep(used: () => Set<string>) {
-  if (swept) return
-  swept = true
-  const loose = async () => { const keep = used(); return ((await files('readonly', (s) => s.getAllKeys())) as unknown[]).filter((k): k is string => typeof k === 'string' && k.startsWith('picture:') && !keep.has(k.slice(8))) }
-  void loose().then((first) => { if (first.length) setTimeout(() => void loose().then((now) => Promise.all(now.filter((k) => first.includes(k)).map((k) => files('readwrite', (s) => s.delete(k))))).catch(() => {}), 60e3) }).catch(() => {})
+export async function lookOver(used: () => Set<string>, now = Date.now()): Promise<boolean> {
+  if (!some && !used().size) return false
+  const again = now - looked < SOON * 2
+  looked = now
+  const db = await open()
+  let more = false
+  try {
+    await new Promise<void>((ok, no) => {
+      const tx = db.transaction('files', 'readwrite')
+      const s = tx.objectStore('files')
+      const [keys, was] = [s.getAllKeys(), s.get(LOOSE)]
+      was.onsuccess = () => {
+        const all = (keys.result as unknown[]).flatMap((k) => (typeof k === 'string' && k.startsWith('picture:') ? k.slice(8) : []))
+        some = all.length > 0
+        const old = (was.result ?? {}) as Record<string, number>
+        const keep = used()
+        const next: Record<string, number> = {}
+        for (const id of all) {
+          if (keep.has(id)) continue
+          // A clock that was set back starts the day over.
+          const since = Math.min(old[id] ?? now, now)
+          if (now - since <= DAY) next[id] = since
+          else if (again) s.delete(key(id))
+          else { next[id] = since; more = true }
+        }
+        if (JSON.stringify(next) !== JSON.stringify(old)) s.put(next, LOOSE)
+      }
+      tx.oncomplete = () => ok()
+      tx.onabort = () => no(tx.error)
+    })
+  } finally { db.close() }
+  return more
+}
+/** Looks soon after the start and then every hour. */
+export function lookAfter(used: () => Set<string>) {
+  const look = () => void lookOver(used).then((more) => { if (more) setTimeout(look, SOON) }).catch(() => {})
+  setTimeout(look, 15e3)
+  setInterval(look, 3600e3)
 }
 
 const MOST = 1920
@@ -42,9 +82,10 @@ export async function putPicture(id: string, file: Blob): Promise<void> {
     if (small.size < file.size) out = small
   }
   bmp.close()
+  some = true
   try { await files('readwrite', (s) => s.put(out, key(id))) } catch (e) { throw (e as DOMException | null)?.name === 'QuotaExceededError' ? new Error('There is no room left for that picture.') : e }
 }
 
-/** Anything else that only this drawer can hold, like a folder the person picked. The name may not start with "picture:". */
+/** Anything else that only this drawer can hold, like a folder the person picked. The name may not start with "picture:" or be "loose". */
 export const keepInDrawer = (name: string, v: unknown): Promise<unknown> => files<unknown>('readwrite', (s) => (v === null ? s.delete(name) : s.put(v, name)) as IDBRequest<unknown>)
 export const takeFromDrawer = async (name: string): Promise<unknown> => (await files<unknown>('readonly', (s) => s.get(name))) ?? null

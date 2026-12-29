@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { FromWorker } from '../core/tokens/import.worker'
-import type { ImportResult, LogFile } from '../core/tokens/importer'
+import { tokensOf, type ImportResult, type LogFile } from '../core/tokens/importer'
 import type { UsageBucket } from '../core/tokens/types'
 import { caps } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
@@ -59,7 +59,9 @@ const SEEN = `${PREFIX}logs-seen`
 const LEFT = `${PREFIX}logs-left`
 const leftOut = (): string[] => { try { const x = JSON.parse(localStorage.getItem(LEFT) ?? '[]'); return Array.isArray(x) ? x : [] } catch { return [] } }
 const some = (names: string[]) => (names.length > 2 ? `${names[0]} and ${names.length - 1} more files` : names.join(' and '))
-const sum = (all: UsageBucket[] = []) => all.reduce((n, b) => n + b.input + b.output + b.cacheRead + b.cacheWriteShort + b.cacheWriteLong, 0)
+const sum = (all: UsageBucket[] = []) => all.reduce((n, b) => n + tokensOf(b), 0)
+/** Kept next to the totals: what each file held when they were made, so a file that lost something is noticed whatever the others gained. */
+type Counted = NonNullable<ReturnType<typeof useBulk.getState>['imported']> & { each?: Record<string, number> }
 let last = 0
 /** Reads every followed folder and puts the totals in place of the old ones. `ask` is for a click, which may ask for a yes. */
 export async function readFolders(ask: boolean) {
@@ -79,14 +81,15 @@ export async function readFolders(ask: boolean) {
     if (!ask && !lost.length && now === localStorage.getItem(SEEN)) { useFolders.setState({ trouble: null }); return }
     const r = await readLogs(files, (n) => { if (n % 20 === 0) useFolders.setState({ busy: `Reading file ${n + 1} of ${files.length}` }) })
     if (!r) return
-    // Other files in the folder are no logs at all, so nothing is missing without them.
-    const bad = [...lost.map((path) => ({ name: path.split('/').at(-1)!, path, why: 'Could not be opened' })), ...r.rejected.filter((x) => !x.why.startsWith('Not a '))]
     const mark = (x: { path: string }) => `${x.path} ${files.find((f) => f.path === x.path)?.file.size ?? ''}`
-    const had = useBulk.getState().imported
+    const had = useBulk.getState().imported as Counted | null
     const known = new Set(leftOut())
+    // Other files in the folder are no logs at all, so nothing is missing without them. One that was counted before is a log, whatever it looks like now.
+    const bad = [...lost.map((path) => ({ name: path.split('/').at(-1)!, path, why: 'Could not be opened' })), ...r.rejected.flatMap((x) => (!x.why.startsWith('Not a ') ? x : had?.each?.[x.path] || known.has(mark(x)) ? { ...x, why: 'Damaged' } : []))]
     const fresh = bad.filter((x) => !known.has(mark(x)))
-    // A row that was cut off years ago is no reason to stop counting. A total that shrinks because of one is.
-    const torn = r.torn.length && sum(r.buckets) < sum(had?.buckets) ? r.torn : []
+    // A row that was cut off years ago is no reason to stop counting. A file that holds less than it did because of one is.
+    const less = sum(r.buckets) < sum(had?.buckets)
+    const torn = had?.each ? files.filter((f) => { const was = had.each![f.path], is = r.each[f.path]; return !!was && !!is && is.torn && is.tokens < was }).map((f) => f.file.name) : less ? r.torn : []
     if (had && (fresh.length || torn.length)) {
       const names = [...new Set([...fresh.map((x) => x.name), ...torn])]
       const rest = ask && r.replies > 0 && (await confirmBox({ title: `${names.length === 1 ? 'One file' : `${names.length} files`} could not be read in full`, body: `What could be read holds ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'}. Using it replaces the totals you have now.`, code: [...fresh.map((x) => `${x.name}: ${x.why}`), ...torn.map((n) => `${n}: Some rows are damaged`)].join('\n'), yes: 'Use that' }))
@@ -98,7 +101,8 @@ export async function readFolders(ask: boolean) {
     if (!bad.length) localStorage.setItem(SEEN, now)
     // A folder that has just been emptied does not wipe what was counted.
     if (!r.replies) { if (ask) toast(files.length ? 'There is no usage in those logs yet.' : 'There are no logs from Claude Code, Codex, Gemini CLI or Grok Build in there.'); return }
-    useBulk.setState({ imported: { buckets: r.buckets, files: r.files, at: Date.now(), looseGrok: r.unverifiedGrokSessions } })
+    const counted: Counted = { buckets: r.buckets, files: r.files, at: Date.now(), looseGrok: r.unverifiedGrokSessions, each: Object.fromEntries(Object.entries(r.each).map(([path, x]) => [path, x.tokens])) }
+    useBulk.setState({ imported: counted })
     if (ask) toast(`Read ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'} from ${r.files} file${r.files === 1 ? '' : 's'}.`, 'good')
   } catch (e) { useFolders.setState({ trouble: 'The logs could not be read this time, so nothing new was counted.' }); if (ask) toast((e as Error).message, 'bad') } finally { useFolders.setState({ busy: null }) }
 }

@@ -12,7 +12,7 @@ import { WIDGETS } from '../widgets'
  *
  * To let something pop out, call `popOut(what)` from a click. `what` is one of these:
  *   w:<id of a widget>   that same widget, with what it holds and how it is set up, from a page or from a mode. From a page,
- *                        `popOut` puts @ and the id of that page behind it, because a copy of a layout has the same widgets
+ *                        `popOut` puts @ and the id of that page behind it, because older copies of a layout have the same widgets
  *   p:<id of a page>     every widget of a dashboard page
  *   m:<mode>             what is in a mode, as a small dashboard
  *   buddy                the buddy, bringing the signals
@@ -44,11 +44,11 @@ export const popped: Show | null = platform.role === 'pop' && isShow(params.get(
 /** How this window is held: floating on top, as a plain window, or by the desktop app. */
 export const heldIn = (params.get('in') ?? 'app') as 'top' | 'window' | 'app'
 
-/** The widget that a `w:` means, and the page it is on. The page it was taken from goes first. */
+/** The widget that a `w:` means, and the page it is on. With a page in the name it is on that page or nowhere: the same id on another page is another widget. */
 export function widgetOf(name: string, profiles: Profile[] = useLayout.getState().profiles, by: Contents['by'] = useContents.getState().by): { w: WidgetRef; page?: string } | undefined {
   const on = profiles.flatMap((p) => p.pages).flatMap((p) => p.items.flatMap((i) => i.widgets.map((w) => ({ w, page: p.id }))))
   const mode = Object.values(by).flat().find((w) => w?.id === name)
-  return on.find((x) => name === `${x.w.id}@${x.page}`) ?? on.find((x) => name === x.w.id || name.startsWith(`${x.w.id}@`)) ?? (mode && { w: mode })
+  return on.find((x) => name === `${x.w.id}@${x.page}`) ?? on.find((x) => name === x.w.id) ?? (mode && { w: mode })
 }
 const px = { s: [320, 260], m: [380, 420], l: [460, 560] } as const
 function sizeOf(show: Show): { width: number; height: number } {

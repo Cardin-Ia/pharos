@@ -37,6 +37,17 @@ describe('which player is shown', () => {
     }
     for (const same of [{}, { length: 201e3 }, { length: undefined }, { artist: 'Band, Guest' }]) expect(choose([here, far(same)], '', 'system', NOW)!.via.volume).toBe('s1')
   })
+  it('never takes the same song somewhere else for the same player', () => {
+    const at = (t: number, o: Partial<NowPlaying> = {}, ago = 0) => song({ app: 'Spotify', length: 200e3, position: t, positionAt: NOW - ago, can: ['toggle'], ...o })
+    const by = (here: NowPlaying, far: NowPlaying, o: Partial<Heard> = {}) => choose([from('system', here), from('s1', { ...far, volume: 0.4, can: ['toggle', 'volume'] }, { good: 75e3, ...o })], '', 'system', NOW)!.via.volume
+    // Paused far into it on another account, or playing in another place of it.
+    expect(by(at(12e3), at(140e3, { playing: false }))).toBeUndefined(); expect(by(at(12e3), at(12e3, { playing: false }))).toBeUndefined(); expect(by(at(12e3), at(140e3))).toBeUndefined()
+    // An answer from a while ago has moved on since, whether or not it says when it was true.
+    expect(by(at(60e3), at(40e3, {}, 20e3))).toBe('s1'); expect(by(at(60e3), at(40e3, { positionAt: undefined }), { okAt: NOW - 20e3 })).toBe('s1'); expect(by(at(60e3), at(60e3, {}, 20e3))).toBeUndefined()
+    expect(by(at(60e3, { playing: false }), at(61e3, { playing: false }, 50e3))).toBe('s1')
+    // One that does not say where it is.
+    expect(by(at(60e3), at(0, { position: undefined }))).toBe('s1')
+  })
   it('shows the volume of the one it would change', () => {
     const here = from('system', song({ app: 'Spotify', volume: 0.9, can: ['toggle'] })), far = from('s1', song({ app: 'Spotify', volume: 0.4, can: ['toggle', 'volume'] }))
     const s = choose([here, far], '', 'system', NOW)!

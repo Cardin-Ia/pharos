@@ -16,7 +16,7 @@ import { useBox } from './bits'
 /** Small shows what is next. With more height comes the timeline, and with more width the two stand side by side. */
 export default function TodayWidget() {
   const o = useMine(options)
-  const { of, now } = useDays()
+  const { of, now, gap } = useDays()
   const h24 = useSettings((s) => s.clock24)
   const [ref, box] = useBox<HTMLDivElement>()
   const d = of(plusDays(now, 0))
@@ -30,7 +30,7 @@ export default function TodayWidget() {
     <div className={cx('td-mini', wide && 'wide')} ref={ref}>
       <header><h2>{new Date(now).toLocaleDateString(undefined, { weekday: 'long' })} <span>{new Date(now).getDate()}</span></h2><IconButton label="Open your day" onClick={() => ui({ sheet: 'today' })}><ArrowUpRight size={15} /></IconButton></header>
       <div>
-        <Ahead d={d} now={now} h24={h24} word="today" />
+        <Ahead d={d} now={now} h24={h24} word="today" gap={gap(now)} />
         {o.todo && fit > 0 && list.length > 0 && <ul className="td-list">{list.slice(0, fit).map((t) => <li key={t.id}><button type="button" className="tick" role="checkbox" aria-checked={false} aria-label={t.title} onClick={() => tick(t.id)}><Check size={13} strokeWidth={3} aria-hidden /></button><span><b>{t.title}</b></span>{t.late && <small>{t.late}</small>}</li>)}</ul>}
       </div>
       {line && <div className="td-mini-line"><Timeline small d={d} lo={d.lo} hi={d.hi} now={now} perHour={Math.max(11, ((wide ? box.h - 34 : room) - 17) / hours)} /></div>}

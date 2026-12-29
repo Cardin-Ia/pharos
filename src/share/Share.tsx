@@ -2,7 +2,7 @@ import { Check, Copy, Link } from 'lucide-react'
 import qr from 'qrcode'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useCalm } from '../ui/calm'
-import { activeProfile, useLayout, type Profile } from '../store/layout'
+import { activeProfile, countWidgets, useLayout, type Profile } from '../store/layout'
 import { uid } from '../store/persist'
 import { settings, useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
@@ -10,7 +10,7 @@ import { applyTheme, findTheme, type Theme } from '../theme/themes'
 import { Button, cx, Dialog, Segmented } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { WIDGETS } from '../widgets'
-import { layoutCode, readCode, themeCode, type Shared } from './code'
+import { layoutCode, leftOut, readCode, themeCode, type Shared } from './code'
 
 /** Where a link leads. The desktop app has no address of its own, so its links go to the website. */
 const link = (code: string) => `${/^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://cardin-ia.github.io/pharos/'}#share=${code}`
@@ -42,17 +42,18 @@ function Give({ kind }: { kind: 'theme' | 'layout' }) {
   const [img, setImg] = useState('')
   useEffect(() => { let on = true; setImg(''); if (url.length <= QR_MOST) void qr.toDataURL(url, { margin: 1, width: 400, errorCorrectionLevel: 'L' }).then((x) => { if (on) setImg(x) }); return () => { on = false } }, [url])
   const lost = background === 'image' || background === 'video' || (!background && /image|video/.test(now.background))
-  if ('why' in shared) return <p className="fine">There is nothing to share in this layout yet. Add a widget first.</p>
+  if ('why' in shared) return <p className="fine">{kind === 'layout' && countWidgets([profile]) ? 'This layout is too big for a code. Save a copy in Settings, under Your data, instead.' : 'There is nothing to share in this layout yet. Add a widget first.'}</p>
+  const less = 'layout' in shared ? leftOut(profile, shared.layout) : ''
   return (
     <div className="share-two">
       <Preview shared={shared} />
       <div className="share-side">
-        <div><h3>In the code</h3><p>{kind === 'theme' ? 'The colors, fonts, shapes, movement and background of this theme.' : 'Which kinds of widgets there are, how big they are, where they stand, and choices like "seconds" or "list".'}</p></div>
-        <div><h3>Not in it</h3><p>{kind === 'theme' ? `The name you gave it, and pictures or videos of yours.${lost ? ' Your own background becomes a gradient.' : ''}` : 'Names of layouts, pages and widgets, tasks, notes, addresses, connections, deck buttons and everything else that is yours.'}</p></div>
+        <div><h3>In the code</h3><p>{kind === 'theme' ? 'The colors, fonts, shapes, movement and background of this theme.' : 'Which kinds of widgets there are, how big they are and where they stand on a wide screen, which ones show only on a phone or only on a wide screen, and choices like "seconds" or "list".'}</p></div>
+        <div><h3>Not in it</h3><p>{kind === 'theme' ? `The name you gave it, and pictures or videos of yours.${lost ? ' Your own background becomes a gradient.' : ''}` : `Names of layouts, pages and widgets, photos, tasks, notes, addresses, connections, deck buttons and everything else that is yours. Smaller screens get the same order, worked out from the wide one.${less && ` ${less}`}`}</p></div>
         <textarea readOnly rows={3} value={code} aria-label="The code" onFocus={(e) => e.currentTarget.select()} />
         <div className="btn-line"><Button tone="main" onClick={() => void copy(code, 'The code is copied.')}><Copy size={15} /> Copy the code</Button><Button onClick={() => void copy(url, 'The link is copied.')}><Link size={15} /> Copy a link</Button></div>
         {img ? <figure className={cx('share-qr', url.length > 500 && 'tall')}><img src={img} alt="QR code with the link" width={url.length > 500 ? 236 : 132} /><figcaption>Point a camera at it to open the same preview. Nothing is sent anywhere, all of it is in the code.</figcaption></figure>
-          : url.length > QR_MOST && <p className="fine">This layout is too big for a QR code. The code and the link hold all of it.</p>}
+          : url.length > QR_MOST && <p className="fine">This layout is too big for a QR code. The code and the link hold the same.</p>}
       </div>
     </div>
   )
@@ -130,7 +131,7 @@ function LayoutView({ p }: { p: Profile }) {
           {p.pages.length > 1 && <figcaption>{g.name}</figcaption>}
           <div className="share-plan" style={{ '--rows': rows } as CSSProperties}>{l.map((c) => {
             const it = g.items.find((i) => i.id === c.i)!, def = WIDGETS[it.widgets[0]!.type]!
-            return <span key={c.i} className={cx(c.w < 3 && 'slim')} style={{ gridArea: `${c.y + 1} / ${c.x + 1} / span ${c.h} / span ${c.w}` }}><Icon name={def.icon} size={15} /><b>{def.name}</b>{it.widgets.length > 1 && <small>and {it.widgets.length - 1} more behind it</small>}</span>
+            return <span key={c.i} className={cx(c.w < 3 && 'slim')} style={{ gridArea: `${c.y + 1} / ${c.x + 1} / span ${c.h} / span ${c.w}` }}><Icon name={def.icon} size={15} /><b>{def.name}</b>{it.widgets.length > 1 && <small>and {it.widgets.length - 1} more behind it</small>}{it.on && <small>{it.on === 'phone' ? 'Only on a phone' : 'Only on a wide screen'}</small>}</span>
           })}</div>
         </figure>
       )

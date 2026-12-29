@@ -35,8 +35,9 @@
 .deadlines { display: flex; flex-direction: column; gap: 8px; min-height: 100%; }
 .dl-hero { display: grid; gap: 3px; width: 100%; flex: 1; align-content: center; }
 .dl-count { display: flex; align-items: baseline; font: var(--display-weight) clamp(2.5rem, 17cqw, 5.4rem) / 0.9 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.045em; font-variant-numeric: var(--nums); }
-.dl-count b { font-weight: inherit; }
-.dl-count small { margin: 0 0.42em 0 0.08em; font: 600 0.3em/1 var(--font-body); letter-spacing: 0; color: var(--dim); }
+/* The digits are pulled together, the last one too, so the letter after it needs that room back and a little more. */
+.dl-count b { font-weight: inherit; margin-right: 0.1em; }
+.dl-count small { margin: 0 0.36em 0 0.08em; font: 600 0.3em/1 var(--font-body); letter-spacing: 0; color: var(--dim); }
 .dl-hero.soon .dl-count { color: var(--accent); }
 [data-tone='light'] .dl-hero.soon .dl-count { color: var(--bad); }
 .dl-title { font-weight: 600; font-size: 1rem; line-height: 1.25; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLook } from '../app/theme'
 import { NOISE } from './glsl'
-import { courses, MOST, PER_HOUR, RAYS, waterLine } from '../world/day'
+import { courses, MOST, PER_HOUR, perHour, RAYS, waterLine } from '../world/day'
 import { lampHue } from '../world/light'
 import { useWorld } from '../world/now'
 import { pace, pulse, ratio, slowness, tempo } from './pace'
@@ -13,7 +13,7 @@ const HEAD = `#version 300 es
 precision highp float;
 uniform vec2 size; uniform float t; uniform vec3 bg, bg2, ink, accent, support; uniform float dark; uniform float hit; uniform float hitAge; uniform vec2 point;
 // What comes from the person's own day and from the weather. Everything is 0 when there is nothing to show.
-uniform vec3 lampTint; uniform float air, wind, known, tide; uniform vec4 echo[${MOST}], ray[${RAYS}];
+uniform vec3 lampTint; uniform float air, wind, known, tide, hour; uniform vec4 echo[${MOST}], ray[${RAYS}];
 out vec4 o;
 ${NOISE}
 /** A warm lamp added over a blue-green night turns green, so it starts out a little redder. */
@@ -60,7 +60,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
       const p = gl.getAttribLocation(prog, 'p')
       gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
-      at = Object.fromEntries(['size', 't', 'bg', 'bg2', 'ink', 'accent', 'support', 'dark', 'hit', 'hitAge', 'point', 'lampTint', 'air', 'wind', 'known', 'tide', 'echo', 'ray'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+      at = Object.fromEntries(['size', 't', 'bg', 'bg2', 'ink', 'accent', 'support', 'dark', 'hit', 'hitAge', 'point', 'lampTint', 'air', 'wind', 'known', 'tide', 'hour', 'echo', 'ray'].map((n) => [n, gl.getUniformLocation(prog, n)]))
       return true
     }
     if (!setup()) return
@@ -73,7 +73,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
     const eye = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 }
     const move = (e: PointerEvent) => { eye.tx = e.clientX / innerWidth; eye.ty = 1 - e.clientY / innerHeight }
     // Each of these moves towards what is true now, so a change is seen and never jumps.
-    const own = { lamp: null as [number, number, number] | null, air: 40, wind: 0.3, tide: 0, known: 0, shape: 0, course: [0, 0] as [number, number], echo: new Float32Array(MOST * 4), ray: new Float32Array(RAYS * 4) }
+    const own = { lamp: null as [number, number, number] | null, air: 40, wind: 0.3, tide: 0, known: 0, shape: 0, hour: PER_HOUR, course: [0, 0] as [number, number], echo: new Float32Array(MOST * 4), ray: new Float32Array(RAYS * 4) }
     const world = (dt: number) => {
       const w = useWorld.getState()
       const k = still || !own.lamp ? 1 : 1 - Math.exp(-dt * 1.7)
@@ -84,11 +84,11 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
       own.known += ((w.tide ? 1 : 0) - own.known) * k
       const wake = still ? 0 : pulse.force * Math.exp((pulse.at - performance.now()) / 1100)
       own.air += dt * tempo.now * slowness() * (0.4 + 2 * own.wind + 1.3 * wake)
-      if (w.echoes.length && own.shape !== c.width / c.height) own.course = courses(own.shape = c.width / c.height)
+      if (own.shape !== c.width / c.height) { own.shape = c.width / c.height; own.course = courses(own.shape); own.hour = perHour(own.shape) }
       const [way, wide] = own.course
       for (let i = 0; i < MOST; i++) {
         const e = w.echoes[i], at = i * 4
-        if (e) { own.echo[at] = way + e.from * wide; own.echo[at + 1] = e.hours * PER_HOUR; own.echo[at + 2] = e.size }
+        if (e) { own.echo[at] = way + e.from * wide; own.echo[at + 1] = e.hours * own.hour; own.echo[at + 2] = e.size }
         own.echo[at + 3]! += ((e ? 1 : 0) - own.echo[at + 3]!) * k
       }
       for (let i = 0; i < RAYS; i++) {
@@ -96,7 +96,7 @@ export default function Quad({ code, still, speed = 1, flat = false }: { code: s
         if (r) { own.ray[at] = (((0.36 + i * 0.618034) % 1) - 0.5) * 0.94 * (c.width / c.height); own.ray[at + 1] = r.focus ? 1 : 0 }
         own.ray[at + 2]! += ((r ? 1 : 0) - own.ray[at + 2]!) * k
       }
-      gl.uniform3fv(at.lampTint!, own.lamp); gl.uniform1f(at.air!, own.air); gl.uniform1f(at.wind!, own.wind); gl.uniform1f(at.tide!, own.tide); gl.uniform1f(at.known!, own.known)
+      gl.uniform3fv(at.lampTint!, own.lamp); gl.uniform1f(at.air!, own.air); gl.uniform1f(at.wind!, own.wind); gl.uniform1f(at.tide!, own.tide); gl.uniform1f(at.known!, own.known); gl.uniform1f(at.hour!, own.hour)
       gl.uniform4fv(at.echo!, own.echo); gl.uniform4fv(at.ray!, own.ray)
     }
     // Starts well into the movement, so a still picture is not the plain first frame.

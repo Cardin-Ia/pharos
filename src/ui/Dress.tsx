@@ -1,7 +1,7 @@
 import { ImagePlus, Palette, Shuffle, X } from 'lucide-react'
 import { useState } from 'react'
 import type { Value } from '../core/options'
-import { isBlock, partsOf, placeOf, setWidget, useContents } from '../store/contents'
+import { isBlock, setWidget } from '../store/contents'
 import { activePage, useLayout, type WidgetRef } from '../store/layout'
 import { putPicture } from '../store/pictures'
 import { uid } from '../store/persist'
@@ -12,32 +12,37 @@ import { Button, cx, pickFile, Radios, Row } from './kit'
 
 const DRESS = ['paint', 'fade', 'photo', 'font', 'corners', 'accent'] as const
 type Patch = Record<string, Value | undefined>
-/** The widgets that are around this one: on its page, or in its mode. */
-const around = (id: string): WidgetRef[] => {
-  const place = placeOf(id)
-  if (place) return partsOf(useContents.getState(), place).filter((x) => !isBlock(x.type))
-  const pages = useLayout.getState().profiles.flatMap((p) => p.pages)
-  return pages.find((p) => p.items.some((i) => i.widgets.some((x) => x.id === id)))?.items.flatMap((i) => i.widgets) ?? []
+
+/** Reading a photo takes a moment. Whatever is chosen meanwhile counts, and `drop` lets go of the one that is on its way. */
+export const oneLoad = () => {
+  let n = 0
+  return {
+    drop: () => { n++ },
+    /** What `job` makes, or null when it was let go of since. */
+    run: async <T,>(job: () => Promise<T>): Promise<T | null> => { const mine = ++n; const got = await job(); return mine === n ? got : null },
+  }
 }
 
 /** What a widget wears: a ready color or one of your own, a fade, or a photo. Whatever is picked, its text stays readable. */
-export function Dress({ w }: { w: WidgetRef }) {
+export function Dress({ w, set: put, around, loading }: { w: WidgetRef; set: (id: string, patch: Patch) => void; /** The widgets around this one: on its page, or in its mode. */ around: () => WidgetRef[]; loading: ReturnType<typeof oneLoad> }) {
   const [busy, setBusy] = useState(false)
-  const set = (p: Patch) => setWidget(w.id, p)
+  const set = (p: Patch) => { loading.drop(); put(w.id, p) }
   const text = (k: string) => (typeof w.set?.[k] === 'string' ? (w.set[k] as string) : '')
   const paint = text('paint'), fade = text('fade'), photo = text('photo')
   const ready = SWATCHES.find((s) => s.from === paint && s.to === fade)?.id
   const pick = async () => {
-    const [f] = await pickFile('image/*')
-    if (!f) return
-    const id = uid()
-    setBusy(true)
-    try { await putPicture(id, f); set({ photo: id }) } catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) }
+    const worn = () => { const s = around().find((x) => x.id === w.id)?.set; return JSON.stringify([s?.paint, s?.fade, s?.photo]) }
+    const before = worn()
+    try {
+      const id = await loading.run(async () => { const [f] = await pickFile('image/*'); if (!f) return null; const id = uid(); setBusy(true); await putPicture(id, f); return id })
+      // Another window may have dressed it as well meanwhile, and that came later too.
+      if (id && worn() === before) set({ photo: id })
+    } catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) }
   }
   const everywhere = () => {
     const now = Object.fromEntries(DRESS.map((k) => [k, w.set?.[k]]))
-    const all = around(w.id)
-    for (const x of all) if (x.id !== w.id) setWidget(x.id, now)
+    const all = around().filter((x) => !isBlock(x.type))
+    for (const x of all) if (x.id !== w.id) put(x.id, now)
     toast(`All ${all.length} widgets here wear this now.`, 'good')
   }
   return (
@@ -66,7 +71,7 @@ export function DressAll() {
   const page = useLayout(activePage)
   const list = page.items.flatMap((i) => i.widgets)
   if (!list.length) return null
-  const each = (what: string, f: (i: number) => Patch) => change(what, () => list.forEach((w, i) => setWidget(w.id, f(i))))
+  const each = (what: string, f: (i: number) => Patch) => change(what, () => list.forEach((w, i) => setWidget(w.id, f(i), page.id)), page)
   const shuffle = () => {
     const soft = SWATCHES.slice(0, 8)
     // Neighbors never get the same one: a random start, and then around in one direction.

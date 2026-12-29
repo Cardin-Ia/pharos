@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 process.env.TZ = 'Europe/Berlin'
-const { buildDay, hourMarks, leftText, readAdd, roomFor, snap, spread, stepTime, timeAt, topOf } = await import('../src/today/day')
+const { weatherOn } = await import('../src/today/sky')
+const { buildDay, hourMarks, isBefore, leftText, readAdd, roomFor, snap, spread, stepTime, timeAt, topOf } = await import('../src/today/day')
 import type { DayInput } from '../src/today/day'
 import type { CalEvent } from '../src/core/types'
 
@@ -121,6 +122,13 @@ describe('the timeline', () => {
     const l = spread(day({ deadlines: [{ id: 'd', title: 'Essay', at: at(10, 23, 59), createdAt: 1 }] }).timed, at(10, 8), 50, 28, at(11, 0))[0]!
     expect(l.top + l.height).toBe(16 * 50)
   })
+  it('leaves out what was over before its first hour, and never moves that onto it', () => {
+    const o = { events: [event('Early', at(10, 8), at(10, 9)), event('Mid', at(10, 10), at(10, 11)), event('Lunch', at(10, 13), at(10, 14)), event('Long', at(10, 16), at(10, 18)), event('Late', at(10, 19), at(10, 20))], tasks: [{ id: 't', title: 'Call', done: false, createdAt: 1, due: at(10, 17) }] }
+    const d = day({ ...o, now: at(10, 18) }), lo = at(10, 17)
+    expect(spread(d.timed, lo, 60, 30, d.hi).map((x) => [x.row.title, x.top, x.height])).toEqual([['Call', 0, 30], ['Long', 0, 60], ['Late', 120, 60]])
+    expect(titles(d.timed.filter((r) => isBefore(r, lo)))).toEqual(['Early', 'Mid', 'Lunch'])
+    expect(spread(d.timed, d.from, 60, 30, d.hi)).toHaveLength(6)
+  })
   it('finds the next free stretch for something', () => {
     const d = day({ events: [event('A', at(10, 10, 30), at(10, 12)), event('B', at(10, 12, 15), at(10, 13))] })
     expect(roomFor(d, 25, now)).toBe(at(10, 13))
@@ -161,5 +169,32 @@ describe('keys that came later', () => {
     const mine = { numbers: 'a' }
     expect([keyFrom('a', mine), keyFor('today', mine), cleanKeys(mine)]).toEqual(['numbers', '', mine])
     expect([capsOf('mod+shift+k'), capsOf('?'), capsOf('+'), capsOf('mod++')]).toEqual([['mod', 'shift', 'k'], ['?'], ['+'], ['mod', '+']])
+  })
+})
+
+describe('a key that cannot be pressed', () => {
+  it('is refused, and one that was saved already does no harm', async () => {
+    const { capsOf, cleanKeys, keyFor, keyFrom, keyText, pressed } = await import('../src/core/keys')
+    for (const bad of ['a+', '+a', 'mod+', 'shift+', 'mod+mod+k', 'k+mod', 'a b', ' ', 'A long word', 'ab+c', 7, null, {}]) {
+      const mine = { today: bad } as never
+      expect(cleanKeys(mine), String(bad)).toEqual({}); expect(keyFor('today', mine)).toBe('a'); expect(keyFrom('a', mine)).toBe('today')
+    }
+    for (const k of ['a+', '', '+', 'mod+', '++', 'mod++']) expect(() => [keyText(k, true), capsOf(k)]).not.toThrow()
+    // Whatever a keyboard sends can still be chosen, in any language.
+    const hit = (key: string, o = {}) => pressed({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...o })!
+    for (const k of [hit('+'), hit('?'), hit('ü'), hit('ж'), hit('+', { ctrlKey: true, altKey: true }), hit('K', { shiftKey: true }), hit('Ä', { ctrlKey: true, altKey: true, shiftKey: true })]) expect(cleanKeys({ today: k }), k).toEqual({ today: k })
+    expect(cleanKeys({ today: '' })).toEqual({ today: '' })
+  })
+})
+
+describe('the weather of a day', () => {
+  const w = { now: { temp: 21, feels: 21, code: 0, wind: 1, humidity: 50, day: true }, today: { hi: 24, lo: 12, rain: 10, sunrise: 0, sunset: 0 }, hours: [], days: [{ day: '2026-06-10', hi: 24, lo: 12, code: 0, rain: 10 }, { day: '2026-06-11', hi: 15, lo: 9, code: 63, rain: 80 }] }
+  it('is what it is like now for as long as that is fresh', () => {
+    expect(weatherOn(w, now - H, now, now)).toMatchObject({ text: 'Clear', now: 21, hi: 24, old: false }); expect(weatherOn(w, now, now, at(11, 0))).toMatchObject({ text: 'Rain', now: undefined, hi: 15, old: false })
+    expect(weatherOn(null, 0, now, now)).toBeNull(); expect(weatherOn(w, now, now, at(20, 0))).toBeNull()
+  })
+  it('is only a forecast after a night without news, and that of the right day', () => {
+    const later = now + 20 * H
+    expect(weatherOn(w, now, later, later)).toMatchObject({ text: 'Rain', now: undefined, hi: 15, lo: 9, old: true }); expect(weatherOn(w, now, now + 72 * H, now + 72 * H)).toBeNull()
   })
 })
