@@ -85,6 +85,9 @@ export interface PhoneInfo {
   devices: { id: string; name: string; kind: 'phone' | 'web'; lastSeen: number; here: boolean }[]
 }
 
+/** A press that was not made here, with the number the desktop side gave it. */
+export interface Via { kind: 'phone' | 'hotkey'; press: number }
+
 export interface Platform {
   os: 'win32' | 'darwin' | 'linux' | 'web'
   role: Role
@@ -103,12 +106,12 @@ export interface Platform {
   }
   deck: {
     /** Asks the person, outside the page, to approve what an action does. */
-    approve(action: Action): Promise<boolean>
+    approve(action: Action, /** What the rules in it are called and do right now, by id. */ rules?: Record<string, string>): Promise<boolean>
     approvals(): Promise<Record<string, string>>
     /** The deck as it is now. An approval for a button that changed or went away ends here. */
     sync(actions: Action[]): void
     /** `half` is for a switch with steps for on and for off. */
-    begin(actionId: string, half?: 'off', /** When it was not pressed here. */ via?: 'phone' | 'hotkey'): Promise<Result<string>>
+    begin(actionId: string, half?: 'off', /** When it was not pressed here. */ via?: Via, /** As for approve. */ rules?: Record<string, string>): Promise<Result<string>>
     runStep(run: string, index: number): Promise<Result<string>>
   }
   /** A request of a connection. The keys it names are put in on the way out. */
@@ -155,13 +158,15 @@ export interface Platform {
   /** What a script sent to the webhook, exactly as it came. It goes through parseWebhook here too. */
   on(event: 'incoming', cb: (body: unknown) => void): () => void
   /** Something a paired device asked for. Resolves with what went wrong, or null once it is done. After `until` nobody waits for it any more. */
-  on(event: 'verb', cb: (asked: { verb: Verb; until: number }) => Promise<string | null>): () => void
+  on(event: 'verb', cb: (asked: { verb: Verb; until: number; /** The same number again is the same thing asked again. */ n: number; /** The device. */ by?: string; press?: number }) => Promise<string | null>): () => void
+  /** Devices that lost their access just now, by id. */
+  on(event: 'gone', cb: (ids: string[]) => void): () => void
   /** The name of a device that was just paired. */
   on(event: 'joined', cb: (name: string) => void): () => void
   /** How many devices are looking right now. */
   on(event: 'phones', cb: (n: number) => void): () => void
   /** The name of the app that came to the front. */
   on(event: 'front', cb: (app: string) => void): () => void
-  on(event: 'hotkey', cb: (id: string) => void): () => void
+  on(event: 'hotkey', cb: (pressed: { id: string; press?: number }) => void): () => void
   on(event: 'mode', cb: (mode: Mode) => void): () => void
 }

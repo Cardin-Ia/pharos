@@ -1,6 +1,6 @@
-import { asksPhone, describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop } from '../core/actions'
+import { asksPhone, describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop, stepsOf } from '../core/actions'
 import { appLink } from '../core/applinks'
-import { pressedBy } from '../core/rules'
+import { pressedBy, thenText, whenText } from '../core/rules'
 import { splitSecrets } from '../core/secrets'
 import { playSound } from '../core/sound'
 import type { Action, Rule, Step } from '../core/types'
@@ -11,10 +11,11 @@ import { useKeys, useSystem } from '../store/keys'
 import { useLayout } from '../store/layout'
 import { notify } from '../store/notifs'
 import { quietNow } from '../core/notify'
-import { transact, uid } from '../store/persist'
+import { readSaved, transact, uid } from '../store/persist'
 import { useRules } from '../store/rules'
 import { settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
+import { findTheme } from '../theme/themes'
 import { keyNow, setVolume } from './keys'
 import { command } from './player'
 import { quietly, recordRun } from './recorder'
@@ -63,13 +64,15 @@ function openApp(url: string) {
 }
 
 type From = 'deck' | 'hotkey' | 'palette' | 'phone' | 'signal' | 'rule'
+/** Whether a paired device may run this button without anybody being asked. */
+export const freeForPhone = (a: Action | null) => !!a?.phone && isTrusted(a) && !asksPhone(a)
 /**
  * Why a rule may not be switched on from there, if so. A rule presses buttons later on, when nobody knows any more who
  * switched it on, so a device only gets to switch on what it could press by itself, and another rule nothing that runs.
  */
-function kept(r: Rule, from: From): string | null {
+function kept(r: Rule, from: From, away: boolean): string | null {
   const all = pressedBy(r).map((id) => findAction(useDeck.getState(), id))
-  if (from === 'phone' && all.some((a) => !a?.phone || !isTrusted(a) || asksPhone(a))) return `"${r.name || 'This rule'}" presses a button that a paired device may not run by itself. Switch it on here.`
+  if (away && !all.every(freeForPhone)) return `"${r.name || 'This rule'}" presses a button that a paired device may not run by itself. Switch it on here.`
   if (from === 'rule' && all.some((a) => a && needsApproval(a))) return `"${r.name || 'This rule'}" presses a button that runs something on your computer. Only you can switch it on.`
   return null
 }
@@ -78,6 +81,18 @@ function kept(r: Rule, from: From): string | null {
 export const ruleName = (id: string) => { const r = useRules.getState().rules.find((x) => x.id === id); return r && (r.name || 'A rule') }
 /** A step in words, with the name a rule has right now. The one in the step is only what it was called once. */
 export const sayStep = (s: Step) => describeStep(s.type === 'rule' ? { ...s, name: ruleName(s.rule) ?? 'one that is not here' } : s)
+/** What the rules in these steps are called and do right now, as it is saved. The question of the desktop app shows this. One that is gone is not in it. */
+async function rulesIn(steps: Step[]): Promise<Record<string, string> | undefined> {
+  const ids = steps.flatMap((s) => (s.type === 'rule' ? [s.rule] : []))
+  if (!ids.length) return undefined
+  const { rules } = await readSaved([useRules.entry.name]).then((d) => ({ ...useRules.getInitialState(), ...useRules.entry.read(d.rules ?? undefined) }), () => useRules.getState()) as { rules: Rule[] }
+  const s = settings()
+  const names = {
+    profile: (id: string) => useLayout.getState().profiles.find((p) => p.id === id)?.name, button: (id: string) => { const a = findAction(useDeck.getState(), id); return a ? `"${a.label}"` : undefined },
+    theme: (id: string) => { const t = findTheme(id, s.customThemes); return t.id === id ? t.name : undefined },
+  }
+  return Object.fromEntries(rules.filter((r) => ids.includes(r.id)).map((r) => [r.id, `"${r.name || 'A rule'}". ${whenText(r.when, s.clock24)}, ${r.then.map((e) => thenText(e, names)).join(', then ')}.`]))
+}
 /** The button with every rule in it called by its real name, or null when one of them is not here. What is read is what will run. */
 function named(a: Action): Action | null {
   let gone = false
@@ -88,7 +103,7 @@ function named(a: Action): Action | null {
 }
 
 /** Steps the app can do by itself. */
-async function local(s: Step, how: { own?: true; rule?: true }, from: From): Promise<void> {
+async function local(s: Step, how: { own?: true; rule?: true }, from: From, away: boolean): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
     case 'app': {
@@ -123,9 +138,9 @@ async function local(s: Step, how: { own?: true; rule?: true }, from: From): Pro
       const r = rules.find((x) => x.id === s.rule)
       if (!r) throw new Error('That rule is gone.')
       const on = s.value === 'toggle' ? !r.on : s.value === 'on'
-      const no = on && !r.on && kept(r, from)
+      const no = on && !r.on && kept(r, from, away)
       if (no) throw new Error(no)
-      turn(r.id, on)
+      turn(r.id, on, away)
       toast(`${r.name || 'The rule'} is ${on ? 'on' : 'off'}`)
       return
     }
@@ -135,11 +150,27 @@ async function local(s: Step, how: { own?: true; rule?: true }, from: From): Pro
   }
 }
 
+interface How {
+  /** For a rule: it goes by the clock, so it is like a reminder the person set. */
+  byClock?: boolean
+  /** A paired device is behind it: it pressed the button, or switched on the rule that does. */
+  away?: boolean
+  /** That device. */
+  by?: string
+  /** The number the desktop side gave to a press that was not made here. */
+  press?: number
+}
+interface Mark { by?: string; over?: true }
+/** What is going on right now, and which paired device started it. */
+const going = new Set<Mark>()
+/** These devices have no access any more, so nothing of theirs goes on. The desktop side refuses its own steps by itself. */
+export const endRuns = (devices: string[]) => { for (const t of going) if (t.by !== undefined && devices.includes(t.by)) t.over = true }
+
 /**
  * Runs an action the person saved. Callers pass an id, never an action, so there is no path
  * from a notification, a webhook or a phone to a new command.
  */
-export async function runAction(id: string, from: From = 'deck', /** For a rule: it goes by the clock, so it is like a reminder the person set. */ byClock = false): Promise<boolean> {
+export async function runAction(id: string, from: From = 'deck', how: How = {}): Promise<boolean> {
   const a = findAction(useDeck.getState(), id)
   if (!a) { toast('That button no longer exists.', 'bad'); return false }
   // A phone or a hotkey only reaches buttons that were given to it, even when its own list is out of date.
@@ -156,6 +187,13 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
     ui({ sheet: 'review' })
     return false
   }
+  const mark: Mark = { by: how.by }
+  going.add(mark)
+  try { if (!(await go(a, steps, half, from, how, mark))) return false } finally { going.delete(mark) }
+  if (a.shows?.of === 'last') useKeys.getState().press(a.id, !was?.on)
+  return true
+}
+async function go(a: Action, steps: Step[], half: 'off' | undefined, from: From, { byClock, away = from === 'phone', press }: How, mark: Mark): Promise<boolean> {
   const native = caps.commands && steps.some(isPrivileged)
   if ((from === 'phone' ? asksPhone(a) : mustConfirm(a)) && !native) {
     // The question has to be in sight, also when the press came from a phone.
@@ -164,9 +202,10 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
     if (!ok) return false
   }
   let run = ''
+  const rules = native ? await rulesIn(steps) : undefined
   if (native) {
     // The desktop side keeps its own copy of approved steps and asks about destructive ones itself.
-    const r = await platform.deck.begin(a.id, half, from === 'phone' || from === 'hotkey' ? from : undefined)
+    const r = await platform.deck.begin(a.id, half, from === 'phone' || from === 'hotkey' ? { kind: from, press: press ?? 0 } : undefined, rules)
     if (!r.ok) { if (r.error) toast(r.error, 'bad'); return false }
     run = r.data
   }
@@ -176,7 +215,7 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
   try {
     for (const [i, s] of steps.entries()) {
       // Deleted, changed or erased while a question was open or a step was running: it no longer has a yes.
-      if (!isTrusted(a)) return false
+      if (!isTrusted(a) || mark.over) return false
       const loud = mine || s.type === 'wait' ? () => {} : quietly()
       try {
         if (caps.commands && isPrivileged(s)) {
@@ -185,7 +224,9 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
           if (s.type === 'command' && s.showOutput) ui({ output: { title: a.label, text: r.data } })
         } else {
           if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
-          await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true }, from)
+          // The question named the rule and what it does. If that is something else by now, nobody said yes to it.
+          if (s.type === 'rule' && rules && (await rulesIn([s]))![s.rule] !== rules[s.rule]) throw new Error('That rule was changed just now. Press again.')
+          await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true }, from, away)
         }
       } catch (e) {
         toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')
@@ -193,7 +234,6 @@ export async function runAction(id: string, from: From = 'deck', /** For a rule:
       } finally { loud() }
     }
   } finally { done() }
-  if (a.shows?.of === 'last') useKeys.getState().press(a.id, !was?.on)
   return true
 }
 
@@ -238,7 +278,7 @@ export async function approveAction(given: Action): Promise<boolean> {
   useDeck.getState().trust(a)
   return true
 }
-const allowed = async (a: Action) => !(caps.commands && needsApproval(a)) || platform.deck.approve(a)
+const allowed = async (a: Action) => !(caps.commands && needsApproval(a)) || platform.deck.approve(a, await rulesIn(stepsOf(a)))
 
 /** Saves a button from the editor. Keys typed into headers go to the key store first, so the deck never holds them. */
 export async function saveAction(board: string, slot: string | null, given: Action): Promise<boolean> {

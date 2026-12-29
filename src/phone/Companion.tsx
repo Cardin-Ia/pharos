@@ -3,7 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, 
 import { connect, type Line, type Paired, type Said, type Status } from '../link/client'
 import { CARDS, type CardType, type Hub, MOST_PAGES, type PageEdit, type PhonePage, PAGES, type Verb } from '../link/words'
 import { Icon } from '../ui/Icon'
-import { atOf, dayText, lateNow, OLD_WEATHER } from './dates'
+import { atOf, dayOver, dayText, lateNow, OLD_WEATHER } from './dates'
 import { inkOn, KeyFace, leftText, useSecond } from '../ui/KeyFace'
 import { buzz } from './buzz'
 
@@ -175,11 +175,12 @@ function Tasks() {
 }
 function Dates() {
   const { hub, ahead } = useHere()
+  const now = useSecond(!!hub.dates?.some((d) => d.last), ahead)
   if (!hub.dates) return <Nil>No data yet</Nil>
-  const now = Date.now() + ahead
-  if (!hub.dates.length) return <Nil>No dates coming up.</Nil>
+  const dates = hub.dates.filter((d) => !dayOver(d, now))
+  if (!dates.length) return <Nil>No dates coming up.</Nil>
   const at = (d: Hub['dates'][number]) => `${dayText(atOf(d.at, d.day), now)}${d.allDay || d.day ? '' : `, ${clock(d.at, hub.look?.time24)}`}`
-  const list = [...hub.dates].sort((a, b) => atOf(a.at, a.day) - atOf(b.at, b.day)).slice(0, 25)
+  const list = dates.sort((a, b) => atOf(a.at, a.day) - atOf(b.at, b.day)).slice(0, 25)
   const due = (d: Hub['dates'][number]) => <small className={!d.done && lateNow(d.at, d, now) ? 'late' : ''}>Due {at(d).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}{d.from && `. From ${d.from}, where it is ticked off`}</small>
   // What comes from somewhere else cannot be ticked from here, so it has no box.
   return <ul className="pp-list">{list.map((d) => (d.kind === 'deadline' && !d.from ? <Tick key={d.id} id={d.id} title={d.title} done={!!d.done} sub={due(d)} /> : <li key={d.id} className="pp-event"><i aria-hidden /><span><b>{d.title}</b>{d.kind === 'deadline' ? due(d) : <small>{at(d)}{d.where && `, ${d.where}`}</small>}</span></li>))}</ul>
@@ -257,13 +258,19 @@ function Add({ done }: { done: () => void }) {
   const [min, setMin] = useState(25)
   const [busy, setBusy] = useState(false)
   const [at, setAt] = useState(() => { const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0); return new Date(+d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16) })
+  const t = text.trim()
+  const v: Verb = kind === 'timer' ? { do: 'timer', minutes: min } : kind === 'remind' ? { do: 'remind', text: t, at: +new Date(at) } : { do: kind, text: t }
+  /** What is in the form right now, or nothing once it is closed. */
+  const now = useRef<string | null>(null)
+  useEffect(() => { now.current = JSON.stringify(v) })
+  useEffect(() => () => { now.current = null }, [])
   const send = async () => {
     if (busy) return
-    const t = text.trim()
-    const v: Verb = kind === 'timer' ? { do: 'timer', minutes: min } : kind === 'remind' ? { do: 'remind', text: t, at: +new Date(at) } : { do: kind, text: t }
+    const sent = JSON.stringify(v)
     setBusy(true)
-    // What was typed stays until the computer has it.
-    if (await say(v, kind === 'timer' ? 'Timer started' : 'Added on your computer')) done()
+    // What was typed stays until the computer has it, and what was typed after that stays as well.
+    const ok = await say(v, kind === 'timer' ? 'Timer started' : 'Added on your computer')
+    if (ok && now.current === sent) done()
     else setBusy(false)
   }
   return (
@@ -282,7 +289,10 @@ function Add({ done }: { done: () => void }) {
 function Arrange({ pages }: { pages: PhonePage[] }) {
   const { on, say } = useHere()
   /** One change at a time goes to the computer, which makes it to the pages it has by then. */
-  const edit = (e: PageEdit) => void say({ do: 'page', edit: e })
+  const edit = (e: PageEdit) => say({ do: 'page', edit: e })
+  /** The same page keeps its id until it is there, so that trying again cannot make two of it. */
+  const next = useRef(uid())
+  const add = async () => { const id = next.current; if (await edit({ id, to: 'add', name: 'New page' }) && next.current === id) next.current = uid() }
   return (
     <fieldset className="pp-arrange" disabled={!on}>
       {pages.map((p, i) => (
@@ -297,7 +307,7 @@ function Arrange({ pages }: { pages: PhonePage[] }) {
           <div className="pp-line wrap">{(Object.keys(CARDS) as CardType[]).filter((c) => !p.cards.includes(c)).map((c) => <button key={c} type="button" className="pp-pill" onClick={() => edit({ id: p.id, to: 'on', card: c })}><Plus size={14} aria-hidden /> {CARDS[c].name}</button>)}</div>
         </section>
       ))}
-      {pages.length < MOST_PAGES && <button type="button" className="pp-quiet" onClick={() => edit({ id: uid(), to: 'add', name: 'New page' })}>Add a page</button>}
+      {pages.length < MOST_PAGES && <button type="button" className="pp-quiet" onClick={() => void add()}>Add a page</button>}
       <p className="pp-fine">This is kept on your computer, for every phone you pair. It does not touch the layout of the computer.</p>
     </fieldset>
   )

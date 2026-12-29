@@ -23,7 +23,7 @@ import { refresh } from './feeds'
 import { frontPage, keyNow } from './keys'
 import { command, listen, nowOn } from './player'
 import { quietly } from './recorder'
-import { runAction, slideAction } from './run'
+import { endRuns, runAction, slideAction } from './run'
 
 /** What became of a press from a paired device, for a moment. The device shows it on the key. */
 const useDoing = create<Record<string, Doing>>(() => ({}))
@@ -48,13 +48,18 @@ function sharedDeck(): Hub['deck'] {
   return { pages: deck.pages.filter((p) => take(p)), boards: [...boards.values()] }
 }
 
+/** The last day of an event that takes whole days. Its end is the midnight after it. */
+const lastDay = (e: { start: number; end: number }) => dayKey(Math.max(e.start, e.end - 1))
+/** Whether this day is still going on somewhere, up to twelve hours west of Greenwich. A phone need not be where the computer is. It hides what is over by its own day. */
+const lasts = (day: string, now: number) => now < Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8) + 1, 12)
+
 const allDates = (now: number): Hub['dates'] => {
   const mine = useLive.getState().calendar.data?.events ?? []
   const today = new Date(now).setHours(0, 0, 0, 0)
   return [
-    ...[...mine, ...alsoOn(mine)].filter((e) => e.end > now).map((e) => ({ id: `${e.uid}:${e.start}`, title: e.title, at: e.start, kind: 'event' as const, ...(e.allDay ? { allDay: true, day: dayKey(e.start) } : { end: e.end }), ...(e.location && { where: e.location }) })),
+    ...[...mine, ...alsoOn(mine)].filter((e) => (e.allDay ? lasts(lastDay(e), now) : e.end > now)).map((e) => ({ id: `${e.uid}:${e.start}`, title: e.title, at: e.start, kind: 'event' as const, ...(e.allDay ? { allDay: true, day: dayKey(e.start), last: lastDay(e) } : { end: e.end }), ...(e.location && { where: e.location }) })),
     ...useData.getState().deadlines.filter((d) => !d.doneAt || d.doneAt > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, ...(d.doneAt && { done: true }) })),
-    ...alsoDated().filter((d) => d.at > today).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, from: d.from, ...('day' in d && { day: d.day }) })),
+    ...alsoDated().filter((d) => ('day' in d ? lasts(d.day, now) : d.at > today)).map((d) => ({ id: d.id, title: d.title, at: d.at, kind: 'deadline' as const, from: d.from, ...('day' in d && { day: d.day, last: d.day }) })),
   ].sort((a, b) => a.at - b.at).slice(0, 60)
 }
 
@@ -88,15 +93,19 @@ export function hubNow(now = Date.now()): Hub {
   }
 }
 
-async function press(id: string) {
+/** Counts the presses of each button, so that what is left of an earlier one leaves a later one alone. */
+const turns = new Map<string, number>()
+async function press(id: string, how: { by?: string; press?: number }) {
   const a = findAction(useDeck.getState(), id)
   // One that is still running, or waiting for a yes, is not started a second time.
   if (!a || useDoing.getState()[id] === 'busy' || useDoing.getState()[id] === 'asks') return
   const say = (d?: Doing) => useDoing.setState((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== id)), ...(d && { [id]: d }) }), true)
+  const mine = (turns.get(id) ?? 0) + 1
+  turns.set(id, mine)
   say(asksPhone(a) ? 'asks' : 'busy')
-  const ok = await runAction(id, 'phone').catch(() => false)
+  const ok = await runAction(id, 'phone', how).catch(() => false)
   say(ok ? 'ok' : 'no')
-  setTimeout(() => say(), 1500)
+  setTimeout(() => { if (turns.get(id) === mine) say() }, 1500)
 }
 
 const LOST = 'It did not arrive on your computer. Try again.'
@@ -105,12 +114,13 @@ const UNSAVED = 'It could not be saved on your computer. Is the disk full there?
  * What a paired device may do. Each of these is something the person could do here with one tap. Resolves with what went
  * wrong, or null. What is added is on the disk by then, or it is not here at all.
  */
-export async function obey(v: Verb, until = Infinity): Promise<string | null> {
+export async function obey(v: Verb, until = Infinity, how: { by?: string; press?: number } = {}): Promise<string | null> {
   if (Date.now() > until) return LOST
   const d = useData.getState()
+  // Saving can wait behind something slow, so the time is looked at again right before it is written. What is left out then is lost for sure.
   const add = (f: (s: DataState) => Partial<DataState>) => transact([useData], (s) => { const late = Date.now() > until; return [[late ? null : f(s)], late ? LOST : null] }).catch(() => UNSAVED)
   switch (v.do) {
-    case 'press': void press(v.id); return null
+    case 'press': void press(v.id, how); return null
     case 'slide': return slideAction(v.id, v.value, 'phone') ? null : 'That slider does not work on your computer right now.'
     case 'task': { const t = { id: uid(), title: v.text, done: false, createdAt: Date.now() }; return add((s) => ({ tasks: [t, ...s.tasks] })) }
     case 'tick': {
@@ -131,17 +141,27 @@ export async function obey(v: Verb, until = Infinity): Promise<string | null> {
     case 'later': useNotifs.getState().snooze(v.id, Date.now() + v.minutes * 60e3); return null
     case 'read': useNotifs.getState().read(useNotifs.getState().list.filter((n) => !n.read).map((n) => n.id)); return null
     case 'media': void command(v.cmd).then((trouble) => { if (trouble) toast(trouble, 'bad') }); return null
-    case 'page': return transact([usePhone], (s) => { const pages = editPages(s.pages, v.edit); return [[pages && { pages }], pages ? null : 'The pages have changed since. Look again.'] }).catch(() => UNSAVED)
+    case 'page': return transact([usePhone], (s) => { if (Date.now() > until) return [[null], LOST]; const pages = editPages(s.pages, v.edit); return [[pages && { pages }], pages ? null : 'The pages have changed since. Look again.'] }).catch(() => UNSAVED)
   }
+}
+
+/** What was asked for lately, by its number. The desktop side asks again when it heard nothing in time, and that is not a second time. */
+const asked = new Map<number, Promise<string | null>>()
+export function onceOnly(n: number, job: () => Promise<string | null>): Promise<string | null> {
+  const p = (asked.get(n) ?? Promise.resolve(LOST)).then((r) => (r === LOST ? job() : r))
+  asked.set(n, p)
+  if (asked.size > 500) asked.delete(asked.keys().next().value!)
+  return p
 }
 
 /** Runs where the engine runs. Tells paired devices what changed, and does what they ask. */
 export function servePhones() {
-  platform.on('verb', async ({ verb, until }) => {
+  platform.on('verb', ({ verb, until, n, by, press }) => onceOnly(n, async () => {
     // Nobody at this computer did it, so it does not end up in what they are recording.
     const loud = quietly()
-    try { return await obey(verb, until) } finally { loud() }
-  })
+    try { return await obey(verb, until, { by, press }) } finally { loud() }
+  }))
+  platform.on('gone', endRuns)
   platform.on('joined', (name) => toast(`${name} is paired. You can remove it in Settings, under Phone.`, 'good'))
   if (!caps.phone) return
   let soon: ReturnType<typeof setTimeout> | null = null

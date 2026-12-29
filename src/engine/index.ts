@@ -255,7 +255,7 @@ export function lead() {
   servePhones()
   watchSystem()
   // Ids that start with @ belong to the window itself, like opening the palette.
-  platform.on('hotkey', (id) => { if (!id.startsWith('@')) void runAction(id, 'hotkey') })
+  platform.on('hotkey', ({ id, press }) => { if (!id.startsWith('@')) void runAction(id, 'hotkey', { press }) })
   const keys = () => {
     if (!caps.hotkeys) return
     const s = settings()

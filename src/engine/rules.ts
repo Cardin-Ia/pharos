@@ -1,7 +1,7 @@
 import { findAction } from '../core/actions'
 import { closeTo, fill, fits, mayRun, onTime, type Happening } from '../core/rules'
 import { quietNow } from '../core/notify'
-import type { Rule } from '../core/types'
+import type { Action, Rule } from '../core/types'
 import { caps } from '../platform'
 import { useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
@@ -15,7 +15,7 @@ import { findTheme } from '../theme/themes'
 import { dueWords } from './index'
 import { heard, listen, nowOn, onMusic } from './player'
 import { quietly } from './recorder'
-import { runAction, setMode, toggleDnd } from './run'
+import { freeForPhone, runAction, setMode, toggleDnd } from './run'
 
 /** A rule may act this often in a minute. More than that is two things setting each other off. */
 const MOST = 6
@@ -29,6 +29,9 @@ export function mayAct(id: string, now: number): boolean {
 
 /** Something a rule should do that is no longer there. Said once, so it does not fail without a word. */
 const lost = (r: Rule, what: string, id: string) => notify({ title: `The rule "${r.name}" has lost its ${what}`, body: `It was deleted. Pick another one in Rules.`, source: 'Rules', kind: 'warning', rule: true, dedupeKey: `rule-lost:${r.id}:${what}:${id}` })
+
+/** A device switched this rule on while it was allowed to press the button, and by now it is not. Said once for each button, until the rule is switched on again. */
+const held = (r: Rule, a: Action) => notify({ title: `The rule "${r.name}" did not press "${a.label}"`, body: 'The rule was switched on from a paired device, and that may not run this button by itself any more. Switch the rule off and on here to let it.', source: 'Rules', kind: 'warning', rule: true, dedupeKey: `rule-held:${r.id}:${a.id}:${useRules.getState().ran[`${r.id}:set`] ?? 0}` })
 
 const marked = (ran: Record<string, number>, id: string, now: number, key?: string) => ({ ...Object.fromEntries(Object.entries(ran).filter(([, t]) => now - t < 120 * 86400e3)), [id]: now, ...(key && { [key]: now }) })
 const isTime = (r: Rule, ran: Record<string, number>, now: number) => r.when.type === 'time' && onTime(r.when, now, Math.max(ran[r.id] ?? 0, ran[`${r.id}:set`] ?? 0))
@@ -74,7 +77,11 @@ async function act(r: Rule, said: Record<string, string>, own: boolean, now: num
         const a = findAction(useDeck.getState(), e.id)
         if (!a) { gone('button', e.id); break }
         // What came from outside never starts anything by itself. It is offered, and a press does it.
-        if (mayRun(r.when, a) && isTrusted(a)) await runAction(a.id, 'rule', own)
+        const runs = mayRun(r.when, a) && isTrusted(a)
+        // Somebody who tries it out here is not the device that switched it on.
+        const away = !!r.away && !trying
+        if (runs && away && !freeForPhone(a)) held(r, a)
+        else if (runs) await runAction(a.id, 'rule', { byClock: own, away })
         else notify({ title: isTrusted(a) ? `${r.name}: ready to press "${a.label}"` : `${r.name}: look at "${a.label}" before it can run`, body: said.title, source: 'Rules', kind: 'info', priority: 'high', rule: true, button: a.id })
       }
     }
