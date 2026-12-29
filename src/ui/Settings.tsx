@@ -1,3 +1,4 @@
+import { ModelSettings } from '../ask-model/ModelSettings'
 import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
@@ -215,6 +216,7 @@ function Connections() {
   const page = (
     <>
       <p className="fine">{caps.secureSecrets ? "Links, tokens and keys are encrypted with your computer's own key store. Once saved, even this page cannot read them back." : 'In the browser, tokens last until you close this tab unless you choose to remember them.'}</p>
+      <ModelSettings />
       <Links />
       <h3>Accounts Pharos had from the start</h3>
       <CalendarLink />

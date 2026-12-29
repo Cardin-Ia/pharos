@@ -1200,7 +1200,62 @@ async function keys() {
   await p.context().close()
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys }
+async function model() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  p.setDefaultTimeout(7000)
+  const sent = []
+  await p.route('https://generativelanguage.googleapis.com/**', (route) => {
+    const r = route.request()
+    sent.push(r.method())
+    const text = JSON.stringify({ kind: 'task', title: 'Read about tides' })
+    return route.fulfill({ json: r.method() === 'GET'
+      ? { models: [{ name: 'models/example', supportedGenerationMethods: ['generateContent'] }] }
+      : { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] } })
+  })
+  const box = p.locator('.palette input')
+  const bar = async (text) => { await p.keyboard.press('Control+k'); await box.fill(text); await p.waitForTimeout(250) }
+  const close = async () => { await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
+  const settings = async () => { await p.keyboard.press(','); await p.getByRole('button', { name: 'Connections', exact: true }).click() }
+  const setup = p.getByRole('region', { name: 'Command bar model' })
+  const offer = p.getByRole('button', { name: 'Ask your model' })
+  await p.getByRole('button', { name: 'Skip setup' }).click()
+  for (const t of ['switch to 2d', 'theme Alexandria']) { await bar(t); await p.keyboard.press('Enter'); await box.waitFor({ state: 'detached' }) }
+  await bar('Why do tides rise?')
+  check('model is off at first', !await offer.count() && !sent.length)
+  await close()
+  await settings()
+  await setup.getByLabel('Model key').fill('fixture-model-secret')
+  check('pasting does not send', !sent.length)
+  await setup.getByRole('button', { name: 'Test' }).click()
+  await setup.getByLabel('Chat model').selectOption('example')
+  const toggle = setup.getByRole('switch', { name: 'Ask your model' })
+  check('test only reads the list and leaves it off', sent.join() === 'GET' && await toggle.getAttribute('aria-checked') === 'false')
+  await toggle.click()
+  await shot(p, 'model-settings')
+  await p.setViewportSize({ width: 390, height: 844 })
+  await setup.scrollIntoViewIfNeeded(); await shot(p, 'model-phone')
+  await close()
+  await bar('what is due')
+  check('local answers still come first', !await offer.count())
+  await box.fill('Why do tides rise?'); await offer.waitFor()
+  await p.keyboard.press('Enter')
+  check('Enter in the field does not ask', await offer.isVisible() && sent.join() === 'GET')
+  await offer.click()
+  await p.getByRole('button', { name: 'Save task' }).waitFor()
+  await shot(p, 'model-preview')
+  const task = p.locator('.w-tasks li', { hasText: 'Read about tides' })
+  check('a suggestion waits', sent.join() === 'GET,POST' && !await task.count())
+  await p.getByRole('button', { name: 'Save task' }).click()
+  await p.setViewportSize({ width: 1360, height: 900 })
+  check('explicit save adds the task', await until(async () => await task.count() === 1))
+  await settings(); await setup.getByRole('button', { name: 'Remove' }).click()
+  await setup.getByText(/key removed/).waitFor()
+  await close(); await bar('Why do tides rise?')
+  check('removing the key removes the offer', !await offer.count() && sent.length === 2)
+  await p.context().close()
+}
+
+const parts = { model, signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])
