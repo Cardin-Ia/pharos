@@ -869,6 +869,8 @@ async function calendars() {
 async function today() {
   const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
   await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  // The setup has to be saved as done before the page is loaded again.
+  await p.locator('dialog[open]').waitFor({ state: 'detached' }); await p.waitForTimeout(500)
   await p.clock.install({ time: new Date('2027-03-10T14:20:00-08:00') })
   await p.reload(); await p.waitForSelector('.stage')
   await p.getByRole('button', { name: /^Your day, Wednesday/ }).click()
