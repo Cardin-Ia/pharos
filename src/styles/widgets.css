@@ -220,6 +220,7 @@
 .legend span, .tip span { display: flex; align-items: center; gap: 6px; }
 .legend i, .tip i { width: 10px; height: 10px; border-radius: 3px; }
 .bars { position: relative; display: flex; align-items: flex-end; gap: 2px; border-radius: 6px; border-bottom: 1px solid var(--hair); }
+.toklog .bars { gap: clamp(2px, 0.9cqw, 7px); }
 .bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 100%; max-width: 34px; margin-inline: auto; transition: opacity var(--t); }
 .bar.off { opacity: 0.38; }
 .bar i { display: block; min-height: 2px; }
@@ -240,18 +241,19 @@
 @container card (max-height: 260px) { .tok .legend { display: none; } }
 
 /* Signals */
-.sig-list { display: grid; gap: 14px; }
+.sig-list { display: grid; gap: 20px; }
 .sig-group > header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 5px; font-size: 0.8rem; }
 .sig-group > header > button:first-child { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; }
 .sig-group > header span { color: var(--dim); font-variant-numeric: var(--nums); }
 .sig-group > header svg { transition: rotate var(--t); color: var(--dim); }
 .sig-group > header .flip { rotate: 180deg; }
 .sig-group > header .link { color: var(--dim); font-weight: 480; }
-.sig-group ul { display: grid; gap: 6px; perspective: 700px; }
-.sig { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: start; padding: 10px 8px 10px 11px; border-radius: var(--r-in); background: var(--well); touch-action: pan-y; }
-.sig.unread { background: var(--well-2); }
-.sig.unread .sig-words b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
-.sig.high .glyph { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+.sig-group ul { display: grid; perspective: 700px; }
+.sig { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: start; padding: 11px 0; background: var(--surface-now, transparent); border-top: 1px solid var(--hair); touch-action: pan-y; }
+.sig .glyph { width: 22px; background: none; }
+.sig:not(.unread) .sig-words b { font-weight: 480; }
+.sig.unread .glyph { color: var(--accent); }
+.sig.high .sig-words b { text-decoration: underline var(--accent) 2px; text-underline-offset: 4px; }
 .sig-words b, .sig-words small { display: block; }
 .sig-words b { line-height: 1.3; overflow-wrap: anywhere; }
 .sig-words p { color: var(--dim); font-size: 0.82rem; overflow-wrap: anywhere; }

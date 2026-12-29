@@ -54,7 +54,7 @@ export function Weather() {
             <button type="button" className="weather-now" onClick={() => set({ celsius: !celsius })} title="Switch between Fahrenheit and Celsius">
               <Icon name={code.icon} size={34} stroke={1.6} />
               <span className="big">{t(h?.temp ?? w.now.temp)}°</span>
-              <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place ? `${place.name}. ` : ''}High ${t(w.today.hi)}, low ${t(w.today.lo)}`}</small></span>
+              <span className="weather-words"><b>{code.text}</b><small>{h ? timeOf(h.at, clock24) : `${place ? `${place.name}, ` : ''}${t(w.today.lo)}\u00a0to\u00a0${t(w.today.hi)}`}</small></span>
             </button>
             <div className="hours" onPointerLeave={() => setPick(null)} {...chartKeys(w.hours.length, pick, setPick)} role="group" aria-roledescription="chart" aria-label={`Next 24 hours, from ${t(lo)} to ${t(hi)} degrees. Arrow keys read each hour.`}>
               <span className="sr" aria-live="polite">{h && `${timeOf(h.at, clock24)}: ${t(h.temp)} degrees, ${code.text}, ${h.rain}% chance of rain`}</span>

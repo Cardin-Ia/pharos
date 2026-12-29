@@ -179,37 +179,41 @@ function TokenLog() {
   const inRange = useMemo(() => filterBuckets(view, rangeStart(range, new Date(`${today}T12:00`)), today), [view, range, today])
   const t = totals(inRange, prices)
   const { points, by } = useSplit(view, unit, unit === 'day' ? 30 : 12, prices, today)
+  const everyone = useMemo(() => filterBuckets(buckets ?? [], rangeStart(range, new Date(`${today}T12:00`)), today), [buckets, range, today])
+  const most = Math.max(0, ...PROVIDERS.map((p) => totals(everyone.filter((b) => b.provider === p.id), prices).cost))
   const missing = unknownModels(buckets ?? [], prices)
   const later = futureTokens(buckets ?? [], today)
   const tools = seen(buckets ?? [])
   const codex = tools.some((p) => p.id === 'codex')
-  const everyone = useMemo(() => filterBuckets(buckets ?? [], rangeStart(range, new Date(`${today}T12:00`)), today), [buckets, range, today])
   return (
-    <div className="toklog">
+    <div className="toklog" data-tab={tab}>
       <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'use', name: 'Usage' }, { id: 'prices', name: 'Prices' }, { id: 'official', name: 'Official figures' }]} />
       {tab === 'use' && (!buckets ? <NoData /> : (
         <>
-          <div className="filters">
+          <div className="ledger-top">
             <Segmented label="Range" value={range} set={setRange} options={[{ id: 'day', name: 'Today' }, { id: 'week', name: '7 days' }, { id: 'month', name: 'This month' }, { id: 'all', name: 'All time' }]} />
-            <Segmented label="Provider" value={who} set={setWho} options={[{ id: 'all', name: 'All four' }, ...PROVIDERS.map(({ id, name }) => ({ id, name }))]} />
+            <b className="ledger-sum"><Cost t={t} none="Nothing used" /></b>
+            <p>{t.tokens ? <><em title={t.tokens.toLocaleString()}>{compact(t.tokens)} tokens</em> over {t.requests.toLocaleString()} {t.requests === 1 ? 'reply' : 'replies'}{who !== 'all' && ` from ${PROVIDERS.find((p) => p.id === who)!.name}`}. {t.billed > 0 && t.billed >= t.cost ? 'xAI reported this charge.' : 'What it would cost through the API.'}</> : 'No tokens in this range.'}</p>
+            {t.tokens > 0 && <dl className="kinds">{([['Input', t.input], ['Output', t.output], ['Read from cache', t.cacheRead], ['Written to cache', t.cacheWrite]] as const).map(([k, v]) => <div key={k} title={v.toLocaleString()}><dt>{k}</dt><dd>{compact(v)}</dd></div>)}</dl>}
           </div>
-          <div className="tiles">
-            <div className="tile lead"><b><Cost t={t} none="Nothing used" /></b><small>{t.billed > 0 && t.billed >= t.cost ? 'Reported by xAI' : 'Estimated API value'}</small></div>
-            {([['All tokens', t.tokens], ['Input', t.input], ['Output', t.output], ['Cache read', t.cacheRead], ['Cache write', t.cacheWrite], ['Replies', t.requests]] as const).map(([k, v]) => <div className="tile" key={k} title={v.toLocaleString()}><b>{compact(v)}</b><small>{k}</small></div>)}
-          </div>
-          {who === 'all' && <div className="scroll-x"><table className="data tools">
-            <thead><tr><th>Tool</th><th>In</th><th>Out</th><th>Cached</th><th>All tokens</th><th>Value</th></tr></thead>
-            <tbody>{PROVIDERS.map((p) => {
+          {/* The list of tools is the legend, the filter and the breakdown in one. */}
+          <ul className="tools" aria-label="By tool">
+            {PROVIDERS.map((p) => {
               const x = totals(everyone.filter((b) => b.provider === p.id), prices)
-              return <tr key={p.id}><td><button type="button" className="link" onClick={() => setWho(p.id)}><i className={cx('dot', p.swatch)} />{p.name}</button></td>
-                {x.tokens ? <><td>{compact(x.input)}</td><td>{compact(x.output)}</td><td>{compact(x.cacheRead + x.cacheWrite)}</td><td>{compact(x.tokens)}</td><td><Cost t={x} /></td></>
-                  : <td colSpan={5} className="quiet">{tools.some((q) => q.id === p.id) ? 'Nothing in this range' : 'No data'}</td>}</tr>
-            })}</tbody>
-            <tfoot><tr><td>Together</td><td>{compact(t.input)}</td><td>{compact(t.output)}</td><td>{compact(t.cacheRead + t.cacheWrite)}</td><td>{compact(t.tokens)}</td><td><Cost t={t} /></td></tr></tfoot>
-          </table></div>}
-          {missing.length > 0 && <p className="warn"><b>No price for {missing.join(', ')}.</b> {t.unpricedTokens ? `${compact(t.unpricedTokens)} tokens in this range are not counted in the dollar figure.` : 'None of that use falls in this range.'} <button type="button" className="link" onClick={() => setTab('prices')}>Add a price</button></p>}
+              const any = tools.some((q) => q.id === p.id)
+              return (
+                <li key={p.id}><button type="button" aria-pressed={who === p.id} disabled={!any} data-off={who !== 'all' && who !== p.id ? '' : undefined} onClick={() => setWho(who === p.id ? 'all' : p.id)}>
+                  <span>{p.name}</span>
+                  <i className="track"><i className={p.swatch} style={{ width: `${(x.cost / Math.max(0.01, most)) * 100}%` }} /></i>
+                  <small>{x.tokens ? `${compact(x.tokens)} tokens` : any ? 'Not in this range' : 'No data'}</small>
+                  <b>{x.tokens ? <Cost t={x} /> : ''}</b>
+                </button></li>
+              )
+            })}
+          </ul>
+          {missing.length > 0 && (who === 'all' || t.unpricedTokens > 0) && <p className="warn"><b>No price for {missing.join(', ')}.</b> {t.unpricedTokens ? `${compact(t.unpricedTokens)} tokens in this range are not counted in the dollar figure.` : 'None of that use falls in this range.'} <button type="button" className="link" onClick={() => setTab('prices')}>Add a price</button></p>}
           {later > 0 && <p className="warn">{compact(later)} tokens are dated after today and left out. A clock was probably wrong when they were logged.</p>}
-          <div className="chart-head"><Legend buckets={view} /><Segmented label="Group by" value={unit} set={setUnit} options={[{ id: 'day', name: 'Days' }, { id: 'week', name: 'Weeks' }, { id: 'month', name: 'Months' }]} /></div>
+          <div className="chart-head"><h3>Over time</h3><Segmented label="Group by" value={unit} set={setUnit} options={[{ id: 'day', name: 'Days' }, { id: 'week', name: 'Weeks' }, { id: 'month', name: 'Months' }]} /></div>
           <Bars points={points} byProvider={by} height={180} axis />
           <details className="as-table"><summary>See the chart as a table</summary><div className="scroll-x"><table className="data">
             <thead><tr><th>{unit === 'day' ? 'Day' : unit === 'week' ? 'Week of' : 'Month'}</th>{tools.map((p) => <th key={p.id}>{p.name}</th>)}<th>Together</th><th>Tokens</th></tr></thead>

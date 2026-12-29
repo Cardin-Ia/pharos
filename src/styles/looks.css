@@ -92,3 +92,18 @@
 [data-look='puff'] .key:hover { transform: rotate(-2deg) scale(1.04); }
 [data-look='puff'] .key-cap { box-shadow: inset 0 5px 0 rgb(255 255 255 / 0.45), inset 0 -8px 14px -8px rgb(0 0 0 / 0.2); }
 [data-look='puff'] .tick { border-radius: 50%; }
+
+/* Night Watch: no outlines. A panel is a darker piece of night, and the lamp catches its upper edge. */
+[data-look='lamp'] .card:not(.bare) { border-color: transparent; background-clip: padding-box; box-shadow: inset 0 1px 0 color-mix(in oklab, var(--accent) 17%, transparent), var(--drop); }
+[data-look='lamp'] .card :is(.card-body) { --hair: color-mix(in oklab, var(--ink) 9%, transparent); }
+/* Keys as on a real macro pad: dark glass, and a symbol lit from behind in the button's own color. */
+html[data-look='lamp'] .key:not(.new, .nope) { --lit-key: color-mix(in oklab, var(--key) 82%, #fff); --lift: 4px; color: var(--ink); background: linear-gradient(#0a1d20, #020c0e); box-shadow: 0 10px 18px -10px rgb(0 0 0 / 0.9); }
+html[data-look='lamp'] .key:not(.new, .nope) > .key-cap { color: var(--lit-key); background: radial-gradient(75% 62% at 50% 40%, color-mix(in oklab, var(--key) 26%, transparent), transparent), linear-gradient(170deg, #1b3a3e, #0d2225 70%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.17), inset 0 0 0 1px rgb(255 255 255 / 0.05); }
+html[data-look='lamp'] .key:not(.new, .nope) > .key-cap svg { filter: drop-shadow(0 0 9px color-mix(in oklab, var(--key) 75%, transparent)); }
+html[data-look='lamp'] .key:not(.new, .nope):hover > .key-cap { filter: brightness(1.22); }
+html[data-look='lamp'] .key.locked > .key-cap { opacity: 0.62; }
+html[data-look='lamp'] .key.locked .key-tag { background: none; color: var(--dim); padding-inline: 3px; }
+html[data-look='lamp'] .key.folder::before { background: #1b3a3e; }
+html[data-look='lamp'][data-depth='2d'] .key:not(.new, .nope) { --lift: 0px; background: #12292c; box-shadow: none; }
+html[data-look='lamp'][data-depth='2d'] .key:not(.new, .nope) > .key-cap { background: none; box-shadow: none; }
+html[data-look='lamp'][data-depth='2d'] .key:not(.new, .nope) > .key-cap svg { filter: none; }
