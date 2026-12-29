@@ -67,6 +67,9 @@ function blank(text: string, strict = true): { text: string; found: number } {
   return { text: out, found }
 }
 
+/** Any setting as it may stand in a file: addresses and texts lose what looks like a key. */
+export const blankText = (text: string) => (/^https?:/i.test(text) ? blankUrl(text) : blank(text))
+
 /** What a request sends. JSON and form fields are gone through by name, so the result is still JSON or a form. */
 function blankBody(text: string): { text: string; found: number } {
   let j: unknown

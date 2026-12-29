@@ -1,5 +1,6 @@
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
-import { deckForExport } from '../core/secrets'
+import type { Link } from '../connect/types'
+import { blankText, deckForExport } from '../core/secrets'
 import { cleanKeys } from '../core/keys'
 import { cleanRepeat } from '../core/repeat'
 import { cleanRule } from '../core/rules'
@@ -13,6 +14,7 @@ import { backupNow } from '../store/backup'
 import { useData, type FocusEntry } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/layout'
+import { cleanLinks, useLinks } from '../store/links'
 import { useRules } from '../store/rules'
 import { clearSaved, transact, uid } from '../store/persist'
 import { settings, useSettings, type Settings } from '../store/settings'
@@ -48,13 +50,15 @@ export function buildExport(withContent: boolean) {
   const s = settings()
   const d = useData.getState()
   const l = useLayout.getState()
-  const { deck, removed } = deckForExport(useDeck.getState())
+  let { deck, removed } = deckForExport(useDeck.getState())
+  // What is connected goes along, so it is quick to set up again. The keys stay here.
+  const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
     layouts: { profiles: l.profiles, active: l.active }, deck,
-    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog } }), rules: useRules.getState().rules,
+    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog } }), rules: useRules.getState().rules, links,
   }
   return { file, removed }
 }
@@ -66,7 +70,7 @@ export function exportFile(withContent: boolean) {
   a.download = `pharos-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
+  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons and connections looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
 }
 
 export interface Plan {
@@ -78,6 +82,7 @@ export interface Plan {
   content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[]; doneLog: DoneEntry[] }> | null
   /** They come in switched off. */
   rules: Rule[]
+  links: Link[]
   /** What is in the file, in words. */
   has: string[]
   /** Which of the person's own things it takes the place of. */
@@ -182,14 +187,21 @@ export function planImport(j: any): Plan {
   const news = rules.filter((r) => !had.has(same(r)))
   if (rules.length && !news.length) has.push('rules you already have')
   if (news.length) has.push(`${count(news.length, 'rule')}, switched off`)
+  const alike = (l: Pick<Link, 'source' | 'name' | 'set'>) => JSON.stringify([l.source, l.name ?? '', Object.entries(l.set).sort()])
+  const linked = new Set(useLinks.getState().links.map(alike))
+  const links = cleanLinks(j.links, uid)
+  lose(list(j.links).length - links.length, 'connection')
+  const more = links.filter((l) => !linked.has(alike(l)))
+  if (links.length && !more.length) has.push('connections you already have')
+  if (more.length) has.push(`${count(more.length, 'connection')}, switched off and without keys`)
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules: news, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules: news, links: more, has, replaces, left }
 }
 
 /** Puts a checked file in place, in one transaction: all of it lands, or none of it does. */
 export async function commitImport(p: Plan): Promise<void> {
   try {
-    await transact([useSettings, useLayout, useData, useDeck, useRules], (...[s, , , , r]): [[Partial<Settings>, Plan['layouts'], Plan['content'], { pages: string[]; boards: Deck['boards']; trusted: Record<string, string> } | null, { rules: Rule[] } | null], null] => [[
+    await transact([useSettings, useLayout, useData, useDeck, useRules, useLinks], (...[s, , , , r, l]): [[Partial<Settings>, Plan['layouts'], Plan['content'], { pages: string[]; boards: Deck['boards']; trusted: Record<string, string> } | null, { rules: Rule[] } | null, { links: Link[] } | null], null] => [[
       // Your own themes and prices are added to as they are now, not as they were when the file was opened.
       {
         ...p.settings,
@@ -202,6 +214,7 @@ export async function commitImport(p: Plan): Promise<void> {
       p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} },
       // Added to the person's own, and off, so nothing from a file acts before it was looked at.
       p.rules.length ? { rules: [...r.rules, ...p.rules] } : null,
+      p.links.length ? { links: [...l.links, ...p.links] } : null,
     ], null])
   } catch (e) {
     throw new Error((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is not enough room here for that file. Nothing was changed.' : 'That could not be saved. Nothing was changed.')
