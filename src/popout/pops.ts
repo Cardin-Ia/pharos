@@ -2,8 +2,8 @@ import { createContext, useContext } from 'react'
 import { create } from 'zustand'
 import { platform } from '../platform'
 import { hear, say, type Word } from '../platform/channel'
-import { isPlace, useContents, type Place } from '../store/contents'
-import { useLayout } from '../store/layout'
+import { isPlace, useContents, type Contents, type Place } from '../store/contents'
+import { activePage, useLayout, type Profile, type WidgetRef } from '../store/layout'
 import { toast } from '../store/ui'
 import { WIDGETS } from '../widgets'
 
@@ -11,7 +11,8 @@ import { WIDGETS } from '../widgets'
  * Pop-outs: a small window that shows one thing from Pharos while you are in another tab or app.
  *
  * To let something pop out, call `popOut(what)` from a click. `what` is one of these:
- *   w:<id of a widget>   that same widget, with what it holds and how it is set up, from a page or from a mode
+ *   w:<id of a widget>   that same widget, with what it holds and how it is set up, from a page or from a mode. From a page,
+ *                        `popOut` puts @ and the id of that page behind it, because a copy of a layout has the same widgets
  *   p:<id of a page>     every widget of a dashboard page
  *   m:<mode>             what is in a mode, as a small dashboard
  *   buddy                the buddy, bringing the signals
@@ -25,7 +26,7 @@ import { WIDGETS } from '../widgets'
 export type Show = `w:${string}` | `p:${string}` | `m:${Place}` | `x:${string}` | 'buddy'
 /** The mini player: a song, its cover, its buttons and how far it is. */
 export const MINI = 'x:player' as const
-export const isShow = (x: unknown): x is Show => typeof x === 'string' && (x === 'buddy' || /^[wpx]:.{1,60}$/.test(x) || (x.startsWith('m:') && isPlace(x.slice(2))))
+export const isShow = (x: unknown): x is Show => typeof x === 'string' && (x === 'buddy' || /^[wpx]:.{1,90}$/.test(x) || (x.startsWith('m:') && isPlace(x.slice(2))))
 
 /** One window that is out. `holds` are the ids of the widgets in it. */
 export interface Out { who: string; show: Show; holds: string[]; at: number }
@@ -43,11 +44,16 @@ export const popped: Show | null = platform.role === 'pop' && isShow(params.get(
 /** How this window is held: floating on top, as a plain window, or by the desktop app. */
 export const heldIn = (params.get('in') ?? 'app') as 'top' | 'window' | 'app'
 
+/** The widget that a `w:` means, and the page it is on. The page it was taken from goes first. */
+export function widgetOf(name: string, profiles: Profile[] = useLayout.getState().profiles, by: Contents['by'] = useContents.getState().by): { w: WidgetRef; page?: string } | undefined {
+  const on = profiles.flatMap((p) => p.pages).flatMap((p) => p.items.flatMap((i) => i.widgets.map((w) => ({ w, page: p.id }))))
+  const mode = Object.values(by).flat().find((w) => w?.id === name)
+  return on.find((x) => name === `${x.w.id}@${x.page}`) ?? on.find((x) => name === x.w.id || name.startsWith(`${x.w.id}@`)) ?? (mode && { w: mode })
+}
 const px = { s: [320, 260], m: [380, 420], l: [460, 560] } as const
 function sizeOf(show: Show): { width: number; height: number } {
   if (show.startsWith('w:')) {
-    const id = show.slice(2)
-    const w = useLayout.getState().profiles.flatMap((p) => p.pages).flatMap((p) => p.items).flatMap((i) => i.widgets).find((x) => x.id === id) ?? Object.values(useContents.getState().by).flat().find((x) => x?.id === id)
+    const w = widgetOf(show.slice(2))?.w
     const d = w && WIDGETS[w.type]?.size
     if (d) return { width: Math.min(640, Math.max(300, d.w * 80)), height: Math.min(640, Math.max(220, d.h * 78)) }
   }
@@ -62,7 +68,9 @@ const address = (show: Show, how: 'top' | 'window') => { const u = new URL('inde
 let mine: { show: Show; w: Window } | null = null
 
 /** Opens it in a window of its own. Has to come from a click. True when it is out, or on its way. */
-export async function popOut(show: Show): Promise<boolean> {
+export async function popOut(what: Show): Promise<boolean> {
+  const from = activePage(useLayout.getState())
+  const show: Show = what.startsWith('w:') && from.items.some((i) => i.widgets.some((w) => `w:${w.id}` === what)) ? `${what as `w:${string}`}@${from.id}` : what
   const size = sizeOf(show)
   if (platform.pop) { await platform.pop.open(show, size); return true }
   const top = floating()

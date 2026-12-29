@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { appLink } from '../src/core/applinks'
 import { needsApproval, needsDesktop } from '../src/core/actions'
 import { importLogs } from '../src/core/tokens/importer'
-import { isShow, playsIn, type Out } from '../src/popout/pops'
+import { isShow, playsIn, popOut, usePops, widgetOf, type Out } from '../src/popout/pops'
 import { listLogs, type Folder } from '../src/engine/logs'
 import { useContents } from '../src/store/contents'
+import { activePage, stayBy, useLayout } from '../src/store/layout'
 import { applyImport, buildExport } from '../src/ui/io'
 import type { Step } from '../src/core/types'
 
@@ -71,5 +72,34 @@ describe('pop-outs', () => {
     const list = [out('new', 2, 'a'), out('old', 1, 'a', 'b')]
     expect([playsIn(list, 'a', ''), playsIn(list, 'a', 'old'), playsIn(list, 'a', 'new')]).toEqual([false, false, true])
     expect([playsIn(list, 'b', 'old'), playsIn(list, 'c', '')]).toEqual([true, true])
+  })
+})
+
+describe('a widget that pops out of a copy of a layout', () => {
+  it('is the one from the page it came from, also for what is set in there', async () => {
+    const l = () => useLayout.getState()
+    const first = activePage(l()).id
+    l().addWidget('webpage', { w: 4, h: 4 })
+    const { id } = activePage(l()).items.at(-1)!.widgets[0]!
+    l().setWidget(id, { url: 'https://first.example/' })
+    const home = l().active
+    l().addProfile('Copy', true)
+    const copy = activePage(l()).id
+    l().setWidget(id, { url: 'https://copy.example/' })
+    // On a phone it opens on the page itself, which says what it was asked for.
+    const mm = window.matchMedia
+    window.matchMedia = ((q: string) => ({ ...mm.call(window, q), matches: true })) as typeof mm
+    await popOut(`w:${id}`)
+    window.matchMedia = mm
+    const { here } = usePops.getState()
+    expect(here).toBe(`w:${id}@${copy}`); expect(isShow(here)).toBe(true)
+    expect(widgetOf(here!.slice(2))).toMatchObject({ page: copy, w: { id, set: { url: 'https://copy.example/' } } })
+    // The other layout is open by now, and still the one that was popped out is the one that changes.
+    l().setProfile(home); stayBy(copy)
+    l().setWidget(id, { url: 'https://new.example/' }); stayBy(undefined)
+    expect(widgetOf(`${id}@${copy}`)!.w.set).toEqual({ url: 'https://new.example/' })
+    expect(widgetOf(`${id}@${first}`)!.w.set).toEqual({ url: 'https://first.example/' })
+    // Without its page, or by the name from before, there is still something to show.
+    expect(widgetOf(`${id}@gone`)!.w.id).toBe(id); expect(widgetOf(id)!.w.id).toBe(id)
   })
 })

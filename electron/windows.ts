@@ -8,7 +8,7 @@ type Overlay = 'island' | 'buddy' | 'dock' | 'tray'
 export const HOME = 'app://pharos/index.html'
 const APART = new Set<Mode>(['island', 'dock', 'tray'])
 /** What a pop-out may show, see src/popout/pops.ts. */
-const SHOW = /^(?:buddy|m:(?:island|dock|deck|tray|minimal)|[wpx]:.{1,60})$/
+const SHOW = /^(?:buddy|m:(?:island|dock|deck|tray|minimal)|[wpx]:.{1,90})$/
 /** More than this at once is a mistake, not a wish. */
 const MOST_POPS = 6
 type Places = Record<string, Electron.Rectangle>
