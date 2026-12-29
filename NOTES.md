@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T19:33:28Z
+Heartbeat: 2026-12-29T22:51:55Z
 Status: IN PROGRESS
 
 ## Exact next step
-Phase 5 merged on branch phase-5-merge (in pharos-4), checking, then push to main after main 3082745 is green
+Fix CI of main 3082745 (web e2e, two Windows tests), then push phase-5-merge to main, then new themes incl. pastel with per-widget colors (user asked)
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -34,6 +34,7 @@ Phase 5 merged on branch phase-5-merge (in pharos-4), checking, then push to mai
 - Phase 4 reviewed
 - Mini player done; phase 5 finished and reviewed
 - Phases 3 and 4 pushed to main 3082745
+- Both helpers resumed 22:52
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
