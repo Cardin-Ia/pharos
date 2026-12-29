@@ -29,6 +29,8 @@ interface Options {
   host?: string
   now?: () => number
   timeoutMs?: number
+  /** How long to wait before a removal that could not be saved is tried again. */
+  retryMs?: number
 }
 
 const lifetime = 5 * 60_000
@@ -70,7 +72,7 @@ function deviceName(name: unknown) {
 const LIMITS = { strangers: 30, open: 40, say: 600 }
 
 /** One registry survives disabling or changing ports. Nothing listens until main calls start. */
-export function createPhone({ page, act, store, vault, allow, joined, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000 }: Options) {
+export function createPhone({ page, act, store, vault, allow, joined, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000, retryMs = 5000 }: Options) {
   const policy = pagePolicy(page)
   let old = 0
   let devices = restore(store.load())
@@ -98,7 +100,17 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
   }
   function save(next: Device[]) {
     // Without a safe place for keys nothing is written down, and pairing lasts until Pharos is closed.
+    // Whatever is written is the whole list, so a removal that waited is in it too.
     store.save(vault.available() ? next.map(({ key, ...d }) => ({ ...d, key: vault.encrypt(toText(key)).toString('base64') })) : [])
+    clearTimeout(retry)
+    retry = undefined
+  }
+  /** Set while a removal is only true until Pharos closes, because the list could not be written. */
+  let retry: NodeJS.Timeout | undefined
+  function saveLater() {
+    clearTimeout(retry)
+    retry = setTimeout(() => { try { save(devices) } catch { saveLater() } }, retryMs)
+    retry.unref?.()
   }
 
   function frames(s: Hub) { return Object.fromEntries(PARTS.map(p => [p, JSON.stringify(s[p])])) as Record<Part, string> }
@@ -227,13 +239,13 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
     answer({ ok: true })
   }
   function remove(id: string | null) {
-    // Stop access immediately even if the disk write fails. Let main report that failure.
+    // Stop access immediately even if the disk write fails. Then it is tried again, and the caller hears of it.
     const gone = (d: Device) => id === null || d.id === id
     devices = devices.filter(d => !gone(d))
     for (const [k, s] of sessions) if (gone(s.device)) sessions.delete(k)
     for (const k of hits.keys()) if (id === null || k.endsWith(` ${id}`)) hits.delete(k)
     for (const [res, s] of streams) if (gone(s.device)) res.end()
-    save(devices)
+    try { save(devices) } catch (e) { saveLater(); throw e }
   }
 
   const phone: Platform['phone'] = {
@@ -241,7 +253,7 @@ export function createPhone({ page, act, store, vault, allow, joined, watching, 
       if (!url && !near) return null
       refresh(fresh)
       const connected = new Set([...streams.values()].map(s => s.device.id))
-      return { url, here: near, code, codeExpires, scan: url && `${url}/#pair=${secret}`, old, safe: vault.available(), devices: devices.map(({ id, name, kind, lastSeen }) => ({ id, name, kind, lastSeen, here: connected.has(id) })) }
+      return { url, here: near, code, codeExpires, scan: url && `${url}/#pair=${secret}`, old, safe: vault.available(), unsaved: !!retry, devices: devices.map(({ id, name, kind, lastSeen }) => ({ id, name, kind, lastSeen, here: connected.has(id) })) }
     },
     async revoke(id) { if (typeof id === 'string') remove(id) },
     publish(input) {

@@ -80,6 +80,8 @@ export interface PhoneInfo {
   old: number
   /** False when keys cannot be kept here, so that pairing ends with Pharos. */
   safe: boolean
+  /** True while a removed device is not off the saved list yet. */
+  unsaved: boolean
   devices: { id: string; name: string; kind: 'phone' | 'web'; lastSeen: number; here: boolean }[]
 }
 

@@ -534,6 +534,21 @@ describe('phone deck', () => {
     expect(store.load() as SavedDevice[]).toEqual([])
   })
 
+  it('says that a removal is not saved yet, and saves it as soon as that works', async () => {
+    const store = memory()
+    const { phone, pair, status, request } = await setup({ store, retryMs: 20 })
+    const [one, two] = [await pair(), await pair()]
+    expect((await phone.info())!.unsaved).toBe(false)
+    const save = vi.spyOn(store, 'save').mockImplementation(() => { throw new Error('disk full') })
+    await expect(phone.revoke(one.id)).rejects.toThrow()
+    expect(await phone.info()).toMatchObject({ unsaved: true, devices: [{ id: two.id }] })
+    await vi.waitFor(() => expect(save.mock.calls.length).toBeGreaterThan(2))
+    expect(await status(request('/link/open', openStart(one.id, one.key).ask))).toBe(401)
+    save.mockRestore()
+    await vi.waitFor(async () => expect((await phone.info())!.unsaved).toBe(false))
+    expect((store.load() as SavedDevice[]).map((d) => d.id)).toEqual([two.id])
+  })
+
   it('keeps a deck published before start and closes active event streams on shutdown', async () => {
     const { phone, pair, session, hear } = await setup({}, deck(button))
     const stream = hear(await session(await pair()))
