@@ -157,10 +157,19 @@ try {
   await page.evaluate(() => window.pharos.win('close'))
   check('closing hides to the tray instead of quitting', await until(async () => !(await has('main')).shown))
   // Hidden in the tray, it should be close to asleep. The first reading only starts the count.
-  const busy = () => app.evaluate(({ app }) => app.getAppMetrics().reduce((n, m) => n + m.cpu.percentCPUUsage, 0))
-  await page.waitForTimeout(1500); await busy(); await page.waitForTimeout(6000)
-  const idle = await busy()
-  check('it rests while hidden', idle < 5, `${idle.toFixed(1)}% processor`)
+  const busy = () => app.evaluate(({ app }) => app.getAppMetrics().map((m) => ({ part: m.name ?? m.type, use: m.cpu.percentCPUUsage })))
+  const rest = async (name, most) => {
+    await page.waitForTimeout(1500); await busy(); await page.waitForTimeout(6000)
+    const parts = await busy(), all = parts.reduce((n, p) => n + p.use, 0)
+    const seen = await Promise.all(app.windows().map((w) => w.evaluate(() => `${document.documentElement.dataset.role} ${document.visibilityState}`)))
+    check(name, all < most, `${all.toFixed(1)}% processor (${parts.map((p) => `${p.part} ${p.use.toFixed(1)}`).join(', ')}; ${seen.join(', ')})`)
+  }
+  // The buddy walks the desktop while the window is away. That is drawing, so it is measured apart from resting.
+  // Build machines have no graphics card and draw it with the processor, so there the figure is only shown.
+  await rest('the buddy out on its own', Infinity)
+  await page.evaluate(() => window.pharos.floating({ buddy: false, dock: 'left' }))
+  check('turning the buddy off closes its window', await until(async () => !(await has('buddy'))))
+  await rest('it rests while hidden', 5)
   check('nothing broke on the way', !problems.length, problems.slice(0, 3).join(' | ').slice(0, 400))
 } catch (e) { check('the run finished', false, e.message.slice(0, 500)) }
 await app.evaluate(({ app }) => app.quit()).catch(() => {})
