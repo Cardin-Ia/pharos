@@ -66,7 +66,6 @@ function startOver() {
   if (over) return
   over = true
   for (const e of entries.values()) e.ops = []
-  dirty.clear()
   // Keys kept for one tab only are out of reach of the tab that erased everything.
   for (const k of Object.keys(sessionStorage)) if (k.startsWith(PREFIX)) sessionStorage.removeItem(k)
   location.reload()
@@ -84,7 +83,7 @@ const queue = <R,>(job: () => Promise<R>): Promise<R> => {
  * Saves the waiting changes of these stores in one transaction, plus whatever `fn` decides after seeing what is
  * really saved. Either all of it is on disk when this resolves, or none of it is and it throws.
  */
-async function save<R>(es: Entry[], fn?: (states: any[]) => readonly [patches: (object | null)[], result: R], asked = Infinity): Promise<R> {
+async function save<R>(es: Entry[], asked: number, fn?: (states: any[]) => readonly [patches: (object | null)[], result: R]): Promise<R> {
   const db = await open()
   return new Promise<R>((ok, no) => {
     const tx = db.transaction('stores', 'readwrite', fn ? { durability: 'strict' } : undefined)
@@ -94,21 +93,23 @@ async function save<R>(es: Entry[], fn?: (states: any[]) => readonly [patches: (
     let result!: R
     let wrong: unknown
     const write = () => {
+      // Leave later edits in the queue. Another transaction may be waiting between this save and those edits.
+      const ops = es.map((e) => e.ops.filter((o) => o.at <= asked))
       const states = es.map((e, i) => {
         const d = docs[i]
         // Nobody else saved since: what is on screen is the saved copy plus this window's own changes.
-        const early = e.ops.filter((o) => o.at <= asked)
+        const early = ops[i]!
         if ((d?.rev ?? '') === e.rev && early.length === e.ops.length) return { ...e.now() }
         return play({ ...e.first(), ...e.read(d) }, early)
       })
       const [patches, r] = fn ? fn(states) : [[], undefined as R]
       result = r
       es.forEach((e, i) => {
-        // What was changed after this was asked for goes on top of it, not underneath.
-        const state = play(step(states[i], patches[i] ?? {}), e.ops.filter((o) => o.at > asked))
+        const state = step(states[i], patches[i] ?? {})
+        const took = ops[i]!.length
         const rev = crypto.randomUUID()
-        next[i] = { rev, took: e.ops.length, state, was: { ...e.first(), ...e.read(docs[i]) }, show: !!patches[i] || (docs[i]?.rev ?? '') !== e.rev }
-        if (patches[i] || e.ops.length) shelf.put({ rev, version: e.version, state: e.pick(state) } satisfies Doc, e.name)
+        next[i] = { rev, took, state, was: { ...e.first(), ...e.read(docs[i]) }, show: !!patches[i] || (docs[i]?.rev ?? '') !== e.rev }
+        if (patches[i] || took) shelf.put({ rev, version: e.version, state: e.pick(state) } satisfies Doc, e.name)
         else next[i]!.rev = docs[i]?.rev ?? ''
       })
     }
@@ -164,19 +165,18 @@ async function load(es: Entry[]) {
   })
 }
 
-const dirty = new Set<Entry>()
-let waiting = false
-function saveSoon(e: Entry) {
+let waiting: { through: number } | undefined
+function saveSoon() {
   if (over) return
-  dirty.add(e)
-  if (waiting) return
-  waiting = true
+  if (waiting) { waiting.through = clock; return }
+  const batch = { through: clock }
+  waiting = batch
   void queue(async () => {
-    waiting = false
-    const es = [...dirty]
-    dirty.clear()
-    // On failure the changes stay queued, and go along with the next one.
-    try { await save(es) } catch (x) { if (over) return; es.forEach((q) => dirty.add(q)); failed?.(x) }
+    if (waiting === batch) waiting = undefined
+    // A failed save leaves its operations in place for the next batch to retry.
+    const es = [...entries.values()].filter((e) => e.ops.length && e.ops[0]!.at <= batch.through)
+    if (!es.length) return
+    try { await save(es, batch.through) } catch (x) { if (!over) failed?.(x) }
   })
 }
 
@@ -201,7 +201,7 @@ export function saved<T extends object>(name: string, init: StateCreator<T>, opt
   store.setState = ((p: Patch<T>) => {
     show(p as T)
     entry.ops.push({ op: p, at: ++clock })
-    saveSoon(entry)
+    saveSoon()
   }) as typeof store.setState
   entries.set(name, entry)
   return Object.assign(store, { entry })
@@ -214,7 +214,9 @@ type States<S> = { [K in keyof S]: S[K] extends Saved<infer T> ? T : never }
  */
 export const transact = <S extends readonly Saved<any>[], const R>(stores: readonly [...S], fn: (...states: States<S> & any[]) => readonly [patches: { [K in keyof S]: Partial<States<S>[K]> | null }, result: R]): Promise<R> => {
   const asked = clock
-  return queue(() => save(stores.map((s) => s.entry), (states) => fn(...(states as any)) as any, asked))
+  // A new edit belongs to a separate batch after this transaction.
+  waiting = undefined
+  return queue(() => save(stores.map((s) => s.entry), asked, (states) => fn(...(states as any)) as any))
 }
 
 /** Reads everything that is saved. The app waits for this before it draws anything. */
@@ -236,7 +238,6 @@ export const clearSaved = () => queue(async () => {
   })
   era = next
   for (const e of entries.values()) { e.ops = []; e.rev = 'erased' }
-  dirty.clear()
 })
 
 if (typeof window !== 'undefined') {

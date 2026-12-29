@@ -59,8 +59,13 @@ export function parseWhen(text: string, now = new Date()): { at: number; rest: s
     if (ap === 'pm' && h < 12) h += 12
     if (ap === 'am' && h === 12) h = 0
     if (h > 23 || +(tm[2] || 0) > 59 || (ap && (+tm[1]! < 1 || +tm[1]! > 12))) return null
-    at.setHours(h, +(tm[2] || 0), 0, 0)
-    if (!day && at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1)
+    const minutes = +(tm[2] || 0)
+    at.setHours(h, minutes, 0, 0)
+    if (!day && at.getTime() <= now.getTime()) {
+      at.setDate(at.getDate() + 1)
+      // Today may have skipped the requested hour when the clocks went forward.
+      at.setHours(h, minutes, 0, 0)
+    }
   } else at.setHours(9, 0, 0, 0)
   return { at: at.getTime(), rest: s.replace(/\s+/g, ' ').trim() }
 }

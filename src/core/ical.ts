@@ -37,8 +37,8 @@ function startNear(e: Series, from: number): { at?: InstanceType<typeof ICAL.Tim
 
 /** Expands an .ics file, repeating events included, into plain events inside a time window. */
 export function parseICal(text: string, from: number, to: number, calendar?: string, cut: (title: string) => void = () => {}): CalEvent[] {
+  // ical.js resolves VTIMEZONE from this calendar. Global registration would affect later files.
   const root = new ICAL.Component(ICAL.parse(text))
-  for (const tz of root.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(tz)
   const name = calendar ?? (root.getFirstPropertyValue('x-wr-calname') as string | null) ?? undefined
   const events = root.getAllSubcomponents('vevent').map((c) => new ICAL.Event(c))
   // An occurrence that was moved or changed is an event of its own. The series only has to leave its old place empty.
@@ -79,10 +79,12 @@ export function parseICal(text: string, from: number, to: number, calendar?: str
       const next = it.next()
       if (!next) break
       const at = next.toUnixTime()
-      if ((at - early) * 1000 > to || at > (near.last ?? Infinity)) break
+      // Floating dates use local time on screen, but toUnixTime treats their fields as UTC.
+      const instant = next.zone === ICAL.Timezone.localTimezone ? next.toJSDate().getTime() : at * 1000
+      if (instant - early * 1000 > to || at > (near.last ?? Infinity)) break
       // Gone through as many as is reasonable and still not there: say so instead of showing an empty day.
       if (i >= MOST) { cut(e.summary || 'Untitled event'); break }
-      if ((at + long) * 1000 < from || skip.has(at)) continue
+      if (instant + long * 1000 < from || skip.has(at)) continue
       const d = e.getOccurrenceDetails(next)
       if (push(d.item, d.startDate.toJSDate(), d.endDate.toJSDate()) && ++shown > SHOWN) { out.pop(); cut(e.summary || 'Untitled event'); break }
     }

@@ -151,15 +151,16 @@ function checkBrief(now: Date) {
 let told = 0
 /** Says that something could not be saved, but not over and over. */
 export function trouble(e: unknown) {
-  if (Date.now() - told < 30_000) return
-  told = Date.now()
+  const now = Date.now()
+  if (now >= told && now - told < 30_000) return
+  told = now
   toast((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is no room left to save. Remove an old import or a big note.' : 'Pharos cannot save here. What you change now is gone when you close it.', 'bad')
 }
 
 let last = 0
 function tick() {
   const now = Date.now()
-  if (now - last < 900) return
+  if (now >= last && now - last < 900) return
   last = now
   const s = settings()
   if (s.dnd && s.dndUntil && s.dndUntil <= now) useSettings.setState((x) => (x.dnd && x.dndUntil && x.dndUntil <= now ? { dnd: false, dndUntil: undefined } : {}))
