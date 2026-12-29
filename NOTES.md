@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T18:04:54Z
+Heartbeat: 2026-12-29T18:10:32Z
 Status: IN PROGRESS
 
 ## Exact next step
-Fixing Astra's review of the connections in pharos-0 (phase-3-base)
+Astra builds sign-in in pharos-a (phase-3-signin, prompt scratchpad/astra/build-signin.txt); lead fixes review-32 in pharos-0, then the music player
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -24,6 +24,7 @@ Fixing Astra's review of the connections in pharos-0 (phase-3-base)
 - Phase 1 fixes pushed to main
 - Buddies branch reviewed
 - Phase 1 green on web, Windows, Mac and live; buddies, connections and everyday widgets joined on phase-3-base, 709 tests
+- Connections review fixed, 720 tests
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
