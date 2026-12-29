@@ -26,7 +26,7 @@ export function createStats({ self, folder }: { self(): Self; folder: string }) 
 type Command = 'read' | 'toggle' | 'next' | 'previous'
 const COMMANDS: Command[] = ['read', 'toggle', 'next', 'previous']
 
-// The scripts are fixed. The only thing that ever reaches them is one of the four words above.
+// The scripts are fixed. The only thing that ever reaches them is one of the four words above, and on a Mac the name of a player we know.
 const WINDOWS = `$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -43,9 +43,10 @@ $i=Wait-For ($s.TryGetMediaPropertiesAsync()) $P
 [Console]::Out.WriteLine((@{title=[string]$i.Title;artist=[string]$i.Artist;app=[string]$s.SourceAppUserModelId;playing=([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing')}|ConvertTo-Json -Compress))
 }catch{[Console]::Out.WriteLine('"error"')}}`
 
-const MAC = `function run([c]){
+/** For Mac. `last` is the player that was shown before, so that a paused one does not make room for another. */
+export const MAC = `function run([c,last]){
 const on=['Spotify','Music'].filter(n=>Application(n).running());
-const app=on.map(n=>({n,a:Application(n)})).sort((x,y)=>(y.a.playerState()==='playing')-(x.a.playerState()==='playing'))[0];
+const app=on.map(n=>({n,a:Application(n)})).sort((x,y)=>(y.a.playerState()==='playing')-(x.a.playerState()==='playing')||(y.n===last)-(x.n===last))[0];
 if(!app)return 'null';
 if(c==='toggle')app.a.playpause();if(c==='next')app.a.nextTrack();if(c==='previous')app.a.previousTrack();
 if(app.a.playerState()==='stopped')return 'null';
@@ -64,12 +65,13 @@ export function readMedia(line: string): Result<NowPlaying | null> {
   } catch { return { ok: false, error: 'The player did not answer.' } }
 }
 
-interface Media { platform: NodeJS.Platform; start?: () => ChildProcessWithoutNullStreams; script?: (c: Command) => Promise<string>; patience?: number; rest?: number }
+interface Media { platform: NodeJS.Platform; start?: () => ChildProcessWithoutNullStreams; script?: (c: Command, last: string) => Promise<string>; patience?: number; rest?: number }
 
 /** What is playing. Windows keeps one quiet helper alive while somebody is looking, since starting one each time is slow. */
 export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: Media) {
   const start = o.start ?? (() => spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WINDOWS, 'utf16le').toString('base64')], { windowsHide: true }))
-  const script = o.script ?? ((c: Command) => new Promise<string>((yes, no) => { execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC, c], { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
+  const script = o.script ?? ((c: Command, last: string) => new Promise<string>((yes, no) => { execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC, c, last], { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
+  let last = ''
   let helper: ChildProcessWithoutNullStreams | null = null
   let waiting: ((line: string) => void)[] = []
   let text = ''
@@ -107,11 +109,16 @@ export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: 
   async function run(c: Command): Promise<Result<NowPlaying | null>> {
     if (platform === 'win32') return readMedia(await ask(c))
     if (platform !== 'darwin') return { ok: false, error: 'Now playing works on Windows and Mac.' }
-    try { return readMedia(await script(c)) } catch { return { ok: false, error: 'macOS did not let Pharos ask the player. Allow it in System Settings, Privacy, Automation.' } }
+    try {
+      const r = readMedia(await script(c, last))
+      if (r.ok && (r.data?.app === 'Spotify' || r.data?.app === 'Music')) last = r.data.app
+      return r
+    } catch { return { ok: false, error: 'macOS did not let Pharos ask the player. Allow it in System Settings, Privacy, Automation.' } }
   }
   return {
     read: () => run('read'),
-    async send(c: string) { if (COMMANDS.includes(c as Command) && c !== 'read') await run(c as Command) },
+    /** What the player said right after the command. It may still be changing, so the next look decides what is shown. */
+    send: async (c: string): Promise<Result<NowPlaying | null>> => (COMMANDS.includes(c as Command) && c !== 'read' ? run(c as Command) : { ok: false, error: 'Unknown command.' }),
     stop,
   }
 }

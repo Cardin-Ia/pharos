@@ -377,6 +377,40 @@ describe('feeds', () => {
     await first
     expect(a.live.useLive.getState().github.data).toBeNull()
   })
+  const song = (playing: boolean) => ({ ok: true as const, data: { title: 'One', artist: 'Band', app: 'Player', playing } })
+  /** A window that can see the player, as in the desktop app. */
+  const withPlayer = async () => {
+    const w = await openWindow()
+    w.platform.caps.nowPlaying = true
+    const media = () => w.live.useLive.getState().media
+    return { w, media, read: vi.spyOn(w.platform.media, 'read'), send: vi.spyOn(w.platform.media, 'send') }
+  }
+  it('an answer from before "pause" that arrives late does not bring the pause button back', async () => {
+    const { w, media, read, send } = await withPlayer()
+    const slow = later<any>()
+    read.mockResolvedValueOnce(song(true)).mockReturnValueOnce(slow.p).mockResolvedValue(song(false))
+    await w.feeds.refresh('media', true)
+    const old = w.feeds.refresh('media', true)
+    send.mockResolvedValue(undefined)
+    await w.feeds.playback.press('toggle')
+    expect(media().data?.playing).toBe(false)
+    slow.ok(song(true))
+    await old
+    expect(media().data?.playing).toBe(false)
+  })
+  it('a change made in the player itself shows at the next look, and no look is skipped', async () => {
+    const { w, media, read } = await withPlayer()
+    vi.useFakeTimers()
+    read.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 80)); return song(read.mock.calls.length < 2) })
+    const first = w.feeds.refresh('media')
+    await vi.advanceTimersByTimeAsync(100); await first
+    expect(media().data?.playing).toBe(true)
+    await vi.advanceTimersByTimeAsync(2900)
+    void w.feeds.refresh('media')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(media().data?.playing).toBe(false)
+  })
   it('a feed this version cannot load comes to rest instead of loading forever', async () => {
     const w = await openWindow()
     await w.feeds.refresh('mail')

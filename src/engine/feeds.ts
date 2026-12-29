@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { parseICal } from '../core/ical'
+import { createPlayback } from '../core/playback'
 import { fetchWeather } from '../core/weather'
 import { caps, platform } from '../platform'
 import { hear, say } from '../platform/channel'
@@ -68,6 +69,8 @@ const supported = (k: FeedName) => (k === 'stats' ? caps.stats : k === 'media' ?
 
 const busy = new Map<FeedName, { run: number; done: Promise<void> }>()
 let runs = 0
+/** When each feed was last asked for. Counting from the answer instead would make every second look come too early and be skipped. */
+const asked = new Map<FeedName, number>()
 /**
  * An empty error means "not connected", which widgets show as an invitation rather than a fault.
  * A forced refresh always starts over. Whatever an older request brings back after that is thrown away,
@@ -77,7 +80,8 @@ export function refresh(k: FeedName, force = false): Promise<void> {
   const cur = useLive.getState()[k]
   const now = busy.get(k)
   if (now && !force) return now.done
-  if (!force && Date.now() - cur.at < STALE[k]) return Promise.resolve()
+  if (!force && cur.at && Date.now() - (asked.get(k) ?? 0) < STALE[k] - 50) return Promise.resolve()
+  asked.set(k, Date.now())
   const run = ++runs
   const current = () => busy.get(k)?.run === run
   const done = (async () => {
@@ -108,12 +112,24 @@ export function reload(k: FeedName): Promise<void> {
 }
 hear((w) => { if ('reload' in w && Object.hasOwn(loaders, w.reload)) void settled().then(() => restart(w.reload as FeedName)) })
 
+/** The controls of whatever is playing. A forced refresh leaves out answers to anything asked before the command. */
+export const playback = createPlayback({
+  shown: () => useLive.getState().media.data,
+  age: () => Date.now() - useLive.getState().media.okAt,
+  read: () => refresh('media', true),
+  send: (c) => platform.media.send(c),
+  wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+})
+
 /** Keeps a feed fresh for as long as something on screen uses it. */
 export function useFeed<K extends FeedName>(k: K): LiveState[K] {
   useEffect(() => {
     void refresh(k)
     const t = setInterval(() => { if (!document.hidden) void refresh(k) }, Math.max(STALE[k], 2000))
-    return () => clearInterval(t)
+    // Back from another window, where something may have been paused or changed.
+    const back = () => { if (!document.hidden) void refresh(k) }
+    document.addEventListener('visibilitychange', back)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back) }
   }, [k])
   return useLive((s) => s[k])
 }
