@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T13:02:32Z
+Heartbeat: 2026-12-29T13:06:39Z
 Status: IN PROGRESS
 
 ## Exact next step
-phase-3-base (uncommitted in pharos-0): markets/sports/valorant/bart/discord/builds/service sources + widgets; then styles check, tests
+phase-1-wrap: taking in both reviews (scratchpad astra/review-A.md, review-B.md). Second engineer fixes data items on branch phase-1-data (pharos-a). Then CI, main, live check
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -19,6 +19,7 @@ phase-3-base (uncommitted in pharos-0): markets/sports/valorant/bart/discord/bui
 - Connection system with setup screen, News, Canvas, 15 tests
 - Phase 1 merged to main (633a83f)
 - Seven more connections written and tried against the real services
+- Two reviews of phases 0-1 received
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
