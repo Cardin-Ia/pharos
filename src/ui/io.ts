@@ -5,6 +5,7 @@ import { cleanKeys } from '../core/keys'
 import { archived } from '../core/numbers'
 import { cleanRepeat } from '../core/repeat'
 import { cleanRule } from '../core/rules'
+import { CARRIED, cleanThings, MANY, type Carried } from '../core/things'
 import { cleanPrice, priceKey, type Price } from '../core/tokens/pricing'
 import type { Deadline, Deck, DoneEntry, Note, Reminder, Rule, Task } from '../core/types'
 import { caps, platform } from '../platform'
@@ -19,6 +20,7 @@ import { cleanProfiles, countWidgets, useLayout, type Profile } from '../store/l
 import { cleanLinks, useLinks } from '../store/links'
 import { useRules } from '../store/rules'
 import { clearSaved, patchSaved, uid } from '../store/persist'
+import { useThings } from '../store/things'
 import { settings, useSettings, type Settings } from '../store/settings'
 import { confirmBox, toast, ui } from '../store/ui'
 import { cleanTheme, THEMES, type Theme } from '../theme/themes'
@@ -56,12 +58,16 @@ export function buildExport(withContent: boolean) {
   let { deck, removed } = deckForExport(useDeck.getState())
   // What is connected goes along, so it is quick to set up again. The keys stay here.
   const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
+  // Pictures stay on this device. What was copied may well hold a password.
+  const t = useThings.getState()
+  const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
+  const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
     layouts: { profiles: l.profiles, active: l.active }, deck,
-    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog } }), rules: useRules.getState().rules, links,
+    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, things } }), rules: useRules.getState().rules, links,
   }
   return { file, removed }
 }
@@ -73,7 +79,7 @@ export function exportFile(withContent: boolean) {
   a.download = `pharos-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons and connections looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
+  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons, connections and clipboard shelf looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
 }
 
 export interface Plan {
@@ -83,6 +89,8 @@ export interface Plan {
   layouts: { profiles: Profile[]; active: string } | null
   deck: Deck | null
   content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[]; doneLog: DoneEntry[] }> | null
+  /** What the everyday widgets hold. */
+  things: Carried | null
   /** They come in switched off. */
   rules: Rule[]
   links: Link[]
@@ -153,6 +161,7 @@ export function planImport(j: any): Plan {
   } else if (j.deck) left.push('the deck')
 
   let content: Plan['content'] = null
+  let things: Plan['things'] = null
   if (j.content && typeof j.content === 'object') {
     let lost = 0
     const rows = <T,>(x: unknown, make: (o: any) => T | null): T[] => {
@@ -181,6 +190,13 @@ export function planImport(j: any): Plan {
       const names = { tasks: 'task', deadlines: 'deadline', notes: 'note', reminders: 'reminder', focusLog: 'focus session', doneLog: 'finished thing' }
       for (const [k, rs] of got) { has.push(count(rs.length, names[k])); replaces.push(`${names[k]}s`) }
     }
+    const more = cleanThings(j.content.things, uid)
+    lost += more.lost
+    const lists = (Object.keys(more.things) as (keyof typeof CARRIED)[]).map((k) => [k, more.things[k]!.length] as const)
+    if (lists.length) {
+      things = more.things
+      for (const [k, n] of lists) { has.push(count(n, CARRIED[k], MANY[k])); replaces.push(MANY[k] ?? `${CARRIED[k]}s`) }
+    }
     lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
   const rules = list(j.rules).slice(0, 200).flatMap((o): Rule[] => {
@@ -207,7 +223,7 @@ export function planImport(j: any): Plan {
   if (links.length && !more.length) has.push('connections you already have')
   if (more.length) has.push(`${count(more.length, 'connection')}, switched off and without keys`)
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, rules: news, links: more, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, deck: got?.deck ?? null, content, things, rules: news, links: more, has, replaces, left }
 }
 
 // Only the lists in the file change. A live task or deadline takes its old place back from the log.
@@ -228,6 +244,7 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
       // Approvals go with the old buttons. Rules and connections from a file stay switched off.
       ...patchSaved(now, useDeck, p.deck && { pages: p.deck.pages, boards: p.deck.boards, trusted: {} }),
       ...patchSaved(now, useLinks, p.links.length ? (l) => ({ links: [...l.links, ...p.links] }) : null),
+      ...patchSaved(now, useThings, p.things),
       ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
     }), withBackup)
   } catch (e) {
