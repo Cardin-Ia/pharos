@@ -181,6 +181,27 @@ async function looks() {
   await d.context().close()
 
 }
+/** Every widget can wear its own color, letters and corners, or a photo. */
+async function dress() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true); p.setDefaultTimeout(9000)
+  const css = (sel, prop) => p.locator(sel).first().evaluate((e, k) => getComputedStyle(e).getPropertyValue(k).trim(), prop)
+  const themes = async (name) => { await p.getByRole('button', { name: 'Looks', exact: true }).click(); await p.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: new RegExp(name) }).click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
+  for (const [name, look] of [['Harbor Arcade', 'pixel'], ['Ferry Ticket', 'ticket'], ['Aesthetic', 'pastel']]) { await themes(name); check(`${name} is put on`, await until(() => p.evaluate((l) => document.documentElement.dataset.look === l, look))); await p.waitForTimeout(400); await shot(p, `theme-${look}`) }
+  check('every widget gets a pastel of its own', new Set(await p.locator('.board .card').evaluateAll((l) => l.map((e) => e.style.getPropertyValue('--surface')))).size > 3)
+  const tasks = '.board .card.w-tasks', before = await css(tasks, '--surface')
+  await p.getByRole('button', { name: 'Edit layout' }).click(); await p.locator(tasks).getByRole('button', { name: /^Options for/ }).click(); await p.getByRole('menuitem', { name: 'Change this widget' }).click()
+  const panel = p.locator('dialog[open]')
+  await panel.getByRole('radio', { name: 'Cocoa' }).click(); await panel.getByLabel('Letters').selectOption('hand'); await panel.getByLabel('Corners').selectOption('sharp')
+  check('one widget is dressed by itself', await css(tasks, '--surface') === '#54362f' && /Shantell/.test(await css(tasks, 'font-family')) && await css(tasks, 'border-top-left-radius') === '3px' && await p.locator(tasks).getAttribute('data-tone') === 'dark')
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), panel.getByRole('button', { name: 'Choose', exact: true }).click()])
+  await chooser.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') })
+  check('or gets a photo behind it', await until(async () => await p.locator(tasks).getAttribute('data-skin') === 'photo' && /blob:/.test(await css(tasks, 'background-image'))))
+  await panel.getByRole('button', { name: 'Done' }).click(); await panel.waitFor({ state: 'detached' })
+  await p.keyboard.press('Control+z'); check('one step back undoes all of it', await until(async () => await css(tasks, '--surface') === before)); await p.keyboard.press('Control+Shift+z')
+  await p.getByRole('button', { name: 'Done', exact: true }).click(); await p.waitForTimeout(600); await p.reload(); await p.waitForSelector('.stage')
+  check('it stays that way', await until(async () => await p.locator(tasks).getAttribute('data-skin') === 'photo') && /Shantell/.test(await css(tasks, 'font-family'))); await shot(p, 'dressed')
+  await p.context().close()
+}
 async function buddy() {
   // The buddy stands where nothing else is: never in front of text or a button, wherever the page is scrolled to.
   for (const [w, h] of [[1360, 900], [820, 1180], [390, 844]]) {
@@ -1067,10 +1088,7 @@ async function world() {
   await c.close()
 }
 
-const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
-const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
-// The second one starts a little later: without a graphics card two first pages at once leave no time for a click.
-await Promise.all([run(), new Promise((r) => setTimeout(r, 8000)).then(run)])
+
 async function today() {
   const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' })
   await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
@@ -1200,10 +1218,11 @@ async function keys() {
   await p.context().close()
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys }
+const parts = { signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
-await Promise.all([run(), run()])
+// The second one starts a little later: without a graphics card two first pages at once leave no time for a click.
+await Promise.all([run(), new Promise((r) => setTimeout(r, 8000)).then(run)])
 check('nothing broke on the way', !problems.length, [...new Set(problems)].slice(0, 3).join(' | ').slice(0, 500))
 await browser.close()
 await server.close()
