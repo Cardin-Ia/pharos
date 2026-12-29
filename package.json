@@ -43,7 +43,6 @@
     "@fontsource/barlow-condensed": "^6.0.1",
     "@fontsource/marcellus": "^6.0.0",
     "@paper-design/shaders-react": "^0.0.84",
-    "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "cmdk": "^1.1.1",
     "fzstd": "^0.1.1",
