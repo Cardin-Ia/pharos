@@ -56,28 +56,35 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     aloud(text)
     setWords({ n: ++count, text, do: o.do ?? [], step: o.step })
   }, [aloud])
-  const close = useCallback(() => { script.current = null; setWords(null); now.current.body.done(); theVoice().stop() }, [])
+  /** The keyboard was on a button of the last line. It goes on to the next one, or back to the buddy. */
+  const held = useRef(false)
+  const onKeys = useCallback(() => !!card.current?.querySelector(':focus-visible'), [card])
+  const close = useCallback(() => { if (onKeys()) card.current!.parentElement?.querySelector<HTMLElement>('.buddy-touch')?.focus(); script.current = null; setWords(null); now.current.body.done(); theVoice().stop() }, [card, onKeys])
 
+  /** For a widget that is on another page or further down. It never scrolls there by itself. */
+  const lead = useCallback((w?: WidgetType): Choice[] => (w && !widgetInSight(w) && onLayout(w) ? [{ id: 'show', label: 'Show me', run: () => { if (reveal(w)) setTimeout(() => now.current.body.show(w), 700) } }] : []), [])
   /** The next line of the briefing, or the end of it. */
   const next = useCallback(() => {
     const s = script.current
     const l = s?.lines[s.at]
-    now.current.body.done()
     if (!s || !l) { close(); return }
+    held.current = onKeys()
+    // From one widget to the next it stays up where it is, and only points somewhere else.
+    if (!l.widget || !widgetInSight(l.widget)) now.current.body.done()
     s.at++
-    say(l.text, { step: [s.at, s.lines.length], do: [{ id: 'stop', label: 'Enough', run: close }, ...(s.at < s.lines.length ? [{ id: 'next', label: 'Next', run: () => next() }] : [])] })
+    say(l.text, { step: [s.at, s.lines.length], do: s.at < s.lines.length ? [{ id: 'next', label: 'Next', run: () => next() }, ...lead(l.widget), { id: 'stop', label: 'Enough', run: close }] : [{ id: 'stop', label: 'Thanks', run: close }, ...lead(l.widget)] })
     if (l.widget) now.current.body.show(l.widget)
-  }, [close, say])
-  const read = useCallback((first: string, lines: Line[]) => { script.current = { lines, at: 0 }; say(first, { do: [{ id: 'stop', label: 'Enough', run: close }, { id: 'next', label: 'Next', run: () => next() }] }); now.current.body.play('read') }, [say, close, next])
+  }, [close, say, lead, onKeys])
+  const read = useCallback((first: string, lines: Line[]) => { script.current = { lines, at: 0 }; say(first, { do: [{ id: 'next', label: 'Next', run: () => next() }, { id: 'stop', label: 'Enough', run: close }] }); now.current.body.play('read') }, [say, close, next])
 
   // A line stays long enough to be read, and for as long as somebody is on it with the mouse or the keyboard.
   useEffect(() => {
     if (!words) return
     let t: ReturnType<typeof setTimeout>
-    const over = () => { if (card.current?.matches(':hover') || card.current?.contains(document.activeElement)) { t = setTimeout(over, 900); return } if (script.current) next(); else close() }
+    const over = () => { if (card.current?.matches(':hover') || onKeys()) { t = setTimeout(over, 900); return } if (script.current) next(); else close() }
     t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0))
     return () => clearTimeout(t)
-  }, [words, card, next, close])
+  }, [words, card, next, close, onKeys])
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
     if (top) { setWords(null); now.current.body.done(); theVoice().stop(); aloud(top.title) } else if (script.current) next()
@@ -107,11 +114,11 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const can: Choice[] = dealsFor({ id: t.key, priority: t.urgency, ts: 0, read: true, about: t.about, ...about }).map((d) => ({ id: d.id, label: d.label, run: done(d.run) }))
     const w = t.widget
     const near = !!w && !!widgetInSight(w)
-    if (w && !near && POINTS.has(t.situation) && onLayout(w)) can.push({ id: 'show', label: 'Show me', run: done(() => { if (reveal(w)) setTimeout(() => now.current.body.show(w), 700) }) })
+    if (POINTS.has(t.situation)) can.push(...lead(w))
     say(text, { do: can })
     const goes = near && settings().talk.point && POINTS.has(t.situation) && body.show(w!)
     if (how && !(goes && (how === 'point' || how === 'worry'))) body.play(how)
-  }, [claim, read, say, close])
+  }, [claim, read, say, close, lead])
 
   const busy = useRef(false)
   /** The calendar and the rest have answered, or have had their chance to. */
@@ -122,10 +129,10 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const f = gather()
     const { words, top, body } = now.current
     const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
-    body.live(f, !!words || !!top || !!script.current || taken())
-    if (words || script.current || taken()) return
+    const speaking = !!words || !!script.current || taken()
     const { memory } = useBuddy.getState()
-    const t = think(f, remembered(memory, useNotifs.getState().sent, f.now), { ...s.talk, hushUntil: s.hushUntil })
+    const t = speaking ? null : think(f, remembered(memory, useNotifs.getState().sent, f.now), { ...s.talk, hushUntil: s.hushUntil })
+    body.live(f, speaking || !!top || !!t)
     if (!t) return
     // While a signal is up it only says what belongs to that one.
     if (top && t.signal !== top.id) return
@@ -194,5 +201,8 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     say(text, s === 'poked' ? { do: [...(unread ? [unread] : []), { id: 'brief', label: dayPart(Date.now()) === 'evening' ? 'How was my day?' : 'My day', run: () => void brief() }, { id: 'hush', label: 'Hush for an hour', run: () => { close(); hush() } }] } : {})
   }, [phrase, say, close, brief])
 
-  return { words, say, close, react, consider }
+  /** For the first button of a line. */
+  const first = useCallback((el: HTMLButtonElement | null) => { if (el && held.current) { held.current = false; el.focus({ preventScroll: true }) } }, [])
+
+  return { words, say, close, react, first }
 }

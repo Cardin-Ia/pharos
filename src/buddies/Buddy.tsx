@@ -267,7 +267,7 @@ export default function Buddy() {
       for (const el of focusing ? (first ? [first] : []) : [...(first ? [first] : []), ...all]) if (climb(el, { peek: Math.random() < 0.3, seconds: focusing ? (f.timer!.endsAt! - f.now) / 1000 : 45 + Math.random() * 45 })) return
     },
   }
-  const { words, say, close: quiet, react } = useTalk(id, card, top, body)
+  const { words, say, close: quiet, react, first } = useTalk(id, card, top, body)
 
   // Keeps clear of the page. Things move under it when somebody scrolls, so it is looked at then and a few times a second.
   useEffect(() => {
@@ -388,7 +388,7 @@ export default function Buddy() {
           ) : words && (
             <motion.div key={words.n} className={words.do.length ? 'says with' : 'says'} initial={{ opacity: 0, y: 12, scale: 0.7 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ type: 'spring', stiffness: 460, damping: 26 }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); quiet() } }}>
               <p>{words.text}</p>
-              {words.do.length > 0 && <div className="says-do">{words.step && <small aria-hidden>{words.step[0]} of {words.step[1]}</small>}{words.do.map((x) => <button key={x.id} type="button" onClick={x.run}>{x.label}</button>)}</div>}
+              {words.do.length > 0 && <div className="says-do">{words.step && <small aria-hidden>{words.step[0]} of {words.step[1]}</small>}{words.do.map((x, i) => <button key={x.id} ref={i ? undefined : first} type="button" onClick={x.run}>{x.label}</button>)}</div>}
             </motion.div>
           )}
         </AnimatePresence>

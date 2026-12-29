@@ -1,5 +1,7 @@
 /* What a buddy says, and how it shows which widget it means. */
 .buddy-skin, .buddy-skin > * { position: absolute !important; inset: 0; }
+/* A line without buttons is only there to be read. A press goes through it to whatever is behind. */
+.says:not(.with) { pointer-events: none; }
 .says.with { display: grid; gap: 8px; padding: 11px 15px 12px; }
 .buddy-card.small:has(.with) { max-width: min(340px, calc(100vw - 24px)); }
 .says-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
