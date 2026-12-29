@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, Share2, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import { setMode } from '../engine/run'
@@ -32,6 +32,7 @@ function ProfileMenu() {
     { label: 'New layout', icon: <Plus size={15} />, run: async () => { const n = await nameBox('Name the new layout', '', 'Create'); if (n) s.addProfile(n, false) } },
     { label: `Copy ${p.name}`, icon: <Copy size={14} />, run: async () => { const n = await nameBox('Name the copy', `${p.name} 2`, 'Copy'); if (n) s.addProfile(n, true) } },
     { label: `Rename ${p.name}`, icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this layout', p.name); if (n) s.renameProfile(p.id, n) } },
+    { label: `Share ${p.name}`, icon: <Share2 size={14} />, run: () => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }) },
     { label: `Delete ${p.name}`, icon: <Trash2 size={14} />, danger: true, disabled: s.profiles.length < 2, run: async () => { if (await confirmBox({ title: `Delete the ${p.name} layout?`, body: 'Its pages and widget places go. Your tasks, notes and dates stay.', yes: 'Delete', danger: true })) s.removeProfile(p.id) } },
   ]
   return <Menu className="profile" align="start" label={`Layout: ${p.name}`} trigger={<><Icon name={p.icon} size={16} /><span>{p.name}</span><ChevronDown size={13} aria-hidden /></>} items={items} />

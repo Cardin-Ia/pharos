@@ -923,7 +923,43 @@ async function today() {
   await p.context().close()
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days, today }
+async function share() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  const sheet = p.locator('dialog.share'), run = async (q, name) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.locator('.palette').getByRole('option', { name, exact: true }).click(); await sheet.waitFor() }
+  await run('share this theme', 'Share this theme'); await sheet.locator('.share-qr img').waitFor(); await shot(p, 'share-theme')
+  await sheet.getByRole('radio', { name: 'Your layout' }).click(); await sheet.locator('.share-plan').first().waitFor()
+  const layout = await sheet.getByLabel('The code').inputValue(); await shot(p, 'share-layout')
+  check('a layout code has no page names in it', !/Today|Build|Work/.test(Buffer.from(layout.split('.')[1], 'base64url').toString()))
+  await sheet.getByRole('radio', { name: 'Use a code' }).click()
+  await sheet.getByLabel('Code or link').fill(layout.slice(0, -7))
+  check('a broken code says so and offers nothing', await sheet.getByRole('alert').isVisible() && !(await sheet.getByRole('button', { name: 'Use it' }).count()))
+  await p.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' })
+  // Somebody else's theme, by link, on this very page.
+  const theme = `pharos1.${Buffer.from(JSON.stringify({ k: 'theme', t: { dark: false, look: 'puff', background: 'none', colors: { bg: '#f7e3ec', bg2: '#dfe9fb', surface: '#ffffff', ink: '#2b2140', dim: '#6a5f80', line: '#e6dcef', accent: '#7a4fd0', accentInk: '#ffffff', support: '#2f8f8a' }, radius: 28, run: 'calc.exe' } })).toString('base64url')}`
+  await p.evaluate((c) => { location.hash = `share=${c}` }, theme); await sheet.getByRole('button', { name: 'Use it' }).waitFor()
+  const bg = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
+  const was = await bg()
+  check('a link only opens a preview', was !== '#7a4fd0' && !p.url().includes('share')); await shot(p, 'share-use')
+  await sheet.getByRole('button', { name: 'Use it' }).click()
+  check('the theme is on after a yes', await until(async () => await bg() === '#7a4fd0'))
+  await p.locator('.toasts').getByRole('button', { name: 'Undo' }).click()
+  check('and off again with undo', await until(async () => await bg() === was))
+  // The layout, on a device that was never set up. The setup comes first.
+  const q = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
+  await q.goto("about:blank"); await q.goto(`http://localhost:${PORT}/#share=${layout}`); await q.waitForSelector('.stage')
+  await q.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  await q.getByRole('button', { name: 'Use it' }).waitFor({ timeout: 8000 }); await shot(q, 'share-phone')
+  await q.getByRole('button', { name: 'Use it' }).click()
+  check('a layout is added next to the ones that are there', await until(async () => /Shared layout/.test(await q.locator('.profile').innerText())))
+  await q.locator('.profile').click()
+  check('and those stay', await q.getByRole('menuitemradio').count() === 4)
+  await q.keyboard.press('Escape'); await q.locator('.toasts').getByRole('button', { name: 'Undo' }).click()
+  check('undo takes it off', await until(async () => /Work/.test(await q.locator('.profile').innerText())))
+  await q.context().close(); await p.context().close()
+}
+
+const parts = { signin, music, connect, calendars, modes, mini, follow, looks, edit, buddy, talk, start, scroll, signal, phone, days, today, share }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])
