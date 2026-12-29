@@ -683,6 +683,11 @@ async function modes() {
   await shot(p, 'contents')
   await drawer.getByRole('radio', { name: 'Side dock' }).click(); await drawer.getByLabel('Find something to add').fill('notes'); await drawer.locator('.picker button', { hasText: 'Quick colored' }).click()
   check('each mode has its own', !(await rows()).includes('Tasks') && (await rows()).includes('Notes'), (await rows()).join())
+  // At the limit nothing can be added, and nothing says it was.
+  await drawer.getByRole('radio', { name: 'Minimal' }).click(); const add = drawer.locator('.picker button', { hasText: 'Quick colored' })
+  for (let i = 0; i < 40 && await add.isEnabled(); i++) await add.click()
+  check('a full mode says so and takes nothing more', (await rows()).length === 40 && await add.isDisabled() && await drawer.getByText('This mode is full.').isVisible(), `${(await rows()).length} in it`); await drawer.getByText('This mode is full.').scrollIntoViewIfNeeded(); await shot(p, 'contents-full')
+  await drawer.getByRole('button', { name: 'Start over' }).click(); check('and has room again after that', await add.isEnabled())
   await drawer.getByRole('button', { name: 'Done' }).click()
 
   // Picking the island is a click, so it opens in its own window at once.

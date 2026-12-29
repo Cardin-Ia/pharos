@@ -34,6 +34,7 @@ details[open] > summary { margin-bottom: 10px; }
 .picker button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 13px; width: 100%; padding: 9px 12px 9px 9px; border-radius: var(--r-in); transition: background var(--t); }
 .picker button:hover { background: var(--well); }
 .picker button:hover .glyph { background: var(--accent); color: var(--accent-ink); }
+.picker button:disabled { opacity: 0.6; }
 .picker .glyph { width: 44px; height: 44px; transition: background var(--t), color var(--t); }
 .picker b { display: flex; align-items: center; gap: 8px; }
 .picker small { color: var(--dim); }
