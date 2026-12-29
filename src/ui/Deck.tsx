@@ -6,7 +6,7 @@ import type { Slot } from '../core/types'
 import { frontPage, useKeyNow } from '../engine/keys'
 import { startRecording } from '../engine/recorder'
 import { runAction, slideAction } from '../engine/run'
-import { caps } from '../platform'
+import { caps, platform } from '../platform'
 import { isTrusted, useDeck } from '../store/deck'
 import { useSystem } from '../store/keys'
 import { useLinked } from '../store/linked'
@@ -73,7 +73,8 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
         {edit && !board.parent && deck.pages.length > 1 && <IconButton label={`Delete ${board.name}`} onClick={() => void dropPage(board.id).then((ok) => { if (ok) setAt(useDeck.getState().pages[0]!) })}><Trash2 size={14} /></IconButton>}
         {edit && <IconButton label={`Apps for ${board.name}`} aria-pressed={!!board.apps} onClick={() => setApps(true)}><AppWindow size={15} /></IconButton>}
         <span className="grow" />
-        {edit && <button type="button" className="link rec" onClick={() => { setEdit(false); startRecording(board.id) }}><CircleDot size={14} aria-hidden /> Record</button>}
+        {/* What is recorded ends up in the editor, which only the main window has room for. */}
+        {edit && platform.role === 'main' && <button type="button" className="link rec" onClick={() => { setEdit(false); startRecording(board.id) }}><CircleDot size={14} aria-hidden /> Record</button>}
         {!(there && linked) && <button type="button" className="link" aria-pressed={edit} onClick={() => setEdit(!edit)}>{edit ? 'Done' : 'Edit'}</button>}
       </div>
       {there && linked ? <div className="deck-there" style={{ '--cols': columns ?? deckColumns } as React.CSSProperties}><Suspense fallback={null}><LinkedDeck /></Suspense></div> : <AnimatePresence mode="popLayout" initial={false}>

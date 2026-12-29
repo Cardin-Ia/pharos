@@ -716,6 +716,8 @@ async function modes() {
   // One widget, a page and the buddy.
   await command('pop out: this page'); f = await out(); check('a whole page pops out', !!f && await f.locator('.part-grid .card').count() > 5); await outShot('pop-page')
   await command('pop out: tasks'); check('one widget takes its place', await until(async () => { f = await out(); return c.pages().length === 2 && !!f && await f.locator('.card').count().catch(() => 0) === 1 && await f.locator('.w-tasks').count().catch(() => 0) === 1 })); await outShot('pop-widget')
+  await command('pop out: deck'); check('the deck pops out with its buttons', await until(async () => { f = await out(); return !!f && await f.locator('.deck .key').count().catch(() => 0) > 3 })); await outShot('pop-deck')
+  if (f) { await f.locator('.deck').getByRole('button', { name: 'Edit', exact: true }).click(); check('recording is not offered there, because the editor is in the tab', await f.locator('.deck').getByRole('button', { name: 'Done' }).isVisible() && !(await f.getByRole('button', { name: 'Record' }).count())) }
   await command('pop out: your buddy'); check('the buddy pops out and leaves the tab', await until(async () => { f = await out(); return !!f && await f.locator('.buddy').count().catch(() => 0) > 0 }, 20_000) && await until(async () => !(await p.locator('.buddy').count()))); await outShot('pop-buddy')
   await c.pages().find((x) => x !== p).close(); check('closed by hand, it comes back to the tab', await p.locator('.buddy').waitFor({ timeout: 20_000 }).then(() => true, () => false))
 
