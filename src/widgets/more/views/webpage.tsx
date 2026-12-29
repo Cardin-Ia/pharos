@@ -4,7 +4,7 @@ import { cannotFrame, refuses, SANDBOX, toEmbed, type Embed } from '../../../cor
 import { platform } from '../../../platform'
 import { useLayout } from '../../../store/layout'
 import { toast } from '../../../store/ui'
-import { Button, Empty, IconButton } from '../../../ui/kit'
+import { Button, cx, Empty, IconButton } from '../../../ui/kit'
 import { ThisWidget, useMine } from '../../options'
 import { options } from '../webpage'
 
@@ -67,7 +67,7 @@ function Frame({ e, fine, setFine }: { e: Embed; fine: boolean; setFine: () => v
   if (known && !anyway) return <Empty title={`${e.host} does not allow this`} action={<span className="btn-line">{out}<Button small onClick={() => setAnyway(true)}>Try anyway</Button></span>}>The site keeps itself out of other pages. Links to one video, song or album from YouTube and Spotify do work.</Empty>
   const offer = !fine && (state === 'slow' || state === 'here')
   return (
-    <div className="web-frame">
+    <div className={cx('web-frame', e.kind === 'spotify' && 'spotify')}>
       {state === 'wait' && <div className="loading" role="status" aria-label="Loading"><i /><i /><i /></div>}
       <iframe ref={frame} src={e.src} title={e.host} sandbox={SANDBOX} onLoad={loaded} loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture"
         // YouTube only plays when it is told which site it is on. Nobody else needs to know.

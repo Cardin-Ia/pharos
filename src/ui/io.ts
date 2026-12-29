@@ -57,7 +57,7 @@ export function buildExport(withContent: boolean) {
   const links = useLinks.getState().links.map(({ source, name, set }) => ({ source, name, set: Object.fromEntries(Object.entries(set).map(([k, v]) => { const b = typeof v === 'string' ? blankText(v) : null; removed += b?.found ?? 0; return [k, b ? b.text : v] })) }))
   // Pictures stay on this device. What was copied may well hold a password.
   const t = useThings.getState()
-  const clips = t.clips.flatMap((c) => { if (c.kind === 'picture') return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
+  const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
   const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
@@ -76,7 +76,7 @@ export function exportFile(withContent: boolean) {
   a.download = `pharos-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons and connections looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
+  toast(removed ? `Saved. ${removed} value${removed === 1 ? '' : 's'} in your buttons, connections and clipboard shelf looked like a key or password and ${removed === 1 ? 'was' : 'were'} left out.` : 'Saved a copy.', 'good')
 }
 
 export interface Plan {

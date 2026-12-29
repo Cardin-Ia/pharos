@@ -15,17 +15,18 @@ export const useAllWidgets = () => { const profiles = useLayout((s) => s.profile
 
 /** The room a widget has, for the few choices that a stylesheet cannot make. */
 export function useBox<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
+  // Kept as state, as the element is not there yet while a widget is still empty.
+  const [at, ref] = useState<T | null>(null)
   const [box, set] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
-    const el = ref.current?.closest<HTMLElement>('.card-body') ?? ref.current
+    const el = at?.closest<HTMLElement>('.card-body') ?? at
     if (!el) return
     const read = () => { const s = getComputedStyle(el); const w = Math.round(el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); const h = Math.round(el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)); set((o) => (o.w === w && o.h === h ? o : { w, h })) }
     read()
     const o = new ResizeObserver(read)
     o.observe(el)
     return () => o.disconnect()
-  }, [])
+  }, [at])
   return [ref, box] as const
 }
 

@@ -32,17 +32,17 @@ export default function Countdowns() {
   const g = gap(to, now)
   const today = dayKey(to) === dayKey(now)
   const on = `${g.past && !today ? 'Since ' : ''}${dueText(to, now, { h24, allDay: c.allDay })}${c.yearly ? ', every year' : ''}`
-  const rest = all.slice(1, 1 + Math.max(0, Math.floor((box.h - 170) / 36)))
+  const rest = all.slice(1, 1 + Math.max(0, Math.floor((box.h - (o.look === 'ring' ? 330 : 170)) / 36)))
   return (
     <div className="counts" ref={ref}>
       <button type="button" className={cx('count-main', `look-${o.look}`)} onClick={() => setForm(counts.find((x) => x.id === c.id)!)}>
-        {o.look === 'clock' ? <span className="count-clock" role="timer" aria-label={`${days(g.d)}, ${g.h} hours, ${g.m} minutes`}>{([[g.d, 'days'], [g.h, 'hours'], [g.m, 'min'], [g.s, 'sec']] as const).filter(([n, u]) => u !== 'days' || n > 0).map(([n, u]) => <span key={u}><b><Digits>{u === 'days' ? String(n) : two(n)}</Digits></b><small>{u}</small></span>)}</span>
+        {o.look === 'clock' ? <span className="count-clock" style={{ '--l': 6 + (g.d ? String(g.d).length : 0) } as CSSProperties} role="timer" aria-label={`${days(g.d)}, ${g.h} hours, ${g.m} minutes`}>{([[g.d, 'days'], [g.h, 'hours'], [g.m, 'min'], [g.s, 'sec']] as const).filter(([n, u]) => u !== 'days' || n > 0).map(([n, u]) => <span key={u}><b><Digits>{u === 'days' ? String(n) : two(n)}</Digits></b><small>{u}</small></span>)}</span>
           : <Rest look={o.look} g={g} c={c} now={now} today={today} />}
         <b className="count-name">{c.title}</b>
         <small className="quiet">{today && c.allDay ? 'Today' : on}</small>
       </button>
       {!o.which && rest.length > 0 && <ul className="dl-rest">{rest.map((x) => { const r = gap(x.to, now); return <li key={x.id}><button type="button" onClick={() => setForm(counts.find((y) => y.id === x.id)!)}><span>{x.title}</span><b>{dayKey(x.to) === dayKey(now) ? 'Today' : r.past ? `${days(r.days)} ago` : days(r.days)}</b></button></li> })}</ul>}
-      {!o.which && box.h > 200 && <button type="button" className="add-row" onClick={add}><Plus size={14} /> Add a date</button>}
+      {!o.which && box.h > (o.look === 'ring' ? 300 : 200) && <button type="button" className="add-row" onClick={add}><Plus size={14} /> Add a date</button>}
       {sheet}
     </div>
   )

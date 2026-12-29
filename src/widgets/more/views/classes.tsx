@@ -45,14 +45,14 @@ function Next({ s, now, h24 }: { s: Sitting; now: number; h24: boolean }) {
     <>
       <span className="dl-count" role="timer" aria-label={`${s.course.title} ${inWords(s.start, now, h24)}`}>{far ? <b className="day">{daysTo(s.start, now) === 1 ? 'Tomorrow' : dayName(new Date(s.start).getDay(), 'long')}</b> : <>{u.a && <><b>{u.a}</b><small>h</small></>}{(!u.a || u.b > 0) && <><b>{u.b}</b><small>min</small></>}</>}</span>
       <b className="what">{s.course.title}</b>
-      <small className="where">{timeOf(s.start, h24)}{s.course.room && <><MapPin size={12} aria-hidden /> <b>{s.course.room}</b></>}</small>
+      <small className="where">{timeOf(s.start, h24)}{s.course.room && <span><MapPin size={12} aria-hidden /> <b>{s.course.room}</b></span>}</small>
     </>
   )
 }
 const OnNow = ({ s, next, now, h24 }: { s: Sitting; next: Sitting | null; now: number; h24: boolean }) => (
   <>
     <b className="what big-what"><i className="lamp" aria-hidden />{s.course.title}</b>
-    <small className="where">Now, until {timeOf(s.end, h24)}{s.course.room && <><MapPin size={12} aria-hidden /> <b>{s.course.room}</b></>}</small>
+    <small className="where">Now, until {timeOf(s.end, h24)}{s.course.room && <span><MapPin size={12} aria-hidden /> <b>{s.course.room}</b></span>}</small>
     <Bar part={(now - s.start) / (s.end - s.start)} label={`${s.course.title}, how far along`} />
     {next && <small className="where then">{next.start <= now ? 'Also now' : 'Then'}: {next.course.title}{next.start > now && ` ${inWords(next.start, now, h24)}`}{next.course.room && `, ${next.course.room}`}</small>}
   </>
@@ -113,8 +113,8 @@ function Form({ first, close, old }: { first: Course; close: () => void; old?: b
   const bad = c.to <= c.from ? 'It ends before it begins.' : c.start && c.end && c.end < c.start ? 'The last day comes before the first.' : null
   return (
     <Edit title={old ? 'Change this class' : 'Add a class'} onClose={close} can={!!c.title.trim() && c.days.length > 0 && !bad} onSave={() => keep('classes', { ...c, title: c.title.trim(), room: c.room?.trim() || undefined })} onDelete={old ? () => takeOut('classes', c.id, c.title) : undefined}>
-      <F name="Class" wide><input data-first value={c.title} maxLength={120} placeholder="CS 61A lecture" onChange={(e) => patch({ title: e.target.value })} /></F>
-      <F name="Room" wide><input value={c.room ?? ''} maxLength={120} placeholder="Pimentel 1" onChange={(e) => patch({ room: e.target.value })} /></F>
+      <F name="Class" wide><input data-first value={c.title} maxLength={120} placeholder="Linear algebra" onChange={(e) => patch({ title: e.target.value })} /></F>
+      <F name="Room" wide><input value={c.room ?? ''} maxLength={120} placeholder="Hall 4" onChange={(e) => patch({ room: e.target.value })} /></F>
       <div className="f all"><span>Days</span><Days label="Days" value={c.days} set={(days) => patch({ days })} /></div>
       <F name="From"><input type="time" required value={toClock(c.from)} onChange={(e) => { const from = toMinutes(e.target.value); if (from !== null) set((x) => ({ ...x, from, to: x.to > x.from ? Math.min(1439, from + x.to - x.from) : x.to })) }} /></F>
       <F name="To"><input type="time" required value={toClock(Math.min(1439, c.to))} onChange={(e) => { const to = toMinutes(e.target.value); if (to !== null) patch({ to }) }} /></F>

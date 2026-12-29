@@ -31,7 +31,7 @@ export default function FocusStats() {
   const vals = bars.map((b) => ({ ...b, min: sumDays(days, b.from, b.to), n: focusLog.filter((f) => f.at >= b.from && f.at < b.to).length }))
   const top = Math.max(60, ...vals.map((v) => v.min))
   const start = bars[0]!.from
-  const inside = focusLog.filter((f) => f.at >= start && f.at <= now)
+  const inside = focusLog.filter((f) => f.at >= start)
   const total = inside.reduce((a, f) => a + f.minutes, 0)
   const run = streaks(days, now)
   const x = tip === null ? null : vals[tip]!

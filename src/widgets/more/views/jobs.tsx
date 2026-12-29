@@ -121,7 +121,7 @@ function Form({ first, close, old }: { first: Job; close: () => void; old: boole
       <F name="Stage"><select value={j.stage} onChange={(e) => set(moveTo(j, e.target.value as Stage, Date.now()))}>{STAGES.map((s) => <option key={s} value={s}>{STAGE[s].name}</option>)}</select></F>
       {j.stage === 'saved' ? <F name="Apply by"><DayInput value={j.due} set={(due) => patch({ due })} /></F> : <F name="Follow up on"><DayInput value={j.follow} set={(follow) => patch({ follow })} /></F>}
       {STAGES.filter((s) => s in j.dates && (s !== 'saved' || j.stage === 'saved')).map((s) => <F key={s} name={STAGE[s].date}><DayInput value={j.dates[s]} set={(d) => patch({ dates: { ...j.dates, [s]: d } })} /></F>)}
-      <F name="Link" wide><input type="url" inputMode="url" value={link} placeholder="https://" onChange={(e) => setLink(e.target.value)} /></F>
+      <F name="Link" wide><input inputMode="url" value={link} placeholder="https://" onChange={(e) => setLink(e.target.value)} /></F>
       {bad && <p className="error all">That is not a web address.</p>}
       <F name="Notes" wide><textarea rows={4} maxLength={20_000} value={j.notes ?? ''} placeholder="People, questions, what to say next" onChange={(e) => patch({ notes: e.target.value })} /></F>
     </Edit>
