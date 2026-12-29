@@ -38,7 +38,7 @@ html[data-role='pop'] { background: var(--bg); }
 .beneath[data-side='left'] { padding-left: 98px; }
 .beneath[data-side] { padding-top: calc(var(--demo) + 16px); }
 :is(.beneath, .part-box) ~ .way-back { opacity: 1; }
-:is(.beneath, .part-box) ~ .way-back :is(.btn, .icon-btn) { background: var(--surface); }
+:is(.beneath, .part-box) ~ .way-back :is(.btn, .icon-btn) { background: color-mix(in oklab, var(--bg) 90%, var(--ink)); }
 .pop-offer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 16px; padding: 12px 16px; border-radius: var(--r); background: color-mix(in oklab, var(--surface) 88%, transparent); border: max(1px, var(--border)) solid var(--line); }
 .pop-offer > div { display: grid; gap: 2px; flex: 1 1 260px; }
 .pop-offer small { color: var(--dim); max-width: 70ch; }
