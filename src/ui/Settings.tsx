@@ -21,6 +21,7 @@ import { leadText } from './remind'
 import { HotkeyInput } from './DeckEditor'
 import { eraseAll, exportFile, importFile } from './io'
 import { install, useInstall } from '../platform/install'
+import { Links } from './Connect'
 import { Backups } from './Backups'
 import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
 import { SystemAlerts } from './SystemAlerts'
@@ -207,6 +208,8 @@ function Connections() {
   const page = (
     <>
       <p className="fine">{caps.secureSecrets ? "Links, tokens and keys are encrypted with your computer's own key store. Once saved, even this page cannot read them back." : 'In the browser, tokens last until you close this tab unless you choose to remember them.'}</p>
+      <Links />
+      <h3>Accounts Pharos had from the start</h3>
       <CalendarLink />
       <GitHubName />
       <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />

@@ -2,7 +2,7 @@ import {
   AlarmClock, Anchor, AppWindow, Calculator, CalendarCheck, Archive, Bell, BellOff, BookOpen, Briefcase, Bug, Calendar, Camera, ChartColumn, Check, Clock, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain,
   CloudSnow, CloudSun, Code, Coffee, Compass, Cpu, Database, Dumbbell, File, Flag, Flame, Folder, Gamepad2, GitBranch, Globe, GraduationCap, Headphones, Heart, House, Inbox,
   Image, Info, Key, Lamp, Landmark, Laptop, LayoutGrid, Lightbulb, Link, ListChecks, Lock, Mail, Map as MapIcon, MessageCircle, Mic, Monitor, Moon, Music, Palette, Phone,
-  Play, Plug, Power, Printer, Radar, Rocket, Send, Server, Settings, Share2, ShoppingCart, Smartphone, Sofa, Sparkles, Star, StickyNote, Sun, Target, Terminal, Timer,
+  Play, Plug, Power, Printer, Radar, Rocket, Rss, Send, Server, Settings, Share2, ShoppingCart, Smartphone, Sofa, Sparkles, Star, StickyNote, Sun, Target, Terminal, Timer,
   TriangleAlert, Trophy, Video, Volume2, Wallet, Waves, Wifi, Wrench, Zap, type LucideIcon,
 } from 'lucide-react'
 
@@ -16,7 +16,7 @@ export const ICONS: Record<string, LucideIcon> = {
   'gamepad-2': Gamepad2, 'shopping-cart': ShoppingCart, wallet: Wallet, 'chart-column': ChartColumn, printer: Printer, wrench: Wrench, settings: Settings, key: Key, lock: Lock,
   plug: Plug, power: Power, wifi: Wifi, 'share-2': Share2,
   cloud: Cloud, 'cloud-sun': CloudSun, 'cloud-fog': CloudFog, 'cloud-drizzle': CloudDrizzle, 'cloud-rain': CloudRain, 'cloud-snow': CloudSnow, 'cloud-lightning': CloudLightning,
-  info: Info, check: Check, 'triangle-alert': TriangleAlert,
+  rss: Rss, info: Info, check: Check, 'triangle-alert': TriangleAlert,
 }
 
 /** Draws a built-in icon, an emoji, or a small uploaded picture. */

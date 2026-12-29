@@ -7,7 +7,7 @@ import { WIDGETS } from '../widgets'
 import { COMMON, optionsFor } from '../widgets/options'
 import { Button, Dialog, Row, Segmented, Slider, Switch } from './kit'
 
-function Field({ o, v, set }: { o: Option; v: Value; set: (v: Value | undefined) => void }) {
+export function Field({ o, v, set }: { o: Option; v: Value; set: (v: Value | undefined) => void }) {
   switch (o.kind) {
     case 'switch': return <Row title={o.name} hint={o.hint}><Switch label={o.name} on={v as boolean} set={set} /></Row>
     case 'number': return <Row title={o.name} hint={o.hint}><Slider label={o.name} min={o.min} max={o.max} step={o.step} value={v as number} show={o.show} set={set} /></Row>

@@ -21,6 +21,7 @@ import { Dashboard } from '../ui/Grid'
 import { SignalCenter } from '../ui/Signals'
 import { AskBox, OutputBox, TextBox, Toasts, WidgetSheet } from '../ui/Sheets'
 import { Strips } from '../ui/Strips'
+import { ConnectSheet } from '../ui/Connect'
 import { WidgetOptions } from '../ui/WidgetOptions'
 import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
@@ -49,7 +50,7 @@ function Sheets() {
   }, [])
   return (
     <>
-      <WidgetSheet /><WidgetOptions /><SignalCenter /><TokenSheet />
+      <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Suspense>
         {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}
         {editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}

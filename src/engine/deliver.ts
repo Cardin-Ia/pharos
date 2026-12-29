@@ -1,4 +1,5 @@
-import { fresh, land, useNotifs, type NewNotif } from '../store/notifs'
+import type { NewNotif } from '../core/types'
+import { fresh, land, useNotifs } from '../store/notifs'
 import { transact } from '../store/persist'
 
 const BURST = 4

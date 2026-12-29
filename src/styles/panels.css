@@ -266,3 +266,33 @@ details[open] > summary { margin-bottom: 10px; }
 .rem-words small { color: var(--dim); }
 .rem-move { font-size: 0.78rem; padding: 0 6px; }
 .drawer .dialog-body > .empty, .numbers .empty { height: auto; min-height: 0; padding: 4px 0 10px; }
+
+/* Connections and the widget picker */
+.find { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; border-radius: 99px; background: var(--well); color: var(--dim); }
+.find input { flex: 1; min-width: 0; width: 130px; padding: 8px 12px 8px 0; background: none; box-shadow: none; }
+.find:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.find input:focus-visible { outline: none; box-shadow: none; }
+.find.wide { display: flex; margin-bottom: 6px; }
+.shelf { margin-top: 14px; }
+.shelf h3, .source-group h4 { margin-bottom: 4px; font-size: 0.8rem; font-weight: 650; color: var(--dim); }
+.links { display: grid; gap: 12px; margin-bottom: 20px; }
+.links-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.link-list, .sources { display: grid; gap: 4px; }
+.link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-right: 10px; border-radius: var(--r-in); background: var(--well); }
+.link-open { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 4px 9px 9px; text-align: left; border-radius: inherit; }
+.link-open b, .link-open small { display: block; }
+.link-open small, .sources small { color: var(--dim); }
+.link-row.bad small, .link-state.bad { color: var(--bad); }
+.sources { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.sources button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; height: 100%; padding: 11px 12px; text-align: left; border-radius: var(--r-in); transition: background var(--t); }
+.sources button:hover { background: var(--well); }
+.sources b { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sources span > small { display: block; line-height: 1.35; }
+.connect form { display: grid; }
+.connect form .row:has(input:is([type='password'], [type='text'], :not([type]))) { display: grid; gap: 6px; }
+.connect form .row input:is([type='password'], [type='text'], :not([type])) { width: 100%; }
+.connect .guide { margin: 6px 0 10px; }
+.connect .check { margin: 12px 0; }
+.link-state { padding: 10px 12px; border-radius: var(--r-in); background: var(--well); }
+.cannot { padding: 14px; border-radius: var(--r-in); background: var(--well); }
+.cannot p { margin-top: 4px; color: var(--dim); }

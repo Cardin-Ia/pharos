@@ -13,7 +13,7 @@ const openWindow = async () => {
     persist: await import('../src/store/persist'),
     live: await import('../src/store/live'),
     feeds: await import('../src/engine/feeds'),
-    engine: await import('../src/engine/index'),
+    engine: { ...(await import('../src/engine/index')), ...(await import('../src/engine/deliver')) },
     platform: (await import('../src/platform')).platform,
     ui: await import('../src/store/ui'),
     run: await import('../src/engine/run'),

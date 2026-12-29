@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
 import { valuesOf } from '../core/options'
@@ -173,7 +173,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
         {title && <h2 className="card-title">{title}</h2>}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={w.id} className="card-body" initial={{ opacity: 0, rotateX: flat ? 0 : -30, y: 14 }} animate={{ opacity: 1, rotateX: 0, y: 0 }} exit={{ opacity: 0, rotateX: flat ? 0 : 30, y: -14 }} transition={{ duration: 0.28 }}>
-            <Guard instead={(again) => <p className="fine">{def.name} ran into a problem. Everything else still works. <button type="button" className="link" onClick={again}>Try again</button></p>}><ThisWidget value={w}><View /></ThisWidget></Guard>
+            <Guard instead={(again) => <p className="fine">{def.name} ran into a problem. Everything else still works. <button type="button" className="link" onClick={again}>Try again</button></p>}><ThisWidget value={w}><Suspense fallback={<div className="loading" role="status" aria-label="Loading"><i /><i /><i /></div>}><View /></Suspense></ThisWidget></Guard>
           </motion.div>
         </AnimatePresence>
       </div>
