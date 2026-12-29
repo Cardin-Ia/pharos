@@ -138,7 +138,7 @@ function Main() {
       <Backdrop />
       <DemoLabel />
       <div className="stage" data-mode={view}>
-        {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}
+        {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
         {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /></>}
         {view === 'island' && <><div className="island-place"><Island /></div><WayBack /></>}
         {view === 'dock' && <><Dock /><WayBack /></>}

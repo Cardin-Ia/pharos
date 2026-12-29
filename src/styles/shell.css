@@ -60,13 +60,6 @@
   .page-lamp { inset: auto 0 0; border-radius: 4px 4px 0 0; }
   .page-lamp::after { inset: auto -10px 100%; height: 34px; background: linear-gradient(transparent, color-mix(in oklab, var(--accent) calc(14% + 20% * var(--glow)), transparent)); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%); }
   .page { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
-  .phone-bar { position: fixed; z-index: 40; inset: auto 14px max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr 64px 1fr 1fr; align-items: center; height: 62px; padding: 0 6px; border-radius: 34px; background: color-mix(in oklab, var(--surface) 90%, transparent); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.55); backdrop-filter: blur(16px) saturate(1.4); }
-  .phone-bar > button:not(.icon-btn) { display: grid; justify-items: center; gap: 3px; padding: 8px 0; color: var(--dim); border-radius: 24px; }
-  .phone-bar > button:active { color: var(--ink); }
-  .phone-bar small { font-size: 0.68rem; font-weight: 600; }
-  .phone-bar .bell { width: 56px; height: 56px; margin: -10px auto 0; border-radius: 50%; background: var(--ink); color: var(--surface); }
-  .phone-bar .bell.lit { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 calc(26px * var(--glow)) var(--accent); }
-  .phone-bar .bell .count { top: 6px; right: 6px; background: var(--accent-ink); color: var(--accent); }
 }
 
 .edit-bar { position: fixed; flex-wrap: wrap; justify-content: center; z-index: 45; inset: auto 0 max(18px, env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100vw - 20px); display: flex; gap: 8px; padding: 8px; border-radius: min(calc(var(--r) + 6px), 26px); background: var(--surface); border: max(1px, var(--border)) solid var(--line); box-shadow: 0 24px 50px -18px rgb(0 0 0 / 0.6); }

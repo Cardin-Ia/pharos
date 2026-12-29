@@ -253,6 +253,80 @@ async function phone() {
   check('a finger scrolls the page over every widget', !still.length, still.join(', '))
   await m.context().close()
 }
+async function pocket() {
+  const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, true)
+  await m.waitForTimeout(800)
+  await m.evaluate(() => { window.buzzed = []; Object.defineProperty(navigator, 'vibrate', { value: (x) => { window.buzzed.push(x); return true }, configurable: true }) })
+  const cdp = await m.context().newCDPSession(m)
+  const pull = async (x, y, dx, dy = 0) => {
+    const at = (i) => [{ x: x + dx * i / 10, y: y + dy * i / 10 }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i) }); await m.waitForTimeout(14) }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(600)
+  }
+  const page = () => m.locator('.pages [aria-current]').innerText()
+  const names = await m.locator('.pages > button:not(.icon-btn)').allInnerTexts()
+  await pull(300, 500, -220)
+  check('a swipe goes to the next page', await page() === names[1] && await m.evaluate(() => window.buzzed.length) > 0, await page())
+  await pull(90, 500, 220)
+  check('and back again', await page() === names[0], await page())
+  await pull(90, 500, 220)
+  check('it stays put at the first one', await page() === names[0] && await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await pull(6, 500, 240)
+  check('the edge of the screen is left to the phone', await page() === names[0])
+  // Something that scrolls sideways keeps its own swipe.
+  await m.evaluate(() => { const c = document.querySelector('.card-body'); const s = document.createElement('div'); s.id = 'strip'; s.style.cssText = 'position:absolute;inset:0;z-index:9;overflow-x:auto;background:#000'; s.innerHTML = '<div style="width:1500px;height:100%"></div>'; c.append(s); scrollTo(0, 0) })
+  const strip = await m.locator('#strip').boundingBox()
+  await pull(300, strip.y + strip.height / 2, -200)
+  check('a strip that scrolls sideways does that instead', await page() === names[0] && await m.evaluate(() => document.querySelector('#strip').scrollLeft) > 60)
+  await m.evaluate(() => document.querySelector('#strip').remove())
+
+  const bar = m.getByRole('navigation', { name: 'Main' })
+  const small = await m.locator('.phone-bar button').evaluateAll((l) => l.filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44).length)
+  check('every button in the bar is big enough for a thumb', small === 0)
+  await bar.getByRole('button', { name: 'Add something' }).tap()
+  await m.getByRole('textbox', { name: 'Task' }).fill('Bring the umbrella tomorrow'); await shot(m, 'phone-add')
+  await m.locator('.pocket').getByRole('button', { name: 'Add', exact: true }).tap()
+  check('a task goes in from the bar', await m.getByText('Bring the umbrella').first().waitFor({ timeout: 4000 }).then(() => true, () => false))
+
+  // What is arranged here is for the phone alone.
+  const wide = () => m.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos-demo:state'); r.onsuccess = () => { const q = r.result.transaction('stores').objectStore('stores').get('layout'); q.onsuccess = () => { r.result.close(); const v = typeof q.result === 'string' ? JSON.parse(q.result) : q.result; ok(JSON.stringify((v?.state ?? v)?.profiles?.[0]?.pages?.[0]?.layouts?.lg ?? null)) } } }))
+  const first = () => m.locator('[data-item]').evaluateAll((l) => l.map((x) => [x.getBoundingClientRect().top, x.querySelector('.card').getAttribute('aria-label')]).sort((a, b) => a[0] - b[0]).map((x) => x[1]))
+  const was = await first(); const lg = await wide().catch(() => null)
+  await bar.getByRole('button', { name: 'More' }).tap(); await m.waitForTimeout(350); await shot(m, 'phone-more')
+  await m.getByRole('button', { name: /^Arrange this page/ }).tap(); await m.waitForTimeout(350); await shot(m, 'phone-arrange')
+  await m.getByRole('button', { name: /^Move .* up$/ }).nth(1).tap()
+  await m.getByRole('button', { name: /off the phone$/ }).nth(2).tap()
+  await m.locator('.pocket').getByRole('button', { name: 'Done' }).tap(); await m.waitForTimeout(700)
+  const now = await first()
+  check('the order and what shows are its own', now[0] === was[1] && now.length === was.length - 1, now.slice(0, 3).join(', '))
+  check('and the wide layout did not change', !lg || lg === await wide())
+  await shot(m, 'phone-arranged')
+  await m.setViewportSize({ width: 1360, height: 860 }); await m.waitForTimeout(800)
+  check('a wide screen still has all of them', await m.locator('[data-item]').count() === was.length)
+  await m.setViewportSize({ width: 390, height: 844 }); await m.waitForTimeout(500)
+  await bar.getByRole('button', { name: 'Deck' }).tap(); await m.waitForTimeout(600); await shot(m, 'phone-deck')
+  check('the bar stays in the deck and leads back', await bar.isVisible())
+  await bar.getByRole('button', { name: 'Home' }).tap(); await m.locator('.board').waitFor()
+  await m.context().close()
+
+  // A copy by QR code: what a phone opens after scanning it.
+  const w = await open({ viewport: { width: 1360, height: 860 }, reducedMotion: 'reduce' })
+  await w.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  const row = [['t', 'from-afar', 'Pack the boat'], ['d', 'exam', 'Exam', Date.now() + 5 * 864e5]]
+  const hash = await w.evaluate(async (r) => { const b = new Uint8Array(await new Response(new Blob([JSON.stringify(r)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }, row)
+  await w.waitForTimeout(600)
+  await w.goto('about:blank'); await w.goto(`http://localhost:${PORT}/#copy=${hash}`)
+  const ask = w.getByRole('dialog', { name: /Add these 2/ })
+  check('a copy asks before anything goes in', await ask.waitFor({ timeout: 8000 }).then(() => true, () => false) && !w.url().includes('#copy') && await ask.getByText('Pack the boat').isVisible()); await shot(w, 'copy-ask')
+  await ask.getByRole('button', { name: 'Add' }).click()
+  check('and then it is there', await w.getByText('Added 2.').waitFor({ timeout: 4000 }).then(() => true, () => false))
+  await w.getByRole('button', { name: 'Settings' }).first().click()
+  await w.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click(); await w.waitForTimeout(500); await shot(w, 'settings-phone')
+  await w.getByRole('button', { name: 'Show the code' }).click()
+  await w.getByRole('img', { name: /QR code with a copy/ }).waitFor(); await w.waitForTimeout(300); await shot(w, 'copy-code')
+  await w.context().close()
+}
 async function days() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
@@ -368,7 +442,7 @@ async function talk() {
   }
   await Promise.all([busy(), calm()])
 }
-const parts = { looks, edit, buddy, talk, start, scroll, signal, phone, days }
+const parts = { looks, edit, buddy, talk, start, scroll, signal, phone, pocket, days }
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, 500)) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 await Promise.all([run(), run()])

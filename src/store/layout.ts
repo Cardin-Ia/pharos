@@ -9,7 +9,7 @@ export const BREAKPOINTS: Record<Bp, number> = { lg: 1180, md: 820, sm: 540, xs:
 export const COLS: Record<Bp, number> = { lg: 12, md: 8, sm: 6, xs: 4 }
 
 export interface WidgetRef { id: string; type: string; /** What the person set for this one. See widgets/options.ts. */ set?: Settings }
-export interface Item { id: string; widgets: WidgetRef[]; active: number }
+export interface Item { id: string; widgets: WidgetRef[]; active: number; /** Only on a phone, or only on a wide screen. Everywhere when it is not set. */ on?: 'phone' | 'wide' }
 export type Layouts = Partial<Record<Bp, LayoutItem[]>>
 export interface Page { id: string; name: string; items: Item[]; layouts: Layouts }
 export interface Profile { id: string; name: string; icon: string; pages: Page[]; page: string }
@@ -102,6 +102,10 @@ interface LayoutState {
   unstack: (item: string, widget: string, id?: string) => void
   flip: (item: string, to: number) => void
   nudge: (item: string, bp: Bp, d: { x?: number; y?: number; w?: number; h?: number }) => void
+  /** Puts the widgets of this page in this order at one size of screen, side by side where two fit. */
+  lineUp: (bp: Bp, ids: string[], sizes?: Record<string, { w: number; h: number }>) => void
+  /** Keeps a widget off the phone, or off the wide screen, without taking it away. */
+  showOn: (item: string, on: Item['on']) => void
   /** Closes the gaps on this page at the size on screen. */
   tidy: (bp: Bp) => void
   /** Takes these kinds of widgets off every page and closes the gaps. A page keeps at least one. */
@@ -237,6 +241,20 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
         : step(all, item, d.x ?? 0, d.y ?? 0, COLS[bp])
       return { ...p, layouts: { ...p.layouts, [bp]: next } }
     }),
+    lineUp: (bp, ids, sizes) => editPage((p) => {
+      const all = p.layouts[bp] ?? []
+      const wanted = [...ids, ...all.map((c) => c.i).filter((i) => !ids.includes(i))].flatMap((i) => all.find((c) => c.i === i) ?? [])
+      let x = 0, y = 0, tall = 0
+      const next = wanted.map((c) => {
+        const { w, h } = { w: c.w, h: c.h, ...sizes?.[c.i] }
+        if (x + w > COLS[bp]) { x = 0; y += tall; tall = 0 }
+        const at = { ...c, x, y, w, h }
+        x += w; tall = Math.max(tall, h)
+        return at
+      })
+      return { ...p, layouts: { ...p.layouts, [bp]: rise(next) } }
+    }),
+    showOn: (item, on) => editPage((p) => ({ ...p, items: p.items.map((x) => { if (x.id !== item) return x; const { on: _, ...rest } = x; return on ? { ...rest, on } : rest }) })),
     tidy: (bp) => editPage((p) => ({ ...p, layouts: { ...p.layouts, [bp]: tidy(p.layouts[bp] ?? [], COLS[bp]) } })),
     leaveOut: (types) => set((s) => ({
       profiles: s.profiles.map((p) => ({
@@ -277,7 +295,7 @@ export function cleanProfiles(x: unknown): Profile[] | null {
       const items: Item[] = []
       for (const it of g.items.slice(0, 60)) {
         const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, 8).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id), type: w.type as string, ...(set && { set }) } })
-        if (widgets.length) items.push({ id: once(it.id), widgets, active: int(it.active, 0, widgets.length - 1, 0) })
+        if (widgets.length) items.push({ id: once(it.id), widgets, active: int(it.active, 0, widgets.length - 1, 0), ...((it.on === 'phone' || it.on === 'wide') && { on: it.on }) })
       }
       const layouts: Layouts = {}
       for (const bp of Object.keys(COLS) as Bp[]) {

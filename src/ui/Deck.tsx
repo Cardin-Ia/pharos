@@ -10,6 +10,7 @@ import { caps } from '../platform'
 import { isTrusted, useDeck } from '../store/deck'
 import { useSystem } from '../store/keys'
 import { useLinked } from '../store/linked'
+import { buzz } from '../phone/buzz'
 import { useSettings } from '../store/settings'
 import { confirmBox, nameBox, ui } from '../store/ui'
 import { Button, cx, IconButton } from './kit'
@@ -53,6 +54,7 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
   if (!page && !edit && front !== was.front) { setWas({ front, at: was.front ? was.at : at }); setAt(front ?? was.at) }
   const board = deck.boards[at] ?? deck.boards[deck.pages[0]!]!
   const press = async (slot: Slot) => {
+    buzz()
     if (edit) { ui({ editSlot: { board: board.id, id: slot.id } }); return }
     if (slot.kind === 'folder') { setAt(slot.board); return }
     setState({ id: slot.id, s: 'busy' })
@@ -74,7 +76,7 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
         {edit && <button type="button" className="link rec" onClick={() => { setEdit(false); startRecording(board.id) }}><CircleDot size={14} aria-hidden /> Record</button>}
         {!(there && linked) && <button type="button" className="link" aria-pressed={edit} onClick={() => setEdit(!edit)}>{edit ? 'Done' : 'Edit'}</button>}
       </div>
-      {there && linked ? <Suspense fallback={null}><LinkedDeck /></Suspense> : <AnimatePresence mode="popLayout" initial={false}>
+      {there && linked ? <div className="deck-there" style={{ '--cols': columns ?? deckColumns } as React.CSSProperties}><Suspense fallback={null}><LinkedDeck /></Suspense></div> : <AnimatePresence mode="popLayout" initial={false}>
         <motion.div key={board.id} className="keys" style={{ '--cols': columns ?? deckColumns } as React.CSSProperties} initial={{ opacity: 0, scale: board.parent ? 0.92 : 1.05 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
           {board.slots.map((s, i) => (
             <div key={s.id} className={cx('key-wrap', drag === i && 'dragging')} draggable={edit} onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id) }} onDragEnd={() => setDrag(null)}
@@ -91,7 +93,7 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
         </motion.div>
       </AnimatePresence>}
       {apps && <PageApps board={board} close={() => setApps(false)} />}
-      {!board.slots.length && !board.parent && deck.pages.length === 1 && <p className="deck-start quiet">Nothing here yet. <Button small onClick={() => deck.addStarters()}>Add a few ready-made buttons</Button></p>}
+      {!board.slots.length && !board.parent && !(there && linked) && deck.pages.length === 1 && <p className="deck-start quiet">Nothing here yet. <Button small onClick={() => deck.addStarters()}>Add a few ready-made buttons</Button></p>}
     </div>
   )
 }

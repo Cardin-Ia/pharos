@@ -1,0 +1,44 @@
+/* The page on a phone: a bar under the thumb, pages that follow the finger, and sheets that come up from below. */
+.deck-there { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.deck-there .deck { height: auto; }
+.deck-there .pp-boards:empty { display: none; }
+
+@media (max-width: 760px) {
+  .page { overflow-x: clip; }
+  /* Up and down stays with the browser. Sideways goes to the pages, see phone/swipe.ts. */
+  .board:not(.editing) { touch-action: pan-y pinch-zoom; }
+  .card .icon-btn, .card .dots .icon-btn { min-width: 36px; min-height: 36px; }
+
+  .phone-bar { position: fixed; z-index: 40; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr 64px 1fr 1fr; align-items: center; justify-items: center; padding: 5px max(6px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); background: color-mix(in oklab, var(--surface) 94%, transparent); border-top: max(1px, var(--border)) solid var(--line); backdrop-filter: blur(16px) saturate(1.3); }
+  .phone-bar > button:not(.icon-btn) { display: grid; justify-items: center; align-content: center; gap: 2px; width: 100%; min-height: 54px; color: var(--dim); border-radius: 16px; }
+  .phone-bar > button > :is(svg, span) { box-sizing: content-box; padding: 3px 15px; border-radius: 16px; transition: background var(--t); }
+  .phone-bar > button > span { position: relative; display: grid; }
+  .phone-bar > button[aria-current] { color: var(--ink); }
+  .phone-bar > button[aria-current] > svg { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+  .phone-bar > .lit { color: var(--ink); }
+  .phone-bar small { font-size: 0.72rem; font-weight: 600; }
+  .phone-bar .count { top: -4px; right: 3px; }
+  .phone-bar .phone-add { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+  .phone-bar > button:active { scale: 0.95; }
+
+  .deck-mode { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .stage[data-mode='deck'] ~ .buddy { bottom: calc(62px + env(safe-area-inset-bottom)); }
+
+  .pocket .dialog-body > .segmented { display: flex; }
+  .pocket .segmented button { flex: 1; min-height: 44px; padding-inline: 6px; justify-content: center; text-align: center; }
+  .pocket.low .dialog-body { max-height: 58dvh; }
+}
+.pocket form { display: grid; gap: 10px; }
+.pocket :is(input, textarea) { width: 100%; min-height: 50px; font-size: 1rem; }
+.pocket form .btn { min-height: 50px; justify-content: center; }
+.pocket-times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pocket-times .btn { min-height: 56px; justify-content: center; }
+.pocket-list li { display: flex; align-items: center; min-height: 52px; border-top: 1px solid var(--hair); }
+.pocket-list b { flex: 1; min-width: 0; margin-left: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pocket-list select { width: 88px; min-height: 40px; font-size: 1rem; }
+.pocket-list .icon-btn { width: 44px; height: 44px; flex: none; }
+.pocket-list .off > :is(svg, b) { opacity: 0.55; }
+.pocket-more > li > button, .pocket-home { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px; padding: 6px 2px; }
+.pocket-more svg { flex: none; color: var(--dim); }
+.pocket-more b { display: block; font-weight: 600; font-size: 0.95rem; }
+.pocket-more small { color: var(--dim); }

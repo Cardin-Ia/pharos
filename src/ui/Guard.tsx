@@ -8,9 +8,9 @@ export class Guard extends Component<{ children: ReactNode; instead: (again: () 
 }
 
 /** A part of the app that is fetched when it is first needed. One that could not be fetched is asked for again the next time. */
-export function part(get: () => Promise<ComponentType>): ComponentType {
-  let View: ComponentType
+export function part<P extends object = object>(get: () => Promise<ComponentType<P>>): ComponentType<P> {
+  let View: ComponentType<P>
   const make = () => { View = lazy(() => get().then((m) => ({ default: m }), (e) => { make(); throw e })) }
   make()
-  return function Part() { const [Now] = useState(() => View); return <Now /> }
+  return function Part(props: P) { const [Now] = useState(() => View); return <Now {...props} /> }
 }
