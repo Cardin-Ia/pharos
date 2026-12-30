@@ -316,16 +316,16 @@ export default function Buddy() {
     }
     // Up on a widget, or with an arrow drawn to one, it has to keep up with the page by itself.
     const soon = () => { roomy = 0; raf ||= requestAnimationFrame(() => { check(); if (seat.current || lit.current) { turn(0); seated.current() } }) }
-    // Another page, or widgets that change places: they slide there, so it keeps looking until they have arrived.
+    // Another page, another size of window, or widgets that change places: they slide there, so it keeps looking until they have arrived.
     let settled = 0, watching = 0
     const watch = () => { check(); if (seat.current) seated.current(); watching = performance.now() < settled ? requestAnimationFrame(watch) : 0 }
-    const changed = () => { settled = performance.now() + 700; watching ||= requestAnimationFrame(watch) }
+    const changed = () => { roomy = 0; settled = performance.now() + 700; watching ||= requestAnimationFrame(watch) }
     const offs = [useLayout.subscribe(changed), useUi.subscribe((s, was) => { if (s.editing !== was.editing) changed() }), useSettings.subscribe((s, was) => { if (s.mode !== was.mode || s.buddy !== was.buddy) changed() })]
     around.current = check
     const stop = whileSeen(220, check)
     addEventListener('scroll', soon, { passive: true, capture: true })
-    addEventListener('resize', soon)
-    return () => { stop(); for (const off of offs) off(); cancelAnimationFrame(raf); cancelAnimationFrame(watching); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
+    addEventListener('resize', changed)
+    return () => { stop(); for (const off of offs) off(); cancelAnimationFrame(raf); cancelAnimationFrame(watching); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', changed) }
   }, [own, docked, full, turn])
 
   const shown = useRef<string | null>(null)
