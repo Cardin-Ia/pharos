@@ -1,6 +1,6 @@
 # Work notes
 
-Heartbeat: 2026-12-30T06:06:28Z
+Heartbeat: 2026-12-30T06:25:38Z
 Status: IN PROGRESS
 
 ## Exact next step
@@ -64,6 +64,7 @@ watch main run, then move tag v2.0.1 to the green commit
 - 2.0.1 live
 - bubble, grid and flaky checks fixed
 - checks hardened
+- bubble row and floor fixed
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
