@@ -61,10 +61,10 @@ Everything is optional and lives in Settings, under Connections. Each one shows 
 | | How | Web |
 | --- | --- | --- |
 | Weather | Type your town in Settings, General. No key is needed | yes |
-| Google Calendar, Gmail | On the website, press Sign in with Google. In a browser it lasts about an hour. The desktop app needs a free Google client of your own, and Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
+| Google Calendar, Gmail | Press Sign in with Google. It lasts about an hour. The desktop app stays signed in with a free Google client of your own, and Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
 | Outlook and Microsoft 365 calendar | Make your own free app registration. A school or workplace may have to allow it | yes |
 | Apple and other calendars | Paste the calendar link, or open an .ics file | many calendars refuse links in a browser, so use the file there |
-| Canvas | An access token from Account, Settings, if your school allows them | the calendar file only, since Canvas does not let other websites read it |
+| Canvas | In the desktop app, sign in on your school's own page, or use an access token | the calendar file only, since Canvas does not let other websites read it |
 | Spotify | Make your own free Spotify app and sign in. No secret is needed. Playback buttons need Premium, and Spotify limits such an app to a few people | yes |
 | GitHub | Type your user name. Builds and notifications have a connection of their own. Public builds need no token | yes |
 | Stocks and crypto | Coins need nothing. Stocks need a free Finnhub key | yes. The desktop app also works without a key |
