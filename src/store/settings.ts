@@ -7,7 +7,7 @@ import { HABITS, VOICE, type Habits, type VoiceSetting } from '../buddies/habits
 import { DEFAULT_THEME, type BackgroundId, type Theme } from '../theme/themes'
 import { saved } from './persist'
 
-export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob' | 'otto' | 'pip' | 'finn' | 'mochi' | 'pearl' | 'rusty' | 'skipper' | 'nova' | 'inky' | 'pebble' | 'echo' | 'barnaby'
+export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob' | 'otto' | 'pip' | 'finn' | 'mochi' | 'pearl' | 'rusty' | 'skipper' | 'nova' | 'inky' | 'pebble' | 'echo' | 'barnaby' | 'wisp'
 /** What the scenes react to. */
 export interface WorldSetting { lamp: boolean; weather: boolean; focus: boolean; day: boolean }
 /** Themes that change by themselves. An empty one leaves it at the theme that was picked. */
@@ -21,6 +21,10 @@ export interface Settings {
   overview?: boolean
   looseGrid?: boolean
   freePlacement?: boolean
+  /** A phone starts with the simple home. */
+  phoneHome?: boolean
+  /** The side a phone is held on, when everything should be in reach of that thumb. */
+  hand?: 'off' | 'left' | 'right'
   batterySaver?: boolean
   sceneDetail?: 'default' | '2d' | '3d'
   buddyDetail?: 'default' | '2d' | '3d'
@@ -75,6 +79,8 @@ export interface Settings {
   quietSkip?: number
   /** Muted sources, and sounds of their own. */
   sources: Record<string, { mute?: boolean; sound?: string; buddy?: BuddyId }>
+  /** Which buddy brings which kind of alert, by the ids in buddies/who. Without one it is the main buddy. */
+  carriers?: Record<string, BuddyId>
   eventLead: number
   brief: boolean
   budget: { on: boolean; amount: number; period: 'week' | 'month' }

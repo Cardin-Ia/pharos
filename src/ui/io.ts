@@ -1,4 +1,5 @@
 import { BUDDIES } from '../buddies/list'
+import { ALERTS, REST } from '../buddies/who'
 import { recordActivity } from '../store/activity'
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
 import { SOURCES } from '../connect'
@@ -44,7 +45,7 @@ const shape = (o: Record<string, Check>): Check => (v) => !!v && typeof v === 'o
 
 /** Settings worth carrying to another computer, and what each may hold. Keys and tokens are never part of an export. */
 const CARRY = {
-  overview: flag, looseGrid: flag, freePlacement: flag, sceneDetail: one('default', '2d', '3d'), buddyDetail: one('default', '2d', '3d'),
+  overview: flag, looseGrid: flag, freePlacement: flag, phoneHome: flag, hand: one('off', 'left', 'right'), sceneDetail: one('default', '2d', '3d'), buddyDetail: one('default', '2d', '3d'),
   theme: text(60),
   autoTheme: shape({ on: flag, day: text(60), night: text(60), focus: text(60), from: whole(0, 23), to: whole(0, 23), profiles: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 50 && Object.values(v).every((x) => text(60)(x)) }),
   background: one(null, 'lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'none'),
@@ -56,6 +57,7 @@ const CARRY = {
   budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
   codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),
   sources: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 100 && Object.entries<any>(v).every(([k, x]) => k.length <= 40 && !!x && typeof x === 'object' && Object.entries(x).every(([a, b]) => (a === 'buddy' ? BUDDIES.some((who) => who.id === b) : a === 'mute' ? b === true : a === 'sound' && typeof b === 'string' && (b as string).length <= 20))),
+  carriers: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, id]) => (k === REST || ALERTS.some((a) => a.id === k)) && BUDDIES.some((b) => b.id === id)),
   keys: (v) => !!v && typeof v === 'object' && Object.keys(cleanKeys(v)).length === Object.keys(v).length,
 } satisfies Partial<Record<keyof Settings, Check>>
 const KEYS = Object.keys(CARRY) as (keyof typeof CARRY)[]

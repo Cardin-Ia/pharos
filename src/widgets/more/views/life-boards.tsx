@@ -15,22 +15,24 @@ import { options as loadOptions } from '../workload'
 import { options as weekOptions } from '../weekplan'
 import { AddLine, DayInput, Edit, F, Tints, useBox, useCarry } from './bits'
 import { arrows, useEvents } from './life-bits'
+import { HeldRow } from '../../../ui/HeldRow'
+import { taskMenu, type Moves } from '../../rowmenu'
 
 const data = useData.getState
 const tick = (id: string) => { if (data().toggleTask(id)) cheer() }
 const SIZES = [15, 30, 45, 60, 90, 120, 180, 240, 360]
 
 /** One task, wherever it lies. The tick finishes it, the words open it, the handle carries it. */
-function Card({ t, now, h24, held, grab, keys, say }: { t: Task; now: number; h24: boolean; held: boolean; grab: (mouse?: boolean) => (e: React.PointerEvent<HTMLElement>) => void; keys: (e: React.KeyboardEvent<HTMLElement>) => void; say: string }) {
+function Card({ t, now, h24, held, grab, keys, say, moves }: { /** Where else it can go from here. */ moves?: Moves; t: Task; now: number; h24: boolean; held: boolean; grab: (mouse?: boolean) => (e: React.PointerEvent<HTMLElement>) => void; keys: (e: React.KeyboardEvent<HTMLElement>) => void; say: string }) {
   const [open, setOpen] = useState(false)
   const size = useLife((s) => s.sizes[t.id])
   return (
-    <li className={cx('l-card', t.done && 'done', held && 'held')} onPointerDown={grab(true)}>
+    <HeldRow name={t.title} menu={() => taskMenu(t.id, { change: () => setOpen(true), moves })} className={cx('l-card', t.done && 'done', held && 'held')} onPointerDown={grab(true)}>
       <button type="button" className="l-tick" role="checkbox" aria-checked={t.done} aria-label={`${t.title} is done`} onPointerDown={(e) => e.stopPropagation()} onClick={() => tick(t.id)}>{t.done && <Check size={11} strokeWidth={3.5} />}</button>
       <button type="button" className="l-open" onClick={() => setOpen(true)}><b>{t.title}</b>{(t.due || size) && !t.done && <small className={cx(!!t.due && t.due < now && (!t.dueDay || dayKey(t.due) < dayKey(now)) && 'late')}>{[t.due && dueText(t.due, now, { h24, allDay: t.dueDay }), size && hoursText(size)].filter(Boolean).join(' · ')}</small>}</button>
       <button type="button" className="icon-btn grip" data-grip={t.id} aria-label={`Move ${t.title}, now ${say}. Drag it, or use the arrow keys.`} title="Drag to move" onPointerDown={(e) => { e.stopPropagation(); grab()(e) }} onKeyDown={keys}><GripVertical size={13} aria-hidden /></button>
       {open && <TaskForm t={t} size={size} close={() => setOpen(false)} />}
-    </li>
+    </HeldRow>
   )
 }
 export function TaskForm({ t, size, close }: { t: Task; size?: number; close: () => void }) {
@@ -63,6 +65,8 @@ export function Kanban() {
   const [form, setForm] = useState<{ c: Column; old: boolean } | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
   const [told, setTold] = useState('')
+  // Somebody who made columns of their own knows what a board is.
+  const own = columns.length !== COLUMNS.length || columns.some((c, i) => c.id !== COLUMNS[i]!.id || c.title !== COLUMNS[i]!.title)
   const place = (id: string, to: string) => {
     const [t, c] = [tasks.find((x) => x.id === id), columns.find((x) => x.id === to)]
     if (!t || !c || columnOf(t, cards, columns) === to) return
@@ -72,6 +76,9 @@ export function Kanban() {
   }
   const carry = useCarry('data-col', place)
   const add = (to: string) => (text: string) => { const id = addTask(text); const c = columns.find((x) => x.id === to)!; write('cards', id, to); if (c.done) data().toggleTask(id) }
+  if (!tasks.length && !own && !adding && !form) return (
+    <div className="life"><Empty title="Where does everything stand?" action={<span className="btn-line"><Button small onClick={() => setAdding(columns[0]!.id)}><Plus size={14} /> Add a task</Button><Button small onClick={() => setForm({ c: fresh({ title: '', tint: columns.length % 6 }), old: false })}>Add a column</Button></span>}>Your tasks as cards, in columns for to do, doing and done. Drag a card along as you get on with it. These are the same tasks as in the Tasks widget.</Empty></div>
+  )
   return (
     <div className="life kan">
       <span className="sr" aria-live="polite">{told}</span>
@@ -82,7 +89,7 @@ export function Kanban() {
             <section key={c.id} data-col={c.id} data-tint={c.tint} className={cx('kan-col', carry.held && 'open', carry.held?.over === c.id && 'over')} aria-label={`${c.title}, ${list.length}`}>
               <header><i aria-hidden /><h3>{c.title}</h3><b>{list.length}</b><IconButton label={`Change ${c.title}`} onClick={() => setForm({ c, old: true })}><SlidersHorizontal size={13} /></IconButton><IconButton label={`Add to ${c.title}`} onClick={() => setAdding(adding === c.id ? null : c.id)}><Plus size={14} /></IconButton></header>
               {adding === c.id && <AddLine focus hint="New task, maybe friday" label={`Add to ${c.title}`} add={add(c.id)} />}
-              <ul>{list.slice(0, 80).map((t) => <Card key={t.id} t={t} now={now} h24={h24} held={carry.held?.id === t.id} grab={(mouse) => carry.start(t.id, t.title, mouse)} say={c.title} keys={arrows(columns.map((x) => x.id), c.id, (to) => place(t.id, to), `[data-grip="${t.id}"]`)} />)}
+              <ul>{list.slice(0, 80).map((t) => <Card key={t.id} t={t} now={now} h24={h24} held={carry.held?.id === t.id} grab={(mouse) => carry.start(t.id, t.title, mouse)} moves={columns.filter((x) => x.id !== c.id).map((x) => [x.title, () => place(t.id, x.id)])} say={c.title} keys={arrows(columns.map((x) => x.id), c.id, (to) => place(t.id, to), `[data-grip="${t.id}"]`)} />)}
                 {!list.length && <li className="quiet none">Drop a task here.</li>}</ul>
             </section>
           )
@@ -122,13 +129,13 @@ export function Matrix() {
   return (
     <div className="life mat">
       <span className="sr" aria-live="polite">{told}</span>
-      <div className="mat-grid">
+      {!tasks.length ? <Empty title="What comes first?">Sorts your tasks into four boxes by how urgent and how important they are, so you see what to do now and what can wait. Type a task below and pick its box.</Empty> : <div className="mat-grid">
         {QUADS.map((q) => { const list = open.filter((t) => quadOf(t, quads, now) === q.id).sort(byDue); return (
           <section key={q.id} data-quad={q.id} className={cx(carry.held && 'open', carry.held?.over === String(q.id) && 'over')} aria-label={`${q.name}, ${list.length}`}>
             <header><h3>{q.name}</h3><b>{list.length}</b><small>{q.hint}</small></header>
-            <ul>{list.map((t) => <Card key={t.id} t={t} now={now} h24={h24} held={carry.held?.id === t.id} grab={(m) => carry.start(t.id, t.title, m)} say={q.name} keys={arrows(['1', '2', '3', '4'], String(q.id), (x) => go(t.id, x), `[data-grip="${t.id}"]`)} />)}</ul>
+            <ul>{list.map((t) => <Card key={t.id} t={t} now={now} h24={h24} held={carry.held?.id === t.id} grab={(m) => carry.start(t.id, t.title, m)} moves={QUADS.filter((x) => x.id !== q.id).map((x) => [x.name, () => go(t.id, String(x.id))])} say={q.name} keys={arrows(['1', '2', '3', '4'], String(q.id), (x) => go(t.id, x), `[data-grip="${t.id}"]`)} />)}</ul>
           </section>) })}
-      </div>
+      </div>}
       <div className="mat-add"><AddLine hint="New task" label={`Add to ${QUADS[to - 1]!.name}`} add={(text) => write('quads', addTask(text), to)} /><select aria-label="Where a new task goes" value={to} onChange={(e) => setTo(+e.target.value)}>{QUADS.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></div>
     </div>
   )
@@ -161,6 +168,9 @@ export function WeekPlan() {
   const loose = tasks.filter((t) => !t.done && (!t.due || (off === 0 && dayKey(t.due) < places[1]!))).sort(byDue)
   const thin = box.w > 0 && box.w < 640
   useEffect(() => { if (box.w) scroll.current?.querySelector<HTMLElement>('.now')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [thin, box.w])
+  if (!tasks.length && !(o.events && events.length)) return (
+    <div className="life"><Empty title="What does your week look like?">Spreads your tasks over the days, next to what is in your calendar. Type the first task below. With a day in it, like essay friday, it goes there. Without one, drag it to a day later.</Empty><AddLine hint="New task, maybe friday" label="Add a task" add={(t) => { addTask(t) }} /></div>
+  )
   return (
     <div className={cx('life wk', thin && 'thin')} ref={ref}>
       <span className="sr" aria-live="polite">{told}</span>

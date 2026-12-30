@@ -1,6 +1,6 @@
 import { recall } from './rhythm'
 import { SCENES } from './scenes'
-import { Heart, Mic, Send, Undo2, X } from 'lucide-react'
+import { Heart, Mic, Send, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useModel } from '../ask-model/connection'
@@ -9,7 +9,7 @@ import { useSettings, type BuddyId } from '../store/settings'
 import { ui } from '../store/ui'
 import { Icon } from '../ui/Icon'
 import { Button, IconButton } from '../ui/kit'
-import { accept, decline, undoEntry } from './jobs'
+import { Reply } from './Reply'
 import { playNow, tell, useNowCrew } from './live'
 import type { Tone } from './scenes'
 import { bond, BOND, crew, jobOf, JOBS, toggleMate, useCrew } from './state'
@@ -57,13 +57,7 @@ export function MateCard({ id, at, close, hang }: { id: BuddyId; hang?: () => bo
       <small>{memory.mood} · {Math.round(memory.energy * 100)}% energy · Likes {SCENES[memory.favorite]?.name.toLowerCase()}</small>
       {memory.last && !reply && !entry && <details><summary>Last update</summary><p>{memory.last.text}</p></details>}
       {job && <p className="mate-job"><Icon name={JOBS[job].icon} size={15} /><span>{JOBS[job].busy}</span><Button small onClick={() => setReply(doJob(id, job))}>Do it now</Button></p>}
-      {(reply || entry) && <div className="mate-reply" role="status">
-        <p>{reply?.text ?? entry!.text}</p>
-        {entry?.detail && entry.state === 'offer' && <ul>{entry.detail.split('\n').slice(0, 8).map((l, i) => <li key={i}>{l}</li>)}</ul>}
-        {reply?.save && <span className="btn-line"><Button small tone="main" onClick={() => { reply.save!(); setReply({ text: reply.yes ? 'On it.' : 'Written down.' }) }}>{reply.yes ?? 'Yes, save it'}</Button><Button small onClick={() => setReply(null)}>No</Button></span>}
-        {entry?.state === 'offer' && <span className="btn-line"><Button small tone="main" onClick={() => { accept(entry.id); const e = crew().log.find((x) => x.id === entry.id)!; setReply({ text: e.state === 'failed' ? e.why! : `${e.text}.`, entry: entry.id }) }}>Yes please</Button><Button small onClick={() => { decline(entry.id); setReply(null) }}>Not now</Button></span>}
-        {entry?.state === 'done' && entry.undo && <Button small onClick={() => { undoEntry(entry.id); setReply({ text: 'Put back as it was.' }) }}><Undo2 size={13} /> Undo</Button>}
-      </div>}
+      {(reply || entry) && <Reply reply={reply} entry={entry} put={setReply} />}
       <form onSubmit={(e) => { e.preventDefault(); void send() }}><input ref={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Ask or tell ${name} something`} placeholder={`Ask or tell ${name} something`} maxLength={400} />{canListen && voiceAllowed && <IconButton label={hears ? 'Stop listening' : 'Say it. Your browser turns speech into text, some send the sound to their maker for that.'} type="button" aria-pressed={hears} onClick={talk}><Mic size={16} /></IconButton>}<IconButton type="submit" label="Send" disabled={busy || !q.trim()}><Send size={16} /></IconButton></form>
       {model?.on && model.model && <p className="fine">What Pharos cannot answer by itself goes to your model{model.share ? ', with your schedule' : ''}.</p>}
       <div className="mate-do">

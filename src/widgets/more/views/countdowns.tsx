@@ -9,6 +9,8 @@ import { Button, cx, Digits, Empty, localInput, Switch, useNow } from '../../../
 import { useMine } from '../../options'
 import { options } from '../countdowns'
 import { DayInput, Edit, F, useBox } from './bits'
+import { HeldRow } from '../../../ui/HeldRow'
+import { changeLine, removeLine } from '../../rowmenu'
 
 const two = (n: number) => String(n).padStart(2, '0')
 const days = (n: number) => `${n.toLocaleString()} day${n === 1 ? '' : 's'}`
@@ -41,7 +43,7 @@ export default function Countdowns() {
         <b className="count-name">{c.title}</b>
         <small className="quiet">{today && c.allDay ? 'Today' : on}</small>
       </button>
-      {!o.which && rest.length > 0 && <ul className="dl-rest">{rest.map((x) => { const r = gap(x.to, now); return <li key={x.id}><button type="button" onClick={() => setForm(counts.find((y) => y.id === x.id)!)}><span>{x.title}</span><b>{dayKey(x.to) === dayKey(now) ? 'Today' : r.past ? `${days(r.days)} ago` : days(r.days)}</b></button></li> })}</ul>}
+      {!o.which && rest.length > 0 && <ul className="dl-rest">{rest.map((x) => { const r = gap(x.to, now); return <HeldRow name={x.title} menu={() => [changeLine(() => setForm(counts.find((y) => y.id === x.id)!)), 'line', removeLine(() => takeOut('counts', x.id, x.title))]} key={x.id}><button type="button" onClick={() => setForm(counts.find((y) => y.id === x.id)!)}><span>{x.title}</span><b>{dayKey(x.to) === dayKey(now) ? 'Today' : r.past ? `${days(r.days)} ago` : days(r.days)}</b></button></HeldRow> })}</ul>}
       {!o.which && box.h > (o.look === 'ring' ? 300 : 200) && <button type="button" className="add-row" onClick={add}><Plus size={14} /> Add a date</button>}
       {sheet}
     </div>

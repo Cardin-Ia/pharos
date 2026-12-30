@@ -5,7 +5,7 @@ import { Cheeks, clay, Eyes, feather, Feet, Glow, Held, horn, lifted, Mouth, tur
 import { yawn, type Pose } from './pose'
 import { HandKit, HeadKit, reach, type Reach } from './props'
 
-/** The twelve that joined later. One skeleton for all of them, and what makes each one itself on top. */
+/** One skeleton for all of them, and what makes each one itself on top. */
 
 type P3 = [number, number, number]
 type Line = [number, number][]
@@ -213,4 +213,37 @@ const Barnaby = () => (
       {[-0.24, -0.08, 0.08, 0.24].map((x) => <Bend key={x} line={[[x, 0.44, 0.755 - Math.abs(x) * 0.27], [x * 1.05, 0.3, 0.79 - Math.abs(x) * 0.28], [x, 0.14, 0.725 - Math.abs(x) * 0.25]]} from={0.014} to={0.014} color="#a9c4e2" />)}</>} />
 )
 
-export const MATES = { otto: Otto, pip: Pip, finn: Finn, mochi: Mochi, pearl: Pearl, rusty: Rusty, skipper: Skipper, nova: Nova, inky: Inky, pebble: Pebble, echo: Echo, barnaby: Barnaby }
+// The folds fade out above the hem so the face stays round.
+function shroud() {
+  const cloth = turned([[0, 0.14], [0.48, 0.1], [0.69, 0.01], [0.64, 0.25], [0.63, 0.73], [0.57, 1], [0.38, 1.2], [0, 1.31]], 96)
+  const pos = cloth.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    const fold = Math.max(0, 1 - y / 0.45) * Math.hypot(x, z) * Math.cos(8 * Math.atan2(x, z))
+    pos.setXYZ(i, x * (1 + fold * 0.12), y - fold * 0.16, z * (1 + fold * 0.12))
+  }
+  cloth.computeVertexNormals()
+  return cloth
+}
+
+const Wisp = () => (
+  <Mate body={[]} shape={shroud} color="#abf1e5" float={0.19} glow={{ color: '#62ffe1', size: 2.65, at: [0, 1, -0.3], k: 0.32 }}
+    face={{ r: 0.63, y: 0.81, x: 0.24, size: 0.112, out: 0.018, blush: '#f48d99' }}
+    arms={{ at: [0.59, 0.58, 0], kind: 'hand', color: '#bdf8eb', long: 0.25 }}
+    hat={{ top: [0, 1.24, 0], r: 0.34, ears: [0.62, 0.55, 0.83] }}
+    more={<>
+      <Ring at={[0, 0.39, 0]} r={0.62} w={0.072} color="#225382" />
+      <Ring at={[0, 0.42, 0]} r={0.68} w={0.013} color="#fff5cd" />
+      <Sway at={[0, 0.4, 0.7]} axis="z" speed={2.5} by={0.2}>
+        <Ring at={[0, 0, 0]} r={0.045} w={0.019} color="#ffbe43" turn={[0, 0, 0]} />
+        <Ball at={[0, -0.13, 0]} size={[0.113, 0.12, 0.11]} color="#ffbf42" metal={0.25} />
+        <Ring at={[0, -0.19, 0]} r={0.115} w={0.025} color="#ffda71" />
+        <Ball at={[0, -0.22, 0]} size={0.044} color="#ac5727" />
+      </Sway>
+      <Sway at={[-0.13, 1.23, -0.06]} axis="z" speed={1.7} by={0.14}>
+        <Bend line={[[0, 0, 0], [-0.04, 0.13, 0], [0.08, 0.23, 0], [0.06, 0.31, 0]]} from={0.14} to={0.012} color="#abf1e5" />
+      </Sway>
+    </>} />
+)
+
+export const MATES = { otto: Otto, pip: Pip, finn: Finn, mochi: Mochi, pearl: Pearl, rusty: Rusty, skipper: Skipper, nova: Nova, inky: Inky, pebble: Pebble, echo: Echo, barnaby: Barnaby, wisp: Wisp }

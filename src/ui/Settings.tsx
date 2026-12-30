@@ -37,6 +37,8 @@ import { Button, DesktopBadge, Dialog, IconButton, Row, Segmented, Slider, Switc
 import { SystemAlerts } from './SystemAlerts'
 import { toCalendar } from './toCalendar'
 import { testSignal } from './Palette'
+import { WhoBrings } from './WhoBrings'
+import { PhoneRows } from '../phone/PhoneRows'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 import { ClockPeek, DeckPeek, DetailPeek, FreePeek, KeeperPeek, MiniPeek, MovePeek, OverviewPeek, SpacePeek, TextPeek, TiltPeek, WarmPeek } from './Peek'
@@ -51,7 +53,7 @@ export function SettingsSheet() {
   const open = useUi((s) => s.sheet === 'settings')
   const tab = useUi((s) => s.settingsTab)
   if (!open) return null
-  const V = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
+  const V = VIEWS[tab] ?? General
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Settings" className="wide settings">
       <nav className="tabs" aria-label="Settings sections">{TABS.map(([id, name]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => ui({ settingsTab: id })}>{name}</button>)}</nav>
@@ -163,12 +165,12 @@ function Sources() {
   const own = new Set(['Reminders', 'Focus'])
   const names = [...new Set(['Reminders', 'Focus', 'Tasks', 'Deadlines', 'Calendar', 'GitHub', 'Inbox', 'Webhook', 'Tokens', 'Rules', ...list.map((n) => n.source), ...Object.keys(s.sources)])].slice(0, 40)
   return (
-    <details className="sources"><summary>Buddy, sound and mute for each source</summary>
+    <details className="sources"><summary>Sound, mute or another buddy for a single source</summary>
       <ul className="plain">{names.map((n) => {
         const mine = Object.hasOwn(s.sources, n) ? s.sources[n]! : {}
         return (
           <li key={n}><span><b>{n}</b>{mine.mute && <small>Muted. Still on the list</small>}{own.has(n) && <small>You set these yourself, so they always come through</small>}</span>
-            <span className="source-choices"><select aria-label={`Buddy for ${n}`} value={mine.buddy ?? ''} onChange={(e) => setSource(n, { buddy: BUDDIES.find((b) => b.id === e.target.value)?.id })}><option value="">Main buddy</option>{BUDDIES.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            <span className="source-choices"><select aria-label={`Buddy for ${n}`} value={mine.buddy ?? ''} onChange={(e) => setSource(n, { buddy: BUDDIES.find((b) => b.id === e.target.value)?.id })}><option value="">As picked above</option>{BUDDIES.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             <select aria-label={`Sound for ${n}`} value={mine.sound ?? ''} onChange={(e) => { const v = e.target.value; setSource(n, { sound: v || undefined }); if (v && v !== 'none') playSound(v, s.sound.volume) }}><option value="">Usual sound</option><option value="none">No sound</option>{Object.entries(SOUNDS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></span>
             {!own.has(n) && <Switch label={`Mute ${n}`} on={!!mine.mute} set={(mute) => setSource(n, { mute })} />}</li>
         )
@@ -189,6 +191,7 @@ function Alerts() {
       <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
       <SoundRows />
       <Row title="Sound for reminders and timers" hint="Rings even when other sounds are off. A browser only allows sound after you have clicked on the page once."><Switch label="Sound for reminders and timers" on={s.ring} set={(ring) => { s.set({ ring }); if (ring) playSound('bell', s.sound.volume) }} /></Row>
+      <WhoBrings />
       <Sources />
       <SystemAlerts />
       <Row title="Warn me before events" hint="Minutes ahead of each calendar event."><Slider label="Minutes before events" min={0} max={60} step={5} value={s.eventLead} show={(v) => `${v} min`} set={(eventLead) => s.set({ eventLead })} /></Row>
@@ -423,3 +426,6 @@ function About() {
     </div>
   )
 }
+
+/** Kept outside, as a view that is made anew on every draw would forget what it was doing. */
+const VIEWS: Record<string, () => React.ReactNode> = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: () => <><PhoneRows /><Phone /></>, data: YourData, about: About }

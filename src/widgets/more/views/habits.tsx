@@ -9,6 +9,8 @@ import { Button, cx, Empty, IconButton, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../habits'
 import { Days, Edit, F, Grip, useBox, useCarry } from './bits'
+import { HeldRow } from '../../../ui/HeldRow'
+import { changeLine, removeLine } from '../../rowmenu'
 
 const blank = (): Habit => ({ id: uid(), title: '', days: [], done: [], createdAt: Date.now() })
 
@@ -37,7 +39,7 @@ export default function Habits() {
         const on = isDone(h, now)
         const free = !wanted(h, now) && !on
         return (
-          <li key={h.id} data-row={h.id} className={cx(carry.held?.id === h.id && 'held', carry.held?.over === h.id && carry.held.id !== h.id && 'over')}>
+          <HeldRow name={h.title} menu={() => [{ label: on ? 'Not done today' : 'Done today', icon: <Check size={16} />, run: () => toggle(h, now) }, changeLine(() => setForm(h)), 'line', removeLine(() => takeOut('habits', h.id, h.title))]} key={h.id} data-row={h.id} className={cx(carry.held?.id === h.id && 'held', carry.held?.over === h.id && carry.held.id !== h.id && 'over')}>
             <button type="button" className={cx('tick', free && 'free')} role="checkbox" aria-checked={on} aria-label={`${h.title}, today`} onClick={() => toggle(h, now)}><Check size={13} strokeWidth={3} /></button>
             <button type="button" className="habit-name" onClick={() => setForm(h)}><b>{h.title}</b><small>{free ? `Not today. ${daysText(h.days)}` : s.now ? `${s.now} in a row${s.best > s.now ? `, best ${s.best}` : ''}` : s.best ? `Best ${s.best} in a row` : daysText(h.days)}</small></button>
             {weeks > 0 && <span className="habit-days" role="group" aria-label={`Last ${weeks * 7} days of ${h.title}`}>{Array.from({ length: weeks * 7 }, (_, i) => {
@@ -48,7 +50,7 @@ export default function Habits() {
               return i >= weeks * 7 - 7 ? <button key={i} type="button" role="checkbox" aria-checked={was} aria-label={name} title={name} className={cx(was && 'on', !wanted(h, day) && 'free')} onClick={() => toggle(h, day)} /> : <i key={i} title={`${name}${was ? ', done' : ''}`} className={cx(was && 'on', !wanted(h, day) && 'free')} />
             })}</span>}
             {o.order === 'mine' && <Grip name={h.title} id={h.id} ids={list.map((x) => x.id)} move={move} start={carry.start} />}
-          </li>
+          </HeldRow>
         )
       })}</ul>
       {sheet}

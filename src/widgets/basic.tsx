@@ -1,5 +1,5 @@
 import { focusDays, streaks } from '../core/numbers'
-import { Camera, Check, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { Camera, Check, Copy, Palette, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { parseWhen } from '../core/capture'
@@ -8,7 +8,7 @@ import { daysTo, dueText } from '../core/when'
 import { shotTask } from '../engine/clipboard'
 import { useFeed } from '../engine/feeds'
 import { platform } from '../platform'
-import { useData, type DataState } from '../store/data'
+import { useData } from '../store/data'
 import { usePicture } from '../ui/picture'
 import { RemindMenu } from '../ui/remind'
 import { useSettings } from '../store/settings'
@@ -18,6 +18,9 @@ import { Icon } from '../ui/Icon'
 import { useOptions } from './options'
 import { FeedView } from './parts'
 import { hasFiles, hasText, linesOf, useLanding } from './landing'
+import { HeldRow } from '../ui/HeldRow'
+import { copy } from './more/views/bits'
+import { changeLine, deadlineMenu, removeLine, takeAway, taskMenu } from './rowmenu'
 
 const DAY = 86400e3
 
@@ -89,19 +92,6 @@ export function Weather() {
   )
 }
 
-/** Deletes something and offers the way back: it returns as it was, with the reminders that went by it. */
-function takeAway<K extends 'tasks' | 'deadlines' | 'notes'>(where: K, x: DataState[K][number], remove: (id: string) => void) {
-  const bells = useData.getState().reminders.filter((r) => r.before?.id === x.id)
-  remove(x.id)
-  const name = 'title' in x ? x.title : x.text.trim().split('\n')[0]!.slice(0, 40) || 'Empty note'
-  toast(`"${name}" deleted.`, 'info', { label: 'Undo', run: () => useData.setState((s) => {
-    const list = s[where] as (typeof x)[]
-    return {
-      ...(!list.some((o) => o.id === x.id) && { [where]: [x, ...list].sort((a, b) => ('at' in a && 'at' in b ? a.at - b.at : 0)) }),
-      reminders: [...s.reminders, ...bells.filter((r) => !s.reminders.some((o) => o.id === r.id))].sort((a, b) => a.at - b.at), doneLog: (s.doneLog ?? []).filter((d) => d.id !== x.id),
-    } as Partial<DataState>
-  }) })
-}
 
 const split = (ms: number) => ({ d: Math.floor(ms / DAY), h: Math.floor((ms % DAY) / 3600e3), m: Math.floor((ms % 3600e3) / 60e3), s: Math.floor((ms % 60e3) / 1000) })
 
@@ -141,17 +131,17 @@ export function Deadlines() {
   const over = first.at <= now
   return (
     <div className="deadlines">
-      <button type="button" className={cx('dl-hero', first.at - now < DAY && 'soon')} onClick={() => edit(first)}>
+      <HeldRow as="button" name={first.title} menu={() => deadlineMenu(first, () => edit(first))} type="button" className={cx('dl-hero', first.at - now < DAY && 'soon')} onClick={() => edit(first)}>
         <span className="dl-count" role="timer" aria-label={`${left.d} days ${left.h} hours ${left.m} minutes`}>
           {over ? <b>Due</b> : left.d > 0 ? <><b>{left.d}</b><small>d</small><b>{left.h}</b><small>h</small></> : <><b>{left.h}</b><small>h</small><b>{String(left.m).padStart(2, '0')}</b><small>m</small><b>{String(left.s).padStart(2, '0')}</b><small>s</small></>}
         </span>
         <span className="dl-title">{first.title}</span>
         {o.boat && <Voyage from={first.createdAt} to={first.at} now={now} />}
-      </button>
+      </HeldRow>
       <ul className="dl-rest">
         {rest.slice(0, o.rest).map((d) => {
           const l = split(Math.max(0, d.at - now))
-          return <li key={d.id}><button type="button" onClick={() => edit(d)}><span>{d.title}</span><b>{l.d > 0 ? `${l.d}d` : `${l.h}h ${l.m}m`}</b></button></li>
+          return <HeldRow name={d.title} menu={() => deadlineMenu(d, () => edit(d))} key={d.id}><button type="button" onClick={() => edit(d)}><span>{d.title}</span><b>{l.d > 0 ? `${l.d}d` : `${l.h}h ${l.m}m`}</b></button></HeldRow>
         })}
         <li><button type="button" className="add" onClick={add}><Plus size={14} /> Add a deadline</button></li>
       </ul>
@@ -206,7 +196,7 @@ export function Tasks() {
       toast(`${ids.length === 1 ? 'Task added.' : `${ids.length} tasks added.`}${all.length > 50 ? ' The rest was left out, 50 at a time is the most.' : ''}`, 'good', { label: 'Undo', run: () => ids.forEach(removeTask) })
     })
   const row = (t: (typeof tasks)[number]) => (
-    <motion.li layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
+    <HeldRow as={motion.li} name={t.title} menu={() => taskMenu(t.id, { change: () => setEditing(t.id) })} layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
       <button type="button" className="tick" role="checkbox" aria-checked={t.done} aria-label={t.title} onClick={() => { if (toggleTask(t.id)) cheer() }}><Check size={13} strokeWidth={3} /></button>
       {editing === t.id
         ? <input autoFocus defaultValue={t.title} aria-label="Edit task" onBlur={(e) => { const v = e.target.value.trim(); if (v) editTask(t.id, { title: v }); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
@@ -215,7 +205,7 @@ export function Tasks() {
       {t.due && !t.done && <RemindMenu of={{ kind: 'task', id: t.id, title: t.title, at: t.due }} />}
       {t.due && !t.done && <small className={cx((t.dueDay ? daysTo(t.due, now) < 0 : t.due < now) && 'late')}>{dueText(t.due, now, { h24: clock24, allDay: t.dueDay })}</small>}
       <IconButton label={`Delete ${t.title}`} onClick={() => takeAway('tasks', t, removeTask)}><X size={14} /></IconButton>
-    </motion.li>
+    </HeldRow>
   )
   const about = <>Write down what you have to do, and tick it off when it is done. Add a day or a time and it becomes the due date.<span className="by-mouse"> You can also drop text here, one task for each line.</span></>
   if (!tasks.length && !adding && !o.add) return <div ref={ref} className="empty"><b>What do you have to do?</b><p>{about}</p><Button small onClick={() => setAdding(true)}><Plus size={14} /> Add your first task</Button>{sign}</div>
@@ -261,7 +251,7 @@ export function Notes() {
       {sign}
       {notes.map((x) => {
         const [head, ...body] = x.text.split('\n')
-        return <button type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></button>
+        return <HeldRow as="button" name={head || 'Empty note'} menu={() => [changeLine(() => setOpen(x.id), 'Open'), { label: 'Copy the text', icon: <Copy size={16} />, run: () => void copy(x.text) }, { label: 'Next color', icon: <Palette size={16} />, run: () => editNote(x.id, { tint: (x.tint + 1) % 6 }) }, 'line', removeLine(() => takeAway('notes', x, removeNote))]} type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></HeldRow>
       })}
       <button type="button" className="note add" onClick={() => setOpen(addNote())}><Plus size={18} /> New note</button>
     </div>
@@ -331,7 +321,8 @@ export function Focus() {
 /** Focus minutes over the last weeks, one cell a day. */
 export function Streak() {
   const data = useData()
-  const { focusLog } = data
+  const { focusLog, timer, startTimer } = data
+  const work = useSettings((s) => s.focus.work)
   const box = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<number | null>(null)
   const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -340,7 +331,9 @@ export function Streak() {
     return { d, min: focusLog.filter((f) => new Date(f.at).toDateString() === d.toDateString()).reduce((a, f) => a + f.minutes, 0) }
   })
   // All of it counts, not only the days that are drawn.
-  const streak = streaks(focusDays(data), +today).now
+  const all = focusDays(data)
+  if (![...all.values()].some((n) => n > 0)) return <Empty title="Focus a little every day" action={<Button small disabled={!!timer} onClick={() => startTimer(work, 'work')}><Play size={14} /> {timer ? 'One is running' : `Focus for ${work} min`}</Button>}>This counts the days in a row on which you finish a focus session. The first one starts your streak.</Empty>
+  const streak = streaks(all, +today).now
   const shown = days[tip ?? 34]!
   return (
     <div className="streak" ref={box}>

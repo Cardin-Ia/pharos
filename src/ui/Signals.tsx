@@ -97,7 +97,7 @@ export function SignalList({ limit, filter }: { limit?: number; filter?: (n: Not
   const now = useNow(30e3)
   const groups = groupNotifs(filter ? list.filter(filter) : list, now)
   if (!groups.length && filter) return <Empty title="Nothing like that">History may have more.</Empty>
-  if (!groups.length) return <Empty title="All quiet on the water">New signals land here.</Empty>
+  if (!groups.length) return <Empty title="All quiet on the water">Reminders, deadlines and news from what you connect land here. Set a reminder or connect something, and they start to come.</Empty>
   return <div className="sig-list">{(limit ? groups.slice(0, limit) : groups).map((g) => <Group key={g.source} g={g} now={now} />)}</div>
 }
 

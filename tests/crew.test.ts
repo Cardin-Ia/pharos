@@ -34,6 +34,21 @@ describe('the crew', () => {
     for (let i = 0; i < 300; i++) expect(['tease', 'prank', 'photobomb', 'fight']).not.toContain(choose(Math.random, { ...o, recent: [] }))
     for (let i = 0; i < 50; i++) expect(['work', 'nap']).toContain(choose(Math.random, { ...o, recent: [], focus: true }))
   })
+  it('keeps the same roles on fog watch in either order and plays silently too', () => {
+    expect(bond({ past: {} }, 'wick', 'wisp').kind).toBe('best')
+    expect(bond({ past: {} }, 'wisp', 'gus').kind).toBe('pranks')
+    expect(bond({ past: {} }, 'bob', 'wisp').kind).toBe('friends')
+    for (const reverse of [false, true]) for (const chatty of [true, false]) {
+      const ghost = newMate('wisp', 300, deck, 110), lamp = newMate('wick', 500, deck, 110)
+      const cast = reverse ? [lamp, ghost] : [ghost, lamp]
+      expect(play('chat', cast, { ledge: deck, ledges: [deck], put: () => {}, rand: () => 0, talk: BANTER, chatty })).toBe(true)
+      expect(ghost.todo).toContainEqual(expect.objectContaining({ act: 'listen' }))
+      expect(ghost.todo.some(s => s.do === 'say' && s.text === 'Two rings from the fog.')).toBe(chatty)
+      expect(lamp.todo.some(s => s.do === 'say' && s.text === 'I see a little boat.')).toBe(chatty)
+      run(cast, 45)
+      for (const m of cast) expect(m.scene).toBeNull()
+    }
+  })
   it('gets to know each other', () => {
     expect(bond({ past: {} }, 'gus', 'pinch').kind).toBe('pranks'); expect(bond({ past: {} }, 'nova', 'bob').kind).toBe('new')
     expect(bond({ past: { 'bob+nova': { chat: 20 } } }, 'nova', 'bob').kind).toBe('best'); expect(bond({ past: { 'bob+nova': { race: 9, chat: 2 } } }, 'nova', 'bob').kind).toBe('rivals')
@@ -101,7 +116,7 @@ import { performShow, shows } from '../src/crew/perform'
 import { ACTS } from '../src/buddies/brain'
 
 it('gives each character its own walk with no movement at rest', () => {
-  expect(new Set(Object.values(gait).map((x) => x.join())).size).toBe(16)
+  expect(new Set(Object.values(gait).map((x) => x.join())).size).toBe(17)
   for (const id of Object.keys(gait) as (keyof typeof gait)[]) {
     expect(walk(id, 0.25, 0).lift).toBe(0)
     expect(walk(id, 0.25, 1).lift).toBeGreaterThan(0)

@@ -1,4 +1,5 @@
 import { Monitor, X } from 'lucide-react'
+import { pullDown } from './pull'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -110,7 +111,8 @@ export function Dialog({ open, onClose, title, children, className, footer }: { 
   return createPortal(
     <dialog ref={ref} className={cx('dialog', className)} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }} onPointerDown={(e) => { if (e.target === ref.current) onClose() }}>
       <div className="dialog-in">
-        <header><h2 id={id}>{title}</h2><IconButton label="Close" onClick={onClose}><X size={18} /></IconButton></header>
+        <i className="sheet-grab" aria-hidden onPointerDown={pullDown(ref, onClose)} />
+        <header onPointerDown={pullDown(ref, onClose)}><h2 id={id}>{title}</h2><IconButton label="Close" onClick={onClose}><X size={18} /></IconButton></header>
         <div className="dialog-body">{children}</div>
         {footer && <footer>{footer}</footer>}
       </div>

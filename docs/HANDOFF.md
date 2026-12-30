@@ -5,8 +5,14 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 ## Where it stands
 
 - Work happens on the branch `claude/inspiring-goldberg-cm98cc`. `main` is the live site: a push there runs every check and then puts the site online.
-- Done and on the branch: the crew (16 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
+- Done and on the branch: the crew (17 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
 - `docs/ROADMAP.md` is the full list, `docs/PLAN.md` has the decisions.
+
+## Wisp the harbor ghost
+
+- Choose Wisp under Looks > Buddy. Wisp handles signals and floats with a swinging bell. Reduced motion holds the pose still.
+- A chat with Wick plays their fog watch scene. Bob is a fishing friend and Gus is a partner in pranks. Wisp has 185 lines across 37 situations.
+- The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames and 106 action frames. The buddy browser check selects Wisp with reduced motion on.
 
 ## Published
 
@@ -49,6 +55,34 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - A new option that changes a look needs a `peek`. The `peeks` part of `scripts/e2e-web.mjs` lists the ones that must have it.
 - They are drawings, not the real scenes. A 3D canvas for each would be too heavy for a phone.
 
+## Who brings what
+
+- Settings, Alerts, "Who brings what" has one picker for each kind of alert and "Everything else" as the default. "Try" sends an example. Saved as `carriers` in the settings, empty for everybody so far, and it goes along in an export.
+- `src/buddies/who.ts` is the only place that decides. `ALERTS` has the kinds, `alertOf` finds the one of a signal, and `carrierOf` goes from a pick for that single source (the older setting, still in the fold below) to the kind, to the default, to the main buddy.
+- The pickers read `BUDDIES` in `src/buddies/list.ts`. A new buddy is there by itself, once it has its lines in `src/buddies/lines` and `public/buddies/<id>.webp`. `tests/who.test.ts` goes through the whole list and fails when one of those is missing.
+- `wordsFor` gives the line in the buddy's own words above the title. It only uses what is known, so a signal it cannot place has just its title. "Quiet" and a hush leave the line out.
+- What a buddy says without a signal, like rain on its way or something overdue, also comes from the one picked for it (`alertIn`). It takes the main one's place while it speaks (`guest` in `Buddy.tsx`). Greetings and small talk stay with the main buddy.
+- Pharos has no weather signals of its own, only those remarks. A connection or webhook that sends the kind `weather` counts too.
+- Browser check `brings`. Not tried: real alerts from connected accounts, and how the voices sound.
+
+## The phone
+
+- Everything here is for screens up to 760px (`useSmall`). `src/phone/Home.tsx` is the simple home. It stands in place of the widget board, not on top of it, so layouts are never touched. `phoneHome` turns it on, `ui.home` says whether it or a page shows right now, `useSimple` puts both together. Only the setup on a new phone turns it on by itself. `reveal` and arranging leave it.
+- Long press is `useMenuAt` everywhere. Its second argument is for buttons. On a phone every such menu comes up from below. Holding Home lists the pages, plus gives a quick start, Signals gives do not disturb and read all, a page name gives what the editor has for it.
+- Rows inside widgets use `HeldRow` (`src/ui/HeldRow.tsx`), and what their menus hold is in `src/widgets/rowmenu.tsx`. It covers tasks everywhere they show (Tasks, Your day, Kanban, Eisenhower, Week plan, Custom board, the simple home), deadlines, notes, reminders, checklists, habits, links, the shelf, timers, countdowns, mail, news and assignments. A row takes the press, so the widget around it does not ask as well. Boards have "Move to" there, which spares a drag. Rows of other widgets, like finance, reading and projects, still open their form with a press and have no menu of their own.
+- The Deck in one hand: pages, Edit and the buttons of the mode stand under the keys (`.deck-reach`, `useHand`). The keys keep their order. The buddy's place in the header of the Deck was hidden on every phone by a rule for the words next to it, and is back.
+- One hand is `hand` in the settings and `data-hand` on the page, nearly all of it in `phone.css`. Page names move into the bottom bar, and titles with their cross go to the bottom of a sheet. Any sheet also closes by pulling its top down (`src/ui/pull.ts`), with or without it.
+- The assistant is `src/phone/Ask.tsx` on top of `answer` in `src/crew/talk.ts`, the same one as when a buddy is pressed. It now also finds things, adds up, converts and ticks off after a yes. Without a connection a question for the model is not sent, and it says so. `src/crew/Reply.tsx` is shared by both.
+- Browser checks `rows` and `onedeck` for the two above, `thumb` and `thumb2` for the rest, `thumb2` opens the app anew with the connection gone. Unit test `tests/phoneask.test.ts`. A real phone was not tried, and neither was the microphone there.
+
+## Custom board
+
+- `src/widgets/more/ownboard.ts` and its view. What it holds is a paper of the kind `board` in `src/core/things.ts`, by the id of the widget, so every board has its own columns and it is part of backups and copied layouts. An older version leaves such a paper out and counts it.
+- The setting Cards says whether it shows its own cards, the tasks, or both. For a task the board only keeps the column (`at`), so the places on the Kanban board, which are the same for all of those, are not touched. A column can be marked as done, and that ticks the task.
+- A card of a deleted column falls back to the first one and keeps the old name of the column, so Undo puts it back.
+- Dragging goes through `useCarry`, with `Sign` on the column. Text from elsewhere goes through `useLanding`. On a phone the form of a card has the column in it, as the next one is often off the screen.
+- Browser checks `ownboard` and `owntasks`, unit test `tests/ownboard.test.ts`. A drag with a real finger was not tried.
+
 ## Drag targets and empty states
 
 - Done for every widget that takes drops: Tasks, Notes, Photos, Quick links, Shelf and the Shortcuts deck. The deck only takes its own buttons, to put them in another order, so there the target is one key (`Sign`) and not the card. World clock, Habits, Checklist and the boards carry their rows with `useCarry`, which is no drop, and were left alone. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
@@ -56,4 +90,6 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Tasks makes one task of each line, at most 50, and reads a day or time in it. Notes makes one note of a text, or of each text file up to 200 KB, 20 at a time. Photos takes pictures, Quick links one web address at a time, and Shelf text, links and pictures. Every drop can be undone, and on the Shelf that also brings back what had to make room.
 - An open note and the form of a link are left alone, since their text boxes take text by themselves. A drag that only moves something, like a deck key, is ignored.
 - The words about dropping are hidden where there is no mouse. The `landing`, `landing2` and `landing3` parts of `scripts/e2e-web.mjs` cover all of this with made-up drag events, not a real drag from another program. Only the deck is tested with a real mouse drag.
+- Every widget was put on an empty account and read. Checklist said nothing, Time tracker only that nothing was on the clock, and Focus streak showed a bare 0, so those three got an empty state with a first step. The `empties` part of the browser checks covers them. The rest followed: `empties2` has Reminders, Timers, World clock, Your day and Signals, `empties3` the three task boards, `empties4` Journal, Scratchpad and Sticky note, `empties5` Mood, Sleep, Meals and Garden. All others already had one, or have nothing to be empty of (clock, calculator, stopwatch, focus timer, sounds, toys, Crew, Harbor, Aquarium, water and breaks).
+- The boards, Mood, Sleep and Meals show the words in place of an empty grid, and the grid comes with the first entry. On paper to write on, the words lie over the text box, let every press through, and go with the first letter (`landing.css`).
 - Two Mac builds in a row ended red for reasons outside the app: a speed limit in `tests/grid.test.ts` on a slow machine, and `hdiutil` that could not eject the disk image. The site does not wait for them.

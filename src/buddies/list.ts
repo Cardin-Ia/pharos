@@ -16,4 +16,5 @@ export const BUDDIES: { id: BuddyId; name: string; what: string; about: string; 
   { id: 'pebble', name: 'Pebble', what: 'a puffin', about: 'Clumsy, and sure it will go well.', color: '#ff8a2f', hello: 'Hi! Whoops. Hi!', done: 'We did it! I fell over!' },
   { id: 'echo', name: 'Echo', what: 'a dolphin', about: 'Talks to everybody about everybody.', color: '#66b0dc', hello: 'So! Tell me everything.', done: 'I am telling everyone!' },
   { id: 'barnaby', name: 'Barnaby', what: 'a tiny whale', about: 'Gentle. Looks after the crew and the treasure.', color: '#4774b8', hello: 'You are safe with me.', done: 'A whale of a job.' },
+  { id: 'wisp', name: 'Wisp', what: 'a harbor ghost', about: 'Guides boats through fog. Still learning to say boo.', color: '#86dfd2', hello: 'Boo! Too quiet?', done: 'One ring for you!' },
 ]

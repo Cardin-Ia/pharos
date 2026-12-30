@@ -12,7 +12,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 1 The crew
 - [x] Up to 8 buddies at once (2 on a phone, 4 on a small window), one primary
-- [x] 16 characters in 3D, and a pixel mode
+- [x] 17 characters in 3D and pixel mode, including Wisp the harbor ghost and a fog watch scene with Wick
 - [x] Per buddy: nickname, look, job, own movement and chatter; own lines and own friendships
 - [x] Mood, recovering energy and favorite activities. Ask about the last activity and job. No chat transcripts.
 - [x] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Relationships change greetings and activity choices
@@ -65,15 +65,17 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 9 Web and phone
 - [x] Everybody aboard (crew drawer, also on the phone), swipe between pages, encrypted sync by file, browser extension
-- [~] Long press, one hand, a simpler phone home, offline assistant
+- [x] Simple phone home (on for a new phone, a switch for everybody else), long press on tasks, page names and the bar, one hand left or right, an assistant that answers without a connection. Not tried on a real phone.
+- [x] Long press on rows inside widgets (also the right mouse button), and the Deck laid out for one hand. Not tried on a real phone.
 - [x] Crew pop-out with screen limits. Paired phones can request task, deadline and signal reviews after desktop opt-in. No remote approvals.
 
 ## 10 Everyday
 - [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
 - [x] Text size, pinned and recent, trying out a layout, tutorial by the buddy. Reviewed the tutorial, routines and larger text at 390 and 1360 pixels.
-- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks, Notes, Photos, Quick links and Shelf light up as a whole while something is held over them, say what a drop does or why it cannot land, and say what they are for while empty. The deck does the same for its own buttons, on the key where one lands. That is every widget that takes drops. Empty states of widgets that take none are open.
+- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks, Notes, Photos, Quick links and Shelf light up as a whole while something is held over them, say what a drop does or why it cannot land, and say what they are for while empty. The deck does the same for its own buttons, on the key where one lands. That is every widget that takes drops. Of the widgets that take none, Checklist, Time tracker and Focus streak say what they are for and what to do first while empty. So do Reminders, Timers, World clock, Your day, Signals, Kanban board, Priority matrix, Weekly planner, Journal, Scratchpad, Sticky note, Mood tracker, Sleep schedule, Water and meals, and Focus garden. Every widget that waits for something of yours now has an empty state. The Custom board is new: columns you name, with cards of its own, your tasks, or both. The Kanban board stays as it was, only for tasks, and whether the two should become one is open.
 - [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
 - [x] Messenger per signal source, alongside the existing sound and mute settings.
+- [x] Who brings what: a buddy for each kind of alert (builds, code, deadlines, tasks, reminders, calendar, mail, weather, focus, token spending) and a default for the rest, in Settings, Alerts. It brings the alert in its own words and voice. Not heard with a real voice, and real mail, build and calendar alerts were not tried.
 
 ## 11 Underneath
 - [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept

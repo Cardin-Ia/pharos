@@ -1,6 +1,7 @@
 import type { Course } from './classes'
 import type { CountTo } from './counts'
 import { toUrl } from './embed'
+import type { Column } from './life'
 import { GOAL_FROM, GOAL_SPAN, type Goal } from './goals'
 import type { Habit } from './habits'
 import { safeUrl } from './notify'
@@ -21,6 +22,8 @@ export type Paper =
   | { id: string; kind: 'pad'; text: string; tint: number; updatedAt: number }
   | { id: string; kind: 'check'; items: Item[]; updatedAt: number }
   | { id: string; kind: 'links'; links: Shortcut[]; updatedAt: number }
+  | { id: string; kind: 'board'; /** Empty while it still has the first three. */ columns: Column[]; cards: BoardCard[]; /** The column of each task on it, by the id of the task. */ at: Record<string, string>; updatedAt: number }
+export interface BoardCard { id: string; title: string; col: string; note?: string; tint?: number }
 export interface Shortcut { id: string; title: string; url: string }
 export type Clip = { id: string; at: number; pinned?: true } & ({ kind: 'text' | 'link'; text: string } | { kind: 'picture'; name: string })
 /** The picture itself is kept apart, under the same id, or under `of` when this is a copy of another. */
@@ -105,6 +108,16 @@ export function cleanThings(x: unknown, uid: () => string): { things: Carried; l
       const base = { id: id(o.id), updatedAt: isTime(o.updatedAt) ? o.updatedAt : now }
       if (o.kind === 'check') return { ...base, kind: 'check', items: rows(o.items, 1000, (i): Item | null => (line(i.text, 500) ? { id: id(i.id), text: line(i.text, 500), done: i.done === true } : null)) }
       if (o.kind === 'links') return { ...base, kind: 'links', links: rows(o.links, 200, (i): Shortcut | null => { const url = web(i.url); return url ? { id: id(i.id), title: line(i.title, 80) || url, url } : null }) }
+      if (o.kind === 'board') {
+        // Every board may have a column "todo", so these ids only have to differ within one board.
+        const key = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,80}$/.test(v)
+        const [cols, had] = [new Set<string>(), new Set<string>()]
+        const own = (v: unknown, all: Set<string>) => { const k = key(v) && !all.has(v) ? v : uid(); all.add(k); return k }
+        return { ...base, kind: 'board',
+          columns: rows(o.columns, 12, (c): Column | null => (line(c.title, 40) ? { id: own(c.id, cols), title: line(c.title, 40), tint: tint(c.tint), ...(c.done === true && { done: true }) } : null)),
+          cards: rows(o.cards, 1000, (c): BoardCard | null => (line(c.title, 300) ? { id: own(c.id, had), title: line(c.title, 300), col: key(c.col) ? c.col : '', ...(typeof c.note === 'string' && c.note && { note: c.note.slice(0, 5000) }), ...(tint(c.tint) && { tint: tint(c.tint) }) } : null)),
+          at: Object.fromEntries(Object.entries(o.at && typeof o.at === 'object' && !Array.isArray(o.at) ? o.at : {}).filter((e): e is [string, string] => key(e[0]) && e[0] !== '__proto__' && key(e[1])).slice(-5000)) }
+      }
       return (o.kind === 'sticky' || o.kind === 'pad') && typeof o.text === 'string' && o.text.length <= 1_000_000 ? { ...base, kind: o.kind, text: o.text, tint: tint(o.tint) } : null
     },
     zones: (o) => (isZone(o.zone) && line(o.name, 60) ? { id: id(o.id), zone: o.zone, name: line(o.name, 60) } : null),

@@ -1,9 +1,11 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, Grid3x3, House, LayoutGrid, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, Share2, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, Grid3x3, House, LayoutGrid, MessageCircle, Timer, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, Share2, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { setMode } from '../engine/run'
 import { useSmall } from '../phone/small'
 import { buzz } from '../phone/buzz'
+import { useSimple, useSmall } from '../phone/small'
+import { MenuAt, useMenuAt } from '../ui/MenuAt'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
 import { getBreakpointFromWidth } from 'react-grid-layout'
@@ -19,6 +21,7 @@ import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
 import { LampMark } from '../world/Lamp'
 import { BuddySlot } from '../buddies/Slot'
+import { focusOn } from '../today/do'
 import { DayButton } from '../today/DayButton'
 import { QuietBadge } from '../ui/Quiet'
 import { MODES } from '../ui/modes-list'
@@ -42,6 +45,29 @@ function ProfileMenu() {
   return <Menu className="profile" align="start" label={`Layout: ${p.name}`} trigger={<><Icon name={p.icon} size={16} /><span>{p.name}</span><ChevronDown size={13} aria-hidden /></>} items={items} />
 }
 
+/** What can be done with a page, from the editor and by holding its name. */
+function pageItems(id: string): (MenuItem | 'line')[] {
+  const s = useLayout.getState(), p = activeProfile(s), i = p.pages.findIndex((x) => x.id === id), page = p.pages[i]
+  return !page ? [] : [
+    { label: 'Rename page', icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this page', page.name); if (n) s.renamePage(page.id, n) } },
+    { label: 'Move page left', icon: <ArrowLeft size={14} />, disabled: i === 0, run: () => s.movePage(page.id, -1) },
+    { label: 'Move page right', icon: <ArrowRight size={14} />, disabled: i === p.pages.length - 1, run: () => s.movePage(page.id, 1) },
+    'line',
+    { label: 'Delete page', icon: <Trash2 size={14} />, danger: true, disabled: p.pages.length < 2, run: async () => { if (!page.items.length || await confirmBox({ title: `Delete the page ${page.name}?`, body: 'The widgets on it go. What is in them stays.', yes: 'Delete', danger: true })) s.removePage(page.id) } },
+  ]
+}
+function PageTab({ id, name, on }: { id: string; name: string; on: boolean }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const ask = useMenuAt(setAt, true)
+  return <>
+    <button {...ask} type="button" aria-current={on ? 'page' : undefined} onClick={() => useLayout.getState().setPage(id)}>
+      {on && <motion.i layoutId="page-lamp" className="page-lamp" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+      <span>{name}</span>
+    </button>
+    {at && <MenuAt at={at} close={() => setAt(null)} label={`Options for ${name}`} items={[{ label: 'Arrange this page', icon: <Pencil size={14} />, run: () => { useLayout.getState().setPage(id); ui({ editing: true }) } }, ...pageItems(id)]} />}
+  </>
+}
+
 /** Page names as plain words. The open one stands in the light of its own small lamp. */
 function Pages() {
   const s = useLayout()
@@ -51,12 +77,7 @@ function Pages() {
   useEffect(() => { box.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [now.id])
   return (
     <nav className="pages" aria-label="Pages" ref={box}>
-      {p.pages.map((x) => (
-        <button key={x.id} type="button" aria-current={x.id === now.id ? 'page' : undefined} onClick={() => s.setPage(x.id)}>
-          {x.id === now.id && <motion.i layoutId="page-lamp" className="page-lamp" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
-          <span>{x.name}</span>
-        </button>
-      ))}
+      {p.pages.map((x) => <PageTab key={x.id} id={x.id} name={x.name} on={x.id === now.id} />)}
       <IconButton label="Add a page" className="page-add" onClick={async () => { const n = await nameBox('Name the new page', '', 'Add page'); if (n) { s.addPage(n); ui({ editing: true }) } }}><Plus size={15} /></IconButton>
     </nav>
   )
@@ -74,10 +95,10 @@ export function ModeMenu({ className }: { className?: string }) {
   { key: 'rules', label: <span className="two-line"><b>Rules</b><small>When this happens, do that</small></span>, icon: <Icon name="zap" size={16} />, run: () => ui({ sheet: 'rules' }) }]} />
 }
 
-function SignalButton({ words }: { words?: boolean }) {
+function SignalButton({ words, hold }: { words?: boolean; hold?: ReturnType<typeof useMenuAt> }) {
   const n = useUnread()
   const dnd = useSettings((s) => s.dnd)
-  if (words) return <button type="button" aria-label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx(n > 0 && 'lit')} onClick={() => { buzz(); ui({ sheet: 'signals' }) }}><span>{dnd ? <BellOff size={20} /> : <Bell size={20} />}{n > 0 && <b className="count" aria-hidden>{n > 99 ? '99+' : n}</b>}</span><small>Signals</small></button>
+  if (words) return <button {...hold} type="button" aria-label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx(n > 0 && 'lit')} onClick={() => { buzz(); ui({ sheet: 'signals' }) }}><span>{dnd ? <BellOff size={20} /> : <Bell size={20} />}{n > 0 && <b className="count" aria-hidden>{n > 99 ? '99+' : n}</b>}</span><small>Signals</small></button>
   return (
     <IconButton label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx('bell', n > 0 && 'lit')} onClick={() => ui({ sheet: 'signals' })}>
       {dnd ? <BellOff size={18} /> : <Bell size={18} />}{n > 0 && <span className="count" aria-hidden>{n > 99 ? '99+' : n}</span>}
@@ -85,13 +106,17 @@ function SignalButton({ words }: { words?: boolean }) {
   )
 }
 
+/** With one hand the page names stand above the bar at the bottom. While a page is arranged that bar is gone, and they go back up. */
+const useLow = () => { const small = useSmall(), on = useSettings((s) => !!s.hand && s.hand !== 'off'), editing = useUi((s) => s.editing); return small && on && !editing }
+
 export function TopBar() {
   const buddy = useSettings((s) => s.buddy.on)
   const editing = useUi((s) => s.editing)
+  const simple = useSimple(), low = useLow()
   return (
     <header className="top">
       <div className="top-left"><LampMark /><ProfileMenu /><DayButton />{buddy && <BuddySlot />}</div>
-      <Pages />
+      {!simple && !low && <Pages />}
       <div className="top-do">
         <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
         <IconButton label={editing ? 'Done editing' : 'Edit layout'} aria-pressed={editing} className="wide-only" onClick={() => ui({ editing: !editing })}>{editing ? <Check size={18} /> : <Pencil size={17} />}</IconButton>
@@ -113,17 +138,29 @@ export function PhoneBar() {
   const deck = useSettings((s) => s.mode === 'deck')
   const [open, setOpen] = useState<'add' | 'more' | 'arrange' | null>(null)
   const close = () => setOpen(null)
+  const simple = useSimple(), low = useLow(), start = useSettings((s) => !!s.phoneHome), { dnd, set } = useSettings()
+  const [held, setHeld] = useState<{ x: number; y: number; of: 'home' | 'add' | 'signals' } | null>(null)
+  const home = useMenuAt((at) => setHeld({ ...at, of: 'home' }), true), add = useMenuAt((at) => setHeld({ ...at, of: 'add' }), true), bell = useMenuAt((at) => setHeld({ ...at, of: 'signals' }), true)
+  const goHome = () => { buzz(); if (deck) setMode('dashboard'); if (start && !simple) { ui({ home: true }); scrollTo(0, 0) } else if (!deck) scrollTo({ top: 0, behavior: document.documentElement.dataset.calm === 'true' ? 'auto' : 'smooth' }) }
+  const pages = activeProfile(useLayout()).pages
+  const more: Record<'home' | 'add' | 'signals', [string, (MenuItem | 'line')[]]> = {
+    home: ['Go to', [...(start ? [{ label: 'Home', icon: <House size={16} />, run: goHome }] : []), ...pages.map((x) => ({ key: x.id, label: x.name, icon: <LayoutGrid size={16} />, run: () => { if (deck) setMode('dashboard'); useLayout.getState().setPage(x.id); ui({ home: false }) } }))]],
+    add: ['Quick start', [{ label: 'Ask or say what to do', icon: <MessageCircle size={16} />, run: () => ui({ sheet: 'ask' }) }, { label: 'Focus for 25 minutes', icon: <Timer size={16} />, run: () => { focusOn(25) } }]],
+    signals: ['Signals', [{ label: dnd ? 'Let signals through again' : 'Do not disturb', icon: dnd ? <Bell size={16} /> : <BellOff size={16} />, run: () => set({ dnd: !dnd, dndUntil: undefined }) }, { label: 'Mark all as read', icon: <Check size={16} />, run: () => { const s = useNotifs.getState(); s.read(s.list.filter((n) => !n.read && !n.snoozedUntil).map((n) => n.id)) } }]],
+  }
   return (
     <>
       <nav className="phone-bar" aria-label="Main">
-        <button type="button" aria-current={deck ? undefined : 'page'} onClick={() => { buzz(); if (deck) setMode('dashboard'); else scrollTo({ top: 0, behavior: document.documentElement.dataset.calm === 'true' ? 'auto' : 'smooth' }) }}><House size={20} aria-hidden /><small>Home</small></button>
+        {low && !simple && !deck && <Pages />}
+        <button {...home} type="button" aria-current={deck || (start && !simple) ? undefined : 'page'} onClick={goHome}><House size={20} aria-hidden /><small>Home</small></button>
         <button type="button" aria-current={deck ? 'page' : undefined} onClick={() => { buzz(); setMode('deck') }}><Grid3x3 size={20} aria-hidden /><small>Deck</small></button>
-        <IconButton label="Add something" className="phone-add" onClick={() => { buzz(); setOpen('add') }}><Plus size={24} /></IconButton>
-        <SignalButton words />
+        <IconButton {...add} label="Add something" className="phone-add" onClick={() => { buzz(); setOpen('add') }}><Plus size={24} /></IconButton>
+        <SignalButton words hold={bell} />
         <button type="button" onClick={() => { buzz(); setOpen('more') }}><Ellipsis size={20} aria-hidden /><small>More</small></button>
       </nav>
+      {held && <MenuAt at={held} close={() => setHeld(null)} label={more[held.of][0]} items={more[held.of][1]} />}
       <Guard instead={(again) => <p className="sr" role="alert">That part did not open. <button type="button" onClick={() => { close(); again() }}>Close</button></p>}><Suspense>
-        {open === 'add' && <AddSheet close={close} />}{open === 'more' && <MoreSheet close={close} arrange={() => { if (deck) setMode('dashboard'); setOpen('arrange') }} />}{open === 'arrange' && <ArrangeSheet bp={shownSize()} close={close} />}
+        {open === 'add' && <AddSheet close={close} />}{open === 'more' && <MoreSheet close={close} arrange={() => { if (deck) setMode('dashboard'); ui({ home: false }); setOpen('arrange') }} />}{open === 'arrange' && <ArrangeSheet bp={shownSize()} close={close} />}
       </Suspense></Guard>
     </>
   )
@@ -137,19 +174,11 @@ export function EditBar() {
   const small = useSmall()
   const free = useSettings(s => !!s.freePlacement) && !small
   const s = useLayout()
-  const p = activeProfile(s)
   const page = activePage(s)
-  const i = p.pages.findIndex((x) => x.id === page.id)
   return (
     <motion.div className="edit-bar" role="toolbar" aria-label="Edit this page" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 30 }}>
       <Button tone="main" onClick={() => ui({ sheet: 'widgets' })}><Plus size={16} /> Add a widget</Button>
-      <Menu className="btn" align="start" label={`Options for the page ${page.name}`} trigger={<>{page.name} <Ellipsis size={15} /></>} items={[
-        { label: 'Rename page', icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this page', page.name); if (n) s.renamePage(page.id, n) } },
-        { label: 'Move page left', icon: <ArrowLeft size={14} />, disabled: i === 0, run: () => s.movePage(page.id, -1) },
-        { label: 'Move page right', icon: <ArrowRight size={14} />, disabled: i === p.pages.length - 1, run: () => s.movePage(page.id, 1) },
-        'line',
-        { label: 'Delete page', icon: <Trash2 size={14} />, danger: true, disabled: p.pages.length < 2, run: async () => { if (!page.items.length || await confirmBox({ title: `Delete the page ${page.name}?`, body: 'The widgets on it go. What is in them stays.', yes: 'Delete', danger: true })) s.removePage(page.id) } },
-      ]} />
+      <Menu className="btn" align="start" label={`Options for the page ${page.name}`} trigger={<>{page.name} <Ellipsis size={15} /></>} items={pageItems(page.id)} />
       <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} aria-disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
       <IconButton label={next.length ? `Redo: ${next.at(-1)!.what}` : 'Nothing to redo'} aria-disabled={!next.length} onClick={redo}><Redo2 size={17} /></IconButton>
       <Button onClick={() => change('Tidy up', () => s.tidy(shownSize(), free))} title={free ? 'Reset free positions and sizes for this screen size' : 'Close the gaps between widgets'}><Wand size={15} /> <span className="wide-text">Tidy up</span></Button>

@@ -17,7 +17,7 @@ export const NATURAL: NaturalVoice[] = [
 /** An earnest lamp, a loud gull, a shy crab and a buoy that nothing shakes. */
 export const OWN: Record<BuddyId, { voice: string; speed: number }> = { wick: { voice: 'af_heart', speed: 1 }, gus: { voice: 'am_puck', speed: 1.12 }, pinch: { voice: 'af_nicole', speed: 1 }, bob: { voice: 'am_michael', speed: 0.88 },
   otto: { voice: 'am_fenrir', speed: 1.08 }, pip: { voice: 'af_kore', speed: 1.1 }, finn: { voice: 'am_puck', speed: 1.2 }, mochi: { voice: 'af_nicole', speed: 0.85 }, pearl: { voice: 'af_aoede', speed: 0.9 }, rusty: { voice: 'am_michael', speed: 1.05 },
-  skipper: { voice: 'am_fenrir', speed: 0.82 }, nova: { voice: 'af_bella', speed: 1.02 }, inky: { voice: 'af_aoede', speed: 0.98 }, pebble: { voice: 'af_sarah', speed: 1.08 }, echo: { voice: 'af_bella', speed: 1.18 }, barnaby: { voice: 'am_michael', speed: 0.82 } }
+  skipper: { voice: 'am_fenrir', speed: 0.82 }, nova: { voice: 'af_bella', speed: 1.02 }, inky: { voice: 'af_aoede', speed: 0.98 }, pebble: { voice: 'af_sarah', speed: 1.08 }, echo: { voice: 'af_bella', speed: 1.18 }, barnaby: { voice: 'am_michael', speed: 0.82 }, wisp: { voice: 'af_sarah', speed: 0.88 } }
 export const voiceFor = (who: BuddyId, own?: Partial<Record<BuddyId, string>>) => NATURAL.find((v) => v.id === own?.[who]) ?? NATURAL.find((v) => v.id === OWN[who].voice)!
 
 // Both addresses name one exact version, so what is behind them never changes.

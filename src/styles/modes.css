@@ -82,8 +82,8 @@
 .deck-mode { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; align-content: start; gap: 10px; min-height: calc(100dvh - var(--demo)); padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: color-mix(in oklab, var(--bg) 46%, transparent); }
 .deck-mode > header { display: flex; align-items: center; gap: 12px; padding-bottom: var(--says); }
 .deck-mode > header > b { font: var(--display-weight) 1.75rem/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
-.deck-mode > header > span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; color: var(--ink); opacity: 0.8; }
-@media (max-width: 480px) { .deck-mode > header { flex-wrap: wrap; gap: 8px; } .deck-mode > header > b { margin-right: auto; } .deck-mode > header > span { order: 1; flex-basis: 100%; } .deck-mode > header > span:empty { display: none; } }
+.deck-mode > header > span:not(.buddy-slot) { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; color: var(--ink); opacity: 0.8; }
+@media (max-width: 480px) { .deck-mode > header { flex-wrap: wrap; gap: 8px; } .deck-mode > header > b { margin-right: auto; } .deck-mode > header > span:not(.buddy-slot) { order: 1; flex-basis: 100%; } .deck-mode > header > span:not(.buddy-slot):empty { display: none; } }
 .deck-mode > header .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--well); }
 /* Close to square whatever the screen, so a phone held upright gets keys and not planks. */
 .deck-mode .keys { align-content: start; grid-auto-rows: clamp(92px, calc((100vw - 28px) / var(--cols) * 1.06), min(34vh, 240px)); }

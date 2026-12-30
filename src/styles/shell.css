@@ -98,6 +98,7 @@
 .arrival.high .glyph { background: var(--accent); color: var(--accent-ink); }
 .sig.urgent .glyph { width: 32px; }
 .arrival.urgent .glyph, .sig.urgent .glyph { background: var(--bad); color: light-dark(#fff, #240703); }
+.arrival-words q { display: block; margin-bottom: 3px; font-size: 0.86rem; font-style: italic; line-height: 1.3; overflow-wrap: anywhere; }
 .arrival-words b { display: block; line-height: 1.25; }
 .arrival-words p { color: var(--dim); font-size: 0.82rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .arrival-words small { color: var(--dim); }

@@ -5,7 +5,7 @@ import { BODY_IN, FEET, type Box } from './space'
 /** What a buddy has to know about the page it lives on. The sums are in space and heads-up, this only looks. */
 
 /** What a buddy never stands in front of. */
-export const IN_THE_WAY = '.overview, .guide, .card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside, .strip, .mini'
+export const IN_THE_WAY = '.simple > *, .overview, .guide, .card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-mode .deck-bar, .deck-reach, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside, .strip, .mini'
 const seen = (r: DOMRect) => r.width > 0 && r.height > 0
 export const boxes = () => [...document.querySelectorAll(IN_THE_WAY)].map((x) => x.getBoundingClientRect()).filter(seen)
 

@@ -67,7 +67,7 @@ export const unmoveJob = (was: Job, to: Stage) => edit('jobs', was.id, (j) => { 
 export const moveJob = (id: string, stage: Stage) => { const now = Date.now(); edit('jobs', id, (j) => moveTo(j, stage, now)) }
 
 type Kind = Paper['kind']
-const blank = { sticky: { text: '', tint: 0 }, pad: { text: '', tint: 0 }, check: { items: [] }, links: { links: [] } }
+const blank = { sticky: { text: '', tint: 0 }, pad: { text: '', tint: 0 }, check: { items: [] }, links: { links: [] }, board: { columns: [], cards: [], at: {} } }
 export const paper = <K extends Kind>(s: ThingsData, id: string, kind: K) => (s.papers.find((p) => p.id === id && p.kind === kind) ?? null) as Extract<Paper, { kind: K }> | null
 /** Changes what a widget holds, and starts it off when there is nothing yet. */
 export const write = <K extends Kind>(id: string, kind: K, fn: (p: Extract<Paper, { kind: K }>) => Partial<Extract<Paper, { kind: K }>>) => {

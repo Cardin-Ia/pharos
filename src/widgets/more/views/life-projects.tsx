@@ -78,6 +78,7 @@ export function Tracker() {
   const [form, setForm] = useState<Track | null>(null)
   const stop = () => { if (on) alter('tracks', on.id, { to: Date.now() }) }
   const start = (name: string) => { stop(); const n = name.trim(); put('tracks', fresh({ title: n, from: Date.now(), tint: tracks.find((t) => t.title === n)?.tint ?? new Set(tracks.map((t) => t.title)).size % 6 })); setTitle('') }
+  const byHand = () => setForm(fresh({ title: '', from: Date.now() - 3600e3, to: Date.now(), tint: 0 }))
   const today = plusDays(now, 0)
   const week = weekStartOf(now)
   const long = (t: Track, from: number) => Math.max(0, (t.to ?? now) - Math.max(t.from, from)) / 60e3
@@ -98,9 +99,9 @@ export function Tracker() {
       {total > 0 && <section><header className="l-sub"><h3>This week</h3><b>{hoursText(Math.round(total))}</b></header>
         <div className="l-split" aria-hidden>{all.map(([k, x]) => <i key={k} data-tint={x.tint} style={{ flexGrow: x.n }} />)}</div>
         <ul className="l-legend">{all.slice(0, 6).map(([k, x]) => <li key={k} data-tint={x.tint}><i aria-hidden /><button type="button" title="Start this again" onClick={() => start(k === 'Without a name' ? '' : k)}>{k}</button><b>{hoursText(Math.round(x.n))}</b></li>)}</ul></section>}
-      <section className="grow"><header className="l-sub"><h3>Today</h3><IconButton label="Add time by hand" onClick={() => setForm(fresh({ title: '', from: Date.now() - 3600e3, to: Date.now(), tint: 0 }))}><Plus size={15} /></IconButton></header>
+      {!tracks.length ? <Empty title="Where does your time go?" action={<Button small onClick={byHand}><Plus size={14} /> Add time by hand</Button>}>Type what you are working on above and press play. Press stop when you are done, and this adds up your day and your week.</Empty> : <section className="grow"><header className="l-sub"><h3>Today</h3><IconButton label="Add time by hand" onClick={byHand}><Plus size={15} /></IconButton></header>
         <ul className="l-list">{mine.map((t) => <li key={t.id} data-tint={t.tint}><button type="button" className="grow" onClick={() => setForm(t)}><b>{t.title || 'Without a name'}</b><small>{timeOf(t.from, h24)} to {t.to ? timeOf(t.to, h24) : 'now'}</small></button><em>{hoursText(Math.floor(long(t, 0)))}</em><IconButton label={`Delete ${t.title || 'this time'}`} onClick={() => take('tracks', t.id)}><Trash2 size={13} /></IconButton></li>)}
-          {!mine.length && <li className="quiet none">Nothing on the clock yet today.</li>}</ul></section>
+          {!mine.length && <li className="quiet none">Nothing on the clock yet today.</li>}</ul></section>}
       {form && <TrackForm first={form} old={tracks.some((t) => t.id === form.id)} close={() => setForm(null)} />}
     </div>
   )

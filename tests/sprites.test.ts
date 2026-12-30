@@ -9,7 +9,7 @@ import { feel, newPose, said, stance, type Pose } from '../src/buddies/pose'
 const file = (name: string) => readFileSync(fileURLToPath(new URL(`../public/buddies/${name}`, import.meta.url)))
 /** Width and height from a PNG's own header. */
 const size = (name: string) => { const b = file(name); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
-const BUDDIES = ['wick', 'gus', 'pinch', 'bob'] as const
+const BUDDIES = ['wick', 'gus', 'pinch', 'bob', 'wisp'] as const
 
 describe('sprite clips', () => {
   it('never asks for a picture outside its clip, however long it runs', () => {

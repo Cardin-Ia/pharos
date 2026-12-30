@@ -12,7 +12,7 @@ export function due(h: Hours | undefined, now: number) {
 
 export const favorites: Record<BuddyId, Tone> = {
   wick: 'help', gus: 'prank', pinch: 'trade', bob: 'fish', otto: 'work', pip: 'race', finn: 'tag', mochi: 'nap',
-  pearl: 'dance', rusty: 'work', skipper: 'fish', nova: 'dance', inky: 'photobomb', pebble: 'catch', echo: 'chat', barnaby: 'help',
+  pearl: 'dance', rusty: 'work', skipper: 'fish', nova: 'dance', inky: 'photobomb', pebble: 'catch', echo: 'chat', barnaby: 'help', wisp: 'chat',
 }
 export function recall(s: Pick<CrewState, 'one' | 'log'>, id: BuddyId, now: number) {
   const one: One = s.one[id] ?? {}

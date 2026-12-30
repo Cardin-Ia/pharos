@@ -7,13 +7,15 @@ import { ago, cx, useNow } from '../../../ui/kit'
 import { LinkView } from '../../link'
 import { useMine } from '../../options'
 import { options } from '../mail'
+import { HeldRow } from '../../../ui/HeldRow'
+import { webMenu } from '../../rowmenu'
 
 export default function Mail() {
   const o = useMine(options)
   const [tab, setTab] = useState<MailBox>('inbox')
   const now = useNow(60e3)
   const row = (m: MailItem, key: string, of?: string) => (
-    <li key={key} className={cx(m.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(m.url)}><span className="avatar" aria-hidden>{m.from.trim()[0]?.toUpperCase()}</span><span><b>{m.from}</b><em>{m.subject}</em>{(of || o.snippet) && <small>{[of, o.snippet && m.snippet].filter(Boolean).join(' · ')}</small>}</span><time>{ago(m.at, now)}</time></button><Reply mail={m} /></li>
+    <HeldRow name={m.subject || m.from} menu={() => webMenu({ title: m.subject || `Mail from ${m.from}`, url: m.url })} key={key} className={cx(m.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(m.url)}><span className="avatar" aria-hidden>{m.from.trim()[0]?.toUpperCase()}</span><span><b>{m.from}</b><em>{m.subject}</em>{(of || o.snippet) && <small>{[of, o.snippet && m.snippet].filter(Boolean).join(' · ')}</small>}</span><time>{ago(m.at, now)}</time></button><Reply mail={m} /></HeldRow>
   )
   return (
     <LinkView<MailItem[]> source="gmailweb" only={o.from} say="Your mail goes here">{(found) => {

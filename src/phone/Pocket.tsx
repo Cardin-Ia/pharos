@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Command, Eye, EyeOff, Hand, Link2, Monitor, Palette, Users, Plus, Settings, Share, Smartphone } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarDays, Command, MessageCircle, Eye, EyeOff, Hand, Link2, Monitor, Palette, Users, Plus, Settings, Share, Smartphone } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { parseWhen } from '../core/capture'
 import { caps } from '../platform'
@@ -12,6 +12,7 @@ import { Button, Dialog, IconButton, Segmented } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { WIDGETS } from '../widgets'
 import { buzz } from './buzz'
+import { PhoneRows } from './PhoneRows'
 
 const KINDS = [{ id: 'task', name: 'Task' }, { id: 'date', name: 'Date' }, { id: 'remind', name: 'Reminder' }, { id: 'note', name: 'Note' }, { id: 'timer', name: 'Timer' }] as const
 type Kind = (typeof KINDS)[number]['id']
@@ -93,6 +94,8 @@ export function MoreSheet({ close, arrange }: { close: () => void; arrange: () =
   return (
     <Dialog open onClose={close} title="More" className="pocket">
       <ul className="pocket-more">
+        <Line icon={<MessageCircle size={20} />} title="Ask or say what to do" hint="Works without a connection" run={go(() => ui({ sheet: 'ask' }))} />
+        <Line icon={<CalendarDays size={20} />} title="The whole day" run={go(() => ui({ sheet: 'today' }))} />
         <Line icon={<Hand size={20} />} title="Arrange this page" hint="Order, size and what shows on this phone" run={arrange} />
         {!caps.desktop && (paired ? <Line icon={<Monitor size={20} />} title="Your computer" hint="Its deck, tasks and signals" run={go(() => useLinked.setState({ open: true }))} />
           : <Line icon={<Link2 size={20} />} title="Use it with your computer" hint="Press its buttons and see what it shows" run={go(() => openSettings('phone'))} />)}
@@ -102,6 +105,7 @@ export function MoreSheet({ close, arrange }: { close: () => void; arrange: () =
         <Line icon={<Settings size={20} />} title="Settings" run={go(() => openSettings('general'))} />
         <HomeScreen close={close} />
       </ul>
+      <PhoneRows />
     </Dialog>
   )
 }

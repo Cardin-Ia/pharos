@@ -1,4 +1,4 @@
-import { ArrowUpRight, ClipboardPaste, Link as LinkIcon, Pin, Type, X } from 'lucide-react'
+import { ArrowUpRight, ClipboardPaste, Copy, Link as LinkIcon, Pin, Type, X } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
 import { hostOf } from '../../../core/embed'
 import { asClip, type Clip } from '../../../core/things'
@@ -11,6 +11,8 @@ import { useMine } from '../../options'
 import { options } from '../shelf'
 import { hasFiles, hasLink, hasText, maybePicture, useLanding } from '../../landing'
 import { copy, picturesOf, usePicture } from './bits'
+import { HeldRow } from '../../../ui/HeldRow'
+import { removeLine } from '../../rowmenu'
 
 /** Browsers only put PNG on the clipboard. */
 async function copyPicture(id: string) {
@@ -94,17 +96,23 @@ export default function Shelf() {
 function Row({ c, now }: { c: Clip; now: number }) {
   const pic = usePicture(c.kind === 'picture' ? c.id : undefined)
   const name = c.kind === 'picture' ? c.name : c.text.trim().split('\n')[0]!.slice(0, 60)
+  const take = () => void (c.kind === 'picture' ? copyPicture(c.id) : copy(c.text))
+  const pin = () => edit('clips', c.id, (x) => { const { pinned, ...rest } = x; return (pinned ? rest : { ...rest, pinned: true }) as Clip })
   return (
-    <li className={cx(c.pinned && 'pinned')}>
-      <button type="button" className="clip" aria-label={`Copy ${name}`} onClick={() => void (c.kind === 'picture' ? copyPicture(c.id) : copy(c.text))}>
+    <HeldRow name={name} className={cx(c.pinned && 'pinned')} menu={() => [
+      { label: 'Copy it', icon: <Copy size={16} />, run: take },
+      ...(c.kind === 'link' ? [{ label: 'Open', icon: <ArrowUpRight size={16} />, run: () => void platform.openUrl(c.text) }] : []),
+      { label: c.pinned ? 'Unpin' : 'Keep at the top', icon: <Pin size={16} />, run: pin }, 'line', removeLine(() => takeOut('clips', c.id, name)),
+    ]}>
+      <button type="button" className="clip" aria-label={`Copy ${name}`} onClick={take}>
         {c.kind === 'picture' ? (pic ? <img src={pic} alt="" /> : <i aria-hidden />) : <i aria-hidden>{c.kind === 'link' ? <LinkIcon size={14} /> : <Type size={14} />}</i>}
         <span><b>{c.kind === 'link' ? c.text.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : c.kind === 'picture' ? (pic === null ? 'This picture is no longer here' : c.name) : c.text}</b><small>{c.kind === 'link' ? hostOf(c.text) : c.kind === 'text' && c.text.length > 80 ? `${c.text.length} characters` : ''}{c.kind === 'link' || (c.kind === 'text' && c.text.length > 80) ? ', ' : ''}{ago(c.at, now)}</small></span>
       </button>
       <span className="row-do">
         {c.kind === 'link' && <IconButton label={`Open ${name}`} onClick={() => platform.openUrl(c.text)}><ArrowUpRight size={14} /></IconButton>}
-        <IconButton label={c.pinned ? `Unpin ${name}` : `Keep ${name} at the top`} aria-pressed={!!c.pinned} onClick={() => edit('clips', c.id, (x) => { const { pinned, ...rest } = x; return (pinned ? rest : { ...rest, pinned: true }) as Clip })}><Pin size={13} /></IconButton>
+        <IconButton label={c.pinned ? `Unpin ${name}` : `Keep ${name} at the top`} aria-pressed={!!c.pinned} onClick={pin}><Pin size={13} /></IconButton>
         <IconButton label={`Delete ${name}`} onClick={() => takeOut('clips', c.id, name)}><X size={14} /></IconButton>
       </span>
-    </li>
+    </HeldRow>
   )
 }
