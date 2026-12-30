@@ -45,6 +45,7 @@ const bridge: Platform = {
     drives: () => call('drives'), gpu: () => call('gpu'), servers: () => call('servers'), blue: () => call('blue'),
     clips: () => call('clips'), clip: (what, id) => call('clip', what, id), clipboard: (text) => call('clipboard', text), shot: () => call('shot'),
     appTime: () => call('appTime'), clearAppTime: () => call('appTime.clear'),
+    suggestions: () => call('suggestions'), useSuggestion: (id) => call('suggestions.use', id),
     downloads: () => call('downloads'), tidyDownloads: (names) => call('downloads.tidy', names), undoDownloads: () => call('downloads.undo'),
   },
   media: { read: () => call('media.read'), send: (c, value) => call('media.send', c, value) },

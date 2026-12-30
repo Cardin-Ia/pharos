@@ -11,7 +11,8 @@ import { MAY } from '../src/link/words'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
 import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
-import { createClips } from './clips'
+import { copiedFile, createClips } from './clips'
+import { createSuggestions } from './suggestions'
 import { createDownloads } from './downloads'
 import { keyName, trial } from '../src/connect/gate'
 import { createGitHubSignIn } from './github'
@@ -92,14 +93,26 @@ function start() {
   }
 
   const follow = () => parts.system.watch(asked.front || settings.appTime, asked.ending)
-  const clips = createClips(clipboard)
+  const clips = createClips({
+    readText: () => clipboard.readText(), writeText: t => clipboard.writeText(t), has: f => clipboard.has(f),
+    readFilePath: active => copiedFile(clipboard, active),
+  })
+  const folder = testing && process.env.PHAROS_DOWNLOADS ? process.env.PHAROS_DOWNLOADS : app.getPath('downloads')
   const downloads = createDownloads({
-    folder: testing && process.env.PHAROS_DOWNLOADS ? process.env.PHAROS_DOWNLOADS : app.getPath('downloads'),
+    folder,
     ask: async (detail, n) => {
       const box: Electron.MessageBoxOptions = { type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Move ${n} file${n === 1 ? '' : 's'} into folders in Downloads?`, detail: `${detail}\n\nNothing is deleted or written over, and you can undo it.`, buttons: ['Move them', 'Cancel'] }
       const over = windows.visible() ? windows.main() : null
       return (await (over ? dialog.showMessageBox(over, box) : dialog.showMessageBox(box))).response === 0
     },
+  })
+  const suggestions = createSuggestions({
+    home: app.getPath('home'), folder, clips: () => clips.read().list, downloads: downloads.list,
+    confirm: async (detail) => (await dialog.showMessageBox({
+      type: 'question', title: 'Pharos', message: 'Open this file in its usual app?', detail,
+      buttons: ['Open file', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+    })).response === 0,
+    open: path => shell.openPath(path), reveal: path => shell.showItemInFolder(path),
   })
   const github = createGitHubSignIn({ fetch: get, open: openUrl, save: async (token, link) => {
     if (link) for (const at of [trial(link), link]) { const r = await links.keep(keyName(at, 'token'), token, ['api.github.com']); if (!r.ok) return r }
@@ -122,7 +135,7 @@ function start() {
 
   const deck = createDeckRegistry({
     store: jsonFile<Action[]>(data('approvals.json'), []),
-    execute: createExecutor({ os: process.platform, openPath: (p) => shell.openPath(p), request, copy: (t) => clipboard.writeText(t) }),
+    execute: createExecutor({ os: process.platform, openPath: async (p) => { const error = await shell.openPath(p); if (!error) suggestions.opened(p); return error }, request, copy: (t) => clipboard.writeText(t) }),
     async dialog(kind, detail) {
       const box: Electron.MessageBoxOptions = {
         type: 'warning', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1,
@@ -225,7 +238,7 @@ function start() {
     'workspace.restore': (_, boxes) => windows.restore(boxes),
     appSounds: (_, change) => appSounds(change),
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left', roam: s?.roam }),
-    erase: async () => { links.stop(); await school.leave(); gmail.forget(); github.cancel(); clips.drop(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); await school.leave(); gmail.forget(); github.cancel(); clips.drop(); suggestions.clear(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
     signIn: (_, link, source, client, secret) => links.signIn(link, source, client, secret),
@@ -262,6 +275,7 @@ function start() {
     clipboard: async (_, text) => { if (typeof text === 'string') await clipboard.writeText(text.slice(0, 2e6)); return (await clipboard.readText()).slice(0, 2e6) },
     appTime: () => parts.appTime.read(),
     'appTime.clear': () => parts.appTime.clear(),
+    suggestions: () => suggestions.list(), 'suggestions.use': (_, id) => suggestions.use(id),
     downloads: () => downloads.list(), 'downloads.tidy': (_, names) => downloads.tidy(names), 'downloads.undo': () => downloads.undo(),
     shot: () => shot(),
     'github.start': () => github.start(), 'github.finish': (_, link) => github.finish(typeof link === 'string' ? link : undefined), 'github.cancel': () => github.cancel(),

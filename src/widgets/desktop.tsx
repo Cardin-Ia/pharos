@@ -168,6 +168,29 @@ export function AppTime() {
   )
 }
 
+export function Suggestions() {
+  const [is, look] = useAsk(platform.role === 'main' ? l => l.suggestions() : undefined, 15e3)
+  const [busy, setBusy] = useState(false)
+  const open = async (id: string) => {
+    setBusy(true)
+    const result = await platform.local!.useSuggestion(id).catch(() => ({ ok: false as const, error: NO }))
+    if (!result.ok) toast(result.error, 'bad')
+    await look()
+    setBusy(false)
+  }
+  return <Gate title="File suggestions" why="The desktop app can suggest files on this computer." own is={is}>
+    {rows => <div className="desk">
+      {rows.length ? <ul className="desk-list">{rows.map(row => <li key={row.id}>
+        <div className="desk-text"><span title={row.name}>{row.name}</span><small>{row.reason}</small></div>
+        <Button small disabled={busy} onClick={() => void open(row.id)}>{row.action}</Button>
+      </li>)}</ul> : <p className="quiet">Download a file or open a file or folder through Pharos to see suggestions here.</p>}
+      <footer className="desk-foot"><small>Only on this computer. Open counts reset when Pharos closes. Copied paths need Clipboard history.</small>
+        <Button small disabled={busy} onClick={() => void look()}>Refresh</Button>
+      </footer>
+    </div>}
+  </Gate>
+}
+
 export function Downloads() {
   const [is, look] = useAsk((l) => l.downloads(), 15e3)
   const [skip, setSkip] = useState<ReadonlySet<string>>(new Set())
