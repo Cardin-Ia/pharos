@@ -1,3 +1,4 @@
+import { recordActivity } from '../store/activity'
 import { create } from 'zustand'
 import type { FromWorker } from '../core/tokens/import.worker'
 import { tokensOf, type ImportResult, type LogFile } from '../core/tokens/importer'
@@ -93,7 +94,7 @@ export async function readFolders(ask: boolean) {
     if (had && (fresh.length || torn.length)) {
       const names = [...new Set([...fresh.map((x) => x.name), ...torn])]
       const rest = ask && r.replies > 0 && (await confirmBox({ title: `${names.length === 1 ? 'One file' : `${names.length} files`} could not be read in full`, body: `What could be read holds ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'}. Using it replaces the totals you have now.`, code: [...fresh.map((x) => `${x.name}: ${x.why}`), ...torn.map((n) => `${n}: Some rows are damaged`)].join('\n'), yes: 'Use that' }))
-      if (!rest) { useFolders.setState({ trouble: `${some(names)} could not be read, so these are still the totals from before.` }); return }
+      if (!rest) { recordActivity('Log import', 'Incomplete, kept previous totals'); useFolders.setState({ trouble: `${some(names)} could not be read, so these are still the totals from before.` }); return }
       localStorage.setItem(LEFT, JSON.stringify(bad.map(mark)))
     }
     useFolders.setState({ trouble: bad.length ? `${some(bad.map((x) => x.name))} could not be read and ${bad.length === 1 ? 'is' : 'are'} not in these totals.` : null })
@@ -103,8 +104,9 @@ export async function readFolders(ask: boolean) {
     if (!r.replies) { if (ask) toast(files.length ? 'There is no usage in those logs yet.' : 'There are no logs from Claude Code, Codex, Gemini CLI or Grok Build in there.'); return }
     const counted: Counted = { buckets: r.buckets, files: r.files, at: Date.now(), looseGrok: r.unverifiedGrokSessions, each: Object.fromEntries(Object.entries(r.each).map(([path, x]) => [path, x.tokens])) }
     useBulk.setState({ imported: counted })
+    recordActivity('Log import', `${r.files} files read${bad.length ? ', some files skipped' : ''}`)
     if (ask) toast(`Read ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'} from ${r.files} file${r.files === 1 ? '' : 's'}.`, 'good')
-  } catch (e) { useFolders.setState({ trouble: 'The logs could not be read this time, so nothing new was counted.' }); if (ask) toast((e as Error).message, 'bad') } finally { useFolders.setState({ busy: null }) }
+  } catch (e) { recordActivity('Log import', 'Could not read files'); useFolders.setState({ trouble: 'The logs could not be read this time, so nothing new was counted.' }); if (ask) toast((e as Error).message, 'bad') } finally { useFolders.setState({ busy: null }) }
 }
 
 export async function addFolder() {

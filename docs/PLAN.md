@@ -115,3 +115,14 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *Dressing a widget.* Each one can have its own color, fade, photo, letters and corners. The ink is picked by contrast, at least 4.5 to 1 for any color. The Aesthetic theme deals out pastels by kind of widget.
 - *Three more themes* came with it: Aesthetic, Harbor Arcade and Ferry Ticket.
 - *A model for the command bar* is off until there is a key. Local answers come first, a question is only sent with its own button, and an answer is only a suggestion until it is saved. It cannot run anything.
+
+**Pharos 3, decided along the way**
+
+- *The crew* is the chosen buddy and up to seven others: two on a phone, four on a small window, seven on a wide one. All of them are drawn in 3D by one hidden canvas, one after the other, and copied to a small picture each. They walk on the top edges of widgets, stand in front of empty places only, and make room for the main buddy.
+- *Their jobs* are worked out on the device. Nothing changes before a yes, everything they did is in a list, and undoing leaves alone what was changed by hand since. An offer that no longer fits the day is refused and has to be asked for again.
+- *Clothes, names and friendships* are kept in a store of their own, so older settings stay as they were.
+- *Signing in.* Google works with one press, and so does a school's Canvas in the desktop app. Where a service only talks to a registered app, there is a guide with numbered steps next to the fields.
+- *Mail* has tabs for the inbox, sent mail and drafts. Only what waits in the inbox makes a signal. Sent mail and drafts are read, never written.
+- *The browser extension* only talks to the Pharos website, needs no access to all pages, and keeps what was saved until Pharos is open. It is loaded by hand from the `extension` folder.
+- *Encrypted sync* is a file and not a server. A merge never deletes, and makes a backup first.
+- *Service status* pages of twelve companies are the only new addresses the desktop app may reach.

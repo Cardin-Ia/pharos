@@ -81,8 +81,27 @@ export function quietSummary(held: Notif[]): NewNotif | null {
   if (!held.length) return null
   return {
     title: held.length === 1 ? `While it was quiet: ${held[0]!.title}` : `${held.length} signals came in while it was quiet`,
-    body: held.length === 1 ? held[0]!.body : `${bySource(held)}.`, source: 'Pharos', kind: 'info', priority: held.some((n) => n.priority === 'high' || n.priority === 'urgent') ? 'high' : 'normal',
+    body: held.length === 1 ? held[0]!.body : `${bySource(held)}.`, source: 'Pharos', reason: 'Quiet hours or do not disturb ended.', kind: 'info', priority: held.some((n) => n.priority === 'high' || n.priority === 'urgent') ? 'high' : 'normal',
   }
+}
+
+export function repeatDue(n: Notif, now: number, s: DeliveryRules) {
+  const delay = [5, 10, 20][n.repeats ?? 0]
+  return !!delay && n.priority === 'urgent' && !n.read && !n.dismissedAt && !n.snoozedUntil && !n.held &&
+    !heldBy({ ...n, own: false }, s, new Date(now)) && now - n.ts < 3600e3 && now - (n.repeatedAt ?? n.ts) >= delay * 60e3
+}
+
+export function whySignal(n: Notif) {
+  const key = n.dedupeKey?.split(':')[0]
+  const reasons: Record<string, string> = {
+    dl: 'A deadline is near or due.', task: 'The due date on this task arrived.', brief: 'Morning briefing is on.',
+    budget: 'Your token budget reached an alert threshold.', hook: 'An incoming webhook sent this.',
+    mail: 'New unread mail matched your inbox.', gh: 'New GitHub notification.', ln: 'Updates from this connection are on.',
+    follow: 'Your follow-up date arrived.', ev: 'Calendar event alert.',
+  }
+  const reason = n.reason || (n.rule ? 'A saved rule ran.' : key && Object.hasOwn(reasons, key) ? reasons[key] :
+    n.kind === 'focus' ? 'Your timer ended.' : n.own ? 'A reminder or alert you set.' : 'No trigger details were saved.')
+  return `${n.source} · ${reason}${n.woken ? ' Your snooze ended.' : ''}`
 }
 
 const RANK: Record<Priority, number> = { urgent: 3, high: 2, normal: 1, low: 0 }

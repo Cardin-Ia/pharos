@@ -13,7 +13,7 @@ import { usePicture } from '../ui/picture'
 import { RemindMenu } from '../ui/remind'
 import { useSettings } from '../store/settings'
 import { cheer, toast } from '../store/ui'
-import { Button, chartKeys, cx, Dialog, Digits, IconButton, localInput, timeOf, useNow } from '../ui/kit'
+import { Button, chartKeys, cx, Dialog, Digits, Empty, IconButton, localInput, timeOf, useNow } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { useOptions } from './options'
 import { FeedView } from './parts'
@@ -135,7 +135,7 @@ export function Deadlines() {
     )
   }
   const add = () => setForm({ title: '', at: localInput(new Date(new Date().setHours(23, 59, 0, 0)).getTime() + DAY) })
-  if (!first) return <div className="empty"><b>Nothing due</b><p>Add a date and watch it come over the horizon.</p><Button small onClick={add}><Plus size={14} /> Add a deadline</Button></div>
+  if (!first) return <div className="empty"><b>No upcoming deadlines</b><p>Set a due date to see a countdown and get reminders.</p><Button small onClick={add}><Plus size={14} /> Add a deadline</Button></div>
   const left = split(Math.max(0, first.at - now))
   const over = first.at <= now
   return (
@@ -183,6 +183,7 @@ export function Tasks() {
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const now = useNow(60e3)
+  const [adding, setAdding] = useState(false)
   const open = tasks.filter((t) => !t.done)
   // Without a date a task has no place in the order, so those come last and stay as they were added.
   if (o.order === 'due') open.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || 0)
@@ -192,7 +193,7 @@ export function Tasks() {
     if (!s) return
     const w = parseWhen(s)
     addTask(w?.rest || s, w?.rest ? w.at : undefined, !!w && !w.timed)
-    setText('')
+    setText(''); setAdding(false)
   }
   const row = (t: (typeof tasks)[number]) => (
     <motion.li layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
@@ -206,11 +207,12 @@ export function Tasks() {
       <IconButton label={`Delete ${t.title}`} onClick={() => takeAway('tasks', t, removeTask)}><X size={14} /></IconButton>
     </motion.li>
   )
+  if (!tasks.length && !adding && !o.add) return <Empty title="No tasks yet" action={<Button small onClick={() => setAdding(true)}>Add a task</Button>}>Try “Call home Friday at 6pm” to set a due time.</Empty>
   return (
     <div className="tasks">
-      {o.add && <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton>{!!platform.local && <IconButton label="Take a picture of the screen for a task" onClick={() => void shotTask()}><Camera size={16} /></IconButton>}</form>}
+      {(o.add || !tasks.length) && <form onSubmit={(e) => { e.preventDefault(); add() }}><input autoFocus={adding} placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton>{!!platform.local && <IconButton label="Take a picture of the screen for a task" onClick={() => void shotTask()}><Camera size={16} /></IconButton>}</form>}
       <ul><AnimatePresence initial={false}>{open.map(row)}{o.done && done.slice(0, 8).map(row)}</AnimatePresence></ul>
-      {!tasks.length && <p className="quiet">A clear deck.{o.add && ' Add the first thing above.'}</p>}
+      {!tasks.length && <p className="quiet">A clear deck. Add the first thing above.</p>}
       {o.done && done.length > 0 && <button type="button" className="link" onClick={clearDone}>Clear {done.length} done</button>}
     </div>
   )
@@ -220,6 +222,7 @@ export function Notes() {
   const o = useOptions('notes')
   const { notes, addNote, editNote, removeNote } = useData()
   const [open, setOpen] = useState<string | null>(null)
+  if (!notes.length) return <Empty title="No notes yet" action={<Button small onClick={() => setOpen(addNote())}>New note</Button>}>Jot down an idea. Notes save as you type.</Empty>
   const n = notes.find((x) => x.id === open)
   if (n) {
     return (

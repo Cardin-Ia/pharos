@@ -58,6 +58,7 @@ export interface Settings {
   dnd: boolean
   dndUntil?: number
   quiet: QuietHours
+  repeatUrgent?: boolean
   urgentBreaksThrough: boolean
   /** Quiet hours ended early by hand, until this moment. */
   quietSkip?: number

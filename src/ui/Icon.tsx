@@ -4,7 +4,7 @@ import {
   Image, Info, Key, Lamp, Landmark, Laptop, LayoutGrid, Lightbulb, Link, ListChecks, Lock, Mail, Map as MapIcon, MessageCircle, Mic, Monitor, Moon, Music, Palette, Phone,
   Crosshair, Hammer, TrainFront, Play, Plug, Power, Printer, Radar, Rocket, Rss, Send, Server, Settings, Share2, ShoppingCart, Smartphone, Sofa, Sparkles, Star, StickyNote, Sun, Target, Terminal, Timer,
   TriangleAlert, Trophy, SkipBack, SkipForward, Video, Volume2, Wallet, Waves, Wifi, Wrench, Zap, type LucideIcon,
-  Clipboard, GlassWater, Goal, Hourglass, Images, NotebookPen, Repeat, School, SquareCheck, Sunrise,
+  Clipboard, GlassWater, Goal, Ship, Hourglass, Images, NotebookPen, Repeat, School, SquareCheck, Sunrise,
   Activity, AudioLines, Bed, Blocks, BookHeart, Braces, CalendarRange, CloudUpload, CreditCard, Disc3, FerrisWheel, Film, Fish, FolderKanban, Gauge, GitPullRequest, Grid2x2, Library, Milestone, Package, PiggyBank, Scale, Smile, Sprout, SquareKanban, TrendingUp, Users, Utensils,
 } from 'lucide-react'
 
@@ -18,7 +18,7 @@ export const ICONS: Record<string, LucideIcon> = {
   'gamepad-2': Gamepad2, 'shopping-cart': ShoppingCart, wallet: Wallet, 'chart-column': ChartColumn, printer: Printer, wrench: Wrench, settings: Settings, key: Key, lock: Lock,
   'skip-back': SkipBack, 'skip-forward': SkipForward, plug: Plug, power: Power, wifi: Wifi, 'share-2': Share2,
   cloud: Cloud, 'cloud-sun': CloudSun, 'cloud-fog': CloudFog, 'cloud-drizzle': CloudDrizzle, 'cloud-rain': CloudRain, 'cloud-snow': CloudSnow, 'cloud-lightning': CloudLightning,
-  clipboard: Clipboard, 'glass-water': GlassWater, goal: Goal, hourglass: Hourglass, images: Images, 'notebook-pen': NotebookPen, repeat: Repeat, school: School, 'square-check': SquareCheck, sunrise: Sunrise,
+  clipboard: Clipboard, 'glass-water': GlassWater, goal: Goal, ship: Ship, hourglass: Hourglass, images: Images, 'notebook-pen': NotebookPen, repeat: Repeat, school: School, 'square-check': SquareCheck, sunrise: Sunrise,
   activity: Activity, 'audio-lines': AudioLines, bed: Bed, blocks: Blocks, 'book-heart': BookHeart, braces: Braces, 'calendar-range': CalendarRange, 'cloud-upload': CloudUpload, 'credit-card': CreditCard, 'disc-3': Disc3, 'ferris-wheel': FerrisWheel, film: Film, fish: Fish, 'folder-kanban': FolderKanban,
   gauge: Gauge, 'git-pull-request': GitPullRequest, 'grid-2x2': Grid2x2, library: Library, milestone: Milestone, package: Package, 'piggy-bank': PiggyBank, scale: Scale, smile: Smile, sprout: Sprout, 'square-kanban': SquareKanban, 'trending-up': TrendingUp, users: Users, utensils: Utensils,
   rss: Rss, crosshair: Crosshair, hammer: Hammer, train: TrainFront, info: Info, check: Check, 'triangle-alert': TriangleAlert,

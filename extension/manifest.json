@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Pharos",
+  "version": "1.0.0",
+  "permissions": ["activeTab", "storage", "contextMenus"],
+  "action": { "default_popup": "popup.html", "default_title": "Save to Pharos" },
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{
+    "matches": ["https://cardin-ia.github.io/pharos/*"],
+    "js": ["bridge.js"]
+  }]
+}

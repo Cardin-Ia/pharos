@@ -19,7 +19,7 @@ export async function deliver<T extends { id: string; title: string; of?: string
     const moving = items.flatMap((i) => i.of ?? [])
     const few = news.length > BURST + 1 ? news.slice(0, BURST) : news
     let next: Pick<typeof s, 'list' | 'sent'> = { list: s.list, sent: s.sent }
-    for (const n of [...few.map(one), ...(few.length < news.length ? [rest(news.slice(few.length))] : [])]) next = land(next, fresh(n)) ?? next
+    for (const n of [...few.map(one), ...(few.length < news.length ? [rest(news.slice(few.length))] : [])]) next = land(next, fresh({ reason: name === 'mail' ? 'New unread mail matched your inbox.' : 'New updates from this connection.', ...n })) ?? next
     return [[{ ...next, seen: { ...s.seen, [name]: [...new Set([...items.map((i) => i.id), ...[...had].filter((h) => !moving.some((m) => h.startsWith(m)))])].slice(0, 1000) } }], null]
   })
 }

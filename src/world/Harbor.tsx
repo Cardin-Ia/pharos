@@ -128,8 +128,8 @@ export function HarborMini() {
 }
 
 export function Harbor({ close }: { close: () => void }) {
-  return <main className="harbor-page">
-    <header><h1>The Harbor</h1><button type="button" onClick={close}>Close</button></header>
+  return <main className="harbor-page" role="dialog" aria-modal="true" aria-label="The Harbor">
+    <header><h1>The Harbor</h1><button type="button" autoFocus onClick={close}>Close</button></header>
     <Bay close={close} />
   </main>
 }

@@ -6,3 +6,4 @@
 .roam-screens button { display: grid; gap: 2px; min-width: 116px; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); text-align: start; }
 .roam-screens button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
 .roam-screens small { color: var(--dim); }
+.roam { margin-top: 22px; }

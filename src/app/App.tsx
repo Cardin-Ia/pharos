@@ -50,6 +50,7 @@ const Crew = lazy(() => import('../crew/Crew'))
 const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
 const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
 const ThemeSheet = part(() => import('../ui/Themes').then((m) => m.ThemeSheet))
+const HarborSheet = part(() => import('../ui/HarborSheet').then((m) => m.HarborSheet))
 const NumbersSheet = part(() => import('../ui/Numbers').then((m) => m.NumbersSheet))
 const ContentsSheet = part(() => import('../modes/Contents').then((m) => m.ContentsSheet))
 const RulesSheet = part(() => import('../ui/Rules').then((m) => m.RulesSheet))
@@ -82,7 +83,7 @@ function Sheets() {
     <>
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
-        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
+        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
         {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -186,7 +187,7 @@ function Main() {
 }
 
 /** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
-const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts'] satisfies Sheet[]
+const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor'] satisfies Sheet[]
 function useSheetsInMain() {
   useEffect(() => (platform.role === 'main'
     ? hearAsked((w) => {

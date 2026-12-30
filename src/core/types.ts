@@ -19,7 +19,11 @@ export interface Notif {
   /** The same key goes out once. */
   dedupeKey?: string
   /** Why it landed without motion or sound: do not disturb, quiet hours, a muted source, or it came due while the app was closed. */
-  held?: 'dnd' | 'quiet' | 'muted' | 'away'
+  held?: 'dnd' | 'quiet' | 'muted' | 'away' | 'focus'
+  focusId?: string
+  reason?: string
+  repeats?: number
+  repeatedAt?: number
   /** Something the person set or asked for themselves, like a reminder or a timer. Never held back. */
   own?: boolean
   /** The summary after a quiet stretch has counted this one. */

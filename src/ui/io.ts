@@ -1,3 +1,4 @@
+import { recordActivity } from '../store/activity'
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
 import { SOURCES } from '../connect'
 import type { Link } from '../connect/types'
@@ -49,7 +50,7 @@ const CARRY = {
   depth: one('3d', '2d'), tilt: flag, world: shape({ lamp: flag, weather: flag, focus: flag, day: flag }), clock24: flag, celsius: flag, buddy: shape({ on: flag, id: one('wick', 'gus', 'pinch', 'bob'), size: num(0.6, 1.8), x: num(0, 1) }),
   talk: shape({ chat: one('quiet', 'normal', 'chatty'), brief: flag, point: flag, sit: flag }), voice: (v) => { if (!v || typeof v !== 'object') return false; const { kind, own, offered, ...rest } = v; return shape({ on: flag, volume: num(0, 1), uri: (x) => x === null || text(300)(x) })(rest) && one(undefined, 'natural', 'system')(kind) && one(undefined, true)(offered) && (own === undefined || (!!own && typeof own === 'object' && Object.entries(own).every(([k, x]) => ['wick', 'gus', 'pinch', 'bob'].includes(k) && text(30)(x)))) }, sound: shape({ on: flag, volume: num(0, 1) }), ring: flag,
   sounds: shape({ signals: flag, done: flag, focus: flag, deck: flag, panels: flag, sea: flag }),
-  quiet: shape({ enabled: flag, from: whole(0, 1439), to: whole(0, 1439) }), urgentBreaksThrough: flag, eventLead: whole(0, 60), brief: flag,
+  quiet: shape({ enabled: flag, from: whole(0, 1439), to: whole(0, 1439) }), repeatUrgent: flag, urgentBreaksThrough: flag, eventLead: whole(0, 60), brief: flag,
   budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
   codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),
   sources: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 100 && Object.entries<any>(v).every(([k, x]) => k.length <= 40 && !!x && typeof x === 'object' && Object.entries(x).every(([a, b]) => (a === 'mute' ? b === true : a === 'sound' && typeof b === 'string' && (b as string).length <= 20))),
@@ -315,7 +316,9 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
       ...patchSaved(now, usePlans, p.plans && { plans: p.plans }),
       ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
     }), withBackup)
+    recordActivity('Pharos import', p.has.join(', ') || 'Completed')
   } catch (e) {
+    recordActivity('Pharos import', 'Nothing changed')
     if (e instanceof BackupFailed) throw e
     throw new Error((e as DOMException | null)?.name === 'QuotaExceededError' ? 'There is not enough room here for that file. Nothing was changed.' : 'That could not be saved. Nothing was changed.')
   }

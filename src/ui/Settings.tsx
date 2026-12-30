@@ -40,6 +40,8 @@ import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 
 const CrewSettings = lazy(() => Promise.all([import('../crew/CrewSettings'), import('../crew/crew.css')]).then(([m]) => ({ default: m.CrewSettings })))
+const RoamSettings = lazy(() => import('./RoamSettings').then((m) => ({ default: m.RoamSettings })))
+const SyncSettings = lazy(() => import('../sync/SyncSettings').then((m) => ({ default: m.SyncSettings })))
 const LinkSettings = lazy(() => import('../phone/Linked').then((m) => ({ default: m.LinkSettings })))
 const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['buddy', 'Buddy'], ['crew', 'Crew'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
 
@@ -163,6 +165,7 @@ function Alerts() {
     <>
       <Row title="Do not disturb" hint="Signals still land in the list, just without movement or sound. Your own reminders and timers always ring."><Switch label="Do not disturb" on={s.dnd} set={(dnd) => s.set({ dnd, dndUntil: undefined })} /></Row>
       <Row title="Quiet hours" hint="The same, on a schedule. When they end you get one summary of what was held."><span className="btn-line"><input type="time" aria-label="Quiet hours start" value={mins(s.quiet.from)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, from: fromTime(e.target.value) } })} /><span>to</span><input type="time" aria-label="Quiet hours end" value={mins(s.quiet.to)} onChange={(e) => e.target.value && s.set({ quiet: { ...s.quiet, to: fromTime(e.target.value) } })} /><Switch label="Quiet hours" on={s.quiet.enabled} set={(enabled) => s.set({ quiet: { ...s.quiet, enabled } })} /></span></Row>
+      <Row title="Repeat urgent signals" hint="While unread, remind me after 5 minutes, then 10, then 20. Stop after three."><Switch label="Repeat urgent signals" on={!!s.repeatUrgent} set={(repeatUrgent) => s.set({ repeatUrgent })} /></Row>
       <Row title="Let urgent signals through" hint="Even during quiet hours and do not disturb."><Switch label="Let urgent signals through" on={s.urgentBreaksThrough} set={(urgentBreaksThrough) => s.set({ urgentBreaksThrough })} /></Row>
       <Row title="Sounds"><span className="btn-line"><Slider label="Volume" min={0} max={1} step={0.05} value={s.sound.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => s.set({ sound: { ...s.sound, volume } })} /><Switch label="Sounds" on={s.sound.on} set={(on) => { s.set({ sound: { ...s.sound, on } }); if (on) playSound('lamp', s.sound.volume) }} /></span></Row>
       <SoundRows />
@@ -339,6 +342,7 @@ function Desktop() {
         {!off && <><span className="btn-line"><Switch label="Local webhook" on={!!d?.webhook.enabled} set={(enabled) => void put({ webhook: { port: d!.webhook.port, enabled } })} /><label className="f inline"><span>Port</span><input type="number" min={1024} max={65535} defaultValue={d?.webhook.port} key={d?.webhook.port} onBlur={(e) => void put({ webhook: { enabled: !!d?.webhook.enabled, port: +e.target.value } })} /></label></span>
           {d?.webhook.enabled && <><pre className="code">{curl}</pre><span className="btn-line"><Button small onClick={() => copy(curl)}><Copy size={13} /> Copy</Button><Button small onClick={() => void platform.webhookToken(true).then(setToken)}><RefreshCw size={13} /> New token</Button></span></>}</>}
       </Row>
+      <Suspense><RoamSettings /></Suspense>
     </>
   )
 }
@@ -379,6 +383,7 @@ function YourData() {
       <Row title="Save a copy" wide hint="Layouts, themes, prices, deck and settings. Connected accounts and private header values are never in it. Anything else in a button that looks like a key is blanked, but read through the file before you give it to someone."><span className="btn-line"><label className="check"><input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} /> Tasks, notes, deadlines, reminders and focus history too</label><Button small onClick={() => exportFile(content)}>Export</Button></span></Row>
       <Row title="Bring in a copy" hint="Shows what is in the file before anything changes. Buttons stay off until you review them."><Button small onClick={() => void importFile()}>Import</Button></Row>
       <Backups />
+      {!isDemo && <Suspense><SyncSettings /></Suspense>}
       <Row title="Review buttons" hint="See any buttons that are waiting for your approval."><Button small onClick={() => ui({ sheet: 'review' })}>Open</Button></Row>
       <Row title="Demo mode" hint={isDemo ? 'On. Leaving removes the made-up data and brings yours back.' : 'Look around with made-up data. Yours is kept separately and comes back after.'}><Button small onClick={() => void settled().then(() => setDemo(!isDemo))}>{isDemo ? 'Leave demo' : 'Open demo'}</Button></Row>
       <Row title="Start over" hint="Erases every layout, note, task and setting here."><Button small tone="danger" onClick={async () => { if (await confirmBox({ title: 'Erase everything?', body: 'Layouts, notes, tasks and settings on this device will be gone for good.', yes: 'Erase', danger: true })) await eraseAll() }}>Erase</Button></Row>

@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
 import { inTab } from '../src/widgets/mailtabs'
 import { expect, it } from 'vitest'
 import gmail, { REPLIES } from '../src/connect/sources/gmailweb'

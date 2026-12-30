@@ -656,10 +656,12 @@ async function signin() {
       }
       if (u.pathname.endsWith('/messages')) {
         gmail = req.headers().authorization
-        return r.fulfill({ headers, json: { messages: [{ id: 'abc' }] } })
+        const box = u.searchParams.get('q')
+        return r.fulfill({ headers, json: box === 'in:sent' ? { resultSizeEstimate: 0 } : { messages: [{ id: box === 'in:drafts' ? 'dft' : 'abc' }] } })
       }
       const second = req.headers().authorization === 'Bearer web-test-mail-school'
       if (u.pathname.endsWith('/profile')) return r.fulfill({ headers, json: { emailAddress: second ? 'sam@school.example' : 'sam@home.example' } })
+      if (u.pathname.endsWith('/messages/dft')) return r.fulfill({ headers, json: { internalDate: '1700000000000', labelIds: ['DRAFT'], payload: { headers: [{ name: 'To', value: 'Ines <ines@home.example>' }, { name: 'Subject', value: 'Unfinished plans' }] } } })
       if (u.pathname.endsWith('/messages/abc')) return r.fulfill({ headers, json: { internalDate: '1700000000000', labelIds: ['UNREAD'], payload: { headers: [{ name: 'From', value: 'Ines' }, { name: 'Subject', value: second ? 'Your grade is in' : 'See you soon' }] } } })
       return r.abort()
     })
@@ -748,10 +750,13 @@ async function signin() {
     check('the simple sign-in goes out as Pharos', /^\d+-\w+\.apps\.googleusercontent\.com$/.test(asked))
     check('both accounts are connected, each with its own sign-in', await p.locator('.link-row').count() === 2 && /web-test-mail"/.test((await stored())[0].replaceAll('\\', '')) && (await stored())[0].includes('web-test-mail-school'))
     await p.keyboard.press('Escape')
-    const put = async () => { await p.getByRole('button', { name: 'Edit layout' }).click(); await p.getByRole('button', { name: 'Add a widget' }).click(); await p.getByLabel('Find a widget').fill('mail'); await p.locator('.picker button').filter({ hasText: 'Unread and important mail' }).first().click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click() }
+    const put = async () => { await p.getByRole('button', { name: 'Edit layout' }).click(); await p.getByRole('button', { name: 'Add a widget' }).click(); await p.getByLabel('Find a widget').fill('mail'); await p.locator('.picker button').filter({ hasText: 'Inbox, sent and drafts, from' }).first().click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click() }
     await put(); const cards = p.locator('.card.w-mail'); await cards.first().scrollIntoViewIfNeeded()
     check('one Mail widget is split by account', await until(async () => (await cards.first().locator('section').count()) === 2) && /See you soon/.test(await cards.first().getByRole('region', { name: 'sam@home.example' }).innerText()) && /grade is in/.test(await cards.first().getByRole('region', { name: 'School' }).innerText()))
     await shot(p, 'mail-split')
+    const tabs = cards.first().getByRole('group', { name: 'Which mail' })
+    await tabs.getByRole('button', { name: 'Drafts' }).click(); check('its tabs show drafts apart from the inbox', await until(async () => /Unfinished plans/.test(await cards.first().innerText()) && !/See you soon/.test(await cards.first().innerText()))); await shot(p, 'mail-drafts')
+    await tabs.getByRole('button', { name: 'Inbox' }).click()
     await put(); await p.getByRole('button', { name: 'Edit layout' }).click(); await cards.nth(1).getByRole('button', { name: /^Options for/ }).click(); await p.getByRole('menuitem', { name: 'Change this widget' }).click()
     await p.locator('dialog[open]').getByRole('radiogroup', { name: 'From' }).getByRole('radio', { name: 'School' }).or(p.locator('dialog[open] select[aria-label="From"]')).first().waitFor(); const from = p.locator('dialog[open] select[aria-label="From"]'); if (await from.count()) await from.selectOption({ label: 'School' }); else await p.locator('dialog[open]').getByRole('radio', { name: 'School' }).click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click()
     check('and another one shows a single account', await until(async () => { const s = await cards.nth(1).innerText(); return /grade is in/.test(s) && !/See you soon/.test(s) })); await shot(p, 'mail-one')

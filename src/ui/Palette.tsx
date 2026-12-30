@@ -7,6 +7,10 @@ import { answerAgenda, answerDone, answerDue, answerFocus, answerStreak, answerW
 import { parseCapture, unclear } from '../core/capture'
 import { parseOpen, search, snippet } from '../core/find'
 import { copyText, reckon } from '../core/sums'
+import { findTransforms } from '../core/transforms'
+import { playNow } from '../crew/live'
+import { useCrew } from '../crew/state'
+import { runTransform, shotTask } from '../engine/clipboard'
 import type { Mode } from '../core/types'
 import { useFeed } from '../engine/feeds'
 import { alsoDated, classEvents } from '../engine/everyday'
@@ -96,6 +100,7 @@ export function Palette() {
   const depth = useSettings((s) => s.depth)
   const miniOn = useSettings((s) => s.mini)
   const buddyOn = useSettings((s) => s.buddy.on), hushUntil = useSettings((s) => s.hushUntil)
+  const crewOn = useCrew((s) => s.ways.on !== false && s.mates.length > 0)
   useEffect(() => { if (open) { setQ(''); setAt('') } }, [open])
   /** The full name of a command or a button is what it says, never something to write down. */
   const named = useMemo(() => /^\s*add (a |another )?widget\s*$/i.test(q) || allActions(deck).some((a) => a.label.toLowerCase() === q.trim().toLowerCase()), [q, deck])
@@ -157,6 +162,7 @@ export function Palette() {
           {canHear() && <Command.Group heading="Music">
             {([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => <Command.Item key={c} value={`${name} music song pause`} onSelect={go(() => void command(c).then((why) => { if (why) toast(why, 'bad') }))}><Icon name={icon} size={16} />{name}</Command.Item>)}
           </Command.Group>}
+          {/clip|case|json|line|trim|count|dedup|sort/i.test(q) && <Command.Group heading="Clipboard">{findTransforms(q).map((t) => <Command.Item key={t.id} value={`${t.name} ${t.also}`} onSelect={go(() => void runTransform(t.id))}><Icon name="clipboard" size={16} />{t.name}</Command.Item>)}</Command.Group>}
           <Command.Group heading="Do">
             <Command.Item value="your day today timeline agenda schedule plan tomorrow week" onSelect={go(() => ui({ sheet: 'today' }))}><Icon name="sunrise" size={16} />Your day</Command.Item>
             <Command.Item value="show the mini player hide put the mini player away music bar" onSelect={go(() => useSettings.setState((s) => ({ mini: !s.mini })))}><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</Command.Item>
@@ -165,11 +171,15 @@ export function Palette() {
             <Command.Item value="give me the briefing my day wrap-up buddy" onSelect={go(() => askBuddy('brief'))}><Icon name="book-open" size={16} />Give me the briefing</Command.Item>
             <Command.Item value="talk to me buddy" onSelect={go(() => askBuddy('talk'))}><Icon name="sparkles" size={16} />Talk to me</Command.Item>
             {buddyOn && (hushed({ hushUntil }, Date.now()) ? <Command.Item value="let the buddy talk again unhush" onSelect={go(unhush)}><Icon name="bell" size={16} />Let the buddy talk again</Command.Item> : <Command.Item value="hush the buddy for an hour quiet" onSelect={go(() => hush(60))}><Icon name="moon" size={16} />Hush the buddy for an hour</Command.Item>)}
+            <Command.Item value="the harbor world town village ships lighthouse visit" onSelect={go(() => ui({ sheet: 'harbor' }))}><Icon name="ship" size={16} />Visit the harbor</Command.Item>
+            {buddyOn && crewOn && ([['dance', 'Crew: dance'], ['race', 'Crew: race'], ['party', 'Crew: throw a party'], ['nap', 'Crew: take a nap']] as const).map(([t, name]) => <Command.Item key={t} value={`${name} buddies crew play`} onSelect={go(() => playNow(t))}><Icon name="users" size={16} />{name}</Command.Item>)}
+            {!!platform.local && <Command.Item value="picture of the screen to task screenshot" onSelect={go(() => void shotTask())}><Icon name="image" size={16} />Picture of the screen to a task</Command.Item>}
             <Command.Item onSelect={go(() => ui({ editing: true }))}><Icon name="layout-grid" size={16} />Edit this layout</Command.Item>
             <Command.Item onSelect={go(() => ui({ sheet: 'widgets', editing: true }))}><Icon name="sparkles" size={16} />Add a widget</Command.Item>
             <Command.Item onSelect={go(() => toggleDnd('toggle'))}><Icon name="bell-off" size={16} />Toggle do not disturb</Command.Item>
             <Command.Item value={depth === '2d' ? 'switch to 3d look' : 'switch to 2d look pixel sprites flat'} onSelect={go(() => useSettings.getState().set({ depth: depth === '2d' ? '3d' : '2d' }))}><Icon name="sparkles" size={16} />Switch to {depth === '2d' ? '3D' : '2D'}</Command.Item>
             <Command.Item value="statistics numbers review streak" onSelect={go(() => ui({ sheet: 'numbers' }))}><Icon name="chart-column" size={16} />Statistics and weekly review</Command.Item>
+            <Command.Item value="activity history rules imports automations" onSelect={go(() => ui({ sheet: 'activity' }))}><Icon name="clock" size={16} />Activity history</Command.Item>
             <Command.Item value="all keys keyboard shortcuts hotkeys help" onSelect={go(() => ui({ sheet: 'shortcuts' }))}><Icon name="key" size={16} />All keys</Command.Item>
             <Command.Item value="share this theme code link qr" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'theme', shared: '' }))}><Icon name="share-2" size={16} />Share this theme</Command.Item>
             <Command.Item value="share this layout code link qr" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }))}><Icon name="share-2" size={16} />Share this layout</Command.Item>

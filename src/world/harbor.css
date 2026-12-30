@@ -1,11 +1,11 @@
 .harbor-page {
   position: fixed; inset: 0; overflow: auto; z-index: 50;
   background: #0e1e31; color: #fff2d4; padding: clamp(14px, 3vw, 38px);
-  font: 16px/1.45 system-ui, sans-serif;
+  font-size: 16px; line-height: 1.45;
 }
 .harbor-page header, .harbor-page .harbor-bay { max-width: 1000px; margin: auto; }
 .harbor-page header, .harbor-stats { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-.harbor-page h1 { font: 600 30px Georgia, serif; margin: 0 0 16px; }
+.harbor-page h1 { font: 700 30px var(--font-display, inherit); margin: 0 0 16px; }
 .harbor-page header button { color: inherit; background: #234057; border: 1px solid #618392; padding: 9px 18px; border-radius: 24px; cursor: pointer; }
 .harbor-stats { color: #b9e7e5; padding: 14px 0; font-size: 14px; }
 .harbor-page h2 { font-size: 17px; margin: 8px 0; }
