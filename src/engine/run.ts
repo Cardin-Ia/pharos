@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { asksPhone, describeStep, findAction, fingerprint, halfOf, isPrivileged, mustConfirm, needsApproval, needsDesktop, slideMinutes, stepNeedsDesktop, stepsOf } from '../core/actions'
 import { appLink } from '../core/applinks'
 import { pressedBy, thenText, whenText } from '../core/rules'
@@ -144,7 +145,7 @@ async function local(s: Step, how: { own?: true; rule?: true; reason?: string },
       toast(`${r.name || 'The rule'} is ${on ? 'on' : 'off'}`)
       return
     }
-    case 'copy': try { await navigator.clipboard.writeText(s.text) } catch { throw new Error('This browser did not let Pharos copy that.') } return
+    case 'copy': try { await copyTextToClipboard(s.text) } catch { throw new Error('This browser did not let Pharos copy that.') } return
     case 'request': { const r = await platform.request(s); if (!r.ok) throw new Error(r.error); return }
     default: throw new Error('This step needs the desktop app.')
   }

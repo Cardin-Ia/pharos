@@ -11,23 +11,46 @@ import { servers as options } from './desktop-list'
 import { useMine } from './options'
 
 const NO = 'This computer did not answer.'
-/** Asks again and again while the widget is on screen and the page is in sight. */
-function useAsk<T>(ask: ((l: Local) => Promise<Result<T>>) | undefined, every: number) {
+const accessNames = { clipboardAccess: 'Clipboard', fileWatching: 'File watching', windowInfo: 'Window info' }
+
+/** Stop polling when permission is withdrawn. Ignore answers from before the change. */
+function useAsk<T>(ask: ((l: Local) => Promise<Result<T>>) | undefined, every: number, requires?: keyof typeof accessNames) {
   const [is, set] = useState<Result<T> | null>(null)
+  const revision = useRef(0)
+  const allowed = useRef(!requires)
   const job = useRef(ask)
   job.current = ask
   const look = useCallback(async () => {
     const l = platform.local
-    if (!l || isDemo || !job.current) return
-    set(await job.current(l).catch((): Result<T> => ({ ok: false, error: NO })))
+    if (!l || isDemo || !job.current || !allowed.current) return
+    const turn = ++revision.current
+    const result = await job.current(l).catch((): Result<T> => ({ ok: false, error: NO }))
+    if (turn === revision.current) set(result)
   }, [])
   useEffect(() => {
-    let t = 0
-    let gone = false
-    const go = async () => { if (!document.hidden) await look(); if (!gone) t = window.setTimeout(go, every) }
-    void go()
-    return () => { gone = true; clearTimeout(t) }
-  }, [every, look])
+    if (!platform.local || isDemo || (requires && platform.role !== 'main')) return
+    let timer = 0, generation = 0
+    const start = (access?: DesktopSettings) => {
+      const turn = ++generation
+      clearTimeout(timer)
+      revision.current++
+      if (requires) set(null)
+      allowed.current = !requires || !!access?.[requires]
+      if (requires && !allowed.current) {
+        set({ ok: false, error: `${accessNames[requires]} is off. Turn it on in Settings under Desktop.` })
+        return
+      }
+      const go = async () => {
+        if (!document.hidden) await look()
+        if (turn === generation) timer = window.setTimeout(go, every)
+      }
+      void go()
+    }
+    const off = requires ? platform.on('permissions', start) : undefined
+    if (requires) void platform.settings.get().then(s => { if (!generation && s) start(s) })
+    else start()
+    return () => { generation++; revision.current++; clearTimeout(timer); off?.() }
+  }, [every, look, requires])
   return [is, look] as const
 }
 
@@ -51,7 +74,7 @@ function useOwn(key: 'clips' | 'appTime') {
 }
 
 export function Clips() {
-  const [is, look] = useAsk(async (l) => ({ ok: true as const, data: await l.clips() }), 1500)
+  const [is, look] = useAsk(async (l) => ({ ok: true as const, data: await l.clips() }), 1500, 'clipboardAccess')
   const turn = useOwn('clips')
   const now = useNow(30e3)
   const act = async (what: 'copy' | 'drop' | 'clear', c?: Clip) => { await platform.local!.clip(what, c?.id); if (what === 'copy') toast('Copied', 'good'); await look() }
@@ -143,7 +166,7 @@ export const byApp = (d: AppDay | undefined) => {
   return [...sum].map(([app, ms]) => ({ app, ms })).sort((a, b) => b.ms - a.ms)
 }
 export function AppTime() {
-  const [is, look] = useAsk(async (l) => ({ ok: true as const, data: await l.appTime() }), 20e3)
+  const [is, look] = useAsk(async (l) => ({ ok: true as const, data: await l.appTime() }), 20e3, 'windowInfo')
   const turn = useOwn('appTime')
   const [back, setBack] = useState(0)
   const days = is?.ok ? is.data.days : []
@@ -169,7 +192,7 @@ export function AppTime() {
 }
 
 export function Suggestions() {
-  const [is, look] = useAsk(platform.role === 'main' ? l => l.suggestions() : undefined, 15e3)
+  const [is, look] = useAsk(platform.role === 'main' ? l => l.suggestions() : undefined, 15e3, 'fileWatching')
   const [busy, setBusy] = useState(false)
   const open = async (id: string) => {
     setBusy(true)
@@ -192,7 +215,7 @@ export function Suggestions() {
 }
 
 export function Downloads() {
-  const [is, look] = useAsk((l) => l.downloads(), 15e3)
+  const [is, look] = useAsk((l) => l.downloads(), 15e3, 'fileWatching')
   const [skip, setSkip] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const files: Download[] = is?.ok ? is.data.files : []

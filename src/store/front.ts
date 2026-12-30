@@ -13,5 +13,5 @@ interface Front {
  * for it: the switch in the settings for the buddies, a page of the deck, or a rule. See watchSystem in engine/keys.ts.
  */
 export const useFront = create<Front>(() => ({ app: null, since: 0, ended: null }))
-platform.on('front', (app) => useFront.setState({ app: app || null, since: Date.now() }))
+platform.on('front', (app) => useFront.setState({ app: app || null, since: Date.now(), ...(!app && { ended: null }) }))
 platform.on('ended', (app) => useFront.setState((s) => ({ ended: { app, at: Date.now() }, ...(s.app === app && { app: null, since: Date.now() }) })))

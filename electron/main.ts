@@ -12,6 +12,7 @@ import type { DesktopSettings, Platform, Result, Role } from '../src/platform/ty
 import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
 import { copiedFile, createClips } from './clips'
+import { clipboardText, defaults as permissionDefaults, filesOff, permissions } from './permissions'
 import { createSuggestions } from './suggestions'
 import { createDownloads } from './downloads'
 import { keyName, trial } from '../src/connect/gate'
@@ -47,11 +48,13 @@ function start() {
   if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
   const windows = createWindows(iconFile('icon.png'), jsonFile(data('pops.json'), {}))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
-  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, nativeNotifications: true, clips: false, appTime: false }
-  let settings: DesktopSettings = { ...defaults, ...settingsFile.load() }
+  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, ...permissionDefaults }
+  const saved = { ...defaults, ...settingsFile.load() }
+  let settings: DesktopSettings = { ...saved, ...permissions(saved, {}) }
+  let clipboardVersion = 0
 
   serve()
-  guard()
+  guard(() => settings.clipboardAccess)
 
   const openUrl = (raw: unknown) => { const u = typeof raw === 'string' && safeUrl(raw); if (u) void shell.openExternal(u) }
   const get = ((url: string, init?: RequestInit) => net.fetch(url, init)) as typeof fetch
@@ -71,7 +74,7 @@ function start() {
       encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
     },
     incoming: (body) => windows.send('main', 'incoming', body),
-    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => { if (asked.front) windows.tell('front', name) }, closed: (name) => { if (asked.ending) windows.tell('ended', name) },
+    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => { if (settings.windowInfo && asked.front) windows.tell('front', name) }, closed: (name) => { if (settings.windowInfo && asked.ending) windows.tell('ended', name) },
     idle: () => powerMonitor.getSystemIdleTime(), ourselves: () => windows.focused(), full: (on) => windows.cover(on),
     link: {
       // Only the website itself. A test may bring its own address.
@@ -92,10 +95,10 @@ function start() {
     } catch { return { ok: false, error: 'That address could not be reached.' } }
   }
 
-  const follow = () => parts.system.watch(asked.front || settings.appTime, asked.ending)
+  const follow = () => parts.system.watch(settings.windowInfo && (asked.front || settings.appTime), settings.windowInfo && asked.ending)
   const clips = createClips({
     readText: () => clipboard.readText(), writeText: t => clipboard.writeText(t), has: f => clipboard.has(f),
-    readFilePath: active => copiedFile(clipboard, active),
+    readFilePath: active => settings.fileWatching ? copiedFile(clipboard, () => active() && settings.fileWatching) : Promise.resolve(''),
   })
   const folder = testing && process.env.PHAROS_DOWNLOADS ? process.env.PHAROS_DOWNLOADS : app.getPath('downloads')
   const downloads = createDownloads({
@@ -131,11 +134,23 @@ function start() {
   }
 
   /** Whether something fills the screen is only looked at while buddies walk around on it. */
-  const looksFull = () => parts.system.watchFull(windows.roams() && windows.makesWay())
+  const looksFull = () => parts.system.watchFull(settings.windowInfo && windows.roams() && windows.makesWay())
 
   const deck = createDeckRegistry({
     store: jsonFile<Action[]>(data('approvals.json'), []),
-    execute: createExecutor({ os: process.platform, openPath: async (p) => { const error = await shell.openPath(p); if (!error) suggestions.opened(p); return error }, request, copy: (t) => clipboard.writeText(t) }),
+    execute: createExecutor({
+      os: process.platform, request,
+      openPath: async (p) => {
+        const remember = settings.fileWatching
+        const error = await shell.openPath(p)
+        if (!error && remember && settings.fileWatching) suggestions.opened(p)
+        return error
+      },
+      copy: async (t) => {
+        if (!settings.clipboardAccess) throw new Error('Clipboard access is off in Settings under Desktop.')
+        await clipboard.writeText(t)
+      },
+    }),
     async dialog(kind, detail) {
       const box: Electron.MessageBoxOptions = {
         type: 'warning', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1,
@@ -172,14 +187,40 @@ function start() {
     return taken
   }
 
-  function apply(next: DesktopSettings) {
+  const notifications = new Set<Notification>()
+  function apply(next: DesktopSettings, previous?: DesktopSettings) {
+    if (!next.nativeNotifications) {
+      for (const note of notifications) note.close()
+      notifications.clear()
+    }
+    if (!next.clipboardAccess) clipboardVersion++
+    if (next.clipboardAccess !== previous?.clipboardAccess) windows.clipboardAccess(next.clipboardAccess)
+    if (previous?.clips && !next.clips) suggestions.invalidate()
+    if (!next.fileWatching) {
+      parts.stopLogs()
+      downloads.stop()
+      suggestions.clear()
+    }
+    if (!next.windowInfo && previous?.windowInfo) {
+      parts.system.stop()
+      windows.tell('front', '')
+      windows.cover(false)
+    }
     // Only a packaged app has a stable path to start at login.
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: next.launchAtLogin, args: ['--at-login'] })
+    if (app.isPackaged && next.launchAtLogin !== previous?.launchAtLogin) app.setLoginItemSettings({ openAtLogin: next.launchAtLogin, args: ['--at-login'] })
     clips.set(next.clips)
     parts.appTime.set(next.appTime)
     follow()
+    looksFull()
   }
-  async function change(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> {
+  // Merge each patch only after the previous save, even when two windows act together.
+  let saving = Promise.resolve()
+  function change(patch: Partial<DesktopSettings>) {
+    const result = saving.then(() => save(patch))
+    saving = result.then(() => {}, () => {})
+    return result
+  }
+  async function save(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> {
     const port = (p: { enabled: boolean; port: number } | undefined, old: { enabled: boolean; port: number }) => {
       if (!p) return old
       if (!Number.isInteger(p.port) || p.port < 1024 || p.port > 65535) throw new Error('Pick a port from 1024 to 65535.')
@@ -188,17 +229,18 @@ function start() {
     try {
       const next: DesktopSettings = {
         launchAtLogin: patch.launchAtLogin ?? settings.launchAtLogin, startHidden: patch.startHidden ?? settings.startHidden,
-        nativeNotifications: patch.nativeNotifications ?? settings.nativeNotifications,
-        clips: (patch.clips ?? settings.clips) === true, appTime: (patch.appTime ?? settings.appTime) === true,
+        ...permissions(settings, patch),
         webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
       }
-      await parts.serve(next)
+      if (patch.phone || patch.webhook || patch.site) await parts.serve(next)
       settingsFile.save(next)
+      const previous = settings
       settings = next
-      apply(next)
+      apply(next, previous)
+      windows.send('main', 'permissions', next)
       return { ok: true, data: settings }
     } catch (e) {
-      await parts.serve(settings).catch(() => {})
+      if (patch.phone || patch.webhook || patch.site) await parts.serve(settings).catch(() => {})
       return { ok: false, error: (e as Error).message }
     }
   }
@@ -209,6 +251,7 @@ function start() {
 
   type Handler = (role: Role, ...args: any[]) => unknown
   const anyone: Record<string, Handler> = {
+    canUseClipboard: () => settings.clipboardAccess,
     openUrl: (_, url) => openUrl(url),
     setMode: (_, mode: Mode) => { if (!MODES.includes(mode)) return; windows.setMode(mode, !launched); launched = true; looksFull() },
     win: (role, cmd) => {
@@ -266,17 +309,23 @@ function start() {
     },
     'mail.connect': (_, id: string, secret: string) => gmail.connect(id, secret),
     'mail.fetch': (_, q: string) => gmail.fetch(q),
-    tokens: () => parts.tokens(),
+    tokens: () => settings.fileWatching ? parts.tokens() : filesOff,
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
     watchFront: (_, on, ending) => { asked = { front: on === true, ending: ending === true }; follow(); if (on !== true) windows.tell('front', '') },
     clips: () => clips.read(),
-    clip: (_, what, id) => { if (what === 'copy') clips.copy(id); else if (what === 'drop') clips.drop(String(id)); else if (what === 'clear') clips.drop() },
-    clipboard: async (_, text) => { if (typeof text === 'string') await clipboard.writeText(text.slice(0, 2e6)); return (await clipboard.readText()).slice(0, 2e6) },
+    clip: (_, what, id) => { if (!settings.clipboardAccess) return; if (what === 'copy') clips.copy(id); else if (what === 'drop') clips.drop(String(id)); else if (what === 'clear') clips.drop() },
+    clipboard: (_, text) => {
+      const version = clipboardVersion
+      return clipboardText(clipboard, () => settings.clipboardAccess && version === clipboardVersion, text)
+    },
     appTime: () => parts.appTime.read(),
     'appTime.clear': () => parts.appTime.clear(),
-    suggestions: () => suggestions.list(), 'suggestions.use': (_, id) => suggestions.use(id),
-    downloads: () => downloads.list(), 'downloads.tidy': (_, names) => downloads.tidy(names), 'downloads.undo': () => downloads.undo(),
+    suggestions: () => settings.fileWatching ? suggestions.list() : filesOff,
+    'suggestions.use': (_, id) => settings.fileWatching ? suggestions.use(id) : filesOff,
+    downloads: () => settings.fileWatching ? downloads.list() : filesOff,
+    'downloads.tidy': (_, names) => settings.fileWatching ? downloads.tidy(names) : filesOff,
+    'downloads.undo': () => settings.fileWatching ? downloads.undo() : filesOff,
     shot: () => shot(),
     'github.start': () => github.start(), 'github.finish': (_, link) => github.finish(typeof link === 'string' ? link : undefined), 'github.cancel': () => github.cancel(),
     'media.read': () => parts.media.read(),
@@ -291,7 +340,10 @@ function start() {
     notify: (_, n) => {
       if (!settings.nativeNotifications || windows.focused() || !Notification.isSupported()) return
       const note = new Notification({ title: String(n.title).slice(0, 140), body: String(n.body ?? '').slice(0, 400), silent: n.silent !== false, icon: mac ? undefined : iconFile('icon.png') })
-      note.on('click', () => windows.show())
+      notifications.add(note)
+      note.once('close', () => notifications.delete(note))
+      note.once('failed', () => notifications.delete(note))
+      note.on('click', () => { if (settings.nativeNotifications) windows.show() })
       note.show()
     },
   }
@@ -360,10 +412,9 @@ function serve() {
 }
 
 /** Pages stay where they are. Links open in the normal browser, and the page gets no extra powers. */
-function guard() {
-  const ok = new Set(['clipboard-sanitized-write', 'fullscreen'])
+function guard(clipboardAllowed: () => boolean) {
   // A page in the web player may fill the screen with its video, and nothing else.
-  const may = (p: string, own: boolean) => (own ? ok.has(p) : p === 'fullscreen')
+  const may = (p: string, own: boolean) => p === 'fullscreen' || (own && p === 'clipboard-sanitized-write' && clipboardAllowed())
   session.defaultSession.setPermissionRequestHandler((_, p, answer, d) => answer(may(p, d.isMainFrame && d.requestingUrl.startsWith('app://pharos/'))))
   session.defaultSession.setPermissionCheckHandler((_, p, _origin, d) => may(p, d.isMainFrame && !!d.requestingUrl?.startsWith('app://pharos/')))
   app.on('web-contents-created', (_, c) => {

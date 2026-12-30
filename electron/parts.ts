@@ -101,10 +101,10 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
         return phone.info(fresh)
       },
     },
-    tokens: logs.tokens, officialUsage: createUsage({ fetch, key: secrets.get }),
+    stopLogs: logs.stop, tokens: logs.tokens, officialUsage: createUsage({ fetch, key: secrets.get }),
     webhookToken: async (rotate: boolean) => (webhook ? token(rotate) : null),
     /** One change at a time, so two quick clicks cannot leave a server behind. */
-    serve(s: DesktopSettings) {
+    serve(s: Pick<DesktopSettings, 'phone' | 'site' | 'webhook'> & Partial<DesktopSettings>) {
       const run = busy.then(async () => {
         phonePort = s.phone.enabled ? s.phone.port : null
         if (s.webhook.enabled && !token()) throw new Error('This computer has no safe place for the webhook token.')

@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../../../platform/copy'
 import { GripVertical, Plus } from 'lucide-react'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
 import { both } from '../../../core/both'
@@ -145,7 +146,7 @@ function Box({ text, save, label, hint, mono }: Text) {
   }} />
 }
 /** Copies text and says so. */
-export const copy = (text: string, what = 'Copied') => navigator.clipboard.writeText(text).then(() => toast(what, 'good'), () => toast('The browser did not allow copying.', 'bad'))
+export const copy = (text: string, what = 'Copied') => copyTextToClipboard(text).then(() => toast(what, 'good'), () => toast('The browser did not allow copying.', 'bad'))
 
 export { usePicture } from '../../../ui/picture'
 /** Lets go of files, links and text on a widget. */

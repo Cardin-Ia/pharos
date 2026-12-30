@@ -242,6 +242,11 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     },
     send(role: Role, event: string, data?: unknown) { get(role)?.webContents.send(`pharos:${event}`, data) },
     /** The same for every window of ours, except pop-outs. */
+    clipboardAccess(on: boolean) {
+      for (const w of [...open.values(), ...pops.values(), ...[...crew.values()].map(c => c.w)]) {
+        if (!w.isDestroyed()) w.webContents.send('pharos:clipboardAccess', on)
+      }
+    },
     tell(event: string, data?: unknown) { for (const w of [...open.values(), ...[...crew.values()].map((c) => c.w)]) if (!w.isDestroyed()) w.webContents.send(`pharos:${event}`, data) },
     all: () => [...open.values(), ...[...crew.values()].map((c) => c.w), ...pops.values()].filter((w) => !w.isDestroyed()),
     quit() { quitting = true },

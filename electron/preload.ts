@@ -5,8 +5,19 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'ended', 'screens']
+const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'ended', 'screens', 'permissions']
 const mac = process.platform === 'darwin'
+
+// Native copy, cut and paste events can bypass the browser clipboard API.
+let clipboardAllowed = false
+let heardAccess = false
+ipcRenderer.on('pharos:clipboardAccess', (_, on) => { heardAccess = true; clipboardAllowed = on === true })
+window.addEventListener('DOMContentLoaded', () => {
+  void call('canUseClipboard').then(on => { if (!heardAccess) clipboardAllowed = on === true }, () => {})
+}, { once: true })
+for (const event of ['cut', 'copy', 'paste']) window.addEventListener(event, e => {
+  if (!clipboardAllowed) { e.preventDefault(); e.stopImmediatePropagation() }
+}, true)
 
 const bridge: Platform = {
   os: process.platform as Platform['os'],
@@ -42,6 +53,7 @@ const bridge: Platform = {
   officialUsage: (p, days, team) => call('officialUsage', p, days, team),
   stats: () => call('stats'), running: () => call('running'),
   local: {
+    canUseClipboard: () => call('canUseClipboard'),
     drives: () => call('drives'), gpu: () => call('gpu'), servers: () => call('servers'), blue: () => call('blue'),
     clips: () => call('clips'), clip: (what, id) => call('clip', what, id), clipboard: (text) => call('clipboard', text), shot: () => call('shot'),
     appTime: () => call('appTime'), clearAppTime: () => call('appTime.clear'),

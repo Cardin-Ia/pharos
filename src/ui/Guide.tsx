@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { ArrowUpRight, Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import type { Guide as Way } from '../connect/guides'
@@ -6,7 +7,7 @@ import { Button } from './kit'
 
 function CopyValue({ name, value }: { name: string; value: string }) {
   const [done, setDone] = useState(false)
-  const copy = () => void navigator.clipboard.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1800) }, () => {})
+  const copy = () => void copyTextToClipboard(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1800) }, () => {})
   return <span className="guide-copy"><small>{name}</small><code>{value}</code><Button small aria-label={`Copy ${name}`} onClick={copy}>{done ? <Check size={13} /> : <Copy size={13} />} {done ? 'Copied' : 'Copy'}</Button></span>
 }
 /** Numbered, one thing at a time, with what has to be typed there ready to copy. */

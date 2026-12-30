@@ -45,6 +45,7 @@ export interface FileSuggestion { id: string; name: string; reason: string; acti
 export interface Download { name: string; size: number; at: number; to: string | null }
 /** Things only the desktop app can look up. None of them leaves the computer. */
 export interface Local {
+  canUseClipboard(): Promise<boolean>
   drives(): Promise<Result<Drive[]>>
   gpu(): Promise<Result<Gpu[]>>
   servers(): Promise<Result<LocalServer[]>>
@@ -105,6 +106,9 @@ export interface DesktopSettings {
   /** The Pharos website in a browser on this same computer. */
   site: { enabled: boolean; port: number }
   nativeNotifications: boolean
+  clipboardAccess: boolean
+  fileWatching: boolean
+  windowInfo: boolean
   /** Remembers what was copied, until Pharos closes. */
   clips: boolean
   /** Counts which app was in front. */
@@ -218,6 +222,7 @@ export interface Platform {
   on(event: 'joined', cb: (name: string) => void): () => void
   /** How many devices are looking right now. */
   on(event: 'phones', cb: (n: number) => void): () => void
+  on(event: 'permissions', cb: (settings: DesktopSettings) => void): () => void
   /** The name of the app that came to the front. */
   on(event: 'front', cb: (app: string) => void): () => void
   /** An app that had been in front was closed. */

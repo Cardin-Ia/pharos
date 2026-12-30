@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { ModelSettings } from '../ask-model/ModelSettings'
 import { GITHUB } from '../connect/clients'
 import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
@@ -253,7 +254,7 @@ function GitHub() {
     const r = await ways!.start()
     if (!r.ok) { setSaid(r.error); return }
     setCode(r.data.code)
-    void navigator.clipboard.writeText(r.data.code).catch(() => {})
+    void copyTextToClipboard(r.data.code).catch(() => {})
     const done = await ways!.finish()
     setCode('')
     if (!done.ok) { setSaid(done.error); return }
@@ -263,7 +264,7 @@ function GitHub() {
     <>
       <Row title="GitHub" hint={ready ? 'Your activity and unread notifications. Pharos only reads them.' : caps.desktop ? 'Your username is enough for public activity.' : 'Your username is enough for public activity.'} wide>
         {has ? <span className="btn-line"><span className="ok">Connected</span>{ready && <Button small onClick={async () => { await platform.secrets.clear('github'); setHas(false); void reload('github') }}>Disconnect</Button>}</span>
-          : ready && (code ? <div className="btn-line" role="status"><span>Enter this code at GitHub. It is on your clipboard.</span><b className="device-code">{code}</b><Button small onClick={() => { ways!.cancel(); setCode('') }}>Cancel</Button></div> : <Button small tone="main" onClick={() => void go()}>Sign in with GitHub</Button>)}
+          : ready && (code ? <div className="btn-line" role="status"><span>Enter this code at GitHub. Copy the code if you need it.</span><b className="device-code">{code}</b><Button small onClick={() => { ways!.cancel(); setCode('') }}>Cancel</Button></div> : <Button small tone="main" onClick={() => void go()}>Sign in with GitHub</Button>)}
         {said && <p className="link-state bad" role="alert">{said}</p>}
       </Row>
       {!ready && <GitHubName />}
@@ -337,19 +338,39 @@ function Gmail() {
   )
 }
 
+const desktopPermissions = [
+  ['nativeNotifications', 'Notifications', 'Show reminders and signals through your computer when Pharos is in the background.'],
+  ['clipboardAccess', 'Clipboard', 'Allow copy, cut, paste and clipboard tools in Pharos. Clipboard history needs its own switch. Turning this off clears that history.'],
+  ['fileWatching', 'File watching', 'Check Downloads, recent files, project folders and local usage logs for changes. Turning this off clears file suggestions.'],
+  ['windowInfo', 'Window info', 'Let rules, buddies and the deck see which app is in front, when it closes and whether it fills the screen. Turning this off stops App time.'],
+] as const
+
 function Desktop() {
   const s = useSettings()
   const [d, setD] = useState<DesktopSettings | null>(null)
   const [token, setToken] = useState<string | null>(null)
   useEffect(() => { void platform.settings.get().then(setD); void platform.webhookToken().then(setToken) }, [])
-  const put = async (patch: Partial<DesktopSettings>) => { const r = await platform.settings.set(patch); if (r.ok) { setD(r.data); void platform.webhookToken().then(setToken) } else toast(r.error, 'bad') }
+  const put = async (patch: Partial<DesktopSettings>) => {
+    const r = await platform.settings.set(patch)
+    if (r.ok) {
+      setD(r.data)
+      if (patch.fileWatching !== undefined) void reload('tokens')
+      if (patch.webhook) void platform.webhookToken().then(setToken)
+    } else toast(r.error, 'bad')
+  }
   const off = !caps.desktop
+  useEffect(() => platform.on('permissions', setD), [])
   const url = `http://127.0.0.1:${d?.webhook.port ?? 4271}/notify`
   const curl = `curl -X POST ${url} -H "Authorization: Bearer ${token ?? 'YOUR_TOKEN'}" -H "Content-Type: application/json" -d "{\\"title\\":\\"Build finished\\",\\"priority\\":\\"high\\"}"`
-  const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast('Copied', 'good'))
+  const copy = (t: string) => void copyTextToClipboard(t).then(() => toast('Copied', 'good'), () => toast('Clipboard access is off or unavailable.', 'bad'))
   return (
     <>
       {off && <p className="fine">These need the Pharos app for Windows or Mac. They are listed here so you can see what it adds.</p>}
+      <h3>Desktop permissions</h3>
+      {desktopPermissions.map(([key, title, hint]) => <Row key={key} title={title} hint={hint} badge={off}>
+        <Switch label={title} disabled={!d || off} on={!!d?.[key]} set={on => void put({ [key]: on })} />
+      </Row>)}
+      <h3>Startup and shortcuts</h3>
       <Row title="Open when I sign in" badge={off}><Switch label="Open when I sign in" disabled={off} on={!!d?.launchAtLogin} set={(launchAtLogin) => void put({ launchAtLogin })} /></Row>
       <Row title="Start hidden in the tray" badge={off}><Switch label="Start hidden" disabled={off} on={!!d?.startHidden} set={(startHidden) => void put({ startHidden })} /></Row>
       <Row title="Command palette hotkey" badge={off}><HotkeyInput disabled={off} value={s.paletteKey} set={(paletteKey) => s.set({ paletteKey })} /></Row>

@@ -37,7 +37,8 @@ export function createSuggestions(source: Sources) {
   const history = new Map<string, number>()
   const offered = new Map<string, Target & { action: FileSuggestion['action']; clip?: string }>()
   let version = 0
-  function clear() { version++; history.clear(); offered.clear() }
+  function invalidate() { version++; offered.clear() }
+  function clear() { invalidate(); history.clear() }
   function opened(value: string) {
     const path = localPath(value)
     if (!path) return
@@ -144,5 +145,5 @@ export function createSuggestions(source: Sources) {
       return { ok: true, data: true }
     } catch { return missing }
   }
-  return { list, use, opened, clear }
+  return { list, use, opened, clear, invalidate }
 }

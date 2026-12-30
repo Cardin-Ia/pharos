@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { useState } from 'react'
 import type { MailItem } from '../platform/types'
 import { Button, Dialog } from '../ui/kit'
@@ -29,7 +30,7 @@ export function Reply({ mail }: { mail: MailItem }) {
         <div className="btn-line" style={{ flexWrap: 'wrap' }}>{(Object.keys(replies) as (keyof typeof replies)[]).map((k) => <Button small key={k} onClick={() => start(k)}>{replies[k][0]}</Button>)}</div>
         <textarea aria-label="Reply" rows={7} value={text} onChange={(e) => { edit(e.target.value); say('') }} />
         <div className="btn-line">
-          <Button tone="main" disabled={!text.trim()} onClick={async () => { try { await navigator.clipboard.writeText(text); say('Copied. Paste it into your mail app.') } catch { say('Select the reply and copy it by hand.') } }}>Copy reply</Button>
+          <Button tone="main" disabled={!text.trim()} onClick={async () => { try { await copyTextToClipboard(text); say('Copied. Paste it into your mail app.') } catch { say('Select the reply and copy it by hand.') } }}>Copy reply</Button>
           <Button onClick={() => platform.openUrl(mail.url)}>Open message</Button>
         </div>
         <p role="status">{message}</p>

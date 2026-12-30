@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { Check, Copy, Link } from 'lucide-react'
 import qr from 'qrcode'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -14,7 +15,7 @@ import { layoutCode, leftOut, readCode, themeCode, type Shared } from './code'
 
 /** Where a link leads. The desktop app has no address of its own, so its links go to the website. */
 const link = (code: string) => `${/^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://cardin-ia.github.io/pharos/'}#share=${code}`
-const copy = (text: string, said: string) => navigator.clipboard.writeText(text).then(() => toast(said, 'good'), () => toast('The browser did not allow copying. Select the code and copy it by hand.', 'bad'))
+const copy = (text: string, said: string) => copyTextToClipboard(text).then(() => toast(said, 'good'), () => toast('The browser did not allow copying. Select the code and copy it by hand.', 'bad'))
 /** What a QR code can hold and a phone can still read off a screen. */
 const QR_MOST = 1500
 

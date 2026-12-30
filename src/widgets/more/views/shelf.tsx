@@ -1,3 +1,4 @@
+import { withClipboard } from '../../../platform/copy'
 import { ArrowUpRight, ClipboardPaste, Link as LinkIcon, Pin, Type, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { hostOf } from '../../../core/embed'
@@ -23,7 +24,7 @@ async function copyPicture(id: string) {
       bmp.close()
       return c.convertToBlob({ type: 'image/png' })
     })
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+    await withClipboard(board => board.write([new ClipboardItem({ 'image/png': png })]))
     toast('Picture copied', 'good')
   } catch { toast('That picture could not be copied here.', 'bad') }
 }
@@ -60,7 +61,7 @@ export default function Shelf() {
   }, [])
   const read = async () => {
     try {
-      const items = await navigator.clipboard.read()
+      const items = await withClipboard(board => board.read())
       let got = false
       for (const it of items) {
         const type = it.types.find((t) => t.startsWith('image/'))

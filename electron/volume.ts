@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import type { Result, Volume } from '../src/platform/types'
 
 /**
- * The computer's own volume, and which app is in front. Neither needs a permission. Of the app in front only its name is
- * looked at, never the title of a window, and it is not written down anywhere.
+ * The volume helper also handles window checks when allowed.
+ * Only the name of the app is used, never the title of a window.
  */
 const PS = `$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -77,13 +77,15 @@ export const macApps = (text: string) => [...text.matchAll(/^\s*\d+\) "([^"\n]{1
 
 export function createSystem({ platform, front, closed, full, patience = 10_000, rest = 30_000, every = 2000, ...o }: Options) {
   const start = o.start ?? (() => spawn(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')], { windowsHide: true }))
-  const run = o.run ?? ((file: string, args: string[]) => new Promise<string>((yes, no) => { execFile(file, args, { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
+  let windowReads = new AbortController()
+  const run = o.run ?? ((file: string, args: string[]) => new Promise<string>((yes, no) => { execFile(file, args, { timeout: patience, signal: file.endsWith('/lsappinfo') ? windowReads.signal : undefined }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
   let helper: ChildProcessWithoutNullStreams | null = null
   let waiting: ((line: string) => void)[] = []
   let text = ''
   let bed: ReturnType<typeof setTimeout> | undefined
   let watch: ReturnType<typeof setInterval> | undefined
   let last = ''
+  let generation = 0
 
   function sleep() {
     clearTimeout(bed)
@@ -130,7 +132,11 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
   async function app(): Promise<string | null> {
     try {
       if (platform === 'win32') { const n = await ask('front'); return n && n !== 'error' ? n.slice(0, 80) : null }
-      if (platform === 'darwin') return macName(await run('/usr/bin/lsappinfo', ['info', '-only', 'name', await run('/usr/bin/lsappinfo', ['front'])]))
+      if (platform === 'darwin') {
+        const turn = generation
+        const id = await run('/usr/bin/lsappinfo', ['front'])
+        if (turn === generation) return macName(await run('/usr/bin/lsappinfo', ['info', '-only', 'name', id]))
+      }
     } catch { /* Not known right now. */ }
     return null
   }
@@ -145,19 +151,22 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
   let ends: ReturnType<typeof setInterval> | undefined
   async function leaving() {
     if (!met.size) return
+    const timer = ends
     const all = await apps()
-    if (!all || !ends) return
+    if (!all || !ends || timer !== ends) return
     const here = new Set(all.map((n) => n.toLowerCase()))
     for (const n of [...met]) if (!here.has(n.toLowerCase())) { met.delete(n); if (last === n) last = ''; closed?.(n) }
   }
   let filled = false
   let screens: ReturnType<typeof setInterval> | undefined
-  const fills = async () => { const now = (await ask('full').catch(() => '0')) === '1'; if (screens && now !== filled) { filled = now; full?.(now) } }
+  const fills = async () => { const timer = screens; const now = (await ask('full').catch(() => '0')) === '1'; if (screens && screens === timer && now !== filled) { filled = now; full?.(now) } }
   let looking = false
   async function look() {
     if (looking) return
     looking = true
+    const turn = generation
     const now = await app()
+    if (turn !== generation) return
     looking = false
     // Pharos itself does not count, or opening it to look at the deck would change the page.
     if (!watch || !now || now === last || /^(pharos|electron)$/i.test(now)) return
@@ -172,7 +181,7 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
       if (platform !== 'win32' && platform !== 'darwin') return
       if (!on || !ending) { clearInterval(ends); ends = undefined }
       else ends ??= setInterval(() => void leaving(), every * 2)
-      if (!on) { clearInterval(watch); watch = undefined; last = ''; met = new Set(); return }
+      if (!on) { generation++; looking = false; clearInterval(watch); watch = undefined; last = ''; met = new Set(); return }
       watch ??= setInterval(() => void look(), every)
       void look()
     },
@@ -183,6 +192,14 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
       if (!on) { clearInterval(screens); screens = undefined; if (filled) { filled = false; full?.(false) } return }
       screens ??= setInterval(() => void fills(), every)
     },
-    stop() { clearInterval(watch); clearInterval(ends); clearInterval(screens); watch = undefined; ends = undefined; screens = undefined; sleep() },
+    stop() {
+      generation++
+      windowReads.abort()
+      windowReads = new AbortController()
+      looking = false; last = ''; met.clear(); filled = false
+      clearInterval(watch); clearInterval(ends); clearInterval(screens)
+      watch = undefined; ends = undefined; screens = undefined
+      sleep()
+    },
   }
 }
