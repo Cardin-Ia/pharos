@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T01:52:53Z
+Heartbeat: 2026-12-30T02:12:36Z
 Status: IN PROGRESS
 
 ## Exact next step
-push main when parts pass, watch CI, release 2.0.1
+watch CI a190308, check live, release 2.0.1
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -57,6 +57,7 @@ push main when parts pass, watch CI, release 2.0.1
 - voices, drag gaps, buddy, Windows covers and volume
 - one-button Google on desktop, Canvas school sign-in
 - buddy and grid joined
+- fixed what CI found: Windows cover, drag speed
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
