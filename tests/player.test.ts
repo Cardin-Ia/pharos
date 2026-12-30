@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { createMedia, MAC, readMedia } from '../electron/stats'
 import { lineAt, lyricsFrom, plainSong, readTimed } from '../src/core/lyrics'
@@ -87,7 +89,8 @@ describe('what the computer says about its player', () => {
     const script = vi.fn(async (_c: string, _last: string, _v?: number) => 'null'); const m = createMedia({ platform: 'darwin', script })
     for (const [c, v] of [['seek', -1], ['seek', '5; calc'], ['seek', undefined], ['volume', 2], ['volume', NaN], ['toggle', 5], ['read', undefined], ['constructor', undefined]] as const) expect((await m.send(c, v)).ok).toBe(false)
     expect(script).not.toHaveBeenCalled(); await m.send('seek', 1234.6); await m.send('volume', 0.333); await m.send('toggle'); expect(script.mock.calls.map((c) => [c[0], c[2]])).toEqual([['seek', 1235], ['volume', 0.33], ['toggle', undefined]])
-    const w = await createMedia({ platform: 'win32', start: () => { throw new Error('not needed') } }).send('volume', 0.5); expect(w).toMatchObject({ ok: false, error: expect.stringMatching(/volume mixer/) })
+    const asked: string[] = [], start = () => { const h = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill() {} }); h.stdin.on('data', (d) => { asked.push(String(d)); h.stdout.write('null\n') }); return h as any }
+    const w = createMedia({ platform: 'win32', start }); expect((await w.send('volume', '1; calc')).ok).toBe(false); expect((await w.send('volume', 0.5)).ok).toBe(true); w.stop(); expect(asked).toEqual(['volume 0.5\n'])
   })
   it('on a Mac covers both players, and one that is not installed', () => {
     const ask = (players: Record<string, any>, ...args: string[]) => JSON.parse(new Function('Application', `${MAC}; return run`)((n: string) => { if (!players[n]) throw new Error("Application can't be found."); return players[n] })(args)) as NowPlaying | null
