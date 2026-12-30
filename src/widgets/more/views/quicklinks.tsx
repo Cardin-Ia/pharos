@@ -8,7 +8,8 @@ import { toast } from '../../../store/ui'
 import { cx, IconButton } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../quicklinks'
-import { AddLine, Edit, F, LeftOver, useAllWidgets, useCarry, useDrop, useWidgetId } from './bits'
+import { hasFiles, hasLink, hasText, useLanding } from '../../landing'
+import { AddLine, Edit, F, LeftOver, useAllWidgets, useCarry, useWidgetId } from './bits'
 
 /** "bcourses.berkeley.edu" reads as "Bcourses". */
 const nameFrom = (url: string) => { const h = hostOf(url).split('.'); const n = h.length > 2 ? h[0]! : (h.at(-2) ?? h[0]!); return n[0]!.toUpperCase() + n.slice(1) }
@@ -26,7 +27,7 @@ export default function QuickLinks() {
   const put = (fn: (x: Shortcut[]) => Shortcut[]) => write(id, 'links', (p) => ({ links: fn(p.links) }))
   const move = (a: string, b: string) => put((x) => moved(x, a, b))
   const carry = useCarry('data-row', move)
-  const add = (text: string) => {
+  const add = (text: string, dropped = false) => {
     // "Canvas bcourses.berkeley.edu" or only the address.
     const parts = text.trim().split(/\s+/)
     const url = toUrl(parts.at(-1)!)
@@ -34,14 +35,19 @@ export default function QuickLinks() {
     if (links.length >= 200) { toast('200 links are the most that fit here.', 'bad'); return false }
     const link = { id: uid(), title: parts.slice(0, -1).join(' ').slice(0, 80) || nameFrom(url), url }
     put((x) => [...x, link]); setAdding(false)
+    if (dropped) toast('Link added.', 'good', { label: 'Undo', run: () => put((x) => x.filter((y) => y.id !== link.id)) })
   }
-  const { over, drop } = useDrop((d) => { const t = (d.getData('text/uri-list') || d.getData('text')).split('\n').find((x) => x && !x.startsWith('#')); if (t) add(t.trim()) })
+  // An open form takes text by itself, right where it is let go.
+  const { ref, sign } = useLanding(
+    (d) => (hasFiles(d) && !hasLink(d) ? { says: 'Only links can go here', no: true } : !hasLink(d) && !hasText(d) ? null : links.length >= 200 ? { says: '200 links are the most that fit here', no: true } : { says: 'Drop to add a link' }),
+    (d) => { const t = (d.getData('text/uri-list') || d.getData('text')).split('\n').find((x) => x && !x.startsWith('#')); if (t) add(t.trim(), true) }, !form)
   const lost = papers.flatMap((p) => (p.kind === 'links' && p.links.length && !here.has(p.id) ? [{ id: p.id, name: p.links.map((l) => l.title).join(', ') }] : []))
   const list = o.look === 'list'
   const at = form ? links.findIndex((l) => l.id === form.id) : -1
   return (
-    <div className={cx('qlinks', list ? 'as-list' : 'as-tiles', over && 'drop-here')} {...drop}>
-      {!links.length && <><b>Pages you open a lot</b><AddLine hint="example.com" label="Add a link" add={add} /><LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'links'); if (old) { put(() => old.links); remove('papers', [from]) } }} bin={(x) => remove('papers', [x])} /></>}
+    <div className={cx('qlinks', list ? 'as-list' : 'as-tiles')} ref={ref}>
+      {sign}
+      {!links.length && <><div className="empty"><b>Pages you open a lot</b><p>Keep the pages you use most here, one press away. Type an address below to add the first one.<span className="by-mouse"> You can also drop a link here.</span></p></div><AddLine hint="example.com" label="Add a link" add={add} /><LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'links'); if (old) { put(() => old.links); remove('papers', [from]) } }} bin={(x) => remove('papers', [x])} /></>}
       {links.length > 0 && <ul>
         {links.map((l) => (
           <li key={l.id} data-row={l.id} className={cx(carry.held?.id === l.id && 'held', carry.held?.over === l.id && carry.held.id !== l.id && 'over')}>

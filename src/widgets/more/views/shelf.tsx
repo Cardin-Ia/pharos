@@ -1,5 +1,5 @@
 import { ArrowUpRight, ClipboardPaste, Link as LinkIcon, Pin, Type, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { hostOf } from '../../../core/embed'
 import { asClip, type Clip } from '../../../core/things'
 import { platform } from '../../../platform'
@@ -9,7 +9,8 @@ import { toast } from '../../../store/ui'
 import { ago, Button, cx, IconButton, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../shelf'
-import { copy, picturesOf, useDrop, usePicture } from './bits'
+import { hasFiles, hasLink, hasText, maybePicture, useLanding } from '../../landing'
+import { copy, picturesOf, usePicture } from './bits'
 
 /** Browsers only put PNG on the clipboard. */
 async function copyPicture(id: string) {
@@ -42,7 +43,17 @@ export default function Shelf() {
   const text = (raw: string) => { const c = asClip(raw); if (c) put({ id: uid(), at: Date.now(), ...c }); return !!c }
   const pictures = async (files: Blob[]) => { for (const f of files) { const id = uid(); try { await putPicture(id, f); put({ id, at: Date.now(), kind: 'picture', name: f instanceof File ? f.name.slice(0, 80) : 'Picture' }) } catch (e) { toast((e as Error).message, 'bad') } } }
   const take = (d: DataTransfer) => { const p = picturesOf(d); if (p.length) { void pictures(p); return true } return text(d.getData('text/uri-list').split('\n').find((x) => x && !x.startsWith('#')) || d.getData('text')) }
-  const { over, drop } = useDrop((d) => { if (!take(d)) toast('Text, links and pictures can go here.', 'bad') })
+  const { ref, sign } = useLanding(
+    (d) => (hasFiles(d) && !maybePicture(d) ? { says: 'Only text, links and pictures can go here', no: true } : hasFiles(d) || hasLink(d) || hasText(d) ? { says: 'Drop to keep it here' } : null),
+    (d) => void (async () => {
+      const was = useThings.getState().clips, p = picturesOf(d)
+      if (p.length) await pictures(p); else if (!take(d)) { toast('Text, links and pictures can go here.', 'bad'); return }
+      const after = useThings.getState().clips, has = (l: Clip[], id: string) => l.some((c) => c.id === id)
+      if (after === was) return
+      // Back to the order it was in, with what had to make room. What came or went since then stays that way.
+      toast('Added to the shelf.', 'good', { label: 'Undo', run: () => useThings.setState((s) => ({ clips: [...s.clips.filter((c) => !has(was, c.id) && !has(after, c.id)), ...was.filter((c) => has(s.clips, c.id) || !has(after, c.id)).map((c) => ({ ...(s.clips.find((x) => x.id === c.id) ?? c), at: c.at }))] })) })
+    })())
+  const both = useCallback((el: HTMLDivElement | null) => { box.current = el; ref(el) }, [ref])
   const latest = useRef(take)
   latest.current = take
   // Pasting works while the shelf has the focus or the pointer is over it, and never while something is being typed.
@@ -71,9 +82,10 @@ export default function Shelf() {
   }
   const list = [...clips.filter((c) => c.pinned), ...clips.filter((c) => !c.pinned)]
   return (
-    <div className={cx('clips', over && 'drop-here')} ref={box} tabIndex={-1} {...drop}>
-      <div className="shelf-top"><Button small onClick={() => void read()}><ClipboardPaste size={14} /> Paste</Button><small className="quiet">{clips.length ? 'Press one to copy it' : 'or drop something here'}</small></div>
-      {!clips.length && <p className="quiet">Text, links and pictures you want at hand. Only what you put here is kept, on this device.</p>}
+    <div className="clips" ref={both} tabIndex={-1}>
+      {sign}
+      {clips.length > 0 && <div className="shelf-top"><Button small onClick={() => void read()}><ClipboardPaste size={14} /> Paste</Button><small className="quiet">Press one to copy it</small></div>}
+      {!clips.length && <div className="empty"><b>What do you want at hand?</b><p>Keep text, links and pictures here, and press one to copy it again. Only what you put here is kept, on this device.<span className="by-mouse"> You can also drop them here.</span></p><Button small onClick={() => void read()}><ClipboardPaste size={14} /> Paste what you copied</Button></div>}
       <ul>{list.map((c) => <Row key={c.id} c={c} now={now} />)}</ul>
     </div>
   )

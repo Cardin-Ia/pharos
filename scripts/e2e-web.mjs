@@ -123,6 +123,38 @@ async function peeks() {
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
   await m.context().close()
 }
+/** Photos, Quick links and Shelf do the same as Tasks and Notes. */
+async function landing2() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  await d.evaluate(() => [...document.querySelectorAll('.top button')].find((x) => x.textContent.trim() === 'Build').click())
+  await d.getByRole('button', { name: 'Edit layout' }).click(); await d.getByRole('button', { name: 'Add a widget' }).click()
+  for (const w of ['Photo', 'Quick links', 'Shelf']) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').first().click(); await d.waitForTimeout(150) }
+  await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Done', exact: true }).click()
+  const hand = (what) => d.evaluateHandle(async (w) => {
+    const t = new DataTransfer(); for (const [k, v] of Object.entries(w.data ?? {})) t.setData(k, v)
+    if (w.picture) { const c = new OffscreenCanvas(40, 30); c.getContext('2d').fillRect(0, 0, 40, 30); t.items.add(new File([await c.convertToBlob({ type: 'image/png' })], w.picture, { type: 'image/png' })) }
+    if (w.file) t.items.add(new File(['x'], w.file, { type: 'application/pdf' })); return t
+  }, what)
+  const picture = await hand({ picture: 'Harbor.png' }), link = await hand({ data: { 'text/uri-list': 'https://tides.example.com/', 'text/plain': 'https://tides.example.com/' } }), text = await hand({ data: { 'text/plain': 'Gate code' } }), pdf = await hand({ file: 'a.pdf' })
+  for (const [name, inside, title, good, says, bad, got] of [
+    ['Photos', '.photos', 'Your pictures, up here', picture, /add it to the frame/, text, '.photos > img'],
+    ['Quick links', '.qlinks', 'Pages you open a lot', link, /add a link/, pdf, '.qlinks li[data-row]'],
+    ['Shelf', '.clips', 'What do you want at hand?', text, /keep it here/, pdf, '.clips li'],
+  ]) {
+    const card = d.locator('.board .card').filter({ has: d.locator(inside) }).last(); await card.waitFor(); await card.scrollIntoViewIfNeeded(); const sign = card.locator('.landing')
+    // A widget may start with something in it in the demo.
+    for (let i = 0; i < 20 && inside === '.clips' && await card.locator('li').count(); i++) { const had = await card.locator('li').count(); await card.getByRole('button', { name: /^Delete / }).first().click(); await until(async () => await card.locator('li').count() < had, 3000) }
+    check(`${name}: empty, it says what it is for`, await card.locator('.empty b').innerText().then((x) => x.toLowerCase() === title.toLowerCase(), () => false)); await shot(d, `landing-${inside.slice(1)}-empty`)
+    await card.dispatchEvent('dragover', { dataTransfer: good }); const [a, b] = [await card.boundingBox(), await sign.boundingBox()]
+    check(`${name}: the whole card lights up and says what a drop does`, says.test(await sign.innerText()) && b.width > a.width - 8 && b.height > a.height - 8); await shot(d, `landing-${inside.slice(1)}`)
+    await card.dispatchEvent('dragover', { dataTransfer: bad }); check(`${name}: what cannot land is refused in words`, await until(async () => await sign.getAttribute('data-no') !== null && /can go/.test(await sign.innerText()), 2000), await sign.innerText())
+    await card.dispatchEvent('drop', { dataTransfer: bad }); const none = await card.locator(got).count() === 0 && !await sign.count()
+    await card.dispatchEvent('dragover', { dataTransfer: good }); await card.dispatchEvent('drop', { dataTransfer: good })
+    check(`${name}: a drop lands, and only the right one`, none && await until(async () => await card.locator(got).count() === 1, 5000))
+    const undo = d.getByRole('button', { name: 'Undo', exact: true }).last(); await undo.waitFor(); await undo.click(); check(`${name}: and it can be undone`, await until(async () => await card.locator(got).count() === 0, 3000))
+  }
+  await d.context().close()
+}
 /** Tasks and Notes take what is dragged onto them, and say what they are for while they are empty. */
 async function landing() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
@@ -1661,7 +1693,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

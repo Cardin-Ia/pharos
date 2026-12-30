@@ -30,6 +30,9 @@ export function useLanding(what: (d: DataTransfer) => Lands, take: (d: DataTrans
 }
 
 export const hasFiles = (d: DataTransfer) => d.types.includes('Files')
+/** Whether one of the files in the hand can be a picture. Some browsers only tell once it is dropped. */
+export const maybePicture = (d: DataTransfer) => { const f = [...d.items].filter((i) => i.kind === 'file'); return !f.length || f.some((i) => !i.type || i.type.startsWith('image/')) }
+export const hasLink = (d: DataTransfer) => d.types.includes('text/uri-list')
 export const hasText = (d: DataTransfer) => d.types.includes('text/plain')
 /** Tasks from dropped text: one for each line, without the marks of a list. */
 export const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trim().replace(/^(?:[-*\u2022]|\d{1,3}[.)])\s+/, '').replace(/^\[[ xX]?\]\s+/, '').trim().slice(0, 300)).filter(Boolean)

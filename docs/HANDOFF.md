@@ -51,8 +51,8 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## Drag targets and empty states
 
-- Done for two widgets only: Tasks and Notes. They took no drops at all, and a file dropped on them could make the browser leave Pharos to open it.
-- `useLanding` in `src/widgets/landing.tsx` makes the whole card the target. It says in words what a drop will do, and turns red with the reason when something cannot land. Other widgets can use it. Photos, Quick links and Shelf still have the older dashed outline of `useDrop`.
-- Tasks makes one task of each line, at most 50, and reads a day or time in it. Notes makes one note of a text, or of each text file up to 200 KB, 20 at a time. Both can be undone.
-- An open note is left alone, since its text box takes text by itself. A drag that only moves something, like a deck key, is ignored.
-- The words about dropping are hidden where there is no mouse. The `landing` part of `scripts/e2e-web.mjs` covers all of this with made-up drag events, not a real drag from another program.
+- Done for five widgets: Tasks, Notes, Photos, Quick links and Shelf. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
+- `useLanding` in `src/widgets/landing.tsx` makes the whole card the target. It says in words what a drop will do, and turns red with the reason when something cannot land. Other widgets can use it. It took the place of the older `useDrop`, which is gone.
+- Tasks makes one task of each line, at most 50, and reads a day or time in it. Notes makes one note of a text, or of each text file up to 200 KB, 20 at a time. Photos takes pictures, Quick links one web address at a time, and Shelf text, links and pictures. Every drop can be undone, and on the Shelf that also brings back what had to make room.
+- An open note and the form of a link are left alone, since their text boxes take text by themselves. A drag that only moves something, like a deck key, is ignored.
+- The words about dropping are hidden where there is no mouse. The `landing` and `landing2` parts of `scripts/e2e-web.mjs` cover all of this with made-up drag events, not a real drag from another program.

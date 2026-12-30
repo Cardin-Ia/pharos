@@ -24,7 +24,6 @@
 @media (pointer: coarse) { .row-do .icon-btn, .tasks li > .icon-btn { width: 36px; height: 40px; opacity: 0.85; } }
 li.held { opacity: 0.4; }
 li.over { box-shadow: 0 -2px 0 var(--accent); }
-.drop-here { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: var(--r-in); }
 .leftover { color: var(--dim); font-size: 0.8rem; text-align: left; }
 .leftover ul { display: grid; gap: 4px; margin-top: 6px; }
 .leftover li { display: flex; gap: 12px; align-items: baseline; }
@@ -409,7 +408,6 @@ li.over { box-shadow: 0 -2px 0 var(--accent); }
 .photos > img.whole { object-fit: contain; }
 @keyframes photo { from { opacity: 0; } }
 .photos:not(.blank-frame) > .quiet { padding: var(--pad); }
-.photos.drop-here { outline-offset: -8px; }
 .photo-bar { position: absolute; right: 9px; bottom: 9px; display: flex; align-items: center; padding: 2px; border-radius: 99px; background: color-mix(in oklab, var(--surface) 90%, transparent); }
 .photo-bar small { font-variant-numeric: var(--nums); white-space: nowrap; }
 .photo-bar .icon-btn { border-radius: 50%; }

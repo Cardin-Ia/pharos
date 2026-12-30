@@ -3,7 +3,7 @@
 .landing[data-no] { border-color: var(--bad); background: color-mix(in oklab, var(--bad) 12%, var(--surface)); }
 .landing[data-no] svg { color: var(--bad); }
 @keyframes landing { from { opacity: 0; } }
-.tasks > .empty { height: auto; min-height: 0; padding: 10px 0; }
+:is(.tasks, .clips, .qlinks, .blank-frame) > .empty { height: auto; min-height: 0; padding: 10px 0; }
 .tasks > .empty .btn { white-space: normal; text-align: start; }
 /* Nothing can be dragged in with a finger. */
 @media (hover: none) { .by-mouse { display: none; } }

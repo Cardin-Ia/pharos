@@ -1,5 +1,5 @@
 import { GripVertical, Plus } from 'lucide-react'
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
 import { both } from '../../../core/both'
 import { dayName, WEEK } from '../../../core/classes'
 import { everyWidget, useContents } from '../../../store/contents'
@@ -148,16 +148,4 @@ function Box({ text, save, label, hint, mono }: Text) {
 export const copy = (text: string, what = 'Copied') => navigator.clipboard.writeText(text).then(() => toast(what, 'good'), () => toast('The browser did not allow copying.', 'bad'))
 
 export { usePicture } from '../../../ui/picture'
-/** Lets go of files, links and text on a widget. */
-export function useDrop(take: (d: DataTransfer) => void) {
-  const [over, set] = useState(false)
-  return {
-    over,
-    drop: {
-      onDragOver: (e: DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (!over) set(true) },
-      onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) set(false) },
-      onDrop: (e: DragEvent) => { e.preventDefault(); set(false); take(e.dataTransfer) },
-    },
-  }
-}
 export const picturesOf = (d: DataTransfer) => [...d.files].filter((f) => f.type.startsWith('image/'))
