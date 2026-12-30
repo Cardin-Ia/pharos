@@ -62,7 +62,8 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true } = {}) => {
     // Cut off before anybody could read it: it comes round again.
     if (cur.current?.keep && Date.now() - since.current < 1500) later.unshift(cur.current.text)
-    since.current = Date.now()
+    // Not there to be read yet.
+    since.current = Infinity
     now.current.body.chat(text)
     aloud(text)
     put({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }) })
@@ -96,7 +97,11 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     let t: ReturnType<typeof setTimeout>
     const over = () => { if (card.current?.matches(':hover') || onKeys() || theSpeaker().busy()) { t = setTimeout(over, 900); return } if (script.current) next(); else close() }
     // While nobody can see it, it waits, and starts its time over when they are back.
-    const start = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0)) }
+    // The card before it has to leave first, which takes a slow machine seconds. Its time begins when it is there to be read.
+    const until = Date.now() + 30_000
+    const drawn = () => { const c = card.current; return !c || Date.now() > until || [...c.querySelectorAll('.says p')].some((x) => x.textContent === words.text) }
+    let begun = false
+    const start = () => { clearTimeout(t); if (document.hidden) return; if (!begun && !drawn()) { t = setTimeout(start, 60); return } if (!begun) { begun = true; since.current = Date.now() } t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0)) }
     start()
     document.addEventListener('visibilitychange', start)
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start) }

@@ -190,8 +190,8 @@ export function Palette() {
   const byId = new Map(groups.flatMap(([, rows]) => rows.flatMap((r) => r ? [[r.id, r] as const] : [])))
   const savedRows = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
   const group = (name: string, rows: (Row | false)[]) => rows.some(Boolean) && <Command.Group key={name} heading={name}>
-    {rows.map((r) => r && <Command.Item key={r.id} value={name + '/' + r.id} keywords={[r.words]} disabled={r.off} onSelect={go(() => { picked(r.id); r.run() })}>
-      {r.label}{r.off && <DesktopBadge />}
+    {rows.map((r) => r && <Command.Item key={r.id} aria-labelledby={`cmd-${name.replace(/ /g, '-')}-${encodeURIComponent(r.id)}`} value={name + '/' + r.id} keywords={[r.words]} disabled={r.off} onSelect={go(() => { picked(r.id); r.run() })}>
+      <span className="what" id={`cmd-${name.replace(/ /g, '-')}-${encodeURIComponent(r.id)}`}>{r.label}{r.off && <DesktopBadge />}</span>
       <button type="button" className="pin" aria-label={pinned.includes(r.id) ? 'Unpin' : 'Pin'} aria-pressed={pinned.includes(r.id)} onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); pin(r.id) }}><Star size={15} fill={pinned.includes(r.id) ? 'currentColor' : 'none'} /></button>
     </Command.Item>)}
   </Command.Group>

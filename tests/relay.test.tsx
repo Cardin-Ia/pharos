@@ -39,3 +39,13 @@ it('says it again when a signal came right on top of it, or the buddy was put aw
   const r = createRoot(document.createElement('div')); stop = () => r.unmount(); seen.length = 0; r.render(<Stand />); await wait(300)
   expect(seen).toContain('Again')
 })
+it('gives the time to read once the words are there, however long the card before them takes to leave', async () => {
+  const el = document.createElement('div'); (card as { current: HTMLElement | null }).current = el
+  try {
+    await wait(50); talk.relay('Slow machine'); await wait(9000)
+    expect(talk.words?.text).toBe('Slow machine')
+    el.innerHTML = '<div class="says"><p>Slow machine</p></div>'; await wait(3000)
+    expect(talk.words?.text).toBe('Slow machine')
+    await wait(3000); expect(talk.words).toBe(null)
+  } finally { card.current = null }
+})
