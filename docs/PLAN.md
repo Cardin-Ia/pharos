@@ -126,3 +126,11 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - *The browser extension* only talks to the Pharos website, needs no access to all pages, and keeps what was saved until Pharos is open. It is loaded by hand from the `extension` folder.
 - *Encrypted sync* is a file and not a server. A merge never deletes, and makes a backup first.
 - *Service status* pages of twelve companies are the only new addresses the desktop app may reach.
+
+**Crew and phone review**
+
+- On a 390 by 844 Chromium preview with software graphics, animation callbacks averaged about 59 frames a second without the crew or lighthouse, 25 with the crew, 33 with the lighthouse and 4 with both. These are short development samples, not phone hardware measurements. Auto uses the lighter artwork on software graphics. High keeps the 3D option. No renderer name is saved or sent. With both on, the same preview reached about 49 frames a second.
+- Keep the lead buddy's space clear during jumps and while others move away. Hide the overlapping button immediately. Reserve the tutorial and layout prompts when looking for a perch.
+- Routine suggestions use the width of the drawer. Adding a suggestion saves it for later. Deleting a saved routine asks first.
+- Keep Escape with a fading line until it is gone. Otherwise a second press during the exit animation can switch from Deck to the dashboard. Touch users can scroll vertically through the crew and start a drag sideways.
+- Check the crew against page text and controls along the whole path, including after the page moves. Reuse the measured rectangles between updates.

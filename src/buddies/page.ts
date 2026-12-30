@@ -5,7 +5,7 @@ import { BODY_IN, FEET, type Box } from './space'
 /** What a buddy has to know about the page it lives on. The sums are in space and heads-up, this only looks. */
 
 /** What a buddy never stands in front of. */
-export const IN_THE_WAY = '.card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside, .strip, .mini'
+export const IN_THE_WAY = '.guide, .card, .blank, .top, .phone-bar, .edit-bar, .way-back .btn, .demo-label, .key, .deck-mode > header, .deck-start, .minimal .clock, .minimal-next, .quiet-badge, .toasts p, .beside, .strip, .mini'
 const seen = (r: DOMRect) => r.width > 0 && r.height > 0
 export const boxes = () => [...document.querySelectorAll(IN_THE_WAY)].map((x) => x.getBoundingClientRect()).filter(seen)
 
@@ -42,7 +42,7 @@ export function widgetInSight(type: WidgetType): HTMLElement | null {
 }
 
 /** The part of each card that shows below the bar, a hair smaller so that standing on its edge is not standing in front of it. */
-const cards = (bar: number): Box[] => [...document.querySelectorAll('.card, .blank')].map((x) => x.getBoundingClientRect()).filter(seen).map((r) => ({ left: r.left, right: r.right, top: Math.max(bar, r.top + 1), bottom: r.bottom })).filter((r) => r.bottom > r.top)
+const cards = (bar: number): Box[] => [...document.querySelectorAll('.guide, .card, .blank')].map((x) => x.getBoundingClientRect()).filter(seen).map((r) => ({ left: r.left, right: r.right, top: Math.max(bar, r.top + 1), bottom: r.bottom })).filter((r) => r.bottom > r.top)
 /** Whether the way through the air from one place to another passes in front of a card. Both are the corners of a picture of this size. */
 export function crosses(a: Point, b: Point, size: number): boolean {
   const way = { left: Math.min(a.x, b.x) + size * BODY_IN.left, right: Math.max(a.x, b.x) + size * BODY_IN.right, top: Math.min(a.y, b.y) - 46, bottom: Math.max(a.y, b.y) + size * FEET }

@@ -8,41 +8,18 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Done and on the branch: the crew (16 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
 - `docs/ROADMAP.md` is the full list, `docs/PLAN.md` has the decisions.
 
-## Known problems
+## Build and screen review
 
-1. Look at the build of `b1bd4a9` on `main` (Actions, "build"). If it is green, the site has the crew, the widgets, the mail tabs and the fix for the Inbox that showed sent mail. The Windows and Mac builds passed on the commit before.
-2. The rule words that were lost on slow machines are fixed: their time began before they were on screen. Test in `tests/relay.test.tsx`.
-3. Browser part `share` failed once on GitHub, waiting for "Use it" on a phone. It passed here at normal speed. If it fails again it is a real bug.
-4. On a phone without reduced motion the page is busy all the time in a test browser without a graphics card. Find out how much of that is the crew and how much the background, and make it lighter.
-
-## On the branch, not live yet
-
-Routines with "Start my coding setup" (also by telling a buddy), pinned and recent commands, text size, trying out a layout, meeting mode and the tutorial led by the buddy. Typecheck, unit tests, build and the parts start, edit, phone and today pass. Nobody has looked at how the tutorial, the routines and the text sizes look, on a computer or a phone. Do that, then push to `main`.
+- The original main build b1bd4a9 failed twice. Run 52723325893 reported a collision with Mochi and a slow buddy start, then Escape leaving Deck and a missed calendar swipe. Windows and Mac passed. Pages skipped. Check the new main run and Pages before calling it live.
+- SLOW=3 reproduced the bubble startup timeout on the old build. The old phone test passed locally. The fixes keep the crew away from the lead buddy and page controls, let vertical swipes through and handle Escape while speech fades. See PLAN for the software rendering measurements.
+- Reviewed routines, the tutorial and larger text in Chromium at 390 and 1360 pixels. The branch includes pinned and recent commands, trial layouts and meeting mode. Confirm before deleting a routine.
+- Run the unit checks without competing graphics tests on a small machine. All 93 files passed in isolation. No physical phone or native desktop checks here.
 
 ## Left to do
 
 In this order. The boxes in `docs/ROADMAP.md` marked `[~]` and `[ ]` are the whole list.
 
-1. `main` green and live, then the branch looked at, checked and pushed to `main`.
-2. A release: version in `package.json` and the lock file, `docs/releases/v3.0.0.md`, tag `v3.0.0`. The tag builds the Windows and Mac apps.
-3. A security look at everything added in `electron/` since 1583376, before that release.
-4. The rest of sections 1 to 5, then 8 to 11.
-
-## Prompt
-
-```
-Continue Pharos (React 19, TypeScript, zustand, three, Vite web app plus Electron for Windows and Mac). Check out the branch claude/inspiring-goldberg-cm98cc and read docs/HANDOFF.md, docs/ROADMAP.md, docs/PLAN.md and README.md first. HANDOFF.md says what is done, what is broken and what is left. Work through its "Known problems" first, then "On the branch, not live yet", then "Left to do", then what is still open in ROADMAP.md.
-
-Rules:
-- Make decisions yourself and write them down in docs/PLAN.md.
-- Before a push: npx tsc --noEmit, npx vitest run, npm run build, and only the browser parts you touched (node scripts/e2e-web.mjs <part>). Leave the full set to GitHub and keep working meanwhile. Put several changes in one push, since a new push can cancel a running build.
-- Push finished work to main, that is the live site. Publish each feature once it is ready.
-- If a GitHub check fails, read the log once. A hiccup of a slow machine may be run again once. If it fails twice it is a real bug: reproduce it with SLOW=3 and fix the cause. Never delete or weaken a check.
-- No AI attribution anywhere: not in commits, code, docs or pull requests. Commit as Cardin-Ia <Cardin-Ia@users.noreply.github.com>.
-- The repository is public: no keys, no personal data.
-- Do not break saved layouts, settings or connections. Do not rewrite the history of main.
-- Plain English in the interface, no em dashes, terse code like what is there. Usable without an account. Nothing is sent, deleted or run without a yes. Respect reduced motion and phones.
-- Buddies never cover text, buttons or a field being typed in.
-- Before your usage limit, push finished work and update docs/HANDOFF.md.
-- Keep updates short: what is live, what is next, what was not tested.
-```
+1. Verify the new main build and Pages. Read any new failure once and reproduce with SLOW=3 after a second failure.
+2. Review the desktop changes since 1583376 before release.
+3. Update the version and lock file, add release notes, check all platforms and only then tag v3.0.0. Verify the installers and notes.
+4. Complete the open entries in all eleven roadmap sections.

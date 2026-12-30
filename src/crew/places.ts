@@ -8,6 +8,7 @@ export function ledgesOf(o: { width: number; ground: number; size: number }): Le
   const bar = document.querySelector('.top')?.getBoundingClientRect(), under = bar && bar.bottom > 0 ? bar.bottom : 0
   const cards = [...document.querySelectorAll<HTMLElement>('.stage [data-item]')].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width > size && r.bottom > 0 && r.top < innerHeight)
   const things: Box[] = pieces({ left: 0, right: width, top: 0, bottom: innerHeight })
+  for (const guide of document.querySelectorAll('.guide')) things.push(guide.getBoundingClientRect())
   if (bar && under) things.push({ left: 0, right: width, top: -99, bottom: under })
   const me = document.querySelector('.buddy')?.getBoundingClientRect()
   if (me?.width) things.push({ left: me.left + me.width * 0.18, right: me.right - me.width * 0.18, top: me.top + me.height * 0.2, bottom: me.bottom })

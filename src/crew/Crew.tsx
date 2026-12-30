@@ -9,7 +9,7 @@ import { nowOn } from '../engine/player'
 import { fidget, type Room } from '../buddies/brain'
 import { hushed } from '../buddies/habits'
 import { BUDDIES } from '../buddies/list'
-import { taken } from '../buddies/page'
+import { pieces, taken } from '../buddies/page'
 import { feel } from '../buddies/pose'
 import { FEET } from '../buddies/space'
 import Sprite from '../buddies/Sprite'
@@ -41,7 +41,7 @@ export function Crew() {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
   const editing = useUi((s) => s.editing)
-  const { depth, calm } = useLook()
+  const { depth, calm, low } = useLook()
   const [wide, setWide] = useState(innerWidth)
   useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
   const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
@@ -65,6 +65,19 @@ export function Crew() {
   useEffect(() => () => useNowCrew.setState({ here: [], menu: null }), [])
 
   const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
+  // Keep a map of readable areas even between ledges, when a buddy is in the air.
+  const obstacles = useRef<ReturnType<typeof pieces>>([])
+  const refresh = useRef(true)
+  useEffect(() => {
+    const dirty = () => { refresh.current = true }
+    const observer = new MutationObserver((changes) => {
+      if (changes.some(({ target }) => !(target instanceof Element ? target : target.parentElement)?.closest('.crew, .buddy, .scene'))) dirty()
+    })
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+    addEventListener('scroll', dirty, true)
+    addEventListener('resize', dirty)
+    return () => { observer.disconnect(); removeEventListener('scroll', dirty, true); removeEventListener('resize', dirty) }
+  }, [])
   const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2, at: 0, fast: 0 })
   useEffect(() => { const f = (e: PointerEvent) => { const p = pointer.current, now = performance.now(), v = Math.hypot(e.clientX - p.x, e.clientY - p.y) / Math.max(8, now - p.at); pointer.current = { x: e.clientX, y: e.clientY, at: now, fast: p.fast * 0.7 + v * 0.3 } }; addEventListener('pointermove', f, { passive: true }); return () => removeEventListener('pointermove', f) }, [])
   const put = useCallback((thing: Thing, at: Prop['at'], s: number, to?: Prop['at']) => { const n = ++count; setProps((l) => [...l.slice(-15), { n, thing, at, to, s }]); setTimeout(() => setProps((l) => l.filter((p) => p.n !== n)), s * 1000) }, [])
@@ -90,6 +103,10 @@ export function Crew() {
     // A widget that scrolls takes along whoever stands on it.
     const moved = scrollY - c.scroll
     if (moved) { c.scroll = scrollY; c.look = Math.min(c.look, 0.18); for (const l of ledges.current) if (l.id !== 'deck') l.y -= moved; for (const m of list) if (m.on && m.on.id !== 'deck' && m.b.mood !== 'dragged') { m.y -= moved; if (m.from) m.from.y -= moved } }
+    if (refresh.current || c.look <= dt || moved) {
+      refresh.current = false
+      obstacles.current = pieces({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, '[data-item], .top, .guide, .buddy-card')
+    }
     if ((c.look -= dt) <= 0) {
       c.look = 2.4
       const s = settings(), t = useData.getState().timer
@@ -109,10 +126,11 @@ export function Crew() {
         }
       }
     }
+    const lead = !c.off ? document.querySelector('.buddy')?.getBoundingClientRect() : undefined
     // The main buddy goes first. Whoever is in its place makes room at once.
     if (!c.off && (c.main -= dt) <= 0) {
       c.main = 0.2
-      const r = document.querySelector('.buddy')?.getBoundingClientRect()
+      const r = lead
       if (r?.width) for (const m of list) {
         const near = size * 0.3, from = r.left + r.width * 0.16 - near, to = r.right - r.width * 0.16 + near
         if (m.x < from || m.x > to || m.y - size * 0.7 > r.bottom || m.y < r.top + r.height * 0.1 || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap') { crowded.current.delete(m.id); continue }
@@ -186,7 +204,13 @@ export function Crew() {
       const hang = m.on?.hang && m.b.mood === 'act' ? '1' : ''
       if ((el.dataset.hang ?? '') !== hang) el.dataset.hang = hang
       if (sky && sky.snow > 0.05 && !calm && m.b.mood === 'walk' && Math.abs(m.x - (steps.current.get(m.id) ?? -99)) > size * 0.3) { steps.current.set(m.id, m.x); put('steps', { x: m.x, y: m.y }, 5) }
-      const gone = lost(m) ? '1' : ''
+      // Walking away takes time. Keep the other button out of the way even during a leap.
+      const overlap = lead && lead.width && left + size * 0.85 > lead.left + lead.width * 0.16 &&
+        left + size * 0.15 < lead.right - lead.width * 0.16 && top + size * 0.96 > lead.top + lead.height * 0.1 &&
+        top + size * 0.1 < lead.bottom
+      const blocked = obstacles.current.some((r) => left + size * 0.85 > r.left && left + size * 0.15 < r.right &&
+        top + size * 0.94 > r.top && top + size * 0.1 < r.bottom)
+      const gone = lost(m) || blocked || (overlap && m.b.mood !== 'dragged') ? '1' : ''
       if ((el.dataset.gone ?? '') !== gone) el.dataset.gone = gone
       if (el.dataset.mood !== m.b.mood) el.dataset.mood = m.b.mood
       const p = said.current.get(m.id)
@@ -209,7 +233,7 @@ export function Crew() {
   const known = useRef(cheers)
   useEffect(() => { if (cheers !== known.current) { known.current = cheers; if (!calm) playNow('party') } }, [cheers, calm])
 
-  const flat = depth === '2d' || !canDraw()
+  const flat = low || depth === '2d' || !canDraw()
   const still = calm
   useEffect(() => (flat ? pace((_, dt) => turn(dt)) : undefined), [flat, turn])
   const words = useNowCrew((s) => s.words), menu = useNowCrew((s) => s.menu)

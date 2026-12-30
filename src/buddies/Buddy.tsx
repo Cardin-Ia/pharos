@@ -447,14 +447,15 @@ export default function Buddy() {
   }
   const dragged = useRef(false)
   const key = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && words) { e.stopPropagation(); quiet(); return }
+    // The line stays on screen briefly while it fades. Escape still belongs to it.
+    if (e.key === 'Escape' && (words || card.current?.querySelector('.says'))) { e.stopPropagation(); if (words) quiet(); return }
     const by = e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0
     if (!by) return
     e.preventDefault(); seat.current = null; homing.current = false; setSmall(null); nudge(brain.current, by, room.current); save()
   }
   const solid = platform.role === 'buddy' ? { onPointerEnter: () => platform.solid(true), onPointerLeave: () => { if (!grab.current) platform.solid(false) } } : {}
   const s = span()
-  const flat = depth === '2d' || !canDraw()
+  const flat = low || depth === '2d' || !canDraw()
   const sprite = <Sprite key={id} id={id} brain={brain} pose={pose} turn={frame} least={least} still={calm} cell={cell} />
   const hushUntil = useSettings((s) => s.hushUntil)
   return (

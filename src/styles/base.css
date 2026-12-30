@@ -97,6 +97,7 @@ html:is([data-text='large'], [data-text='larger']) .board .card-body { overflow:
 .guide > div { flex: 1 1 200px; min-width: 0; }
 .guide p { margin-bottom: 6px; }
 .routine-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow-wrap: anywhere; }
+.routine-list .idea { width: 100%; white-space: normal; text-align: left; }
 .routine-list ol { padding-left: 1.5em; }
 .routine-list :is(input, select, textarea) { min-width: 0; max-width: 100%; }
 .routine-list .btn-line, .guide .btn-line { flex-wrap: wrap; }

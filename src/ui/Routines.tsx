@@ -5,7 +5,7 @@ import { isTrusted, useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
 import { uid } from '../store/persist'
 import { useSettings } from '../store/settings'
-import { ui } from '../store/ui'
+import { confirmBox, ui } from '../store/ui'
 import { Icon } from './Icon'
 import { Button, Dialog } from './kit'
 
@@ -65,13 +65,15 @@ export function Routines() {
         <div className="btn-line"><Button disabled={draft.steps.length >= 8} onClick={() => edit({ ...draft, steps: [...draft.steps, step('focus', '25')] })}>Add step</Button>
           <Button tone="main" disabled={!draft.name.trim() || !draft.steps.length || !!why} onClick={() => { put({ ...draft, name: draft.name.trim() }); edit(null) }}>Save</Button>
           <Button onClick={() => edit(null)}>Cancel</Button>
-          {routines.some((r) => r.id === draft.id) && <Button tone="danger" onClick={() => { useRoutines.setState((s) => ({ routines: s.routines.filter((r) => r.id !== draft.id) })); edit(null) }}>Delete</Button>}
+          {routines.some((r) => r.id === draft.id) && <Button tone="danger" onClick={async () => {
+            if (!await confirmBox({ title: 'Delete this routine?', body: draft.name, yes: 'Delete', danger: true })) return
+            useRoutines.setState((s) => ({ routines: s.routines.filter((r) => r.id !== draft.id) })); edit(null) }}>Delete</Button>}
         </div>
       </> : <>
         <Button tone="main" onClick={() => edit({ id: uid(), name: '', icon: 'star', steps: [] })}>New routine</Button>
         {routines.map((r) => <div key={r.id}><div className="btn-line"><Icon name={r.icon} /><b>{r.name}</b><Button small onClick={() => void runRoutine(r.id)}>Start</Button><Button small onClick={() => edit(r)}>Edit</Button></div><small>{r.steps.map(describe).join(', ')}</small></div>)}
         <h3>Suggestions</h3>
-        {ideas.map((r) => <div key={r.name}><Button disabled={routines.some((x) => x.name === r.name)} onClick={() => put({ ...r, id: uid() })}><Icon name={r.icon} /> Add {r.name}</Button><p className="fine">{r.steps.map(describe).join(', ')}</p></div>)}
+        {ideas.map((r) => <div key={r.name}><Button className="idea" disabled={routines.some((x) => x.name === r.name)} onClick={() => put({ ...r, id: uid() })}><Icon name={r.icon} />{routines.some((x) => x.name === r.name) ? 'Added ' : 'Add '}{r.name}</Button><p className="fine">{r.steps.map(describe).join(', ')}</p></div>)}
       </>}
     </div>
   </Dialog>

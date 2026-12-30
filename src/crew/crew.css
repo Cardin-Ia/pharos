@@ -5,7 +5,7 @@
 .mate[data-hang='1'] > :is(canvas, .sprite) { transform-origin: 50% 10%; animation: mate-swing 1.7s ease-in-out infinite alternate; }
 @keyframes mate-swing { from { rotate: -7deg; } to { rotate: 7deg; } }
 .mate .sprite { position: absolute; inset: 0; }
-.mate[data-gone='1'] { opacity: 0; visibility: hidden; transition: opacity 260ms, visibility 0s 260ms; }
+.mate[data-gone='1'] { opacity: 0; visibility: hidden; transition: none; }
 .mate-touch { position: absolute; left: 20%; top: 22%; width: 60%; height: 64%; border-radius: 45%; pointer-events: auto; cursor: grab; touch-action: none; }
 .mate[data-mood='dragged'] { z-index: 2; }
 .mate[data-mood='dragged'] .mate-touch { cursor: grabbing; }
@@ -66,3 +66,8 @@
 .crew-all button { width: 100%; min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--radius, 14px); background: var(--well); text-align: left; }
 .crew-all button:hover { background: var(--well-2); } .crew-all span { display: grid; } .crew-all small { color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { .mate[data-hang='1'] > :is(canvas, .sprite) { animation: none; } }
+
+/* A vertical swipe through the crew still scrolls the page. Start a drag sideways. */
+@media (any-pointer: coarse) {
+  .crew .mate-touch, .buddy .buddy-touch { touch-action: pan-y pinch-zoom; }
+}

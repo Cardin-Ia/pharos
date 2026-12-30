@@ -26,7 +26,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Menu on a buddy: ask, jobs, play, clothes; voice input (not tried with a real microphone)
 - [x] Plan the day, split a task, move what is late, sum up signals, watch builds, money, breaks and habits
 - [x] Local first, connected or local AI optional
-- [~] "Everyone, start my coding setup": on the branch, not looked at on screen
+- [x] "Everyone, start my coding setup": saved routines, including the coding suggestion, by name
 - [ ] Draft replies to mail; jobs that come back on a schedule the person sets
 
 ## 3 Models and animation
@@ -41,7 +41,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 5 Look and dashboard
 - [x] 8 new themes, themes by day, night, focus and profile
 - [x] Clock sizes, multi-select, bulk styling, tidy up
-- [~] Command bar as the entry point; pinned and recent commands are on the branch
+- [~] Command bar as the entry point; pinned and recent commands are available
 - [ ] Freeform placement, alignment guides, a header with greeting and what needs attention, simpler navigation, previews in the settings
 
 ## 6 Worlds
@@ -69,14 +69,14 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 10 Everyday
 - [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
-- [~] Text size, pinned and recent, trying out a layout, tutorial by the buddy: on the branch, not looked at on screen
+- [x] Text size, pinned and recent, trying out a layout, tutorial by the buddy. Reviewed the tutorial, routines and larger text at 390 and 1360 pixels.
 - [ ] Drag between any widgets (some take it), presets of a widget, better empty states. Check: previews before an import
 - [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
 - [ ] Which buddy hears which signals. Check: a sound per source
 
 ## 11 Underneath
 - [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept
-- [~] Adaptive quality and falling back to pixels, permissions
+- [~] Adaptive quality and pixel fallback for software rendering. Individual permissions still open
 - [ ] Battery saver as a switch, separate quality for scene and buddies, a permission per ability
 - [!] Signed installers: need a paid certificate
 - [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person
