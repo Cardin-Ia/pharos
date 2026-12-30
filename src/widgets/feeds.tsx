@@ -1,5 +1,5 @@
 import { ArrowUpRight, ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitFork, GitPullRequest, MapPin, MessageSquare, Plus, Star, Tag } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useCalendarDay } from '../engine/calendars'
 import { reachTo, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
@@ -107,8 +107,10 @@ const Replies = ({ m, now }: { m: MailItem[]; now: number }) => (
 export function Inbox() {
   const feed = useFeed('mail')
   const now = useNow(60e3)
-  // The desktop app stays signed in by itself. A browser reads the same through the Gmail connection.
-  if (!caps.gmail && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Connect your inbox">{(all) => <Replies now={now} m={all.flatMap((x) => x.data.filter((m) => m.reply)).sort((a, b) => b.at - a.at)} />}</LinkView>
+  const [own, setOwn] = useState(false)
+  useEffect(() => { if (caps.gmail) void platform.secrets.present().then((p) => setOwn(p.gmail)) }, [feed])
+  // Somebody with a Google client of their own in the desktop app has a feed for this. Everyone else signs in with the Gmail connection.
+  if (!own && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Connect your inbox">{(all) => <Replies now={now} m={all.flatMap((x) => x.data.filter((m) => m.reply)).sort((a, b) => b.at - a.at)} />}</LinkView>
   return (
     <FeedView feed={feed} name="mail" tab="connections" connect={{ title: 'Connect your inbox', text: 'A read-only Gmail connection that looks for mail you are waiting for, like answers to applications.', button: 'Set up Gmail' }} desktopNote="Your inbox can be watched from the desktop app, with read-only access.">
       {(m) => <Replies m={m} now={now} />}

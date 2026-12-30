@@ -1010,6 +1010,7 @@ async function calendars() {
     const sheet = p.locator('dialog.connect')
     const source = (name) => p.locator('.sources button').filter({ has: p.getByText(name, { exact: true }) }).click()
     const sign = async () => {
+      const own = sheet.getByRole('button', { name: 'Use an app registration of my own' }); await sheet.getByRole('button', { name: /^Sign in/ }).waitFor(); if (await own.count()) await own.click()
       await sheet.getByLabel('Client ID').fill('sample-client')
       const window = p.waitForEvent('popup')
       await sheet.getByRole('button', { name: 'Sign in', exact: true }).click()

@@ -1,3 +1,5 @@
+import { SCHOOL } from '../connect/school'
+import { base as canvasAt } from '../connect/sources/canvas'
 import './signin.css'
 import { ArrowUpRight, Plus, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -132,7 +134,10 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     void platform.signOut?.(trial(id))
   }
   useEffect(() => { gone.current = false; return () => { gone.current = true; cancel() } }, [])
-  const typed = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v))
+  /** On the desktop Canvas opens the school's own sign-in. A token is the other way, for schools where that does not work. */
+  const [token, setToken] = useState(false)
+  const school = s.id === 'canvas' && caps.desktop && !!platform.school && !token
+  const typed: Record<string, string> = school ? { token: SCHOOL } : Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v))
   const missing = [...(s.needs ?? []).filter((k) => !String(set[k] ?? '').trim()).map((k) => s.fields[k]!.name), ...Object.entries(s.keys ?? {}).filter(([k, x]) => !x.optional && !typed[k] && !kept.current.includes(k)).map(([, x]) => x.name)]
   const make = (): Link => ({ id, source: s.id, set, keys: [...new Set([...kept.current, ...Object.keys(typed)])], on: true, added: old?.added ?? Date.now(), ...(name.trim() && { name: name.trim() }) })
   /** Tries it for real. Only what worked is kept, unless the person wants it anyway. */
@@ -141,8 +146,16 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     if (page) return setSaid({ ok: false, text: page })
     setBusy(true); setSaid(null)
     const l = make()
+    const stopAt = (text: string) => { setSaid({ ok: false, text }); setBusy(false) }
     const names = Object.keys(typed)
-    const stop = (text: string) => { setSaid({ ok: false, text }); setBusy(false) }
+    if (school) {
+      let at: string
+      try { at = canvasAt(set.host) } catch (e) { return stopAt((e as Error).message) }
+      const r = await platform.school!(at)
+      if (gone.current) return
+      if (!r.ok) return stopAt(r.error)
+    }
+    const stop = stopAt
     if (login) {
       if (!platform.signIn || !platform.finishSignIn) return stop('Sign-in is not available here.')
       signing.current = true
@@ -201,7 +214,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
       setSaid({ ok: false, text: e instanceof Trouble ? e.message : 'The browser did not allow sign-in. Check your site settings.' })
     })
   }
-  const action = login ? (busy ? 'Signing in' : old ? 'Sign in again' : easy ? `Sign in with ${app.name}` : 'Sign in') : (busy ? 'Testing' : old ? 'Test and save' : 'Test and connect')
+  const action = login ? (busy ? 'Signing in' : old ? 'Sign in again' : easy ? `Sign in with ${app.name}` : 'Sign in') : school ? (busy ? 'Signing in' : old ? 'Sign in again' : 'Sign in to Canvas') : (busy ? 'Testing' : old ? 'Test and save' : 'Test and connect')
   const leave = close
   const cut = async () => {
     if (!(await confirmBox({ title: `Disconnect ${name || s.name}?`, body: login ? 'Pharos will forget this sign-in on this device.' : 'Its key is deleted from this device, and its widgets are empty until you connect it again.', yes: 'Disconnect', danger: true }))) return
@@ -213,24 +226,25 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     <Dialog open onClose={leave} title={old ? nameOf(old) : `Connect ${s.name}`} className={cx('drawer connect', login && 'signin')} footer={works && !isDemo ? <>{old && !(login && busy) && <Button tone="danger" onClick={() => void cut()}>Disconnect</Button>}<span className="grow" />
       {picker && <Button tone="main" disabled={!picker.ids.length || picker.ids.length > 10 || picker.ids.join('\n').length > 2000} onClick={() => choose.current?.(picker.ids)}>Show selected</Button>}
       {login && busy && <Button onClick={cancel}>Cancel</Button>}
-      {!login && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}{!picker && <Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button>}</> : undefined}>
+      {!login && !school && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}{!picker && <Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button>}</> : undefined}>
       <p>{s.about}</p>
       {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy || wait > 0} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> {wait > 0 ? `Check again in ${wait} min` : 'Check now'}</button></p>}
       {isDemo && <p className="demo-note">The demo shows made-up data. Leave it to connect your own.</p>}
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
       {s.id === 'ics' && !old && !isDemo && <Row title="Have a file instead?" hint={caps.desktop ? 'Works with any calendar. It does not update by itself.' : 'Use this for Google Calendar, which does not let a website read its link. It does not update by itself.'} wide><IcsFile added={close} /></Row>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
-        {!easy && steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
+        {!easy && !school && steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
         {!easy && redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
         {Object.entries(s.fields).filter(([k]) => (s.id !== 'gcal' || k !== 'calendars') && !(easy && k === 'client')).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
         {!easy && google && caps.desktop && <Row title="Client secret" hint="Optional. If Google requires it, Pharos keeps it with this sign-in." wide><input type="password" aria-label="Client secret" autoComplete="off" spellCheck={false} disabled={busy} value={keys.secret ?? ''} onChange={(e) => { setSaid(null); setKeys({ secret: e.target.value }) }} /></Row>}
-        {Object.entries(s.keys ?? {}).map(([k, x]) => <Row key={k} title={<>{x.name}{x.optional && <small className="quiet"> optional</small>}</>} hint={x.hint} wide><input type="password" autoComplete="off" spellCheck={false} aria-label={x.name} placeholder={kept.current.includes(k) ? 'Saved. Type here to replace it.' : x.placeholder} value={keys[k] ?? ''} onChange={(e) => { setSaid(null); setKeys((y) => ({ ...y, [k]: e.target.value })) }} /></Row>)}
+        {!school && Object.entries(s.keys ?? {}).map(([k, x]) => <Row key={k} title={<>{x.name}{x.optional && <small className="quiet"> optional</small>}</>} hint={x.hint} wide><input type="password" autoComplete="off" spellCheck={false} aria-label={x.name} placeholder={kept.current.includes(k) ? 'Saved. Type here to replace it.' : x.placeholder} value={keys[k] ?? ''} onChange={(e) => { setSaid(null); setKeys((y) => ({ ...y, [k]: e.target.value })) }} /></Row>)}
         {(s.keys || login) && !caps.secureSecrets && <label className="check"><input type="checkbox" disabled={busy} checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
         {s.many && <Row title="Name" hint="Shown on widgets and signals."><input aria-label="Name" disabled={busy} maxLength={40} placeholder={s.name} value={name} onChange={(e) => setName(e.target.value)} /></Row>}
         {app && <p className="fine"><button type="button" className="link" disabled={busy} onClick={() => { setMine(!mine); setSaid(null); setKeys({}); setSet((x) => ({ ...x, client: mine ? app.client : '' })) }}>{mine ? `Use the simple sign-in with ${app.name}` : 'Use an app registration of my own'}</button></p>}
+        {s.id === 'canvas' && caps.desktop && <p className="fine">{school && 'Your school\'s own sign-in page opens in a window. Pharos never sees your password. '}<button type="button" className="link" disabled={busy} onClick={() => { setToken(!token); setSaid(null); setKeys({}) }}>{token ? 'Sign in at your school instead' : 'Use an access token instead'}</button></p>}
         <button type="submit" hidden />
       </form>}
-      {works && login?.web === 'token' && !caps.desktop && <p className="fine">Google signs you out after about an hour, even if you choose to remember this sign-in.</p>}
+      {works && login?.web === 'token' && (!caps.desktop || easy) && <p className="fine">Google signs you out after about an hour{caps.desktop ? '. To stay signed in, use an app registration of your own.' : ', even if you choose to remember this sign-in.'}</p>}
       {works && s.note && <p className="fine">{s.note}</p>}
       {picker && <fieldset className="calendar-list" ref={listBox}><legend>Choose up to 10 calendars</legend>
         {picker.limited && <p>Only the first 10 pages of calendars are shown.</p>}

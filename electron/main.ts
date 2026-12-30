@@ -11,6 +11,7 @@ import type { DesktopSettings, Platform, Result, Role } from '../src/platform/ty
 import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
 import { createAsk } from './ask'
+import { createSchool, PARTITION } from './school'
 import { createGmail } from './gmail'
 import { createParts } from './parts'
 import { createErrands } from './phone'
@@ -97,7 +98,8 @@ function start() {
     },
   })
 
-  const links = createAsk({ open: (url) => shell.openExternal(url), vault: parts.secrets.own, fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
+  const school = createSchool({ vault: parts.secrets.own })
+  const links = createAsk({ open: (url) => shell.openExternal(url), vault: parts.secrets.own, fetch: school.through(get), get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
   const gmail = createGmail({ fetch: get, open: openUrl, load: () => parts.secrets.get('gmail') ?? null, save: (v) => parts.secrets.set('gmail', v) })
 
   let list: Action[] = []
@@ -177,12 +179,13 @@ function start() {
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
-    erase: async () => { links.stop(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); await school.leave(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
     signIn: (_, link, source, client, secret) => links.signIn(link, source, client, secret),
     finishSignIn: (_, link, remember) => links.finishSignIn(link, remember),
     signOut: (_, link) => links.signOut(link),
+    school: (_, host) => (host === null ? school.leave().then(() => ({ ok: true, data: true })) : school.signIn(host)),
     control: (_, link, source, command, value) => links.control(link, source, command, value),
     ask: (_, link, ask) => links.ask(link, ask),
     keep: (_, name, value, hosts) => links.keep(name, value, hosts),
@@ -290,6 +293,8 @@ function guard() {
   session.defaultSession.setPermissionRequestHandler((_, p, answer, d) => answer(may(p, d.isMainFrame && d.requestingUrl.startsWith('app://pharos/'))))
   session.defaultSession.setPermissionCheckHandler((_, p, _origin, d) => may(p, d.isMainFrame && !!d.requestingUrl?.startsWith('app://pharos/')))
   app.on('web-contents-created', (_, c) => {
+    // The window for a school's sign-in has rules of its own, and no way into Pharos.
+    if (c.session === session.fromPartition(PARTITION)) return c.on('will-attach-webview', (e) => e.preventDefault())
     c.on('will-navigate', (e, url) => { if (!url.startsWith('app://pharos/')) e.preventDefault() })
     c.on('will-attach-webview', (e) => e.preventDefault())
     c.setWindowOpenHandler(({ url }) => { const u = safeUrl(url); if (u) void shell.openExternal(u); return { action: 'deny' } })

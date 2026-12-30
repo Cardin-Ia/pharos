@@ -27,6 +27,7 @@ const bridge: Platform = {
   signIn: (link, source, client, secret) => call('signIn', link, source, client, secret),
   finishSignIn: (link, remember) => call('finishSignIn', link, remember),
   signOut: (link) => call('signOut', link),
+  school: (host) => call('school', host),
   control: (link, source, command, value) => call('control', link, source, command, value),
   ask: (link, ask) => call('ask', link, ask),
   keep: (name, value, hosts) => call('keep', name, value, hosts),
