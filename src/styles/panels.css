@@ -333,3 +333,20 @@ details[open] > summary { margin-bottom: 10px; }
 .advanced { margin-top: 12px; }
 .advanced > summary { min-height: 36px; align-content: center; color: var(--dim); cursor: pointer; }
 .device-code { font-size: 1.3rem; letter-spacing: 0.08em; font-variant-numeric: var(--nums); user-select: all; }
+.finder { display: grid; gap: 8px; margin: 14px 0 6px; }
+.finder label { display: grid; gap: 6px; }
+.finder-in { position: relative; display: grid; }
+.finder-in svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--dim); pointer-events: none; }
+.finder-in input { width: 100%; min-height: 44px; padding-left: 36px; }
+.finder ul { display: grid; gap: 2px; max-height: 280px; overflow-y: auto; scrollbar-width: thin; }
+.finder ul button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px; text-align: left; border-radius: var(--r-in); }
+.finder ul button:hover { background: var(--well); }
+.finder ul button.on { background: color-mix(in oklab, var(--accent) 16%, var(--surface)); }
+.finder ul b, .finder ul small { display: block; }
+.finder ul small { color: var(--dim); }
+.guide-open { display: block; margin-top: 7px; }
+.guide-copy { display: flex; align-items: center; gap: 10px; margin-top: 7px; padding: 6px 6px 6px 12px; border-radius: var(--r-in); background: var(--well); }
+.guide-copy small { flex: none; color: var(--dim); }
+.guide-copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; }
+.wrong ul { display: grid; gap: 8px; padding-left: 18px; list-style: disc; }
+.cannot .btn-line { margin-top: 10px; }

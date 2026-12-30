@@ -76,7 +76,7 @@ it('signs in to GitHub with a code and keeps the token to itself', async () => {
   expect(await g.start()).toEqual({ ok: true, data: { code: 'AB12-CD34' } })
   expect(open).toHaveBeenCalledWith('https://github.com/login/device')
   expect(await g.finish()).toEqual({ ok: true, data: true })
-  expect(save).toHaveBeenCalledWith('gho_x'); expect(waits).toEqual([5000, 5000, 10000])
+  expect(save).toHaveBeenCalledWith('gho_x', undefined); expect(waits).toEqual([5000, 5000, 10000])
   expect(await createGitHubSignIn({ fetch: fetch as never, open, save, client: '' }).start()).toMatchObject({ ok: false })
 })
 

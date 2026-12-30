@@ -170,7 +170,7 @@ export interface Platform {
   calendar(from: number, to: number): Promise<Result<CalEvent[]>>
   github(user: string): Promise<Result<GitHubData>>
   /** Signs in to GitHub with a short code. `start` opens the page for it, `finish` waits for the person. */
-  githubSignIn?: { start(): Promise<Result<{ code: string }>>; finish(): Promise<Result<true>>; cancel(): void }
+  githubSignIn?: { start(): Promise<Result<{ code: string }>>; /** With the ID of a connection, that one gets the key as well. */ finish(link?: string): Promise<Result<true>>; cancel(): void }
   mail: {
     connect(clientId: string, clientSecret: string): Promise<Result<true>>
     fetch(query: string): Promise<Result<MailItem[]>>

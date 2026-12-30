@@ -36,7 +36,7 @@ const bridge: Platform = {
   request: async () => ({ ok: false, error: 'That request has to be a saved button.' }),
   calendar: (from, to) => call('calendar', from, to),
   github: (user) => call('github', user),
-  githubSignIn: { start: () => call('github.start'), finish: () => call('github.finish'), cancel: () => tell('github.cancel') },
+  githubSignIn: { start: () => call('github.start'), finish: (link) => call('github.finish', link), cancel: () => tell('github.cancel') },
   mail: { connect: (id, secret) => call('mail.connect', id, secret), fetch: (q) => call('mail.fetch', q) },
   tokens: () => call('tokens'),
   officialUsage: (p, days, team) => call('officialUsage', p, days, team),

@@ -5,7 +5,7 @@ import { odd, source, Trouble } from '../types'
 export interface DiscordData { name: string; online: number; invite?: string; rooms: { id: string; name: string; people: { id: string; name: string; status: string; image?: string; muted: boolean }[] }[]; people: { id: string; name: string; status: string; image?: string; game?: string }[] }
 export default source<DiscordData>({
   id: 'discord', name: 'Discord server', about: 'Who is online on a server and who is in voice.', group: 'Friends', icon: 'message-circle', web: true, many: true,
-  steps: [{ text: 'On the server, open Server Settings, Widget (in newer versions under Engagement), and turn on "Enable Server Widget". Only somebody who manages the server can.' }, { text: 'Copy the Server ID from the same page and paste it here.' }],
+  steps: [],
   note: 'This is all Discord lets other apps see. Your messages, mentions and friends are not open to anything but Discord itself, and apps that read them with your login break its rules and can cost you the account.',
   fields: { server: text('Server ID', 24, '81384788765712384') },
   needs: ['server'],

@@ -12,6 +12,7 @@ import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
 import { createClips } from './clips'
 import { createDownloads } from './downloads'
+import { keyName, trial } from '../src/connect/gate'
 import { createGitHubSignIn } from './github'
 import { createAsk } from './ask'
 import { createSchool, TRIAL } from './school'
@@ -99,7 +100,10 @@ function start() {
       return (await (over ? dialog.showMessageBox(over, box) : dialog.showMessageBox(box))).response === 0
     },
   })
-  const github = createGitHubSignIn({ fetch: get, open: openUrl, save: (token) => parts.secrets.set('github', token) })
+  const github = createGitHubSignIn({ fetch: get, open: openUrl, save: async (token, link) => {
+    if (link) for (const at of [trial(link), link]) { const r = await links.keep(keyName(at, 'token'), token, ['api.github.com']); if (!r.ok) return r }
+    return parts.secrets.set('github', token)
+  } })
   async function shot(): Promise<Result<Uint8Array>> {
     if (mac && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('screen'))) return { ok: false, error: 'macOS does not let Pharos see the screen. Allow it in System Settings, Privacy and Security, Screen Recording, and start Pharos again.' }
     try {
@@ -256,7 +260,7 @@ function start() {
     'appTime.clear': () => parts.appTime.clear(),
     downloads: () => downloads.list(), 'downloads.tidy': (_, names) => downloads.tidy(names), 'downloads.undo': () => downloads.undo(),
     shot: () => shot(),
-    'github.start': () => github.start(), 'github.finish': () => github.finish(), 'github.cancel': () => github.cancel(),
+    'github.start': () => github.start(), 'github.finish': (_, link) => github.finish(typeof link === 'string' ? link : undefined), 'github.cancel': () => github.cancel(),
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),

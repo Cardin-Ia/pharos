@@ -11,7 +11,7 @@ const namesIn = (v: unknown) => [...new Set(String(v).split(/[\s,]+/).map((r) =>
 
 export default source<BuildData>({
   id: 'builds', name: 'GitHub builds', about: 'How the last run of each workflow went, for the repositories you name.', group: 'Code', icon: 'hammer', web: true,
-  steps: [{ text: 'Public repositories need no token, but GitHub then allows 60 questions an hour from your network.' }, { text: 'For private ones, make a fine-grained token that can read Actions on just those repositories.', url: 'https://github.com/settings/personal-access-tokens/new' }],
+  steps: [],
   fields: { repos: text('Repositories', 400, 'owner/name, owner/other', 'With commas between them, ten at most.'), branch: text('Only this branch', 80, 'main'), fixed: onOff('Signal when it works again', true) },
   needs: ['repos'],
   keys: { token: { name: 'GitHub token', optional: true } },

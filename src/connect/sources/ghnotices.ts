@@ -30,11 +30,7 @@ function page(repo: string, subject: any) {
 export default source<Inbox>({
   id: 'ghnotices', name: 'GitHub notifications', icon: 'bell', group: 'Code', web: true,
   about: 'Unread GitHub threads, their repositories and why you were notified.',
-  steps: [
-    { text: 'In GitHub, open Settings, Developer settings, Personal access tokens, Tokens (classic).', url: 'https://github.com/settings/tokens' },
-    { text: 'Click Generate new token, then Generate new token (classic). Confirm your identity if asked. Enter Pharos under Note and choose an expiration date.' },
-    { text: 'Select only notifications. Click Generate token. Copy the token now and paste it here. Fine-grained tokens do not work for this.' },
-  ],
+  steps: [],
   note: 'This permission also allows marking notifications as read. Pharos only reads them. Not tried with a real account.',
   fields: {}, keys: { token: { name: 'GitHub token' } }, hosts: () => ['api.github.com'], every: 120_000,
   async load(io) {

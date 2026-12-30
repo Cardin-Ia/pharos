@@ -10,7 +10,7 @@ import { infront, under } from './check-buddy.mjs'
 // Always around noon for the app, whatever the hour is: quiet hours and the end of the day would change what there is to see.
 process.env.TZ = `Etc/GMT${((h) => (h > 0 ? `-${h}` : `+${-h}`))(12 - new Date().getUTCHours())}`
 /** What takes more than a sign-in is folded away. */
-const advanced = async (at) => { const d = at.locator('details.advanced'); await d.waitFor(); if (!(await d.evaluate((x) => x.open))) await d.locator('> summary').click() }
+const advanced = async (at) => { await at.locator('form, .advanced').first().waitFor(); const d = at.locator('details.advanced:not(.wrong)').first(); if (await d.count() && !(await d.evaluate((x) => x.open))) await d.locator('> summary').click() }
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 const PORT = +(process.env.PORT ?? 4173)
@@ -1129,7 +1129,7 @@ async function calendars() {
     await sheet.waitFor({ state: 'detached' })
     check('only the selected calendar was read', selected.join() === '/calendar/v3/calendars/work/events')
     await source('Outlook Calendar')
-    await sheet.getByText(/Single-page application.*24 hours/).waitFor()
+    await sheet.getByText(/Single-page application, not Web/).waitFor()
     await sign()
     await sheet.waitFor({ state: 'detached' })
     check('Graph is asked for UTC', graph === 'outlook.timezone="UTC"')

@@ -239,7 +239,7 @@ function GitHub() {
   }
   return (
     <>
-      <Row title="GitHub" hint={ready ? 'Your activity and unread notifications. Pharos only reads them.' : caps.desktop ? 'Your username is enough for public activity. The sign-in button is not ready yet.' : 'Your username is enough for public activity. A browser cannot sign in to GitHub without a server in between, and Pharos has none.'} wide>
+      <Row title="GitHub" hint={ready ? 'Your activity and unread notifications. Pharos only reads them.' : caps.desktop ? 'Your username is enough for public activity.' : 'Your username is enough for public activity.'} wide>
         {has ? <span className="btn-line"><span className="ok">Connected</span>{ready && <Button small onClick={async () => { await platform.secrets.clear('github'); setHas(false); void reload('github') }}>Disconnect</Button>}</span>
           : ready && (code ? <div className="btn-line" role="status"><span>Enter this code at GitHub. It is on your clipboard.</span><b className="device-code">{code}</b><Button small onClick={() => { ways!.cancel(); setCode('') }}>Cancel</Button></div> : <Button small tone="main" onClick={() => void go()}>Sign in with GitHub</Button>)}
         {said && <p className="link-state bad" role="alert">{said}</p>}
@@ -260,7 +260,7 @@ function Connections() {
       <CalendarLink />
       <GitHub />
       <Gmail />
-      <details className="advanced"><summary>Advanced: keys and tokens</summary>
+      <details className="advanced"><summary>Other ways to connect</summary>
       {!!GITHUB && !!platform.githubSignIn && <GitHubName />}
       <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
       <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />

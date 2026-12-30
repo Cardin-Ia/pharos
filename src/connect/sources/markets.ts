@@ -34,7 +34,7 @@ async function yahoo(io: Io, symbol: string): Promise<Quote | null> {
 
 export default source<MarketData>({
   id: 'markets', name: 'Stocks and crypto', about: 'Prices of the stocks and coins you follow, with the day as a line where there is one.', group: 'Money', icon: 'chart-column', web: true, many: true,
-  steps: [{ text: 'Coins need nothing. For stocks in a browser, make a free account at Finnhub and copy the API key.', url: 'https://finnhub.io/register' }],
+  steps: [],
   note: 'Coins come from Coinbase. Stocks come from Finnhub with your key. Without a key, the desktop app reads Yahoo\'s public charts, which is not an official service and may stop. Prices can be late, so don\'t trade by them.',
   fields: { symbols: { ...text('What to follow', 200, 'NVDA, AAPL, BTC'), first: 'NVDA' }, move: amount('Signal when one moves by', 5, 0, 25, 1, (v) => (v ? `${v}% in a day` : 'Never')) },
   needs: ['symbols'],

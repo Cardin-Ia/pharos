@@ -6,7 +6,7 @@ import { source, Trouble } from '../types'
 export interface ServiceData { json: unknown }
 export default source<ServiceData>({
   id: 'service', name: 'Any web service', about: 'Read any address that answers with JSON, pick what matters, and choose how it looks.', group: 'Your own', icon: 'plug', web: true, many: true,
-  steps: [{ text: 'Find the address in the documentation of the service. Add what it asks for as a header, usually Authorization.' }, { text: 'Connect it, then add the widget "My data" and pick the fields.' }],
+  steps: [],
   note: 'Pharos only ever reads. Many services do not let a browser read them, and those work in the desktop app.',
   fields: { url: text('Address', 1000, 'https://api.example.com/v1/status'), header: text('Name of the header', 60, 'Authorization'), before: text('What goes before the key', 40, 'Bearer'), minutes: amount('Ask again every', 5, 1, 120, 1, (v) => `${v} min`) },
   needs: ['url'], own: ['url'],
