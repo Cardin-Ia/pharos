@@ -9,6 +9,8 @@ import { infront, under } from './check-buddy.mjs'
 
 // Always around noon for the app, whatever the hour is: quiet hours and the end of the day would change what there is to see.
 process.env.TZ = `Etc/GMT${((h) => (h > 0 ? `-${h}` : `+${-h}`))(12 - new Date().getUTCHours())}`
+/** What takes more than a sign-in is folded away. */
+const advanced = async (at) => { const d = at.locator('details.advanced'); await d.waitFor(); if (!(await d.evaluate((x) => x.open))) await d.locator('> summary').click() }
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 const PORT = +(process.env.PORT ?? 4173)
@@ -678,7 +680,7 @@ async function signin() {
     }
     const stored = () => p.evaluate(() => [localStorage, sessionStorage].map((s) => JSON.stringify({ ...s })))
     await p.locator('.sources button').filter({ hasText: 'Spotify' }).click()
-    await sheet.getByLabel('Client ID').fill('sample-client')
+    await advanced(sheet); await sheet.getByLabel('Client ID').fill('sample-client')
     await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
     await sheet.getByRole('button', { name: 'Copy', exact: true }).click()
     check('Copy puts the exact redirect on the clipboard', await p.evaluate(() => navigator.clipboard.readText()) === `http://127.0.0.1:${PORT}/signin.html`)
@@ -728,7 +730,7 @@ async function signin() {
     check('the service worker is active', await until(() => p.evaluate(() => !!navigator.serviceWorker.controller)))
     await p.locator('.sources button').filter({ hasText: 'Gmail' }).click()
     check('Google needs nothing but the sign-in', !(await sheet.getByLabel('Client ID').count()) && await sheet.getByRole('button', { name: 'Sign in with Google' }).isEnabled()); await shot(p, 'signin-easy')
-    await sheet.getByRole('button', { name: 'Use an app registration of my own' }).click()
+    await advanced(sheet); await sheet.getByRole('button', { name: 'Use an app registration of my own' }).click()
     await sheet.getByLabel('Client ID').fill('sample.apps.googleusercontent.com')
     await sheet.getByRole('checkbox').check()
     await p.setViewportSize({ width: 390, height: 844 })
@@ -782,7 +784,7 @@ async function music() {
   const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(400); await p.keyboard.press('Enter') }
   await command('add a widget'); await p.getByLabel('Find a widget').fill('now playing'); await p.locator('.picker button').first().click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' })
   const card = p.locator('.card.w-media'); await p.getByRole('button', { name: 'Done' }).last().click(); await card.locator('.handle').first().waitFor({ state: 'detached' }).catch(() => {}); await card.getByRole('button', { name: 'Connect Spotify' }).click()
-  const sheet = p.locator('dialog.connect'); await sheet.getByLabel('Client ID').fill('sample-client'); const pop = p.waitForEvent('popup'); await sheet.getByRole('button', { name: /^Sign in/ }).click(); await (await pop).getByText('Continue').click(); await sheet.waitFor({ state: 'detached' })
+  const sheet = p.locator('dialog.connect'); await advanced(sheet); await sheet.getByLabel('Client ID').fill('sample-client'); const pop = p.waitForEvent('popup'); await sheet.getByRole('button', { name: /^Sign in/ }).click(); await (await pop).getByText('Continue').click(); await sheet.waitFor({ state: 'detached' })
   check('the song is there, with where it plays', await card.getByText('Night crossing').waitFor().then(() => true, () => false) && (await card.innerText()).includes('on Kitchen')); await card.scrollIntoViewIfNeeded(); await shot(p, 'music')
   await card.getByRole('button', { name: 'Pause' }).click(); check('pause turns into play', await card.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false) && sent[0] === 'pause')
   const far = card.getByRole('slider', { name: 'Place in the song' }); await far.focus(); await p.keyboard.press('End'); check('the place can be moved with keys', await until(() => sent.includes('seek?position_ms=120000')) && await until(async () => (await far.inputValue()) === '120000'))
@@ -1036,7 +1038,7 @@ async function follow() {
   await log.getByRole('radio', { name: 'Official figures' }).click()
   check('what a browser cannot ask for says so', await log.locator('.official', { hasText: 'Anthropic' }).getByText('does not let a browser').isVisible())
   await log.locator('.official', { hasText: 'OpenAI' }).getByRole('button', { name: 'Add a key' }).click()
-  const key = p.getByLabel('OpenAI admin key'); await key.fill('made-up-key'); await key.press('Enter'); await until(async () => asked.length >= 2)
+  const key = p.getByLabel('OpenAI admin key'); await advanced(p.locator('dialog')); await key.fill('made-up-key'); await key.press('Enter'); await until(async () => asked.length >= 2)
   check('OpenAI is asked with the key', asked.every((a) => a === 'Bearer made-up-key') && asked.length >= 2, String(asked.length))
   await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('token'); await p.waitForTimeout(400); await p.locator('.palette [cmdk-item]', { hasText: /token/i }).first().click(); await log.waitFor(); await log.getByRole('radio', { name: 'Official figures' }).click()
   check('and its figure shows', await log.getByText('$12.50').waitFor({ timeout: 8000 }).then(() => true, () => false)); await shot(p, 'official'); await p.keyboard.press('Escape')
@@ -1111,7 +1113,7 @@ async function calendars() {
     const sheet = p.locator('dialog.connect')
     const source = (name) => p.locator('.sources button').filter({ has: p.getByText(name, { exact: true }) }).click()
     const sign = async () => {
-      const own = sheet.getByRole('button', { name: 'Use an app registration of my own' }); await sheet.getByRole('button', { name: /^Sign in/ }).waitFor(); if (await own.count()) await own.click()
+      const own = sheet.getByRole('button', { name: 'Use an app registration of my own' }); await advanced(sheet); await sheet.getByRole('button', { name: /^Sign in/ }).waitFor(); if (await own.count()) await own.click()
       await sheet.getByLabel('Client ID').fill('sample-client')
       const window = p.waitForEvent('popup')
       await sheet.getByRole('button', { name: 'Sign in', exact: true }).click()

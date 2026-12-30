@@ -321,3 +321,15 @@ details[open] > summary { margin-bottom: 10px; }
 .dialog.look { width: min(480px, calc(100vw - 24px)); }
 .look-row { display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 12px 0; }
 .look-row > .see { flex: 0 0 100%; height: min(380px, 46dvh); scroll-snap-align: center; }
+
+.sources li.at-once { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.sources .btn.now { display: inline-flex; width: auto; height: auto; padding: 0 12px; }
+.sources button > .soon { color: var(--dim); }
+.health { display: inline-block; width: 9px; height: 9px; margin-left: 4px; border-radius: 50%; background: var(--dim); }
+.health[data-is='good'] { background: var(--good); }
+.health[data-is='late'] { border-radius: 2px; background: var(--support); }
+.health[data-is='bad'] { border-radius: 2px; rotate: 45deg; background: var(--bad); }
+.health:is([data-is='off'], [data-is='wait']) { background: none; box-shadow: inset 0 0 0 2px var(--dim); }
+.advanced { margin-top: 12px; }
+.advanced > summary { min-height: 36px; align-content: center; color: var(--dim); cursor: pointer; }
+.device-code { font-size: 1.3rem; letter-spacing: 0.08em; font-variant-numeric: var(--nums); user-select: all; }

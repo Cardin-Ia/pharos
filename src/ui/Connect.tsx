@@ -25,6 +25,39 @@ import { Field } from './WidgetOptions'
 const inBrowser = (s: Source) => s.web === true || caps.desktop
 const ago = (t: number, now: number) => { const m = Math.floor((now - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : new Date(t).toLocaleDateString() }
 
+/** What it takes to connect something: one press, one sign-in, a key, or an app registration nobody has made yet. */
+export type Takes = 'press' | 'signin' | 'key' | 'soon' | 'some'
+export function takes(s: Source, desktop: boolean): Takes {
+  if (s.signIn) return builtIn(s.id, desktop) ? 'signin' : 'soon'
+  if (s.id === 'canvas' && desktop) return 'signin'
+  if (Object.values(s.keys ?? {}).some((k) => !k.optional)) return 'key'
+  const first = valuesOf(s.fields)
+  return (s.needs ?? []).some((k) => !String(first[k] ?? '').trim()) ? 'some' : 'press'
+}
+/** Connects something that needs neither an account nor an answer. What it shows can be chosen afterwards. */
+async function atOnce(s: Source) {
+  const l: Link = { id: uid(), source: s.id, set: valuesOf(s.fields), keys: [], on: true, added: Date.now() }
+  const r = await tryLink(l)
+  if (!r.ok) { toast(r.error, 'bad'); return }
+  connect(l, r.data)
+  toast(`${s.name} is connected. ${r.found}.`, 'good', { label: 'Choose what it shows', run: () => ui({ connect: { source: s.id, link: l.id } }) })
+}
+function Now({ s }: { s: Source }) {
+  const [busy, setBusy] = useState(false)
+  return <Button small className="now" disabled={busy} aria-label={`Connect ${s.name} now`} onClick={() => { setBusy(true); void atOnce(s).finally(() => setBusy(false)) }}>{busy ? 'Connecting' : 'Connect'}</Button>
+}
+
+/** How a connection is doing, at a glance and in words. */
+export type Health = 'good' | 'late' | 'bad' | 'off' | 'wait'
+export function healthOf(on: boolean, f: { error?: string | null; okAt: number }, every: number, now: number): Health {
+  if (!on) return 'off'
+  if (f.error) return f.okAt && now - f.okAt < 3600e3 ? 'late' : 'bad'
+  if (!f.okAt) return 'wait'
+  // A computer that slept or a page that was closed has old data without anything being wrong yet.
+  return now - f.okAt > Math.max(every * 4, 30 * 60e3) ? 'late' : 'good'
+}
+const HEALTH: Record<Health, string> = { good: 'Works', late: 'Has not answered for a while', bad: 'Does not work', off: 'Off', wait: 'Not loaded yet' }
+
 /** What is connected, each with how it is doing. */
 function Mine({ l, now }: { l: Link; now: number }) {
   const s = SOURCES[l.source]
@@ -33,9 +66,10 @@ function Mine({ l, now }: { l: Link; now: number }) {
   useEffect(() => { if (l.on) void loadLink(l.id) }, [l.id, l.on])
   if (!s) return null
   const state = !l.on ? (l.keys.length || (!s.signIn && !Object.values(s.keys ?? {}).some((k) => !k.optional)) ? 'Switched off' : 'Came from a file. Open it to finish connecting.') : f.error ? f.error : f.okAt ? `${s.found(f.data)}, ${ago(f.okAt, now)}${f.note ? `. ${f.note}` : ''}` : f.busy ? 'Loading' : 'Not loaded yet'
+  const health = healthOf(l.on, f, s.every, now)
   return (
     <li className={cx('link-row', l.on && f.error && 'bad')}>
-      <button type="button" className="link-open" aria-label={`Open ${nameOf(l)}`} onClick={() => ui({ connect: { source: l.source, link: l.id } })}><span className="glyph" aria-hidden><Icon name={s.icon} size={18} /></span><span><b>{nameOf(l)}</b><small aria-live="polite">{state}</small></span></button>
+      <button type="button" className="link-open" aria-label={`Open ${nameOf(l)}`} onClick={() => ui({ connect: { source: l.source, link: l.id } })}><span className="glyph" aria-hidden><Icon name={s.icon} size={18} /></span><span><b>{nameOf(l)} <i className="health" data-is={health} role="img" aria-label={HEALTH[health]} title={HEALTH[health]} /></b><small aria-live="polite">{state}</small></span></button>
       <Switch label={`${nameOf(l)} on`} on={l.on} set={(on) => { if (on && !l.on && ((s.signIn && !l.keys.includes('signin')) || Object.entries(s.keys ?? {}).some(([k, x]) => !x.optional && !l.keys.includes(k)))) ui({ connect: { source: l.source, link: l.id } }); else put({ ...l, on }) }} />
     </li>
   )
@@ -57,7 +91,8 @@ export function Links() {
         <div key={g} className="source-group"><h4>{g}</h4>
           <ul className="sources">{all.filter((s) => s.group === g).map((s) => {
             const has = links.some((l) => l.source === s.id)
-            return <li key={s.id}><button type="button" onClick={() => ui({ connect: { source: s.id } })}><Icon name={s.icon} size={18} /><span><b>{s.name}{!inBrowser(s) && <DesktopBadge />}</b><small>{s.about}</small></span>{has && !s.many ? <small className="ok">Connected</small> : <Plus size={15} aria-hidden />}</button></li>
+            const how = inBrowser(s) ? takes(s, caps.desktop) : 'some'
+            return <li key={s.id} className={cx(how === 'press' && (!has || s.many) && 'at-once')}><button type="button" onClick={() => ui({ connect: { source: s.id } })}><Icon name={s.icon} size={18} /><span><b>{s.name}{!inBrowser(s) && <DesktopBadge />}</b><small>{s.about}</small></span>{has && !s.many ? <small className="ok">Connected</small> : how === 'press' ? null : how === 'soon' ? <small className="soon">Not ready yet</small> : how === 'key' ? <small>Needs a key</small> : how === 'signin' ? <small className="ok">Sign in</small> : <Plus size={15} aria-hidden />}</button>{how === 'press' && (!has || s.many) && <Now s={s} />}</li>
           })}</ul>
         </div>
       ))}
@@ -81,6 +116,9 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   /** Signing in with Pharos's own registration takes no setup. Somebody with their own keeps it. */
   const [mine, setMine] = useState(() => !app || (!!old && linkSet(old).client !== app.client))
   const easy = app && !mine
+  /** Nobody has registered Pharos there yet, so there is no button to offer. */
+  const soon = !!s.signIn && !app
+  const [more, setMore] = useState(!!old && !!s.signIn && mine)
   const [set, setSet] = useState(() => {
     if (old) return linkSet(old)
     if (app) return { ...valuesOf(s.fields), client: app.client }
@@ -236,22 +274,30 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     <Dialog open onClose={leave} title={old ? nameOf(old) : `Connect ${s.name}`} className={cx('drawer connect', login && 'signin')} footer={works && !isDemo ? <>{old && !(login && busy) && <Button tone="danger" onClick={() => void cut()}>Disconnect</Button>}<span className="grow" />
       {picker && <Button tone="main" disabled={!picker.ids.length || picker.ids.length > 10 || picker.ids.join('\n').length > 2000} onClick={() => choose.current?.(picker.ids)}>Show selected</Button>}
       {login && busy && <Button onClick={cancel}>Cancel</Button>}
-      {!login && !school && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}{!picker && <Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button>}</> : undefined}>
+      {!login && !school && said && !said.ok && <Button disabled={busy} onClick={() => void go(true)}>Save anyway</Button>}{!picker && (!soon || !!old || more) && <Button tone="main" disabled={busy || missing.length > 0} onClick={submit}>{action}</Button>}</> : undefined}>
       <p>{s.about}</p>
       {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy || wait > 0} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> {wait > 0 ? `Check again in ${wait} min` : 'Check now'}</button></p>}
       {isDemo && <p className="demo-note">The demo shows made-up data. Leave it to connect your own.</p>}
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
+      {works && soon && !old && !isDemo && <div className="cannot"><b>Not ready yet</b><p>Pharos is not registered with {s.id === 'outlook' ? 'Microsoft' : s.name} yet, so there is no sign-in button in this version. It comes with an update, and there is nothing you need to do.</p></div>}
       {s.id === 'ics' && !old && !isDemo && <Row title="Have a file instead?" hint={caps.desktop ? 'Works with any calendar. It does not update by itself.' : 'Use this for Google Calendar, which does not let a website read its link. It does not update by itself.'} wide><IcsFile added={close} /></Row>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
-        {!easy && !school && steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
-        {!easy && redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
-        {Object.entries(s.fields).filter(([k]) => (s.id !== 'gcal' || k !== 'calendars') && !(easy && k === 'client')).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
-        {!easy && google && caps.desktop && <Row title="Client secret" hint="Optional. If Google requires it, Pharos keeps it with this sign-in." wide><input type="password" aria-label="Client secret" autoComplete="off" spellCheck={false} disabled={busy} value={keys.secret ?? ''} onChange={(e) => { setSaid(null); setKeys({ secret: e.target.value }) }} /></Row>}
+        {!login && !school && steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
+        {Object.entries(s.fields).filter(([k]) => (s.id !== 'gcal' || k !== 'calendars') && !(login && k === 'client')).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
         {!school && Object.entries(s.keys ?? {}).map(([k, x]) => <Row key={k} title={<>{x.name}{x.optional && <small className="quiet"> optional</small>}</>} hint={x.hint} wide><input type="password" autoComplete="off" spellCheck={false} aria-label={x.name} placeholder={kept.current.includes(k) ? 'Saved. Type here to replace it.' : x.placeholder} value={keys[k] ?? ''} onChange={(e) => { setSaid(null); setKeys((y) => ({ ...y, [k]: e.target.value })) }} /></Row>)}
         {(s.keys || login) && !caps.secureSecrets && <label className="check"><input type="checkbox" disabled={busy} checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
         {s.many && <Row title="Name" hint="Shown on widgets and signals."><input aria-label="Name" disabled={busy} maxLength={40} placeholder={s.name} value={name} onChange={(e) => setName(e.target.value)} /></Row>}
-        {app && <p className="fine"><button type="button" className="link" disabled={busy} onClick={() => { setMine(!mine); setSaid(null); setKeys({}); setSet((x) => ({ ...x, client: mine ? app.client : '' })) }}>{mine ? `Use the simple sign-in with ${app.name}` : 'Use an app registration of my own'}</button></p>}
         {s.id === 'canvas' && caps.desktop && <p className="fine">{school && 'Your school\'s own sign-in page opens in a window. Pharos never sees your password. '}<button type="button" className="link" disabled={busy} onClick={() => { setToken(!token); setSaid(null); setKeys({}) }}>{token ? 'Sign in at your school instead' : 'Use an access token instead'}</button></p>}
+        {login && <details className="advanced" open={more} onToggle={(e) => setMore(e.currentTarget.open)}><summary>Advanced</summary>
+          {app && <p className="fine"><button type="button" className="link" disabled={busy} onClick={() => { setMine(!mine); setSaid(null); setKeys({}); setSet((x) => ({ ...x, client: mine ? app.client : '' })) }}>{mine ? `Use the simple sign-in with ${app.name}` : 'Use an app registration of my own'}</button></p>}
+          {!easy && <>
+            {!app && <p className="fine">You can register an app of your own at {s.name} and sign in through that. It takes about ten minutes, once.</p>}
+            <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>
+            {redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
+            <Field o={s.fields.client!} v={set.client!} set={(v) => { if (busy) return; setSaid(null); setSet((x) => ({ ...x, client: fit(s.fields.client!, v ?? '') })) }} />
+            {google && caps.desktop && <Row title="Client secret" hint="Optional. If Google requires it, Pharos keeps it with this sign-in." wide><input type="password" aria-label="Client secret" autoComplete="off" spellCheck={false} disabled={busy} value={keys.secret ?? ''} onChange={(e) => { setSaid(null); setKeys({ secret: e.target.value }) }} /></Row>}
+          </>}
+        </details>}
         <button type="submit" hidden />
       </form>}
       {works && login?.web === 'token' && (!caps.desktop || easy) && <p className="fine">Google signs you out after about an hour{caps.desktop ? '. To stay signed in, use an app registration of your own.' : ', even if you choose to remember this sign-in.'}</p>}
@@ -262,7 +308,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
         {picker.ids.join('\n').length > 2000 && <p>These calendar addresses are too long to save together. Choose fewer.</p>}
       </fieldset>}
       <div ref={feedback} aria-live="assertive">{said && <p className={cx('link-state', !said.ok && 'bad')}>{said.text}</p>}</div>
-      {works && !isDemo && missing.length > 0 && <p className="fine">Still needed: {missing.join(', ')}.</p>}
+      {works && !isDemo && missing.length > 0 && (!soon || more) && <p className="fine">Still needed: {missing.join(', ')}.</p>}
     </Dialog>
   )
 }
