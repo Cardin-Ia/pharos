@@ -77,9 +77,9 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
   /** Gets there, over the air if it stands somewhere else. */
   const come = (m: Mate, x: number, fast = 1.3) => { if (m.on?.id !== ledge.id) to(m, { do: 'leap', x, to: ledge }); to(m, { do: 'walk', x, fast }) }
   const meet = (k: string, who = cast) => { for (const m of who) to(m, { do: 'meet', key: key + k, n: who.length }) }
-  const say = () => {
+  const say = (talk = st.talk) => {
     if (!st.chatty) return
-    const { lines, swap } = words(st.talk, tone, a.id, b.id, rand)
+    const { lines, swap } = words(talk, tone, a.id, b.id, rand)
     let who = swap ? b : a
     for (const raw of lines) {
       const named = /^([ab]):\s*/.exec(raw)
@@ -97,6 +97,15 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       for (const m of [a, b]) to(m, { do: 'face', to: 0.4 }, { do: 'act', act: 'look', s: 2, dir: 'up' }, act('sit', 8), act('wave', 1.5))
       break
     case 'chat': together();
+      // On fog watch one listens for the ferry and the other signals it home.
+      if ((a.id === 'wisp' && b.id === 'wick') || (b.id === 'wisp' && a.id === 'wick')) {
+        const [ghost, lamp] = a.id === 'wisp' ? [a, b] : [b, a]
+        to(ghost, act('listen', 2, ghost), { do: 'act', act: 'point', dir: 'up', s: 1.5 })
+        to(lamp, act('look', 2, lamp), { do: 'cheer', s: 1.5 })
+        say(st.talk.filter(t => t.a && t.b))
+        for (const m of [ghost, lamp]) to(m, { do: 'face', to: 0 }, act('wave', 2))
+        break
+      }
       if (st.bond === 'rivals') { to(a, act('twirl', 2, a)); to(b, act('twirl', 2, b)) }
       if (st.bond === 'guardian') { to(a, act('umbrella', 3, a)); to(b, act('sit', 3, b)) }
       if (st.bond === 'best') { for (const m of [a, b]) to(m, act('dance', 2, m)) }

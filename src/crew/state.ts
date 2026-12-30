@@ -69,7 +69,7 @@ export const JOBS: Record<JobKind, { name: string; about: string; busy: string; 
   music: { name: 'Listen along', about: 'Dances to what is playing', busy: 'Listening', icon: 'music', widget: 'media' },
 }
 /** What each one does when nobody gave it another job. */
-export const JOB_OF: Record<BuddyId, JobKind> = { wick: 'day', gus: 'signals', pinch: 'tasks', bob: 'signals', otto: 'tasks', pip: 'breaks', finn: 'deadlines', mochi: 'breaks', pearl: 'music', rusty: 'builds', skipper: 'day', nova: 'notes', inky: 'notes', pebble: 'habits', echo: 'signals', barnaby: 'money' }
+export const JOB_OF: Record<BuddyId, JobKind> = { wick: 'day', gus: 'signals', pinch: 'tasks', bob: 'signals', otto: 'tasks', pip: 'breaks', finn: 'deadlines', mochi: 'breaks', pearl: 'music', rusty: 'builds', skipper: 'day', nova: 'notes', inky: 'notes', pebble: 'habits', echo: 'signals', barnaby: 'money', wisp: 'signals' }
 export const jobOf = (s: CrewState, id: BuddyId): JobKind | null => { const j = s.one[id]?.job; return j === null ? null : j && Object.hasOwn(JOBS, j) ? j : JOB_OF[id] }
 export const TOOL_OF: Partial<Record<JobKind, Tool>> = { builds: 'laptop', tasks: 'clipboard', deadlines: 'clipboard', day: 'clipboard', breaks: 'pillow', signals: 'telescope', music: 'headphones', notes: 'mug' }
 export const hatOfDay = (d: Date): Hat => { const n = (d.getMonth() + 1) * 100 + d.getDate(); return n >= 1231 || n === 101 ? 'party' : n >= 1210 && n <= 1226 ? 'santa' : n >= 1025 && n <= 1031 ? 'wizard' : 'none' }
@@ -86,7 +86,7 @@ export const mark = (id: string, p: Partial<Entry>) => useCrew.setState((s) => (
 /* ---------- How they get on ---------- */
 export const pair = (a: BuddyId, b: BuddyId) => [a, b].sort().join('+')
 /** Some of them started out with a history. */
-const BORN: Record<string, Bond> = { 'gus+pinch': 'pranks', 'finn+pip': 'rivals', 'bob+wick': 'best', 'mochi+pearl': 'best', 'barnaby+pebble': 'guardian', 'mochi+skipper': 'guardian', 'inky+rusty': 'rivals', 'echo+gus': 'pranks', 'otto+rusty': 'best', 'nova+pearl': 'friends' }
+const BORN: Record<string, Bond> = { 'gus+pinch': 'pranks', 'finn+pip': 'rivals', 'bob+wick': 'best', 'mochi+pearl': 'best', 'barnaby+pebble': 'guardian', 'mochi+skipper': 'guardian', 'inky+rusty': 'rivals', 'echo+gus': 'pranks', 'otto+rusty': 'best', 'nova+pearl': 'friends', 'wick+wisp': 'best', 'bob+wisp': 'friends', 'gus+wisp': 'pranks' }
 const COLD = new Set(['argue', 'fight', 'race', 'tag'])
 const TRICKS = new Set(['tease', 'prank', 'photobomb'])
 export function bond(s: Pick<CrewState, 'past'>, a: BuddyId, b: BuddyId): { kind: Bond; times: number } {

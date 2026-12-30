@@ -40,7 +40,7 @@ const FACE: Record<Exclude<Thing, 'dust' | 'confetti' | 'desk'>, string> = { bal
 let count = 0
 
 /** Everybody besides the main buddy. They walk along the floor and the tops of the widgets, and now and then something happens between them. */
-const SHY: BuddyId[] = ['mochi', 'bob', 'pearl', 'barnaby', 'pebble']
+const SHY: BuddyId[] = ['mochi', 'bob', 'pearl', 'barnaby', 'pebble', 'wisp']
 export function Crew() {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)

@@ -14,6 +14,7 @@ import { nova } from './lines/nova'
 import { inky } from './lines/inky'
 import { pebble } from './lines/pebble'
 import { echo } from './lines/echo'
+import { wisp } from './lines/wisp'
 import { barnaby } from './lines/barnaby'
 
 /** What a buddy can talk about. Each one has at least five ways to say it, in its own voice. */
@@ -25,7 +26,7 @@ export const SITUATIONS = [
 ] as const
 export type Situation = (typeof SITUATIONS)[number]
 export type Lines = Record<Situation, readonly string[]>
-export const LINES: Record<BuddyId, Lines> = { wick, gus, pinch, bob, otto, pip, finn, mochi, pearl, rusty, skipper, nova, inky, pebble, echo, barnaby }
+export const LINES: Record<BuddyId, Lines> = { wick, gus, pinch, bob, otto, pip, finn, mochi, pearl, rusty, skipper, nova, inky, pebble, echo, barnaby, wisp }
 
 export interface Values {
   /** The thing it is about. For a build this is where it runs. */

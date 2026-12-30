@@ -1,6 +1,6 @@
 export type Tone = 'tease' | 'chat' | 'argue' | 'help' | 'prank' | 'photobomb' | 'catch' | 'tag' | 'race' | 'fight' | 'trade' | 'fish' | 'work' | 'dance' | 'nap' | 'party'
 
-export type Who = 'wick' | 'gus' | 'pinch' | 'bob' | 'otto' | 'pip' | 'finn' | 'mochi' | 'pearl' | 'rusty' | 'skipper' | 'nova' | 'inky' | 'pebble' | 'echo' | 'barnaby'
+export type Who = 'wick' | 'gus' | 'pinch' | 'bob' | 'otto' | 'pip' | 'finn' | 'mochi' | 'pearl' | 'rusty' | 'skipper' | 'nova' | 'inky' | 'pebble' | 'echo' | 'barnaby' | 'wisp'
 
 export interface Talk {
   tone: Tone
@@ -11,6 +11,9 @@ export interface Talk {
 }
 
 export const BANTER: Talk[] = [
+  { tone: 'chat', a: 'wisp', b: 'wick', lines: ['Two rings from the fog.', 'I see a little boat.', 'One flash for home?', 'There. They waved back!'] },
+  { tone: 'fish', a: 'wisp', b: 'bob', lines: ['Something tugged my line.', 'That was me.', 'What did I catch?', 'Your own bell.'] },
+  { tone: 'prank', a: 'gus', b: 'wisp', lines: ['Go through the door and say boo.', 'Boo.', 'How did you get behind me?', 'You said through.'] },
   { tone: 'tease', lines: ['Is that your brave face?', "It's my lunch face.", 'Terrifying.'] },
   { tone: 'tease', lines: ['Nice hat.', "That's my head.", 'Even better.'] },
   { tone: 'tease', lines: ['You swim funny.', 'You watch funny.'] },

@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { createServer } from 'vite'
 
-const BUDDIES = ['wick', 'gus', 'pinch', 'bob', 'otto', 'pip', 'finn', 'mochi', 'pearl', 'rusty', 'skipper', 'nova', 'inky', 'pebble', 'echo', 'barnaby']
+const BUDDIES = ['wick', 'gus', 'pinch', 'bob', 'otto', 'pip', 'finn', 'mochi', 'pearl', 'rusty', 'skipper', 'nova', 'inky', 'pebble', 'echo', 'barnaby', 'wisp']
 const root = fileURLToPath(new URL('..', import.meta.url))
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, server: { port: 5199, strictPort: true }, logLevel: 'error' })
 await server.listen()

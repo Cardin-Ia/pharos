@@ -565,6 +565,17 @@ async function buddy() {
   for (const [w, h] of [[1360, 900], [820, 1180], [390, 844]]) {
     const b = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: w < 900 }, true)
     await b.locator('.buddy').waitFor({ timeout: 20000 })
+    if (w === 1360) {
+      await b.getByRole('button', { name: 'Looks', exact: true }).click()
+      const looks = b.getByRole('dialog', { name: 'Looks' })
+      await looks.getByRole('radio', { name: 'Buddy', exact: true }).first().click()
+      const ghost = looks.getByRole('radio', { name: /^Wisp/ })
+      await ghost.click()
+      check('Wisp has a portrait in the picker', await until(() => ghost.locator('img').evaluate(img => img.naturalWidth > 0)))
+      await b.keyboard.press('Escape')
+      await b.locator('dialog[open]').waitFor({ state: 'detached' })
+      check('Wisp takes the watch with reduced motion', await until(() => b.locator('.buddy[data-carrier=wisp] .buddy-touch').isVisible()))
+    }
     const max = await b.evaluate(() => document.documentElement.scrollHeight - innerHeight)
     const bad = []; const how = new Set()
     for (const part of [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1]) {

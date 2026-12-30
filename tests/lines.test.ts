@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fill, LINES, pick, REMEMBER, SITUATIONS, usable, type Said, type Situation, type Values } from '../src/buddies/lines'
 import type { BuddyId } from '../src/store/settings'
 
-const WHO: BuddyId[] = ['wick', 'gus', 'pinch', 'bob']
+const WHO: BuddyId[] = ['wick', 'gus', 'pinch', 'bob', 'wisp']
 const ALL: Values = { title: 'Essay', left: '3 hours', time: '5 PM', name: 'Sam', n: 4 }
 /** What a line has to say, or it would leave out the news itself. */
 const MUST: Partial<Record<Situation, RegExp>> = { deadlineNear: /\{title\}/, overdue: /\{title\}/, eventSoon: /\{title\}/, reminderRang: /\{title\}/, buildFailed: /\{title\}/, buildFixed: /\{title\}/, newMail: /\{title\}/, rainSoon: /\{time\}/, snowSoon: /\{time\}/, longFocus: /\{n\}/, streakKept: /\{n\}/, streakAtRisk: /\{n\}/ }

@@ -12,7 +12,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 1 The crew
 - [x] Up to 8 buddies at once (2 on a phone, 4 on a small window), one primary
-- [x] 16 characters in 3D, and a pixel mode
+- [x] 17 characters in 3D and pixel mode, including Wisp the harbor ghost and a fog watch scene with Wick
 - [x] Per buddy: nickname, look, job, own movement and chatter; own lines and own friendships
 - [x] Mood, recovering energy and favorite activities. Ask about the last activity and job. No chat transcripts.
 - [x] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Relationships change greetings and activity choices

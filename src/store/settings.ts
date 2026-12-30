@@ -7,7 +7,7 @@ import { HABITS, VOICE, type Habits, type VoiceSetting } from '../buddies/habits
 import { DEFAULT_THEME, type BackgroundId, type Theme } from '../theme/themes'
 import { saved } from './persist'
 
-export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob' | 'otto' | 'pip' | 'finn' | 'mochi' | 'pearl' | 'rusty' | 'skipper' | 'nova' | 'inky' | 'pebble' | 'echo' | 'barnaby'
+export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob' | 'otto' | 'pip' | 'finn' | 'mochi' | 'pearl' | 'rusty' | 'skipper' | 'nova' | 'inky' | 'pebble' | 'echo' | 'barnaby' | 'wisp'
 /** What the scenes react to. */
 export interface WorldSetting { lamp: boolean; weather: boolean; focus: boolean; day: boolean }
 /** Themes that change by themselves. An empty one leaves it at the theme that was picked. */

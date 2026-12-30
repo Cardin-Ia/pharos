@@ -5,8 +5,14 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 ## Where it stands
 
 - Work happens on the branch `claude/inspiring-goldberg-cm98cc`. `main` is the live site: a push there runs every check and then puts the site online.
-- Done and on the branch: the crew (16 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
+- Done and on the branch: the crew (17 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
 - `docs/ROADMAP.md` is the full list, `docs/PLAN.md` has the decisions.
+
+## Wisp the harbor ghost
+
+- Choose Wisp under Looks > Buddy. Wisp handles signals and floats with a swinging bell. Reduced motion holds the pose still.
+- A chat with Wick plays their fog watch scene. Bob is a fishing friend and Gus is a partner in pranks. Wisp has 185 lines across 37 situations.
+- The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames and 106 action frames. The buddy browser check selects Wisp with reduced motion on.
 
 ## Published
 
