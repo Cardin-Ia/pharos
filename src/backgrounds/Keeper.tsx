@@ -1,5 +1,5 @@
-import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
 import type { Group } from 'three'
 import { BODY } from '../buddies/bodies'
 import { PoseNow } from '../buddies/parts'
@@ -11,6 +11,13 @@ import { useWorld } from '../world/now'
 
 export function Keeper({ still }: { still: boolean }) {
   const id = useSettings((s) => s.lighthouseKeeper && s.buddy.on && !s.roam?.hidden ? s.buddy.id : null)
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    if (still && !document.hidden) {
+      const { advance, clock } = get()
+      advance(clock.elapsedTime)
+    }
+  }, [get, still, id])
   return id ? <Patrol key={id} id={id} still={still} /> : null
 }
 

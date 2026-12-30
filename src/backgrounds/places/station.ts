@@ -1,7 +1,7 @@
-import { dice, gold, ink, lights, sin } from './draw'
+import { visitor, dice, gold, ink, lights, sin } from './draw'
 import { place } from './place'
 
-export default place(['#070b22', '#292057', '#94517c'], ['#070b22', '#292057', '#94517c'], (p, t) => {
+export default place(['#070b22', '#292057', '#94517c'], ['#070b22', '#292057', '#94517c'], (p, t, detail) => {
   for (let i = 0; i < 411; i++) {
     const x = dice(i) * 2100 - 250, y = dice(i + 36) * 900, s = 1 + dice(i + 79) * 3
     p('ball', '#ccdfff', x, y, s, s)
@@ -32,6 +32,18 @@ export default place(['#070b22', '#292057', '#94517c'], ['#070b22', '#292057', '
     p('box', '#dee7ef', x - 8, y - 64, 5, 67, -.15)
     p('ball', '#adbadb', x - 16, y - 90, 77, 26, .33)
   }
+  // A small survey pod between the satellites.
+  const x = 817 + 91 * sin(t * .13), y = 439 + 47 * sin(t * .31)
+  const draw = detail(y)
+  draw('ball', ink, x, y, 181, 174)
+  draw('ball', '#336392', x, y, 159, 157)
+  visitor(draw, x, y + 64, 132, t)
+  draw('ring', '#a5efff', x, y, 166, 166)
+  draw('ball', '#d8faff', x - 48, y - 47, 41, 10, -.7)
+  draw('ball', '#a4aaca', x, y + 68, 214, 68)
+  draw('box', ink, x, y + 70, 153, 19)
+  for (let j = -2; j <= 2; j++) lights(draw, x + j * 29, y + 70, 13, 7, j === 0 ? gold : '#62eaff')
+  draw('glow', '#65deff', x, y + 112, 154, 86)
   for (const d of [-1, 1]) {
     p('box', ink, 800 + d * 840, 450, 210, 1200, d * .12)
     p('box', '#536383', 800 + d * 738, 450, 16, 1200, d * .12)

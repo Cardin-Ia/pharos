@@ -1,11 +1,33 @@
 import { dice } from '../pixel/grid'
 export { dice }
 export const { sin, cos, PI } = Math
-export type Shape = 'box' | 'ball' | 'peak' | 'glow' | 'ring' | 'arc' | 'mist'
-export type Put = (shape: Shape, color: string, x: number, y: number, w: number, h: number, angle?: number, depth?: number) => void
-export type Paint = (p: Put, t: number, day: number) => void
+export type Shape = 'buddy' | 'box' | 'ball' | 'peak' | 'glow' | 'ring' | 'arc' | 'mist'
+export type Put = (shape: Shape, color: string, x: number, y: number, w: number, h: number, angle?: number, depth?: number, scaleY?: number) => void
+export type Paint = (p: Put, t: number, detail: (anchor: number) => Put) => void
+
+/** A phone squeezes the landscape sideways. Keep faces and small objects
+ * in proportion, with their feet on the same surface. */
+export function details(put: Put, aspect: number, portrait: HTMLImageElement | null) {
+  const scale = Math.min(1, aspect * 900 / 760)
+  return (anchor: number): Put => (kind, color, x, y, w, h, angle, depth) => {
+    if (kind === 'buddy') {
+      if (!portrait) return
+      const ratio = portrait.naturalWidth / portrait.naturalHeight
+      const height = Math.min(h, w / ratio)
+      y += (h - height) / 2
+      h = height
+      w = ratio * height
+    }
+    put(kind, color, x, anchor + (y - anchor) * scale, w, h, angle, depth, scale)
+  }
+}
 export type Palette = [string, string, string]
 export const gold = '#ffda91', ink = '#18203c'
+/** Feet at y. Draw the near edge of a seat or window afterwards. */
+export function visitor(p: Put, x: number, y: number, size: number, t: number) {
+  const h = size * (1 + .018 * sin(t * 1.7))
+  p('buddy', '#ffffff', x, y - h / 2, size, h)
+}
 export function lights(p: Put, x: number, y: number, w: number, h: number, c = gold) {
   p('box', c, x, y, w, h)
   p('glow', c, x, y, w * 6 + 32, h * 5 + 32)

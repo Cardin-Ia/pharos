@@ -17,6 +17,7 @@ export interface Place { name: string; lat: number; lon: number }
 export interface Settings {
   allow?: Partial<Record<'speech' | 'location' | 'clipboardTools' | 'taskPictures', boolean>>
   phoneJobs?: boolean
+  sceneBuddy?: boolean
   lighthouseKeeper?: boolean
   overview?: boolean
   looseGrid?: boolean

@@ -1,7 +1,7 @@
-import { dice, gold, ink, lights, moon, pine, sin } from './draw'
+import { visitor, dice, gold, ink, lights, moon, pine, sin } from './draw'
 import { place } from './place'
 
-export default place(['#101935', '#5d668a', '#24294b'], ['#567dad', '#ffcfbb', '#97bcdc'], (p, t) => {
+export default place(['#101935', '#5d668a', '#24294b'], ['#567dad', '#ffcfbb', '#97bcdc'], (p, t, detail) => {
   moon(p, 587, 159, 123)
   for (const x of [233, 906, 1410]) {
     p('peak', '#465782', x, 504, 933, 790)
@@ -31,6 +31,15 @@ export default place(['#101935', '#5d668a', '#24294b'], ['#567dad', '#ffcfbb', '
   p('glow', '#ff7527', 862, 630, 566, 465)
   p('glow', '#ffb665', 862, 732, 530, 133)
   for (const x of [69, 371, 1369, 1577]) pine(p, x, 798, 630 + sin(x) * 169, '#132740', true)
+  const draw = detail(772)
+  // A sled by the fire.
+  draw('ball', '#6279a7', 663, 772, 249, 27)
+  visitor(draw, 654, 727, 126, t)
+  for (const x of [599, 718]) draw('box', ink, x, 741, 13, 37)
+  draw('box', '#ed7953', 658, 724, 191, 17)
+  draw('box', '#773445', 656, 759, 212, 11)
+  draw('box', '#773445', 775, 745, 53, 11, -.67)
+  draw('box', gold, 663, 722, 77, 8)
   for (let i = 0; i < 261; i++) {
     const s = 3 + dice(i + 22) * 9
     p('ball', '#eff8ff', dice(i) * 2100 - 250 + 32 * sin(t + i), (dice(i + 8) * 950 + t * s * 6) % 950 - 20, s, s)

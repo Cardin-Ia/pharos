@@ -1,7 +1,7 @@
-import { cos, dice, gold, ink, lights, moon, pine, sin } from './draw'
+import { visitor, cos, dice, gold, ink, lights, moon, pine, sin } from './draw'
 import { place } from './place'
 
-export default place(['#1d2453', '#83518a', '#f6a393'], ['#3184ba', '#87cfd2', '#fae3be'], (p, t) => {
+export default place(['#1d2453', '#83518a', '#f6a393'], ['#3184ba', '#87cfd2', '#fae3be'], (p, t, detail) => {
   moon(p, 1061, 183, 176)
   for (let i = 0; i < 138; i++) {
     const x = (dice(i) * 2700 + t * 9) % 2700 - 550
@@ -37,4 +37,14 @@ export default place(['#1d2453', '#83518a', '#f6a393'], ['#3184ba', '#87cfd2', '
     p('ball', '#89473c', x, v, 39 * s, 39 * s)
   }
   for (let i = 0; i < 25; i++) p('ball', '#eed6dc', dice(i) * 2040 - 210 + sin(t * .17 + i) * 55, 970 + sin(i) * 61, 394, 238)
+  // A balloon rises alongside the mill.
+  const bx = 566 + 39 * sin(t * .19), by = 340 + 72 * sin(t * .26)
+  const draw = detail(by)
+  for (const d of [-1, 1]) draw('box', ink, bx + d * 54, by - 64, 4, 146, d * .17)
+  visitor(draw, bx, by + 8, 96, t)
+  draw('box', '#a55739', bx, by + 18, 106, 57)
+  for (let i = -2; i <= 2; i++) draw('box', '#da8847', bx + i * 20, by + 18, 14, 54)
+  draw('box', gold, bx, by - 8, 115, 12)
+  for (const w of [214, 155, 69]) draw('ball', w === 155 ? '#ffe3a6' : '#ee6551', bx, by - 209, w, 232)
+  draw('box', '#a14441', bx, by - 99, 86, 18)
 })

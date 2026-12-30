@@ -89,6 +89,7 @@ function General() {
   return (
     <>
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
+      <Row title="Buddy visits" hint="Let your main buddy visit the bedroom, reef and other scenes. The lighthouse has its own keeper switch."><Switch label="Buddy visits" on={!!s.sceneBuddy} set={(sceneBuddy) => s.set({ sceneBuddy })} /></Row>
       <Row title="Lighthouse keeper" hint="Let your main buddy patrol the lighthouse balcony in this background."><Switch label="Lighthouse keeper" on={!!s.lighthouseKeeper} set={(lighthouseKeeper) => s.set({ lighthouseKeeper })} /></Row>
       <Row title="Day overview" hint="Show a greeting, due items and shortcuts above your dashboard."><Switch label="Day overview" on={!!s.overview} set={(overview) => s.set({ overview })} /></Row>
       <Row title="Leave space between widgets" hint="Keep empty rows when moving widgets on wider screens. Widgets still snap to the grid."><Switch label="Leave space between widgets" on={!!s.looseGrid} set={(looseGrid) => s.set({ looseGrid })} /></Row>

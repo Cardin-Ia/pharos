@@ -1,7 +1,7 @@
-import { dice, gold, ink, lights, moon, sin } from './draw'
+import { visitor, dice, gold, ink, lights, moon, sin } from './draw'
 import { place } from './place'
 
-export default place(['#101636', '#77528c', '#161129'], ['#365988', '#efac98', '#271734'], (p, t) => {
+export default place(['#101636', '#77528c', '#161129'], ['#365988', '#efac98', '#271734'], (p, t, detail) => {
   moon(p, 1091, 193, 110)
   for (let i = 0; i < 14; i++) {
     const x = 446 + i * 63, y = 515 - dice(i) * 193
@@ -45,4 +45,16 @@ export default place(['#101636', '#77528c', '#161129'], ['#365988', '#efac98', '
   for (let i = 0; i < 5; i++) p('ball', '#ad5670', 241 + i * 135, 881, 37, 265, -.34)
   p('ring', gold, 1072, 617, 39, 36)
   p('box', gold, 1041, 610, 59, 61)
+  const draw = detail(641)
+  // Reading under the desk lamp.
+  visitor(draw, 760, 640, 126, t)
+  for (const d of [-1, 1]) {
+    draw('box', '#593350', 760 + d * 37, 622, 78, 33, -.18 * d)
+    draw('box', '#ffe2ba', 760 + d * 37, 616, 73, 28, -.18 * d)
+    for (let j = 0; j < 3; j++) draw('box', '#bc8068', 760 + d * 37, 608 + j * 7, 52, 2, -.18 * d)
+  }
+  for (let i = 0; i < 4; i++) {
+    const rise = (t * .29 + i / 4) % 1
+    p('mist', '#ffe5bd', 1041 + 11 * sin(rise * 7 + i), 584 - 77 * rise, 29, 40 * (1 - rise))
+  }
 })
