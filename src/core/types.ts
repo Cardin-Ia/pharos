@@ -188,6 +188,8 @@ export type Trigger =
   | { type: 'focus'; what: 'start' | 'end' }
   | { type: 'task' }
   | { type: 'open' }
+  /** An app on this computer comes to the front, or is closed. Only its name is known. */
+  | { type: 'app'; what: 'front' | 'end'; app: string }
 export type Effect =
   | { type: 'notify'; title: string; body?: string; priority: Priority; button?: string }
   | { type: 'profile'; profile: string }

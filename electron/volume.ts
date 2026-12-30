@@ -24,12 +24,26 @@ public static class Sys {
   public static void Mute(bool m) { Marshal.ThrowExceptionForHR(Vol().SetMute(m, IntPtr.Zero)); }
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int l, t, r, b; }
+  [StructLayout(LayoutKind.Sequential)] struct Mon { public int size; public Rect all, work; public int flags; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int how);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref Mon i);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string Full() {
+    var h = GetForegroundWindow(); Rect r; var m = new Mon(); m.size = Marshal.SizeOf(typeof(Mon));
+    if (h == IntPtr.Zero || !GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref m)) return "0";
+    var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64); var n = c.ToString();
+    if (n == "Progman" || n == "WorkerW" || (GetWindowLong(h, -16) & 0xC00000) == 0xC00000) return "0";
+    return r.l <= m.all.l && r.t <= m.all.t && r.r >= m.all.r && r.b >= m.all.b ? "1" : "0";
+  }
   public static string Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == 0 ? "" : Process.GetProcessById((int)pid).ProcessName; }
 }
 '@
 while($null -ne ($c=[Console]::In.ReadLine())){try{$p=$c.Split(' ')
-switch($p[0]){'read'{}'set'{[Sys]::Set([int]$p[1])}'mute'{[Sys]::Mute($p[1] -eq '1')}'front'{[Console]::Out.WriteLine([Sys]::Front());continue}}
-if($p[0] -ne 'front'){[Console]::Out.WriteLine([Sys]::Read())}
+switch($p[0]){'read'{}'set'{[Sys]::Set([int]$p[1])}'mute'{[Sys]::Mute($p[1] -eq '1')}'front'{[Console]::Out.WriteLine([Sys]::Front());continue}'full'{[Console]::Out.WriteLine([Sys]::Full());continue}'apps'{[Console]::Out.WriteLine(((Get-Process).ProcessName|Sort-Object -Unique) -join "\`t");continue}}
+if($p[0] -notin 'front','full','apps'){[Console]::Out.WriteLine([Sys]::Read())}
 }catch{[Console]::Out.WriteLine('error')}}`
 
 const NONE = 'This sound output does not let its volume be read.'
@@ -51,10 +65,17 @@ interface Options {
   run?: (file: string, args: string[]) => Promise<string>
   /** Hears the name of the app in front each time it changes. */
   front?(app: string): void
+  /** Hears the name of an app that was running and no longer is. */
+  closed?(app: string): void
+  /** Hears when something starts or stops filling the screen. Only Windows is asked: a Mac keeps such a window on a space of its own. */
+  full?(on: boolean): void
   patience?: number; rest?: number; every?: number
 }
 /** Windows keeps one quiet helper alive while it is needed, since starting one each time is slow. */
-export function createSystem({ platform, front, patience = 10_000, rest = 30_000, every = 2000, ...o }: Options) {
+/** Lines like `12) "Safari" ASN:0x0-0x1f01f:` from a Mac. */
+export const macApps = (text: string) => [...text.matchAll(/^\s*\d+\) "([^"\n]{1,80})" ASN/gm)].map((m) => m[1]!)
+
+export function createSystem({ platform, front, closed, full, patience = 10_000, rest = 30_000, every = 2000, ...o }: Options) {
   const start = o.start ?? (() => spawn(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')], { windowsHide: true }))
   const run = o.run ?? ((file: string, args: string[]) => new Promise<string>((yes, no) => { execFile(file, args, { timeout: patience }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
   let helper: ChildProcessWithoutNullStreams | null = null
@@ -113,6 +134,25 @@ export function createSystem({ platform, front, patience = 10_000, rest = 30_000
     } catch { /* Not known right now. */ }
     return null
   }
+  async function apps(): Promise<string[] | null> {
+    try {
+      const all = platform === 'win32' ? (await ask('apps')).split('\t') : macApps(await run('/usr/bin/lsappinfo', ['list']))
+      return all.length > 1 ? all : null
+    } catch { return null }
+  }
+  /** Only apps that were in front count. The rest are parts of the system nobody opened. */
+  let met = new Set<string>()
+  let ends: ReturnType<typeof setInterval> | undefined
+  async function leaving() {
+    if (!met.size) return
+    const all = await apps()
+    if (!all || !ends) return
+    const here = new Set(all.map((n) => n.toLowerCase()))
+    for (const n of [...met]) if (!here.has(n.toLowerCase())) { met.delete(n); if (last === n) last = ''; closed?.(n) }
+  }
+  let filled = false
+  let screens: ReturnType<typeof setInterval> | undefined
+  const fills = async () => { const now = (await ask('full').catch(() => '0')) === '1'; if (screens && now !== filled) { filled = now; full?.(now) } }
   let looking = false
   async function look() {
     if (looking) return
@@ -122,17 +162,27 @@ export function createSystem({ platform, front, patience = 10_000, rest = 30_000
     // Pharos itself does not count, or opening it to look at the deck would change the page.
     if (!watch || !now || now === last || /^(pharos|electron)$/i.test(now)) return
     last = now
+    met.add(now)
     front?.(now)
   }
   return {
     volume,
     /** Looks at the app in front every two seconds, for as long as somebody needs it. */
-    watch(on: boolean) {
+    watch(on: boolean, ending = false) {
       if (platform !== 'win32' && platform !== 'darwin') return
-      if (!on) { clearInterval(watch); watch = undefined; last = ''; return }
+      if (!on || !ending) { clearInterval(ends); ends = undefined }
+      else ends ??= setInterval(() => void leaving(), every * 2)
+      if (!on) { clearInterval(watch); watch = undefined; last = ''; met = new Set(); return }
       watch ??= setInterval(() => void look(), every)
       void look()
     },
-    stop() { clearInterval(watch); watch = undefined; sleep() },
+    /** The app in front, for as long as it is watched. */
+    front: () => last || null,
+    watchFull(on: boolean) {
+      if (platform !== 'win32') return
+      if (!on) { clearInterval(screens); screens = undefined; if (filled) { filled = false; full?.(false) } return }
+      screens ??= setInterval(() => void fills(), every)
+    },
+    stop() { clearInterval(watch); clearInterval(ends); clearInterval(screens); watch = undefined; ends = undefined; screens = undefined; sleep() },
   }
 }

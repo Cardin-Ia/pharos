@@ -7,6 +7,7 @@ import { indexPrices, mergePrices } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, totals } from '../core/tokens/report'
 import { keepClock, nextTime } from '../core/repeat'
 import type { NewNotif, Notif, Reminder } from '../core/types'
+import { cleanRoam } from '../core/roam'
 import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
 import { dueWordsAt } from '../core/when'
@@ -260,11 +261,11 @@ export function lead() {
   const keys = () => {
     if (!caps.hotkeys) return
     const s = settings()
-    void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey && isTrusted(a)).map((a) => ({ id: a.id, keys: a.hotkey! }))])
+    void platform.hotkeys([{ id: '@palette', keys: s.paletteKey }, { id: '@show', keys: s.showKey }, { id: '@crew', keys: cleanRoam(s.roam).key }, { id: '@shot', keys: s.shotKey }, ...allActions(useDeck.getState()).filter((a) => a.hotkey && isTrusted(a)).map((a) => ({ id: a.id, keys: a.hotkey! }))])
       .then((bad) => { if (bad.length) toast(`Another app already uses ${bad.join(', ')}.`, 'bad') })
   }
   keys()
-  const sign = () => JSON.stringify([settings().paletteKey, settings().showKey, allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => [a.id, a.hotkey, isTrusted(a)])])
+  const sign = () => JSON.stringify([settings().paletteKey, settings().showKey, settings().roam?.key, settings().shotKey, allActions(useDeck.getState()).filter((a) => a.hotkey).map((a) => [a.id, a.hotkey, isTrusted(a)])])
   let sig = sign()
   const again = () => { const next = sign(); if (next !== sig) { sig = next; keys() } }
   useDeck.subscribe(again)

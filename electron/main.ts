@@ -63,7 +63,7 @@ function start() {
       encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
     },
     incoming: (body) => windows.send('main', 'incoming', body),
-    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => windows.send('main', 'front', name),
+    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => windows.tell('front', name), closed: (name) => windows.tell('ended', name), full: (on) => windows.cover(on),
     link: {
       // Only the website itself. A test may bring its own address.
       sites: ['https://cardin-ia.github.io', ...(testing && process.env.PHAROS_SITE ? [process.env.PHAROS_SITE] : [])],
@@ -82,6 +82,9 @@ function start() {
       return r.ok ? { ok: true, data: `Answered ${r.status}` } : { ok: false, error: `The server answered ${r.status}.` }
     } catch { return { ok: false, error: 'That address could not be reached.' } }
   }
+
+  /** Whether something fills the screen is only looked at while buddies walk around on it. */
+  const looksFull = () => parts.system.watchFull(windows.roams() && windows.makesWay())
 
   const deck = createDeckRegistry({
     store: jsonFile<Action[]>(data('approvals.json'), []),
@@ -107,7 +110,7 @@ function start() {
     globalShortcut.unregisterAll()
     const taken: string[] = []
     for (const k of next) {
-      const known = k.id === '@palette' || k.id === '@show' || list.some((a) => a.id === k.id && a.hotkey === k.keys)
+      const known = ['@palette', '@show', '@crew', '@shot'].includes(k.id) || list.some((a) => a.id === k.id && a.hotkey === k.keys)
       if (!known || !k.keys) continue
       const run = () => {
         if (k.id === '@show') windows.toggle()
@@ -155,7 +158,7 @@ function start() {
   type Handler = (role: Role, ...args: any[]) => unknown
   const anyone: Record<string, Handler> = {
     openUrl: (_, url) => openUrl(url),
-    setMode: (_, mode: Mode) => { if (!MODES.includes(mode)) return; windows.setMode(mode, !launched); launched = true },
+    setMode: (_, mode: Mode) => { if (!MODES.includes(mode)) return; windows.setMode(mode, !launched); launched = true; looksFull() },
     win: (role, cmd) => {
       const w = windows.get(role)
       if (cmd === 'show') windows.show()
@@ -166,7 +169,7 @@ function start() {
     },
     'pop.open': (_, show, size) => windows.pop(show, size),
     'pop.close': (_, show) => windows.closePop(show),
-    solid: (role, on) => windows.solid(role, on === true),
+    screens: () => windows.screens(),
     'deck.begin': (_, id: string, half?: 'off', via?: unknown, rules?: RuleWords) => {
       const source = origins.take(id, via)
       return source ? deck.begin(id, source, half === 'off' ? 'off' : undefined, rules) : { ok: false, error: 'That press came too late. Try again.' }
@@ -178,7 +181,7 @@ function start() {
     running: () => parts.running(),
   }
   const mainOnly: Record<string, Handler> = {
-    floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
+    floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left', roam: s?.roam }),
     erase: async () => { links.stop(); await school.leave(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
@@ -210,7 +213,7 @@ function start() {
     tokens: () => parts.tokens(),
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
-    watchFront: (_, on) => parts.system.watch(on === true),
+    watchFront: (_, on, ending) => { parts.system.watch(on === true, ending === true); if (on !== true) windows.tell('front', '') },
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),
@@ -233,6 +236,7 @@ function start() {
     // Lyrics are open to everyone and need no key, so a pop-out may ask for them itself.
     const words = name === 'ask' && args[0] === 'lyrics' && String((args[1] as { url?: unknown })?.url).startsWith('https://lrclib.net/api/get?')
     const run = words ? mainOnly.ask : Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
+    if (name === 'solid' && role && page) return windows.solid(e.sender, args[0] === true)
     if (!role || !page || !run) throw new Error('Not allowed.')
     if (role === 'pop' && name === 'win' && args[0] === 'close') return windows.closeSelf(e.sender)
     return run(role, ...args)
@@ -249,6 +253,8 @@ function start() {
     { label: 'Dashboard', click: to('dashboard') }, { label: 'Minimal', click: to('minimal') }, { label: 'Deck', click: to('deck') },
     { label: 'Floating island', click: to('island') }, { label: 'Side dock', click: to('dock') }, { label: 'Hide in the tray', click: to('tray') },
     { type: 'separator' },
+    { label: 'Hide or show the buddies', click: () => windows.send('main', 'hotkey', { id: '@crew' }) },
+    { type: 'separator' },
     { label: 'Quit Pharos', click: () => app.quit() },
   ])
   tray.on('click', () => windows.tray(tray.getBounds()))
@@ -264,7 +270,8 @@ function start() {
   // A hidden page has its own timers slowed down, so the clock that reminders depend on comes from here.
   setInterval(() => { if (!windows.visible()) windows.send('main', 'tick') }, 5000)
   powerMonitor.on('resume', () => windows.send('main', 'tick'))
-  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed'] as const) screen.on(ev as 'display-added', () => windows.arrange())
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed'] as const) screen.on(ev as 'display-added', () => { windows.arrange(); windows.send('main', 'screens') })
+  setInterval(looksFull, 3000)
   app.on('second-instance', () => windows.show())
   app.on('activate', () => windows.show())
   app.on('window-all-closed', () => {})

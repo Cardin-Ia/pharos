@@ -1,9 +1,10 @@
 import type { Answer, Ask } from '../connect/types'
 import type { ScanResult, UsageBucket } from '../core/tokens/types'
 import type { Action, CalEvent, Mode, Step } from '../core/types'
+import type { Roam, Screen } from '../core/roam'
 import type { Verb } from '../link/words'
 
-export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'pop' | 'remote'
+export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'pop' | 'bar' | 'remote'
 /** `note` is something the person should know about data that did arrive. */
 export type Result<T> = { ok: true; data: T; note?: string } | { ok: false; error: string }
 export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'xaiManagement' | 'gmail'
@@ -97,7 +98,9 @@ export interface Platform {
   erase(): Promise<void>
   setMode(mode: Mode): Promise<void>
   /** What the windows outside the page should look like: whether a buddy floats, and which edge the dock sits on. */
-  floating(state: { buddy: boolean; dock: 'left' | 'right' }): void
+  floating(state: { buddy: boolean; dock: 'left' | 'right'; /** Where buddies walk outside of the window. */ roam?: Roam }): void
+  /** The screens of this computer. */
+  screens?(): Promise<Screen[]>
   /** Secret values go in and never come back out. */
   secrets: {
     set(name: SecretName, value: string, remember?: boolean): Promise<Result<true>>
@@ -145,7 +148,7 @@ export interface Platform {
   /** Reads the computer's volume, or changes it first. */
   volume(cmd?: { value: number } | { muted: boolean }): Promise<Result<Volume>>
   /** Whether anything here needs to know which app is in front. It is only looked at while this is on. */
-  watchFront(on: boolean): void
+  watchFront(on: boolean, /** Also whether the ones that were in front are closed. */ ending?: boolean): void
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }
   hotkeys(list: { id: string; keys: string }[]): Promise<string[]>
   webhookToken(rotate?: boolean): Promise<string | null>
@@ -169,6 +172,10 @@ export interface Platform {
   on(event: 'phones', cb: (n: number) => void): () => void
   /** The name of the app that came to the front. */
   on(event: 'front', cb: (app: string) => void): () => void
+  /** An app that had been in front was closed. */
+  on(event: 'ended', cb: (app: string) => void): () => void
+  /** A screen came, went or changed. */
+  on(event: 'screens', cb: () => void): () => void
   on(event: 'hotkey', cb: (pressed: { id: string; press?: number }) => void): () => void
   on(event: 'mode', cb: (mode: Mode) => void): () => void
 }

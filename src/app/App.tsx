@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react'
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
 import { keyFrom, pressed } from '../core/keys'
+import { cleanRoam } from '../core/roam'
 import { setMode, toggleDnd, toggleFocus } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
 import { Dock } from '../modes/Dock'
@@ -32,6 +33,7 @@ import { ConnectSheet } from '../ui/Connect'
 import { WidgetOptions } from '../ui/WidgetOptions'
 import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
+import { toggleCrew } from '../engine/crew'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 import { LampSpot } from '../world/Lamp'
@@ -127,7 +129,11 @@ function Main() {
   const mode = useSettings((s) => s.mode)
   const editing = useUi((s) => s.editing)
   const cheers = useUi((s) => s.cheer)
-  const buddy = useSettings((s) => s.buddy.on)
+  const buddyOn = useSettings((s) => s.buddy.on)
+  const saved = useSettings((s) => s.roam)
+  const roam = useMemo(() => cleanRoam(saved), [saved])
+  // One key hides all of them, in here and outside.
+  const buddy = buddyOn && !roam.hidden
   const mini = useSettings((s) => s.mini)
   useKeys()
   useTitle()
@@ -135,7 +141,7 @@ function Main() {
   // The desktop side opens and closes its own windows, so it has to know how this one is set.
   const dock = useSettings((s) => s.dockSide)
   const buddyOut = usePopped('buddy')
-  useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock }), [buddy, buddyOut, dock])
+  useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock, roam }), [buddy, buddyOut, dock, roam])
   usePopWithMode(mode)
   useEffect(() => { void platform.setMode(settings().mode) }, [])
   useEffect(() => {
@@ -143,7 +149,7 @@ function Main() {
     sessionStorage.removeItem(OPEN_NEXT)
     if (tab && settings().welcomed) openSettings(tab)
   }, [])
-  useEffect(() => platform.on('hotkey', ({ id }) => { if (id === '@palette') ui({ palette: true }) }), [])
+  useEffect(() => platform.on('hotkey', ({ id }) => { if (id === '@palette') ui({ palette: true }); if (id === '@crew') toggleCrew() }), [])
   // The desktop app shows the island and the dock in windows of their own, so there this window keeps the dashboard.
   const view = caps.desktop && (mode === 'island' || mode === 'dock' || mode === 'tray') ? 'dashboard' : mode
   return (

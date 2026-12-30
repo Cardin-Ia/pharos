@@ -1,0 +1,56 @@
+/** Where the buddies may walk on the desktop, outside of the window of Pharos. */
+export type RoamArea = 'off' | 'bottom' | 'areas' | 'full'
+export interface Roam {
+  area: RoamArea
+  /** The screens, by the id the desktop side gives them. Empty is the main one. */
+  screens: string[]
+  /** Pieces of the screen, three across and two down, counted like reading. */
+  parts: number[]
+  /** Out of the way while a game or a presentation fills the screen. */
+  makeWay: boolean
+  /** The shortcut that hides or shows all of them. */
+  key: string
+  /** Hidden by hand, everywhere. */
+  hidden: boolean
+  /** Starts with only the buddies. */
+  alone: boolean
+  /** They may know the name of the app in front. */
+  aware: boolean
+}
+export const ROAM: Roam = { area: 'bottom', screens: [], parts: [3, 4, 5], makeWay: true, key: '', hidden: false, alone: false, aware: false }
+export interface Box { x: number; y: number; width: number; height: number }
+export interface Screen { id: string; name: string; main: boolean; width: number; height: number }
+
+const AREAS: RoamArea[] = ['off', 'bottom', 'areas', 'full']
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+/** What was saved before, or came over from the page, made whole. */
+export function cleanRoam(v: unknown): Roam {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof Roam, unknown>>
+  const yes = (k: 'makeWay' | 'hidden' | 'alone' | 'aware') => (typeof o[k] === 'boolean' ? (o[k] as boolean) : ROAM[k])
+  const parts = [...new Set(list(o.parts).filter((n): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 6))].sort()
+  return {
+    area: AREAS.includes(o.area as RoamArea) ? (o.area as RoamArea) : ROAM.area,
+    screens: list(o.screens).filter((s): s is string => typeof s === 'string' && s.length < 40).slice(0, 12),
+    parts: parts.length ? parts : ROAM.parts,
+    makeWay: yes('makeWay'), hidden: yes('hidden'), alone: yes('alone'), aware: yes('aware'),
+    key: typeof o.key === 'string' ? o.key.slice(0, 60) : '',
+  }
+}
+
+/** The part of one screen the window for the buddies covers. Chosen pieces that do not touch are joined by what is between them. */
+export function roamBox(r: Pick<Roam, 'area' | 'parts'>, a: Box): Box | null {
+  if (r.area === 'off') return null
+  if (r.area === 'full') return { ...a }
+  if (r.area === 'bottom' || !r.parts.length) { const height = Math.min(460, a.height); return { x: a.x, y: a.y + a.height - height, width: a.width, height } }
+  const [cols, rows] = [r.parts.map((p) => p % 3), r.parts.map((p) => Math.floor(p / 3))]
+  const [x0, x1, y0, y1] = [Math.min(...cols) / 3, (Math.max(...cols) + 1) / 3, Math.min(...rows) / 2, (Math.max(...rows) + 1) / 2]
+  const [left, top] = [Math.round(a.x + a.width * x0), Math.round(a.y + a.height * y0)]
+  return { x: left, y: top, width: Math.round(a.x + a.width * x1) - left, height: Math.round(a.y + a.height * y1) - top }
+}
+
+/** The screens that are really there, and the one whose buddies talk and bring signals: the main one when it is among them. */
+export function roamScreens<T extends { id: number | string }>(r: Pick<Roam, 'screens'>, all: T[], main: T): { on: T[]; talks: T } {
+  const on = all.filter((d) => r.screens.includes(String(d.id)))
+  if (!on.length) return { on: [main], talks: main }
+  return { on, talks: on.find((d) => d.id === main.id) ?? on[0]! }
+}

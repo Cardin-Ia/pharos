@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, screen, type WebContents } from 'electron'
+import { cleanRoam, roamBox, roamScreens, type Roam } from '../src/core/roam'
 import type { Mode } from '../src/core/types'
 import type { Role } from '../src/platform/types'
 import type { jsonFile } from './files'
 
-type Overlay = 'island' | 'buddy' | 'dock' | 'tray'
+type Overlay = 'island' | 'buddy' | 'dock' | 'tray' | 'bar'
 export const HOME = 'app://pharos/index.html'
 const APART = new Set<Mode>(['island', 'dock', 'tray'])
 /** What a pop-out may show, see src/popout/pops.ts. */
@@ -19,15 +20,19 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   const open = new Map<Role, BrowserWindow>()
   /** Pop-outs, by what they show. A closed one is gone from here and from memory. */
   const pops = new Map<string, BrowserWindow>()
+  /** The windows the buddies walk in, one for each screen they may be on. */
+  const crew = new Map<string, { w: BrowserWindow; talks: boolean }>()
+  /** Something fills the screen, so they stay out of it. */
+  let covered = false
   /** The main window waits with showing itself until it is known that no island or dock takes its place. */
   let waits: ReturnType<typeof setTimeout> | null = null
   let quitting = false
   let mode: Mode = 'dashboard'
-  let look = { buddy: false, dock: 'left' as 'left' | 'right' }
+  let look = { buddy: false, dock: 'left' as 'left' | 'right', roam: cleanRoam(null) as Roam }
   let known = false
   let trayClosed = 0
 
-  const get = (role: Role) => { const w = open.get(role); return w && !w.isDestroyed() ? w : null }
+  const get = (role: Role) => { if (role === 'buddy') return [...crew.values()].find((c) => c.talks && !c.w.isDestroyed())?.w ?? null; const w = open.get(role); return w && !w.isDestroyed() ? w : null }
   const main = () => get('main')
   const visible = () => { const w = main(); return !!w && w.isVisible() && !w.isMinimized() }
 
@@ -39,7 +44,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
         sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: role === 'main', devTools: !app.isPackaged,
       },
     })
-    if (role !== 'pop') open.set(role, w)
+    if (role !== 'pop' && role !== 'buddy') open.set(role, w)
     w.on('closed', () => { if (open.get(role) === w) open.delete(role) })
     void w.loadURL(`${HOME}?role=${role}${what}`)
     return w
@@ -61,13 +66,13 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     return w
   }
 
-  function overlay(role: Overlay, box: Electron.Rectangle, clickable = false) {
-    const old = get(role)
+  function overlay(role: Overlay, box: Electron.Rectangle, clickable = false, what = '') {
+    const old = role === 'buddy' ? null : get(role)
     if (old) { old.setBounds(box); return old }
     const w = make(role, {
       ...box, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
       skipTaskbar: true, hasShadow: false, alwaysOnTop: true, focusable: role !== 'buddy', backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
-    })
+    }, what)
     w.setAlwaysOnTop(true, role === 'tray' ? 'pop-up-menu' : 'floating')
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false, skipTransformProcessType: true })
     if (!clickable) {
@@ -84,14 +89,31 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     const want: Partial<Record<Overlay, Electron.Rectangle>> = {}
     if (mode === 'island') { const width = Math.min(680, a.width); want.island = { x: Math.round(a.x + (a.width - width) / 2), y: a.y, width, height: Math.min(720, a.height) } }
     if (mode === 'dock') want.dock = { x: look.dock === 'left' ? a.x : a.x + a.width - 560, y: a.y, width: 560, height: a.height }
-    // While the main window is in sight the buddy lives inside it.
-    if (look.buddy && !visible()) { const height = Math.min(460, a.height); want.buddy = { x: a.x, y: a.y + a.height - height, width: a.width, height } }
-    for (const role of ['island', 'dock', 'buddy'] as const) {
+    roam()
+    for (const role of ['island', 'dock'] as const) {
       const box = want[role]
       if (box) overlay(role, box)
       else get(role)?.destroy()
     }
   }
+
+  /** While the main window is in sight the buddies live inside it. */
+  function roam() {
+    const r = look.roam
+    const want = new Map<string, { box: Electron.Rectangle; talks: boolean }>()
+    if (look.buddy && !r.hidden && !(covered && r.makeWay) && !visible()) {
+      const { on, talks } = roamScreens(r, screen.getAllDisplays(), screen.getPrimaryDisplay())
+      for (const d of on) { const box = roamBox(r, d.workArea); if (box) want.set(String(d.id), { box, talks: d.id === talks.id }) }
+    }
+    for (const [id, c] of crew) if (want.get(id)?.talks !== c.talks) { crew.delete(id); if (!c.w.isDestroyed()) c.w.destroy() }
+    for (const [id, { box, talks }] of want) {
+      const old = crew.get(id)
+      if (old && !old.w.isDestroyed()) { old.w.setBounds(box); continue }
+      crew.set(id, { w: overlay('buddy', box, false, `&screen=${encodeURIComponent(id)}${talks ? '' : '&talks=no'}`), talks })
+    }
+  }
+  /** Whether the buddies have a window of their own right now, or would have if nothing filled the screen. */
+  const roams = () => look.buddy && look.roam.area !== 'off' && !look.roam.hidden && !visible()
 
   function show() {
     const w = main() ?? openMain(true)
@@ -142,7 +164,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     closeSelf: (c: WebContents) => { [...pops.values()].find((w) => !w.isDestroyed() && w.webContents === c)?.close() },
     get, main, visible, show, arrange, openMain,
     /** The role is a fact about the window, never something the page says. */
-    roleOf: (c: WebContents) => [...open].find(([, w]) => !w.isDestroyed() && w.webContents === c)?.[0] ?? ([...pops.values()].some((w) => !w.isDestroyed() && w.webContents === c) ? 'pop' as const : null),
+    roleOf: (c: WebContents) => [...open].find(([, w]) => !w.isDestroyed() && w.webContents === c)?.[0] ?? ([...crew.values()].some((x) => !x.w.isDestroyed() && x.w.webContents === c) ? 'buddy' as const : null) ?? ([...pops.values()].some((w) => !w.isDestroyed() && w.webContents === c) ? 'pop' as const : null),
     focused: () => !!main()?.isFocused(),
     toggle() { if (visible() && main()!.isFocused()) main()!.hide(); else show() },
     setMode(next: Mode, launching: boolean) {
@@ -150,7 +172,9 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
       known = true
       // On a Mac, living in the menu bar means being out of the Dock.
       if (mac) { if (next === 'tray') app.dock?.hide(); else void app.dock?.show() }
-      if (!launching) { if (APART.has(next)) main()?.hide(); else show() }
+      const alone = launching && look.roam.alone && look.buddy && look.roam.area !== 'off' && !look.roam.hidden
+      if (alone) { /* Only the buddies. The icon near the clock brings the rest. */ }
+      else if (!launching) { if (APART.has(next)) main()?.hide(); else show() }
       // The island and the dock stand in for the main window from the start. Hidden in the tray, a start by hand still shows it once.
       else if (first && next !== 'island' && next !== 'dock') show()
       if (waits) clearTimeout(waits)
@@ -158,8 +182,16 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
       first = false
       arrange()
     },
-    setLook(next: typeof look) { look = next; arrange() },
-    solid(role: Role, on: boolean) { if (role !== 'main' && role !== 'tray') get(role)?.setIgnoreMouseEvents(!on, { forward: true }) },
+    setLook(next: { buddy: boolean; dock: 'left' | 'right'; roam?: unknown }) { look = { ...next, roam: cleanRoam(next.roam) }; arrange() },
+    roams, makesWay: () => look.roam.makeWay,
+    /** Something started or stopped filling the screen. */
+    cover(on: boolean) { if (on !== covered) { covered = on; roam() } },
+    screens: () => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Screen ${i + 1}`, main: d.id === main, width: d.bounds.width, height: d.bounds.height })) },
+    /** Goes by the window that asks, since the buddies can have several. */
+    solid(c: WebContents, on: boolean) {
+      const w = [open.get('island'), open.get('dock'), ...[...crew.values()].map((x) => x.w)].find((x) => x && !x.isDestroyed() && x.webContents === c)
+      w?.setIgnoreMouseEvents(!on, { forward: true })
+    },
     /** The little window that drops from the tray or menu bar icon. */
     tray(at: Electron.Rectangle) {
       const old = get('tray')
@@ -173,7 +205,9 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
       w.on('blur', () => { if (!w.isDestroyed()) { trayClosed = Date.now(); w.destroy() } })
     },
     send(role: Role, event: string, data?: unknown) { get(role)?.webContents.send(`pharos:${event}`, data) },
-    all: () => [...open.values(), ...pops.values()].filter((w) => !w.isDestroyed()),
+    /** The same for every window of ours, except pop-outs. */
+    tell(event: string, data?: unknown) { for (const w of [...open.values(), ...[...crew.values()].map((c) => c.w)]) if (!w.isDestroyed()) w.webContents.send(`pharos:${event}`, data) },
+    all: () => [...open.values(), ...[...crew.values()].map((c) => c.w), ...pops.values()].filter((w) => !w.isDestroyed()),
     quit() { quitting = true },
   }
 }

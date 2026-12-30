@@ -22,6 +22,8 @@ interface Dependencies {
   /** What paired devices ask for, and what the person should hear about them. */
   link: Pick<Parameters<typeof createPhone>[0], 'act' | 'allow' | 'joined' | 'gone' | 'watching' | 'sites'>
   front(app: string): void
+  closed?(app: string): void
+  full?(on: boolean): void
   /** The picture a phone puts on its home screen. */
   icon: string
   /** Only for tests, on machines without a home network. */
@@ -32,11 +34,11 @@ interface Server { port: number; close(): Promise<void> }
 const picture = (path: string) => { try { return readFileSync(path) } catch { return undefined } }
 
 /** The modules behind the desktop features, put together in one place. */
-export function createParts({ data, vault, self, fetch, incoming, link, front, icon, phoneHost }: Dependencies) {
+export function createParts({ data, vault, self, fetch, incoming, link, front, closed, full, icon, phoneHost }: Dependencies) {
   const secrets = createSecrets({ path: data('keys.json'), vault })
   const logs = createLogs()
   const media = createMedia({ platform: process.platform })
-  const system = createSystem({ platform: process.platform, front })
+  const system = createSystem({ platform: process.platform, front, closed, full })
   const stats = createStats({ self, folder: data('.') })
   const running = createRunning(cpus().length)
   const devices = jsonFile<SavedDevice[]>(data('phones.json'), [])

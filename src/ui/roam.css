@@ -1,0 +1,8 @@
+.roam-map { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: min(240px, 100%); aspect-ratio: 16 / 9; padding: 6px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+.roam-map button { border-radius: 7px; background: var(--well); transition: background 160ms; }
+.roam-map button[aria-pressed=true] { background: var(--accent); }
+.roam-map button:hover:not([aria-pressed=true]) { background: var(--well-2); }
+.roam-screens { display: flex; flex-wrap: wrap; gap: 8px; }
+.roam-screens button { display: grid; gap: 2px; min-width: 116px; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); text-align: start; }
+.roam-screens button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.roam-screens small { color: var(--dim); }

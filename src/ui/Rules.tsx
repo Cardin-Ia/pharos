@@ -1,6 +1,6 @@
 import { canHear } from '../engine/player'
 import { Plus, Trash2, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { allActions, findAction, needsDesktop } from '../core/actions'
 import { fromOutside, mayRun, thenText, whenText } from '../core/rules'
 import type { Effect, Rule, Trigger } from '../core/types'
@@ -8,6 +8,7 @@ import { tryOut } from '../engine/rules'
 import { caps } from '../platform'
 import { useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
+import { useSystem } from '../store/keys'
 import { useNotifs } from '../store/notifs'
 import { useRules } from '../store/rules'
 import { useSettings } from '../store/settings'
@@ -24,6 +25,7 @@ const WHEN: { type: Trigger['type']; name: string; make: () => Trigger }[] = [
   { type: 'song', name: 'The song changes', make: () => ({ type: 'song' }) },
   { type: 'focus', name: 'A focus block starts or ends', make: () => ({ type: 'focus', what: 'end' }) },
   { type: 'task', name: 'I finish a task', make: () => ({ type: 'task' }) },
+  { type: 'app', name: 'An app opens or closes', make: () => ({ type: 'app', what: 'front', app: '' }) },
   { type: 'open', name: 'Pharos opens', make: () => ({ type: 'open' }) },
 ]
 const THEN: { type: Effect['type']; name: string }[] = [
@@ -48,6 +50,20 @@ const useIdeas = (): Draft[] => {
 
 const Pickbox = ({ label, value, set, children }: { label: string; value: string; set: (v: string) => void; children: ReactNode }) => <select aria-label={label} value={value} onChange={(e) => set(e.target.value)}>{children}</select>
 
+/** Apps show up in the list as they come to the front while this is open. */
+function AppEdit({ t, set }: { t: Extract<Trigger, { type: 'app' }>; set: (t: Trigger) => void }) {
+  const seen = useSystem((s) => s.apps)
+  useEffect(() => { useSystem.setState({ choosing: true }); return () => useSystem.setState({ choosing: false }) }, [])
+  return (
+    <>
+      <label className="rule-line">The app<input list="rule-apps" value={t.app} maxLength={80} placeholder="Like Code or Spotify" onChange={(e) => set({ ...t, app: e.target.value })} /></label>
+      <datalist id="rule-apps">{seen.map((a) => <option key={a} value={a} />)}</datalist>
+      <label className="rule-line">When it<Pickbox label="Comes to the front or closes" value={t.what} set={(v) => set({ ...t, what: v as 'front' | 'end' })}><option value="front">comes to the front</option><option value="end">is closed</option></Pickbox></label>
+      <p className="fine">{caps.system ? 'Switch to the app once and it shows up in the list. Pharos only looks at the name of the app in front, and forgets it again.' : 'This works in the desktop app for Windows and Mac.'}</p>
+    </>
+  )
+}
+
 function WhenEdit({ t, set }: { t: Trigger; set: (t: Trigger) => void }) {
   const list = useNotifs((s) => s.list)
   const sources = [...new Set(['Calendar', 'GitHub', 'Inbox', 'Webhook', 'Tokens', 'Tasks', 'Deadlines', ...list.map((n) => n.source)])].filter((s) => s !== 'Rules')
@@ -61,6 +77,7 @@ function WhenEdit({ t, set }: { t: Trigger; set: (t: Trigger) => void }) {
     case 'signal': return <><label className="rule-line">From<Pickbox label="From" value={t.source ?? ''} set={(v) => set({ ...t, source: v || undefined })}><option value="">Anywhere</option>{sources.map((s) => <option key={s}>{s}</option>)}</Pickbox></label>{words(t, 'Only when it says')}</>
     case 'song': return <>{words(t, 'Only when the title or artist has')}{!canHear() && <p className="fine">This needs a player Pharos can hear. In a browser that is Spotify, under Connections. The desktop app also follows the other players on your computer.</p>}</>
     case 'focus': return <label className="rule-line">When it<Pickbox label="Starts or ends" value={t.what} set={(v) => set({ ...t, what: v as 'start' | 'end' })}><option value="start">starts</option><option value="end">ends</option></Pickbox></label>
+    case 'app': return <AppEdit t={t} set={set} />
     default: return null
   }
 }
@@ -81,7 +98,7 @@ function ThenEdit({ e, when, set, drop }: { e: Effect; when: Trigger; set: (e: E
       {e.type === 'notify' && <><input aria-label="What it says" placeholder="What it says" maxLength={140} value={e.title} onChange={(x) => set({ ...e, title: x.target.value })} /><div className="btn-line"><Pickbox label="How important" value={e.priority} set={(v) => set({ ...e, priority: v as typeof e.priority })}><option value="low">Quiet</option><option value="normal">Normal</option><option value="high">Important</option><option value="urgent">Urgent</option></Pickbox>
         {buttons.length > 0 && <Pickbox label="Button on it" value={e.button ?? ''} set={(v) => set({ ...e, button: v || undefined })}><option value="">No button on it</option>{buttons.map((a) => <option key={a.id} value={a.id}>With "{a.label}"</option>)}</Pickbox>}</div></>}
       {e.type === 'say' && <input aria-label="What the buddy says" placeholder="What the buddy says" maxLength={200} value={e.text} onChange={(x) => set({ ...e, text: x.target.value })} />}
-      {(e.type === 'say' || e.type === 'notify') && fromOutside(when) && <p className="fine">{'{title}'} becomes {when.type === 'song' ? 'the song, {artist} who it is by' : when.type === 'deadline' ? 'what is due, {left} how long is left' : when.type === 'signal' ? 'the title of the signal, {source} where it came from' : when.type === 'task' ? 'the name of the task' : 'what the focus block was for'}.</p>}
+      {(e.type === 'say' || e.type === 'notify') && fromOutside(when) && <p className="fine">{'{title}'} becomes {when.type === 'song' ? 'the song, {artist} who it is by' : when.type === 'deadline' ? 'what is due, {left} how long is left' : when.type === 'signal' ? 'the title of the signal, {source} where it came from' : when.type === 'task' ? 'the name of the task' : when.type === 'app' ? 'the name of the app' : 'what the focus block was for'}.</p>}
       {e.type === 'profile' && <Pickbox label="Layout" value={e.profile} set={(v) => set({ ...e, profile: v })}>{!profiles.some((p) => p.id === e.profile) && <option value={e.profile}>(gone)</option>}{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Pickbox>}
       {e.type === 'theme' && <Pickbox label="Look" value={e.theme} set={(v) => set({ ...e, theme: v })}>{![...THEMES, ...custom].some((t) => t.id === e.theme) && <option value={e.theme}>(gone)</option>}{[...THEMES, ...custom].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Pickbox>}
       {e.type === 'mode' && <Pickbox label="Mode" value={e.mode} set={(v) => set({ ...e, mode: v as typeof e.mode })}>{MODES.filter((m) => m.id !== 'tray' || caps.tray).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Pickbox>}
@@ -92,7 +109,7 @@ function ThenEdit({ e, when, set, drop }: { e: Effect; when: Trigger; set: (e: E
   )
 }
 
-const ready = (d: Draft) => d.then.length > 0 && d.then.every((e) => (e.type === 'notify' ? e.title.trim() : e.type === 'say' ? e.text.trim() : e.type === 'button' ? e.id : true))
+const ready = (d: Draft) => (d.when.type !== 'app' || !!d.when.app.trim()) && d.then.length > 0 && d.then.every((e) => (e.type === 'notify' ? e.title.trim() : e.type === 'say' ? e.text.trim() : e.type === 'button' ? e.id : true))
 
 function Edit({ start, done }: { start: Draft; done: () => void }) {
   const [d, setD] = useState(start)

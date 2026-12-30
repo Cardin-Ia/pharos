@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { allActions, SLIDES } from '../core/actions'
+import { cleanRoam } from '../core/roam'
 import type { Action, Deck } from '../core/types'
 import type { KeyNow } from '../link/words'
 import { caps, platform } from '../platform'
@@ -91,17 +92,21 @@ export const frontPage = (d: Deck, app: string | null): string | null => {
 /** Runs where the engine runs: listens for the app in front while a page wants to know, and keeps shared keys fresh for phones. */
 export function watchSystem() {
   platform.on('phones', (n) => useSystem.setState({ phones: n }))
-  platform.on('front', (app) => useSystem.setState((s) => ({ front: app, apps: [app, ...s.apps.filter((x) => x !== app)].slice(0, 8) })))
-  let watching = false
+  platform.on('front', (app) => app && useSystem.setState((s) => ({ front: app, apps: [app, ...s.apps.filter((x) => x !== app)].slice(0, 8) })))
+  let watching = ''
   const need = () => {
-    const on = caps.system && (useSystem.getState().choosing || Object.values(useDeck.getState().boards).some((b) => b.apps))
-    if (on === watching) return
-    watching = on
-    platform.watchFront(on)
+    const on = caps.system && (useSystem.getState().choosing || Object.values(useDeck.getState().boards).some((b) => b.apps) || cleanRoam(settings().roam).aware || useRules.getState().rules.some((r) => r.on && r.when.type === 'app'))
+    const ending = on && (cleanRoam(settings().roam).aware || useRules.getState().rules.some((r) => r.on && r.when.type === 'app' && r.when.what === 'end'))
+    const now = `${on}${ending}`
+    if (now === (watching || 'falsefalse')) return
+    watching = now
+    platform.watchFront(on, ending)
     if (!on) useSystem.setState({ front: null, apps: [] })
   }
   need()
   useDeck.subscribe(need)
   useSystem.subscribe(need)
+  useRules.subscribe(need)
+  useSettings.subscribe((s, was) => { if (s.roam !== was.roam) need() })
   setInterval(() => { if (useSystem.getState().phones) look(allActions(useDeck.getState()).filter((a) => a.phone)) }, 4000)
 }

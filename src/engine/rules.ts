@@ -2,7 +2,7 @@ import { findAction } from '../core/actions'
 import { closeTo, fill, fits, mayRun, onTime, type Happening } from '../core/rules'
 import { quietNow } from '../core/notify'
 import type { Action, Rule } from '../core/types'
-import { caps } from '../platform'
+import { caps, platform } from '../platform'
 import { useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { useLayout } from '../store/layout'
@@ -126,6 +126,8 @@ export function watchRules() {
     song = id
     happened({ type: 'song', title: m!.title, artist: m!.artist ?? '' }, { title: m!.title, artist: m!.artist ?? '' })
   })
+  platform.on('front', (app) => { if (app) happened({ type: 'app', what: 'front', app }, { title: app }) })
+  platform.on('ended', (app) => happened({ type: 'app', what: 'end', app }, { title: app }))
   let begun = useData.getState().timer?.id
   // A time ahead of the clock can only come from a file, and is not something that just happened.
   const justNow = (at: number, ago: number) => { const t = Date.now() - at; return t > -1000 && t < ago }
