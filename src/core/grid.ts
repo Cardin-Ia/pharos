@@ -31,14 +31,17 @@ export function firstFit(all: Cell[], w: number, h: number, cols: number): { x: 
   }
 }
 
-/** Empty cells that have a card below them or beside them on the right: the gaps an eye notices. */
+/** Where the lowest card begins. The space next to that one is the end of the page. */
+const lastTop = (all: Cell[]) => all.reduce((m, c) => Math.max(m, c.y), 0)
+/** Empty cells that have a card below them, and those above where the last card begins: a column that stays empty is a gap too. */
 export function gaps(all: Cell[], cols: number): number {
   const rows = bottomOf(all)
   const full = Array.from({ length: rows }, () => new Array<boolean>(cols).fill(false))
   for (const c of all) for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < Math.min(cols, c.x + c.w); x++) full[y]![x] = true
   let n = 0
+  const last = lastTop(all)
   const below = new Array<boolean>(cols).fill(false)
-  for (let y = rows - 1; y >= 0; y--) for (let x = 0; x < cols; x++) { if (full[y]![x]) below[x] = true; else if (below[x]) n++ }
+  for (let y = rows - 1; y >= 0; y--) for (let x = 0; x < cols; x++) { if (full[y]![x]) below[x] = true; else if (below[x] || y < last) n++ }
   return n
 }
 
@@ -96,20 +99,25 @@ function close(all: Cell[], id: string, to: { x: number; y: number }, slack: num
   const FX = Int32Array.from(all, (c) => start.get(c.i)!.x), FY = Int32Array.from(all, (c) => start.get(c.i)!.y)
   const me = all.findIndex((c) => c.i === id)
   /** Drops one card onto the page, and says what that costs. */
+  let at = 0
   const drop = (tops: Int32Array, c: number, x: number) => {
     const end = x + W[c]!
     let y = 0, sum = 0
     for (let k = x; k < end; k++) { const v = tops[k]!; sum += v; if (v > y) y = v }
     const cost = (y * W[c]! - sum) * hole, floor = y + H[c]!
+    at = y
     for (let k = x; k < end; k++) tops[k] = floor
     // Being pushed down, away from the pointer, is a little worse than rising, which every card does. While it is resized its corner stays.
     if (c === me) return cost + Math.abs(x - to.x) * 0.9 + Math.abs(y - to.y) * (!slack ? 50 : y > to.y ? 2 : 1.6)
     const d = Math.abs(x - FX[c]!) + Math.abs(y - FY[c]!)
     return d ? cost + 0.6 + d * 0.22 : cost
   }
+  /** What is still open above where the last card begins, once all of them are down. */
+  const open = (tops: Int32Array, last: number) => { let n = 0; for (let k = 0; k < cols; k++) if (tops[k]! < last) n += last - tops[k]!; return n * hole }
   const tops = new Int32Array(cols), after = new Int32Array(cols)
-  let best = 0
-  for (const c of row) best += drop(tops, c, X[c]!)
+  let best = 0, low = 0
+  for (const c of row) { best += drop(tops, c, X[c]!); low = Math.max(low, at) }
+  best += open(tops, low)
   for (let pass = 0, better = true; better && pass < 4; pass++) {
     better = false
     for (const c of row.slice().reverse()) {
@@ -123,14 +131,15 @@ function close(all: Cell[], id: string, to: { x: number; y: number }, slack: num
       let nextX = X[c]!, nextAt = k
       for (const x of xs) {
         tops.fill(0)
-        let before = 0
+        let before = 0, deep = 0
         // What stands before it stays the same, so it is only counted once, and nothing later can make it less.
-        for (let at = 0; at < n && before < best; at++) {
+        for (let to = 0; to < n && before < best; to++) {
           after.set(tops)
-          let v = before + drop(after, c, x)
-          for (let q = at; q < n - 1 && v < best; q++) v += drop(after, row[q]!, X[row[q]!]!)
-          if (v < best - 1e-9) { best = v; nextX = x; nextAt = at; better = true }
-          if (at < n - 1) before += drop(tops, row[at]!, X[row[at]!]!)
+          let v = before + drop(after, c, x), last = Math.max(deep, at)
+          for (let q = to; q < n - 1 && v < best; q++) { v += drop(after, row[q]!, X[row[q]!]!); if (at > last) last = at }
+          if (v < best) v += open(after, last)
+          if (v < best - 1e-9) { best = v; nextX = x; nextAt = to; better = true }
+          if (to < n - 1) { before += drop(tops, row[to]!, X[row[to]!]!); if (at > deep) deep = at }
         }
       }
       row.copyWithin(nextAt + 1, nextAt, n - 1)
@@ -139,6 +148,25 @@ function close(all: Cell[], id: string, to: { x: number; y: number }, slack: num
   }
   tops.fill(0)
   return { cost: best, all: Array.from(row, (k) => { const c = { ...all[k]!, x: X[k]! }, y = Math.max(...tops.subarray(c.x, c.x + c.w)); tops.fill(y + c.h, c.x, c.x + c.w); return { ...c, y } }) }
+}
+
+/** Fits all the others around one card, from the top down, leaving as few cells empty as it can. */
+function puzzle(me: Cell, others: Cell[], cols: number): Cell[] {
+  const tops = new Array<number>(cols).fill(0), left = [...others], out: Cell[] = []
+  let waiting = true
+  const put = (c: Cell, x: number) => { const y = Math.max(...tops.slice(x, x + c.w)); tops.fill(y + c.h, x, x + c.w); out.push({ ...c, x, y }) }
+  while (left.length || waiting) {
+    const y = Math.min(...tops), x = tops.indexOf(y)
+    let end = x
+    while (end < cols && tops[end] === y) end++
+    if (waiting && (y >= me.y || !left.length)) { put(me, me.x); waiting = false; continue }
+    // One that leaves nothing beside it is best, then the widest. Those that were higher up come first.
+    const fits = left.filter((c) => c.w <= end - x)
+    const rest = (c: Cell) => { const r = end - x - c.w; return r === 0 ? 0 : left.some((o) => o !== c && o.w <= r) ? 1 : 2 + r }
+    const next = fits.reduce<Cell | null>((a, c) => (!a || rest(c) < rest(a) ? c : a), null)
+    if (next) { left.splice(left.indexOf(next), 1); put(next, x) } else if (end - x === cols) { const c = left.shift()!; put({ ...c, w: Math.min(cols, c.w) }, 0) } else tops.fill(Math.min(x ? tops[x - 1]! : Infinity, end < cols ? tops[end]! : Infinity), x, end)
+  }
+  return out
 }
 
 /**
@@ -202,10 +230,22 @@ export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; 
     const tops = new Array<number>(cols).fill(0)
     attempt(row.map((c) => { const top = Math.max(...tops.slice(c.x, c.x + c.w)); tops.fill(top + c.h, c.x, c.x + c.w); return { ...c, y: top } }))
   }
+  if (!sized) {
+    // Its row comes along when it goes to the other side as well, and lines up beside it.
+    const at: Cell = { i: id, w, h, x, y: low }
+    const row = inOrder.filter((c) => c.y < from.y + from.h && c.y + c.h > from.y)
+    for (const order of [[...row, ...inOrder.filter((c) => !row.includes(c))], inOrder]) {
+      const out: Cell[] = [at]
+      for (const c of order) out.push({ ...c, ...firstFit(out, c.w, c.h, cols) })
+      attempt(rise(out))
+    }
+    // Or everybody is fitted around it like a puzzle: the lowest opening gets the card that fills it best.
+    attempt(puzzle(at, inOrder, cols))
+  }
   // Closing up is looked at from the best ways to begin.
   let best: { all: Cell[]; cost: number } | null = null
   const slack = sized ? 0 : Math.max(2, w / 2)
-  for (const t of tries.sort((a, b) => a.cost - b.cost).slice(0, start.length > 24 ? 1 : 3)) {
+  for (const t of tries.sort((a, b) => a.cost - b.cost).slice(0, start.length > 24 ? 1 : 4)) {
     const done = close(t.all, id, { x, y: low }, slack, hole, was, cols)
     if (!best || done.cost < best.cost - 1e-9) best = done
   }

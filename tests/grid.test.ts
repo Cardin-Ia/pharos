@@ -91,6 +91,16 @@ describe('moving a card', () => {
       expect(gaps(next, 12), c.i).toBeLessThanOrEqual(c.i === 'weather' ? 0 : 6)
     }
   })
+  it('a tall card taken to the top left leaves no column empty, and tasks at home leave nothing open at all', () => {
+    for (const p of defaultProfiles()) for (const page of p.pages) for (const bp of ['lg', 'md', 'sm'] as const) for (const item of page.items) {
+      const cols = COLS[bp], cells = page.layouts[bp]!, out = reflow(cells, item.id, { x: 0, y: 0 }, cols)
+      const last = Math.max(...out.map((c) => c.y))
+      // From the top down to where the last card begins, every column holds something for more than half of the way.
+      for (let x = 0; x < cols; x++) expect(out.filter((c) => c.x <= x && c.x + c.w > x).reduce((n, c) => n + Math.max(0, Math.min(last, c.y + c.h) - c.y), 0), `${p.name} ${bp} ${item.widgets[0]!.type} column ${x}`).toBeGreaterThanOrEqual(last / 2)
+    }
+    const page = defaultProfiles()[0]!.pages[0]!, tasks = page.items.find((i) => i.widgets.some((w) => w.type === 'tasks'))!
+    expect(gaps(reflow(page.layouts.lg!, tasks.id, { x: 0, y: 0 }, COLS.lg), COLS.lg)).toBe(0)
+  })
   it('is quick enough to run while dragging, even on a full page', () => {
     const start = random(12, 40)
     const t = performance.now()

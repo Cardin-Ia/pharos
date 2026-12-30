@@ -115,6 +115,8 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const { body } = now.current
     const text = await claim(t, asked)
     if (!text) return
+    // Something a rule or a person asked for may have begun while this was being saved. That is said to the end first.
+    if (!asked) while (now.current.words?.keep || later.current) await new Promise((r) => setTimeout(r, 300))
     const how = PLAY[t.situation]
     // The card already says it. The buddy only acts it out.
     if (now.current.top) { if (how && how !== 'point') body.play(how); if (t.widget && settings().talk.point && POINTS.has(t.situation)) body.show(t.widget); return }

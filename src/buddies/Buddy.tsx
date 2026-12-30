@@ -22,7 +22,8 @@ import { whileSeen } from './awake'
 import { HushMark } from './Hush'
 import { aim, headsUp, inView, PEEK } from './heads-up'
 import { airOf, dayPart, type Facts } from './mind'
-import { boxes, crosses, perchOn, slotBox, taken, widgetInSight } from './page'
+import { barAbove, inTheWayOfWords, boxes, crosses, perchOn, slotBox, taken, widgetInSight } from './page'
+import { placeBubble, type Bubble } from './bubble'
 import { BODY_IN, FEET, freeSpans, nearest } from './space'
 import { useTalk, type Body } from './useTalk'
 import Sprite from './Sprite'
@@ -81,6 +82,8 @@ export default function Buddy() {
   const room = useRef<Room>({ width: 0, calm, rest: false, rand: Math.random })
   const top = list[0]
   const cell = useRef(0)
+  /** Where its words are, from the corner of its picture. `apart` is a row of their own below the bar, for when they would cover something anywhere else. */
+  const spot = useRef<{ by: Bubble | null; apart: number | null }>({ by: null, apart: null })
 
   const look = useCallback(() => {
     Object.assign(room.current, { width: Math.max(0, innerWidth - full()), calm })
@@ -139,11 +142,14 @@ export default function Buddy() {
     const c = card.current
     if (c) {
       const w = c.offsetWidth
-      const at = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2))
+      const { by, apart } = spot.current
+      const at = Math.max(12, Math.min(innerWidth - w - 12, by && apart === null ? left + by.dx : cx - w / 2))
       c.style.left = `${at - left}px`
+      const y = apart ?? (by ? el.offsetTop + down + by.dy : null)
       // A tall card on a low screen sits lower rather than losing its top.
-      c.style.top = bar && under.current ? `${Math.max(s * 0.96, under.current + 8 - el.offsetTop - down)}px` : ''
-      c.style.translate = bar ? '' : `0 ${Math.max(0, Math.round(8 - (el.offsetTop + down + s * 0.12 - c.offsetHeight)))}px`
+      c.style.top = y !== null ? `${y - el.offsetTop - down}px` : bar && under.current ? `${Math.max(s * 0.96, under.current + 8 - el.offsetTop - down)}px` : ''
+      c.style.bottom = y !== null ? 'auto' : ''
+      c.style.translate = bar || y !== null ? '' : `0 ${Math.max(0, Math.round(8 - (el.offsetTop + down + s * 0.12 - c.offsetHeight)))}px`
       c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - at))}px`)
     }
   }, [calm, docked, draw, full, look, pose])
@@ -327,6 +333,45 @@ export default function Buddy() {
     addEventListener('resize', changed)
     return () => { stop(); for (const off of offs) off(); cancelAnimationFrame(raf); cancelAnimationFrame(watching); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', changed) }
   }, [own, docked, full, turn])
+
+  // Its words keep clear of the page just like the buddy does.
+  const speaking = top?.id ?? words?.n ?? null
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    if (own || speaking === null) return
+    let raf = 0, bar: HTMLElement | null = null
+    const look = () => {
+      raf = 0
+      const c = card.current, m = brain.current.mood
+      // Nothing on the page moves while somebody is holding a widget.
+      if (!c || document.hidden || m === 'dragged' || document.querySelector('.react-draggable-dragging, .board .resizing')) return
+      const { left, top, s } = at.current, w = c.offsetWidth, h = c.offsetHeight
+      if (!h) return
+      const sky = barAbove(), open = sky ? parseFloat(getComputedStyle(sky).getPropertyValue('--says')) || 0 : 0
+      const low = sky ? sky.getBoundingClientRect().bottom - open : 0
+      const things = inTheWayOfWords({ left: 0, right: innerWidth, top: low, bottom: innerHeight }).filter((o) => o.bottom > low + 1 && !(o.top < low - 1 && o.bottom <= low + open + 1))
+      // With a row open the page is further down than it will be without it.
+      const by = placeBubble({ at: { left, top, s }, w, h, view: { width: innerWidth, height: innerHeight }, under: docked ? low : null, ceiling: low + 4, was: spot.current.by, things: open ? things.map((o) => (o.top >= low + open - 1 ? { left: o.left, right: o.right, top: o.top - open, bottom: o.bottom - open } : o)) : things })
+      spot.current = by || !sky ? { by, apart: null } : { by: null, apart: low + 8 }
+      const row = by || !sky ? 0 : h + 16
+      if (bar && bar !== sky) bar.style.removeProperty('--says')
+      bar = sky
+      // The browser would scroll along to keep the page where it was, and that is just what has to move.
+      if (row) root.style.overflowAnchor = 'none'
+      if (sky) if (row) sky.style.setProperty('--says', `${row}px`); else sky.style.removeProperty('--says')
+      c.toggleAttribute('data-apart', !!row)
+      turn(0)
+    }
+    spot.current = { by: null, apart: null }
+    look()
+    const soon = () => { raf ||= requestAnimationFrame(look) }
+    const stop = whileSeen(220, look)
+    const size = new ResizeObserver(soon)
+    if (card.current) size.observe(card.current)
+    addEventListener('scroll', soon, { passive: true, capture: true })
+    addEventListener('resize', soon)
+    return () => { stop(); size.disconnect(); cancelAnimationFrame(raf); bar?.style.removeProperty('--says'); setTimeout(() => { if (!document.querySelector('[data-apart]')) root.style.overflowAnchor = '' }, 500); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
+  }, [own, speaking, docked, turn])
 
   const shown = useRef<string | null>(null)
   useEffect(() => {

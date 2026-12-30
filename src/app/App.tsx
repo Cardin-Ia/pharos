@@ -1,5 +1,5 @@
 import { MotionConfig } from 'motion/react'
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
 import { keyFrom, pressed } from '../core/keys'
 import { setMode, toggleDnd, toggleFocus } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
@@ -86,7 +86,8 @@ function Sheets() {
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 
 function useKeys() {
-  useEffect(() => {
+  // In the same moment the page is drawn, so a key pressed right then is not lost on a slow machine.
+  useLayoutEffect(() => {
     const on = (e: KeyboardEvent) => {
       const what = pressed(e)
       const id = what && keyFrom(what, settings().keys)

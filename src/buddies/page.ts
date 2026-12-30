@@ -51,14 +51,14 @@ export function crosses(a: Point, b: Point, size: number): boolean {
 
 const THINGS = 'button, a, input, textarea, select, summary, img, svg, canvas, video, iframe, progress, meter, [role=button], [role=img], [contenteditable]'
 /** Everything in this part of the page that somebody may want to read or press, piece by piece. What is left between them is really empty. */
-export function pieces(area: Box): Box[] {
+export function pieces(area: Box, inside = '[data-item], .top'): Box[] {
   const near = (r: Box) => r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom
   const out: Box[] = []
   const add = (r: DOMRect) => { if (r.width > 1 && r.height > 1 && near(r)) out.push(r) }
   const range = document.createRange()
   // The highest bar comes along as a whole. Whatever scrolls under it is not in sight anyway.
   for (const el of document.querySelectorAll('.phone-bar, .edit-bar, .demo-label, .toasts p, .strip, .quiet-badge, .mini')) add(el.getBoundingClientRect())
-  for (const root of document.querySelectorAll<HTMLElement>('[data-item], .top')) {
+  for (const root of document.querySelectorAll<HTMLElement>(inside)) {
     if (!near(root.getBoundingClientRect())) continue
     for (const el of root.querySelectorAll(THINGS)) add(el.getBoundingClientRect())
     const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -71,6 +71,11 @@ export function pieces(area: Box): Box[] {
   }
   return out
 }
+
+/** What a speech bubble must not cover: every card as a whole, and every word and button around them. */
+export const inTheWayOfWords = (area: Box): Box[] => [...boxes(), ...pieces(area, '.stage')]
+/** The bar a bubble can open a row in when there is no free place for it: the one that is in sight at the top. */
+export const barAbove = () => { const el = document.querySelector<HTMLElement>('.top, .deck-mode > header'); return el && el.getBoundingClientRect().bottom > 0 ? el : null }
 
 export interface Perch extends Point { size: number; peek: boolean }
 const SIZES = [0.8, 0.65, 0.5, 0.42]

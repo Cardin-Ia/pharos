@@ -15,6 +15,11 @@ const PORT = +(process.env.PORT ?? 4173)
 // By number: where a machine takes localhost for its newer address, the sign-in pages that come back to 127.0.0.1 would find nobody.
 const server = await preview({ preview: { host: '127.0.0.1', port: PORT, strictPort: true }, logLevel: 'error' })
 const browser = await chromium.launch()
+// SLOW=6 holds every page to a sixth of its speed, to see here what only goes wrong on a slow machine.
+if (process.env.SLOW) {
+  const fresh = browser.newContext.bind(browser)
+  browser.newContext = async (o) => { const c = await fresh(o); c.on('page', (p) => void c.newCDPSession(p).then((s) => s.send('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })).catch(() => {})); return c }
+}
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const problems = []
@@ -204,6 +209,44 @@ async function dress() {
   check('it stays that way', await until(async () => await p.locator(tasks).getAttribute('data-skin') === 'photo') && /Shantell/.test(await css(tasks, 'font-family'))); await shot(p, 'dressed')
   await p.context().close()
 }
+/** Every word and button of the page that is behind what the buddy says. */
+const covered = (p) => p.evaluate(() => {
+  const says = document.querySelector('.buddy-card > *')?.getBoundingClientRect(); if (!says?.width) return ['nothing is said']
+  const out = [], bar = document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0
+  const at = (r, what, inBar) => { if (r.width > 1 && r.height > 1 && r.left < says.right - 1 && r.right > says.left + 1 && (inBar ? r.top : Math.max(r.top, bar)) < says.bottom - 1 && r.bottom > says.top + 1) out.push(what) }
+  if (says.left < 0 || says.right > innerWidth || says.top < 0 || says.bottom > innerHeight) out.push('off the screen')
+  const stage = document.querySelector('.stage')
+  for (const el of stage.querySelectorAll('button, a, input, .card, .key')) at(el.getBoundingClientRect(), (el.getAttribute('aria-label') ?? el.innerText ?? el.className).slice(0, 24), !!el.closest('.top'))
+  const words = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT), range = document.createRange()
+  while (words.nextNode()) { const t = words.currentNode; if (!t.data.trim() || t.parentElement.closest('.sr, style, script') || !t.parentElement.checkVisibility({ visibilityProperty: true })) continue; range.selectNodeContents(t); for (const r of range.getClientRects()) at(r, t.data.trim().slice(0, 24), !!t.parentElement.closest('.top')) }
+  return [...new Set(out)]
+})
+/** What the buddy says keeps clear of the page as well, wherever it is and whatever is going on. */
+const bubble = () => Promise.all([[1360, 900], [820, 1180], [390, 844]].map(([w, h]) => bubbleAt(w, h)))
+async function bubbleAt(w, h) {
+  {
+    const p = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: w < 900 }, true)
+    await p.locator('.buddy').waitFor({ timeout: 20000 })
+    // What it brings by itself goes first.
+    const quiet = async () => { await until(async () => { if (!(await p.locator('.buddy-card > *').count())) return true; const x = p.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 25_000) }
+    const tell = async (what) => {
+      await quiet(); const was = await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)
+      await p.locator('.buddy-touch').dispatchEvent('click'); await p.locator('.says').waitFor({ timeout: 8000 }).catch(() => {})
+      let over = []; await until(async () => !(over = await covered(p)).length, 1500)
+      // And it holds still: a row that opens and closes again would show up here.
+      const tops = await p.evaluate(async () => { const s = new Set(); for (const end = performance.now() + 900; performance.now() < end; await new Promise(requestAnimationFrame)) s.add(Math.round(document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)); return [...s] }); if (tops.length > 1) over.push(`moves between ${tops.join(' and ')}`)
+      await shot(p, `bubble-${w}-${what.replace(/ /g, '-')}`)
+      check(`what the buddy says covers nothing ${what} at ${w}`, !over.length, over.slice(0, 4).join(', '))
+      await quiet(); check('and everything goes back to where it was', await until(async () => Math.abs(await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top) - was) < 1, 3000))
+    }
+    const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
+    await quiet(); await tell('on the dashboard')
+    await p.evaluate(() => scrollTo(0, 500)); await p.waitForTimeout(600); await tell('further down')
+    await p.evaluate(() => scrollTo(0, 0)); await p.keyboard.press('e'); await p.locator('.board.editing').first().waitFor({ timeout: 5000 }); await p.waitForTimeout(600); await tell('while editing')
+    await p.keyboard.press('Escape'); await command('mode deck'); await p.locator('.deck-mode').waitFor(); await p.waitForTimeout(600); await tell('on the deck')
+    await p.context().close()
+  }
+}
 async function buddy() {
   // The buddy stands where nothing else is: never in front of text or a button, wherever the page is scrolled to.
   for (const [w, h] of [[1360, 900], [820, 1180], [390, 844]]) {
@@ -235,8 +278,9 @@ async function buddy() {
   await f.locator('.buddy[data-docked]').waitFor({ timeout: 20000 })
   await f.keyboard.press('Control+k'); await f.locator('.palette input').fill('send a test signal'); await f.keyboard.press('Enter')
   await f.locator('.brought').waitFor({ timeout: 8000 }); await f.waitForTimeout(500)
-  const [bar, card] = await Promise.all(['.top', '.brought'].map((q) => f.locator(q).boundingBox()))
-  check('a signal on a phone leaves the page tabs free', card.y >= bar.y + bar.height, `${Math.round(card.y)} under ${Math.round(bar.y + bar.height)}`)
+  const card = await f.locator('.brought').boundingBox(), tabs = await f.locator('.top button').evaluateAll((l) => Math.max(...l.map((x) => x.getBoundingClientRect().bottom)))
+  check('a signal on a phone leaves the page tabs free', card.y >= tabs, `${Math.round(card.y)} under ${Math.round(tabs)}`)
+  const over = await covered(f); check('and nothing on the page is behind it', !over.length, over.slice(0, 3).join(', '))
   await shot(f, 'phone-signal'); await f.context().close()
 }
 async function aside() {
@@ -537,7 +581,7 @@ async function talk() {
   // A rule that brings a signal and says something as well: the words wait for the card.
   await r.evaluate(() => new Promise((ok) => { const q = indexedDB.open(localStorage.getItem('pharos:demo') ? 'pharos-demo:state' : 'pharos:state'); q.onsuccess = () => { const x = q.result.transaction('stores', 'readwrite'); x.objectStore('stores').put({ rev: 'x', version: 0, state: { ran: {}, rules: [{ id: 'hi', name: 'Hello', on: true, when: { type: 'open' }, then: [{ type: 'say', text: 'The kettle is on' }, { type: 'notify', title: 'Welcome aboard', priority: 'high' }] }] } }, 'rules'); x.oncomplete = () => { q.result.close(); ok() } } }))
   await r.goto(`http://localhost:${PORT}/icon-512.png`); await r.goto(`http://localhost:${PORT}/`); const kettle = r.locator('.says', { hasText: 'The kettle is on' }); await r.locator('.brought').first().waitFor({ timeout: 20000 }).catch(() => {})
-  check('what a rule wants said waits for the signal in its hand', await until(async () => { if (await kettle.count()) return true; const x = r.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 500 }).catch(() => {}); return false }, 30_000))
+  check('what a rule wants said waits for the signal in its hand', await until(async () => { if (await kettle.count()) return true; const x = r.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 60_000), await kettle.count() ? '' : (await r.locator('.buddy-card').innerText().catch(() => 'no buddy')).replace(/\n/g, ' ').slice(0, 160))
   await r.context().close()
   // On a phone the widget is often further down. It asks before it goes there.
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
@@ -765,6 +809,8 @@ async function connect() {
   const widget = (x) => x.locator('.card, .widget').filter({ hasText: 'Gull Point' }).first()
   check('its widget shows what came back', await widget(p).waitFor().then(() => true, () => false)); check('without the key that was repeated in it', !(await p.locator('body').innerText()).includes('the-right-key')); await shot(p, 'connect-widget')
   // Two tabs opened at the same moment ask once between them.
+  // A machine with a busy disk takes a moment to write the new widget down, and a page closed before that never had it.
+  check('the new widget is saved', await until(() => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('pharos:state'); r.onsuccess = () => { const q = r.result.transaction('stores').objectStore('stores').get('layout'); q.onsuccess = () => { r.result.close(); ok(JSON.stringify(q.result ?? '').includes('"mydata"')) } } }))))
   await p.close(); asked = []; knots = 22; const [a, b] = await Promise.all([tab(), tab()])
   check('two tabs both show it', (await Promise.all([a, b].map(async (x) => { await x.bringToFront(); return widget(x).waitFor().then(() => true, () => false) }))).every(Boolean)); check('and ask once between them', asked.length === 1, `${asked.length} times`)
   // Cut off in one, gone in the other.
@@ -1344,7 +1390,7 @@ async function keys() {
 
 async function model() {
   const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
-  p.setDefaultTimeout(7000)
+  p.setDefaultTimeout(20_000)
   const sent = []
   await p.route('https://generativelanguage.googleapis.com/**', (route) => {
     const r = route.request()
@@ -1474,7 +1520,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)
