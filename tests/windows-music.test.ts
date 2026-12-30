@@ -1,5 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { expect, it } from 'vitest'
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it }  from 'vitest'
 import { MIXER, readMedia, WINDOWS } from '../electron/stats'
 
 it('the Windows music helper fits on a command line, and quotes nothing that ends its own text', () => {
@@ -17,11 +20,12 @@ it('a volume from the mixer gives a slider, and without one it says why', () => 
 /** The real thing, where there is a Windows: its picture is read through the same function as the cover of a song. */
 it.runIf(process.platform === 'win32')('Windows can read a cover and look into its volume mixer', () => {
   const at = WINDOWS.indexOf("$old=''")
+  const file = join(mkdtempSync(join(realpathSync.native(tmpdir()), 'pharos-cover-')), 'cover.png')
+  writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   const script = `${WINDOWS.slice(0, at)}
-$s=New-Object IO.MemoryStream(,[Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='))
-$x=[System.IO.WindowsRuntimeStreamExtensions].GetMethods()|?{$_.Name -eq 'AsRandomAccessStream'}|select -First 1
+$F=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
 $R=[Windows.Storage.Streams.RandomAccessStreamReference,Windows.Storage.Streams,ContentType=WindowsRuntime]
-[Console]::Out.WriteLine((Cover ($R::CreateFromStream($x.Invoke($null,[object[]](,$s.PSObject.BaseObject))))))
+try{[Console]::Out.WriteLine((Cover ($R::CreateFromFile((Wait-For ($F::GetFileFromPathAsync('${file}')) $F)))))}catch{$e=$_.Exception;while($e.InnerException){$e=$e.InnerException};[Console]::Out.WriteLine('failed: '+$e.Message)}
 [Console]::Out.WriteLine($mix)
 try{[Console]::Out.WriteLine([Mixer]::Use('nothing-here',-1))}catch{[Console]::Out.WriteLine('no sound card: '+$_.Exception.InnerException.Message)}`
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 })
