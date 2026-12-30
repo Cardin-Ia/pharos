@@ -51,3 +51,76 @@ html[data-look] .key.key.key.key.slide > .key-cap { background: linear-gradient(
 @media (max-width: 520px) { .editor .segmented button { padding-inline: 9px; } }
 body:has(.rec-bar) .toasts { bottom: calc(100px + env(safe-area-inset-bottom)); }
 @media (max-width: 760px) { body:has(.rec-bar) .toasts { bottom: calc(158px + env(safe-area-inset-bottom)); } }
+
+/* The simple home: one column, big enough for a thumb, with what is pressed most near the bottom. */
+.simple { display: flex; flex-direction: column; gap: 12px; min-height: calc(100dvh - 330px); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.simple > header { margin-bottom: auto; padding: 10px 4px 14px; text-shadow: 0 1px 10px var(--bg); }
+.simple h1 { font-size: 1.75rem; line-height: 1.15; overflow-wrap: anywhere; }
+.simple > header p { margin-top: 4px; }
+.simple-box, .simple-ask, .simple > nav button { border-radius: min(var(--r), 22px); border: var(--border) solid var(--line); background: color-mix(in oklab, var(--surface) 94%, transparent); }
+.simple-box { padding: 8px 14px; }
+.simple-box h2 { padding: 6px 2px 2px; font-size: 1rem; }
+.simple-box > .btn { width: 100%; min-height: 44px; margin: 4px 0 6px; justify-content: center; }
+.simple ul { margin: 0; padding: 0; list-style: none; }
+.simple li + li { border-top: 1px solid var(--hair); }
+.simple li > button:not(.simple-tick), .simple-todo > li, .simple-timer { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 54px; text-align: left; }
+.simple li > button > svg, .simple-timer > svg { flex: none; color: var(--dim); }
+.simple li span, .simple-timer span { flex: 1; min-width: 0; }
+.simple li b { display: block; font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.simple small { color: var(--dim); }
+.simple-timer b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.simple-timer .icon-btn { width: 48px; height: 48px; }
+.simple-tick { flex: none; display: grid; place-items: center; width: 46px; height: 46px; margin-left: -9px; }
+.simple li .simple-tick svg { box-sizing: content-box; padding: 3px; border: 2px solid var(--dim); border-radius: 50%; color: transparent; }
+.simple li .simple-tick:active svg { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.simple-ask { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 16px 6px 12px; text-align: left; }
+.simple-ask span { flex: 1; color: var(--dim); }
+.simple-ask img, .ask-hello img { object-fit: contain; }
+.simple > nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.simple > nav button { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 12px; text-align: left; }
+.simple > nav b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+
+.ask-sheet .dialog-body { display: flex; flex-direction: column; min-height: min(46dvh, 380px); }
+.ask-log { display: grid; gap: 12px; margin-bottom: auto; }
+.ask-hello { display: flex; align-items: center; gap: 12px; }
+.ask-turn { display: grid; gap: 6px; }
+.ask-q { justify-self: end; max-width: 86%; padding: 9px 14px; border-radius: 18px; background: var(--accent); color: var(--accent-ink); font-weight: 580; overflow-wrap: anywhere; }
+.ask-turn .mate-reply { max-width: 92%; overflow-wrap: anywhere; } .ask-turn .mate-reply .btn { min-height: 44px; }
+.ask-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-ideas button { min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--well); font-weight: 560; }
+.ask-sheet footer form { display: flex; align-items: center; gap: 6px; width: 100%; }
+.ask-sheet footer input { flex: 1; min-width: 0; }
+.ask-sheet footer .icon-btn { width: 48px; height: 48px; flex: none; }
+.ask-sheet .ask-send { background: var(--accent); color: var(--accent-ink); border-radius: 50%; }
+.ask-sheet .ask-send:disabled { opacity: 0.45; }
+
+.menu-of, .sheet-grab { display: none; }
+.pages > button, .phone-bar button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (max-width: 760px) {
+  /* What a long press opens comes up from below, with rows a thumb can hit. */
+  .menu.held { inset: auto 8px max(8px, env(safe-area-inset-bottom)) !important; width: auto; max-width: none; max-height: 72dvh; padding: 8px; }
+  .menu.held button { min-height: 50px; gap: 14px; font-size: 1rem; }
+  /* Nothing said may lie over what is being pressed or typed down there. */
+  body:has(.menu.held, .pocket[open], .ask-sheet[open]) .toasts, [data-hand] body:has(.dialog[open]) .toasts { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+  [data-hand] .toasts { bottom: calc(146px + env(safe-area-inset-bottom)); }
+  .menu-of { display: block; padding: 8px 12px 6px; font-weight: 650; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .dialog:not(.ask, .palette) .dialog-in > header { touch-action: none; }
+  .dialog:not(.ask, .palette) .sheet-grab { display: block; position: absolute; z-index: 1; inset: 0 0 auto; height: 22px; touch-action: none; }
+  .sheet-grab::before { content: ''; position: absolute; top: 6px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: var(--line); }
+  .ask-sheet .dialog-in > footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+
+  /* One hand: names, titles and crosses come down to the thumb. */
+  .phone-bar > .pages { grid-area: 1 / 1 / 2 / -1; width: 100%; max-width: none; height: 46px; margin: 0; padding-inline: 4px; }
+  .phone-bar > .pages > button { min-width: 44px; height: 44px; }
+  [data-hand] .phone-bar:has(> .pages) { padding-top: 0; }
+  [data-hand] .stage:has(.phone-bar > .pages) .page { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+  [data-hand] .stage:has(.phone-bar > .pages):has(~ .buddy) .page { padding-bottom: calc(252px + env(safe-area-inset-bottom)); }
+  [data-hand] .stage:has(.phone-bar > .pages) ~ .buddy { bottom: calc(108px + env(safe-area-inset-bottom)); }
+  [data-hand] .dialog:not(.ask, .palette) .dialog-in > header { order: 9; padding: 8px 10px max(8px, env(safe-area-inset-bottom)) 18px; border-top: 1px solid var(--hair); }
+  [data-hand] .dialog:not(.ask, .palette) .dialog-in > header .icon-btn { width: 48px; height: 48px; background: var(--well); }
+  [data-hand] .dialog:not(.ask, .palette) .dialog-in { padding-top: 22px; }
+  [data-hand='left'] .dialog .dialog-in > header, [data-hand='left'] .simple-timer, [data-hand='left'] .simple li > button:not(.simple-tick) { flex-direction: row-reverse; }
+  [data-hand='left'] .phone-bar > .pages { direction: rtl; } [data-hand='left'] .phone-bar > .pages > * { direction: ltr; }
+  [data-hand='right'] .simple-todo > li { flex-direction: row-reverse; } [data-hand='right'] .simple-tick { margin: 0 -9px 0 0; }
+}

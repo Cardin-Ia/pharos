@@ -65,6 +65,14 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Pharos has no weather signals of its own, only those remarks. A connection or webhook that sends the kind `weather` counts too.
 - Browser check `brings`. Not tried: real alerts from connected accounts, and how the voices sound.
 
+## The phone
+
+- Everything here is for screens up to 760px (`useSmall`). `src/phone/Home.tsx` is the simple home. It stands in place of the widget board, not on top of it, so layouts are never touched. `phoneHome` turns it on, `ui.home` says whether it or a page shows right now, `useSimple` puts both together. Only the setup on a new phone turns it on by itself. `reveal` and arranging leave it.
+- Long press is `useMenuAt` everywhere. Its second argument is for buttons. On a phone every such menu comes up from below. Holding Home lists the pages, plus gives a quick start, Signals gives do not disturb and read all, a page name gives what the editor has for it.
+- One hand is `hand` in the settings and `data-hand` on the page, nearly all of it in `phone.css`. Page names move into the bottom bar, and titles with their cross go to the bottom of a sheet. Any sheet also closes by pulling its top down (`src/ui/pull.ts`), with or without it.
+- The assistant is `src/phone/Ask.tsx` on top of `answer` in `src/crew/talk.ts`, the same one as when a buddy is pressed. It now also finds things, adds up, converts and ticks off after a yes. Without a connection a question for the model is not sent, and it says so. `src/crew/Reply.tsx` is shared by both.
+- Browser checks `thumb` and `thumb2`, the second one opens the app anew with the connection gone. Unit test `tests/phoneask.test.ts`. A real phone was not tried, and neither was the microphone there.
+
 ## Custom board
 
 - `src/widgets/more/ownboard.ts` and its view. What it holds is a paper of the kind `board` in `src/core/things.ts`, by the id of the widget, so every board has its own columns and it is part of backups and copied layouts. An older version leaves such a paper out and counts it.

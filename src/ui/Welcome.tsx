@@ -6,7 +6,8 @@ import { useBulk } from '../store/data'
 import { defaultProfiles, useLayout, type WidgetType } from '../store/layout'
 import { useLive } from '../store/live'
 import { settled } from '../store/persist'
-import { useSettings } from '../store/settings'
+import { settings, useSettings } from '../store/settings'
+import { isSmall } from '../phone/small'
 import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
 import { WIDGETS } from '../widgets'
@@ -45,7 +46,7 @@ export default function Welcome() {
   const [trim, setTrim] = useState(() => !useUi.getState().again)
   const top = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (step) top.current?.focus() }, [step])
-  const done = () => { set({ welcomed: true, name: name.trim() }) }
+  const done = () => { set({ welcomed: true, name: name.trim(), ...(isSmall() && settings().phoneHome === undefined && { phoneHome: true }) }) }
   const last = step === STEPS.length - 1
   // Only what is really on a page counts, so nothing is offered twice when somebody goes through this again.
   const placed = new Set(profiles.flatMap((p) => p.pages.flatMap((g) => g.items.flatMap((i) => i.widgets.map((w) => w.type)))))

@@ -38,6 +38,7 @@ import { SystemAlerts } from './SystemAlerts'
 import { toCalendar } from './toCalendar'
 import { testSignal } from './Palette'
 import { WhoBrings } from './WhoBrings'
+import { PhoneRows } from '../phone/PhoneRows'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 import { ClockPeek, DeckPeek, DetailPeek, KeeperPeek, MiniPeek, MovePeek, OverviewPeek, SpacePeek, TextPeek, TiltPeek, WarmPeek } from './Peek'
@@ -52,7 +53,7 @@ export function SettingsSheet() {
   const open = useUi((s) => s.sheet === 'settings')
   const tab = useUi((s) => s.settingsTab)
   if (!open) return null
-  const V = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
+  const V = VIEWS[tab] ?? General
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Settings" className="wide settings">
       <nav className="tabs" aria-label="Settings sections">{TABS.map(([id, name]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => ui({ settingsTab: id })}>{name}</button>)}</nav>
@@ -424,3 +425,6 @@ function About() {
     </div>
   )
 }
+
+/** Kept outside, as a view that is made anew on every draw would forget what it was doing. */
+const VIEWS: Record<string, () => React.ReactNode> = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: () => <><PhoneRows /><Phone /></>, data: YourData, about: About }

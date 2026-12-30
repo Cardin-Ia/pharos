@@ -183,6 +183,57 @@ async function empties5() {
   check('and a night brings out the chart', await until(() => bed.locator('.slp-week').isVisible(), 3000)); await d.context().close()
 }
 /** The board with columns and cards of its own. */
+const pocketApp = () => open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+/** The simple home, holding things, and one hand, on a new phone. */
+async function thumb() {
+  const m = await pocketApp(); m.setDefaultTimeout(9000)
+  await m.getByRole('button', { name: /^(Skip|Close)/ }).first().tap()
+  const home = m.getByRole('region', { name: 'Phone home' }), bar = m.getByRole('navigation', { name: 'Main' }), menu = m.getByRole('menu'), cdp = await m.context().newCDPSession(m)
+  const hold = async (l) => { const r = await l.boundingBox(), at = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await m.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(150) }
+  const fits = () => m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  check('a new phone starts with the simple home', await home.waitFor().then(() => true, () => false) && await m.locator('.board').count() === 0 && await fits()); await m.waitForTimeout(600); await shot(m, 'thumb-empty')
+  for (const t of ['Bring the umbrella', 'Call the harbor office']) { await bar.getByRole('button', { name: 'Add something' }).tap(); const box = m.locator('dialog.pocket'); await box.getByRole('textbox', { name: 'Task', exact: true }).fill(t); await box.getByRole('button', { name: 'Add', exact: true }).tap(); await box.waitFor({ state: 'detached' }) }
+  const row = (t) => home.locator('.simple-todo > li', { hasText: t })
+  await row('umbrella').waitFor(); await shot(m, 'thumb-home')
+  check('everything on it is big enough for a thumb', !(await home.locator('button').evaluateAll((l) => l.filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44).map((b) => b.textContent))).length)
+  await hold(row('umbrella').locator('b')); await menu.waitFor(); await shot(m, 'thumb-hold')
+  const r = await menu.boundingBox(); check('holding a task opens its menu under the thumb', r.y > 420 && r.y + r.height <= 844 && r.x >= 0 && r.x + r.width <= 390)
+  await menu.getByRole('menuitem', { name: 'Do it tomorrow' }).tap(); check('and it can wait until tomorrow', await until(async () => !(await row('umbrella').count()), 3000))
+  await row('harbor').getByRole('button').tap(); check('a tick takes one off the list', await until(async () => !(await row('harbor').count()), 3000))
+  await hold(bar.getByRole('button', { name: 'Home' })); check('holding Home lists the pages', await menu.getByRole('menuitem').count() > 1); await m.keyboard.press('Escape')
+  await home.getByRole('navigation', { name: 'Your widget pages' }).getByRole('button').first().tap()
+  check('the widgets are one press away, as they were', await m.locator('.board [data-item]').first().waitFor().then(() => true, () => false))
+  const tab = m.locator('.pages > button:not(.icon-btn)').first(); check('page names are at the top at first', (await tab.boundingBox()).y < 200)
+  await hold(tab); check('holding a page name gives its menu', await menu.getByRole('menuitem', { name: 'Rename page' }).isVisible()); await shot(m, 'thumb-page'); await m.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' })
+  await hold(m.locator('.board .w-weather').first()); check('and so does holding a widget', await m.getByRole('menu', { name: 'Options for Weather' }).isVisible()); await m.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' })
+  await bar.getByRole('button', { name: 'More' }).tap(); const more = m.getByRole('dialog', { name: 'More' }); await more.waitFor()
+  await more.getByRole('radio', { name: 'Right' }).or(more.getByRole('button', { name: 'Right', exact: true })).first().tap(); await m.waitForTimeout(300); await shot(m, 'thumb-more')
+  check('with one hand the cross is by the thumb', (await more.getByRole('button', { name: 'Close' }).boundingBox()).y > 700); await more.getByRole('button', { name: 'Close' }).tap(); await more.waitFor({ state: 'detached' })
+  check('and so are the page names', (await tab.boundingBox()).y > 700 && await m.locator('.pages').count() === 1 && await fits()); await m.waitForTimeout(500); await shot(m, 'thumb-hand')
+  await bar.getByRole('button', { name: 'Add something' }).tap(); const add = m.getByRole('dialog', { name: 'Add' }); await add.waitFor(); await m.waitForTimeout(300)
+  const h = await add.locator('.sheet-grab').boundingBox(), y = h.y + h.height / 2, go = (type, by) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 120, y: y + by }] })
+  await go('touchStart', 0); for (let i = 1; i <= 8; i++) { await go('touchMove', i * 20); await m.waitForTimeout(16) } await m.waitForTimeout(250); await go('touchEnd'); check('a sheet pulled down goes', await add.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false))
+  await bar.getByRole('button', { name: 'Home' }).tap(); await home.waitFor(); await m.waitForTimeout(500); await m.reload(); check('it is all kept', await home.waitFor().then(() => true, () => false) && await m.evaluate(() => document.documentElement.dataset.hand === 'right'))
+  await m.setViewportSize({ width: 1360, height: 900 }); check('a wide screen has its widgets', await m.locator('.board [data-item]').first().waitFor().then(() => true, () => false) && await home.count() === 0)
+  await m.context().close()
+}
+/** The assistant with the connection gone, after the app was opened anew without one. */
+async function thumb2() {
+  const m = await pocketApp(); m.setDefaultTimeout(9000)
+  await m.getByRole('button', { name: /^(Skip|Close)/ }).first().tap()
+  await m.evaluate(() => navigator.serviceWorker.ready); const kept = () => m.evaluate(async () => { let n = 0; for (const k of await caches.keys()) n += (await (await caches.open(k)).keys()).length; return n })
+  let was = -1; check('the app keeps itself on the phone', await until(async () => { const n = await kept(); const same = n > 40 && n === was; was = n; if (!same) await m.waitForTimeout(1500); return same }, 25_000), `${was} files`)
+  await m.context().setOffline(true); await m.reload()
+  await m.getByRole('button', { name: /^Ask .*, or say what to do/ }).tap(); const box = m.locator('dialog.ask-sheet'); await box.waitFor()
+  const ask = async (q) => { const n = await box.locator('.ask-turn').count(); await box.getByRole('textbox').fill(q); await box.getByRole('button', { name: 'Send' }).tap(); const a = box.locator('.ask-turn').nth(n).locator('.mate-reply'); await a.waitFor(); return a }
+  const says = async (q, what) => { const t = await (await ask(q)).innerText(); return what.test(t) ? '' : `${q}: ${t}` }
+  check('it says that there is no connection', await box.getByText('No connection right now').isVisible())
+  const save = await ask('remind me to buy rope tomorrow at 5pm'); await save.getByRole('button', { name: 'Yes, save it' }).tap(); check('it writes something down after a yes', await box.getByText('Written down.').waitFor().then(() => true, () => false))
+  const wrong = [await says('find rope', /rope/), await says('what is 12 * 7', /84/), await says('what is due today', /./), await says('find a unicorn', /Nothing with/), await says('blorp the zin', /did not get that/)].filter(Boolean)
+  check('it finds, adds up and answers without a connection', !wrong.length, wrong.join(' | ')); await m.waitForTimeout(300); await shot(m, 'thumb-ask')
+  check('and fits on the screen', await box.evaluate((x) => x.scrollWidth <= x.clientWidth && x.getBoundingClientRect().bottom <= innerHeight + 1))
+  await m.context().close()
+}
 /** Picking who brings which alert. The buddies come from the list, whoever is on it. */
 async function brings() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
@@ -1866,7 +1917,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

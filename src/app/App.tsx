@@ -15,6 +15,7 @@ import { Minimal } from '../modes/Minimal'
 import { caps, platform } from '../platform'
 import { SOURCES } from '../connect'
 import { Offer, HerePop, usePopWithMode } from '../popout/Offer'
+import { useSimple, useSmall } from '../phone/small'
 import { askMain, hearAsked, usePopped } from '../popout/pops'
 import { OPEN_NEXT } from '../platform/storage'
 import { activeProfile, useLayout } from '../store/layout'
@@ -62,6 +63,8 @@ const ContentsSheet = part(() => import('../modes/Contents').then((m) => m.Conte
 const RulesSheet = part(() => import('../ui/Rules').then((m) => m.RulesSheet))
 const Today = part(() => import('../today/Today').then((m) => m.default))
 const Shortcuts = part(() => import('../keys/Shortcuts').then((m) => m.default))
+const PhoneHome = part(() => import('../phone/Home').then((m) => m.default))
+const AskPhone = part(() => import('../phone/Ask').then((m) => m.default))
 const Share = part(() => import('../share/Share').then((m) => m.default))
 const Welcome = lazy(() => import('../ui/Welcome'))
 const DeckEditor = part(() => import('../ui/DeckEditor').then((m) => m.DeckEditor))
@@ -89,7 +92,7 @@ function Sheets() {
     <>
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
-        {sheet === 'routines' && <Routines />}{palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'crew' && <CrewSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
+        {sheet === 'routines' && <Routines />}{sheet === 'ask' && <AskPhone />}{palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'crew' && <CrewSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
         {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -153,6 +156,11 @@ function Main() {
   // The desktop side opens and closes its own windows, so it has to know how this one is set.
   const dock = useSettings((s) => s.dockSide)
   const overview = useSettings((s) => s.overview)
+  const small = useSmall(), simple = useSimple()
+  const hand = useSettings((s) => s.hand)
+  // Whoever arranges a page wants to see it, and stay on it afterwards.
+  useEffect(() => { if (editing) ui({ home: false }) }, [editing])
+  useLayoutEffect(() => { const d = document.documentElement.dataset; if (small && hand && hand !== 'off') d.hand = hand; else delete d.hand }, [small, hand])
   const buddyOut = usePopped('buddy')
   const crewOn = useCrew((s) => s.ways.on !== false)
   useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock, roam }), [buddy, buddyOut, dock, roam])
@@ -172,7 +180,7 @@ function Main() {
       <DemoLabel />
       <Guides />
       <div className="stage" data-mode={view}>
-        {view === 'dashboard' && <><TopBar /><main className="page">{overview && !editing && <Overview />}<Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
+        {view === 'dashboard' && <><TopBar /><main className="page">{simple ? <Guard instead={(again) => <Missing close={() => { ui({ home: false }); again() }} again={again} />}><Suspense fallback={null}><PhoneHome /></Suspense></Guard> : <>{overview && !editing && <Overview />}<Dashboard /></>}</main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
         {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /><LampSpot /></>}
         {(view === 'island' || view === 'dock') && <>
           {view === 'island' ? <div className="island-place"><Island /></div> : <Dock />}
@@ -195,7 +203,7 @@ function Main() {
 }
 
 /** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
-const SHEETS: readonly string[] = ['routines', 'numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor', 'crew'] satisfies Sheet[]
+const SHEETS: readonly string[] = ['routines', 'numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor', 'crew', 'ask'] satisfies Sheet[]
 function useSheetsInMain() {
   useEffect(() => (platform.role === 'main'
     ? hearAsked((w) => {

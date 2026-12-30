@@ -4,7 +4,7 @@ import { platform } from '../platform'
 import { askMain } from '../popout/pops'
 import { activeProfile, useLayout } from '../store/layout'
 import { settings } from '../store/settings'
-import { toast } from '../store/ui'
+import { toast, ui } from '../store/ui'
 
 /** Goes to a widget wherever it is, brings it to the front of its stack and lights it up for a moment. */
 export function reveal(type: string): boolean {
@@ -17,6 +17,7 @@ export function reveal(type: string): boolean {
       const at = item.widgets.findIndex((w) => w.type === type)
       if (at < 0 || !shownOn(item, isSmall())) continue
       if (settings().mode !== 'dashboard') setMode('dashboard')
+      ui({ home: false })
       if (page.id !== p.page) s.setPage(page.id)
       if (at !== item.active) s.flip(item.id, at)
       spot(item.id)

@@ -20,6 +20,10 @@ export interface Settings {
   lighthouseKeeper?: boolean
   overview?: boolean
   looseGrid?: boolean
+  /** A phone starts with the simple home. */
+  phoneHome?: boolean
+  /** The side a phone is held on, when everything should be in reach of that thumb. */
+  hand?: 'off' | 'left' | 'right'
   batterySaver?: boolean
   sceneDetail?: 'default' | '2d' | '3d'
   buddyDetail?: 'default' | '2d' | '3d'
