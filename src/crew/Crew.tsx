@@ -1,0 +1,228 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLook } from '../app/theme'
+import { canDraw } from '../backgrounds/can'
+import { Safe } from '../backgrounds/Backdrop'
+import { pace } from '../backgrounds/pace'
+import { dayPart } from '../buddies/mind'
+import { quietNow } from '../core/notify'
+import { nowOn } from '../engine/player'
+import { fidget, type Room } from '../buddies/brain'
+import { hushed } from '../buddies/habits'
+import { BUDDIES } from '../buddies/list'
+import { taken } from '../buddies/page'
+import { feel } from '../buddies/pose'
+import { FEET } from '../buddies/space'
+import Sprite from '../buddies/Sprite'
+import { useData } from '../store/data'
+import { settings, useSettings, type BuddyId } from '../store/settings'
+import { useUi } from '../store/ui'
+import { useDays } from '../today/useDay'
+import { BANTER } from './banter'
+import { accept, decline, propose, think, today } from './jobs'
+import { playNow, tell, useNowCrew } from './live'
+import { MateCard } from './MateCard'
+import { idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
+import { again, closest, ledgesOf } from './places'
+import { choose, play, type Thing, type Tone } from './scenes'
+import { bond, crew, jobOf, JOBS, lived, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
+import type { Live } from './Stage3d'
+import './crew.css'
+
+const Stage3d = lazy(() => import('./Stage3d'))
+const nameOf = (id: BuddyId) => crew().one[id]?.nick || BUDDIES.find((b) => b.id === id)!.name
+interface Prop { n: number; thing: Thing; at: { x: number; y: number }; to?: { x: number; y: number }; s: number }
+const FACE: Record<Exclude<Thing, 'dust' | 'confetti' | 'desk'>, string> = { ball: 'ball', snowman: 'snow', gift: 'gift', hat: 'hat', note: 'photo', fish: 'fish' }
+let count = 0
+
+/** Everybody besides the main buddy. They walk along the floor and the tops of the widgets, and now and then something happens between them. */
+export function Crew() {
+  const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
+  const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
+  const editing = useUi((s) => s.editing)
+  const { depth, calm } = useLook()
+  const [wide, setWide] = useState(innerWidth)
+  useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
+  const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
+  const size = Math.round((wide < 700 ? 74 : 98) * Math.min(1.4, scale))
+  const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
+  const dom = useRef(new Map<BuddyId, HTMLDivElement>())
+  const said = useRef(new Map<BuddyId, HTMLParagraphElement>())
+  const [props, setProps] = useState<Prop[]>([])
+  const kept = useRef(new Map<BuddyId, Live>())
+  const all = useMemo(() => here.map((id, i): Live => {
+    const was = kept.current.get(id)
+    if (was) { was.m.size = size; return was }
+    const x = innerWidth * (0.12 + (0.76 * (i + 0.5)) / here.length)
+    const l = { m: newMate(id, x, { id: 'deck', x0: 0, x1: innerWidth, y: innerHeight - 8 }, size), canvas: null, drawn: 0 }
+    kept.current.set(id, l)
+    return l
+  }), [here, size])
+  useEffect(() => { for (const id of kept.current.keys()) if (!here.includes(id)) kept.current.delete(id); useNowCrew.setState({ here }) }, [here])
+  useEffect(() => () => useNowCrew.setState({ here: [], menu: null }), [])
+
+  const clock = useRef({ look: 0, scene: 14, think: 20, scroll: scrollY, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
+  const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })
+  useEffect(() => { const f = (e: PointerEvent) => { pointer.current = { x: e.clientX, y: e.clientY } }; addEventListener('pointermove', f, { passive: true }); return () => removeEventListener('pointermove', f) }, [])
+  const put = useCallback((thing: Thing, at: Prop['at'], s: number, to?: Prop['at']) => { const n = ++count; setProps((l) => [...l.slice(-7), { n, thing, at, to, s }]); setTimeout(() => setProps((l) => l.filter((p) => p.n !== n)), s * 1000) }, [])
+  const floor = () => { const bar = document.querySelector('.phone-bar, .edit-bar')?.getBoundingClientRect(); return (bar?.height ? bar.top : innerHeight) - 5 }
+
+  const begin = useCallback((tone: Tone, cast: Mate[]): boolean => {
+    // It plays wherever one of them has the most room.
+    const on = cast.map((m) => m.on).filter((l): l is Ledge => !!l).sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0))
+    const c = clock.current, w = { ...WAYS, ...crew().ways }
+    for (const ledge of [...on, ...[...ledges.current].sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0)).slice(0, 2)]) {
+      meet.current.clear()
+      if (!play(tone, cast, { ledge, ledges: ledges.current, put, rand: Math.random, talk: BANTER, chatty: w.chatter !== 'silent' && !c.quiet && !c.busy })) continue
+      c.recent = [tone, ...c.recent].slice(0, 9)
+      lived(cast[0]!.id, cast[1]!.id, tone)
+      useNowCrew.setState({ scene: tone })
+      return true
+    }
+    return false
+  }, [put])
+
+  const turn = useCallback((dt: number) => {
+    const c = clock.current, w = { ...WAYS, ...crew().ways }, list = [...kept.current.values()].map((l) => l.m)
+    // A widget that scrolls takes along whoever stands on it.
+    const moved = scrollY - c.scroll
+    if (moved) { c.scroll = scrollY; c.look = Math.min(c.look, 0.18); for (const l of ledges.current) if (l.id !== 'deck') l.y -= moved; for (const m of list) if (m.on && m.on.id !== 'deck' && m.b.mood !== 'dragged') { m.y -= moved; if (m.from) m.from.y -= moved } }
+    if ((c.look -= dt) <= 0) {
+      c.look = 2.4
+      const s = settings(), t = useData.getState().timer
+      c.busy = t?.kind === 'work' && !!t.endsAt; c.quiet = hushed(s, Date.now()) || !!quietNow(s, new Date()); c.night = dayPart(Date.now()) === 'night'; c.music = !!nowOn()?.playing
+      c.off = taken() || (c.busy && w.focus === 'hide')
+      if (!c.off) {
+        ledges.current = ledgesOf({ width: document.documentElement.clientWidth, ground: floor(), size })
+        for (const m of list) {
+          if (m.b.mood === 'dragged' || m.v) continue
+          const same = again(m.on, ledges.current, m.x)
+          if (same && m.x > same.x0 - 30 && m.x < same.x1 + 30) { m.on = same; if (m.b.mood !== 'leap' && m.b.goal === null) { m.y = same.y; m.x = Math.min(same.x1, Math.max(same.x0, m.x)) } continue }
+          // What it stood on is gone or somebody needs the place, so it finds another.
+          const to = closest(ledges.current, m.x, m.y)
+          stop(m)
+          if (to) m.todo = [{ do: 'leap', x: Math.min(to.x1, Math.max(to.x0, m.x)), to }]
+          else m.on = null
+        }
+      }
+    }
+    const lost = (m: Mate) => c.off || (!m.on && !m.v && m.b.mood !== 'dragged' && !m.todo.length)
+    const speed = { still: 40, relaxed: 48, active: 66, energetic: 92 }
+    if (!c.off) for (const m of list) {
+      const me = waysOf(crew(), m.id)
+      if (!m.todo.length && !m.v && m.b.mood !== 'dragged' && (m.next -= dt) <= 0) {
+        const r = Math.random(), l = m.on, much = { still: 0, relaxed: 0.45, active: 1, energetic: 1.7 }[me.movement]
+        m.next = (5 + Math.random() * 11) / Math.max(0.5, much)
+        if (!l) continue
+        const crowd = list.find((o) => o !== m && o.on?.id === l.id && Math.abs(o.x - m.x) < size * 0.55)
+        if (c.busy && w.focus === 'sleep') { m.b.mood = 'sleep'; m.b.age = 0; m.next = 30; continue }
+        if (crowd) m.todo = [{ do: 'walk', x: Math.min(l.x1, Math.max(l.x0, m.x + (m.x >= crowd.x ? 1 : -1) * size)) }]
+        else if (c.busy) m.todo = [{ do: 'act', act: 'read', s: 14 }]
+        else if (m.energy < 0.25 || (c.night && r < 0.3)) { m.b.mood = 'sleep'; m.b.age = 0; m.next = 25; m.energy = Math.min(1, m.energy + 0.6) }
+        else if (r < 0.42 * much) { m.todo = [{ do: 'walk', x: l.x0 + Math.random() * (l.x1 - l.x0), fast: 0.8 + Math.random() * 0.8 }]; m.energy -= 0.05 }
+        else if (r < 0.66 * much) {
+          const to = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && Math.abs(n.y - l.y) < 560 && !list.some((o) => o !== m && o.on?.id === n.id && n.x1 - n.x0 < size))
+          const n = to[Math.floor(Math.random() * to.length)]
+          if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [n.y < l.y - 120 && Math.random() < 0.3 && m.x > n.x0 && m.x < n.x1 ? { do: 'climb', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
+        } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'look' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
+      }
+      step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: floor(), wide: innerWidth, speed: speed[me.movement] })
+    }
+    if (!c.off && (c.scene -= dt) <= 0) {
+      const pause = { off: 1e9, rare: 150, normal: 46, frequent: 17 }[w.social]
+      c.scene = w.social === 'off' ? 30 : pause * (0.6 + Math.random() * 0.8)
+      const free = list.filter((m) => m.on && !m.scene && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'sleep' && useNowCrew.getState().menu !== m.id).sort(() => Math.random() - 0.5)
+      if (w.social !== 'off' && free.length > 1 && !calm) {
+        const [a, b] = free as [Mate, Mate], bondNow = bond(crew(), a.id, b.id).kind
+        const tone = choose(Math.random, { bond: bondNow, mischief: w.mischief, music: c.music, night: c.night, focus: c.busy, recent: c.recent, count: free.length })
+        if (tone) begin(tone, tone === 'photobomb' ? free.slice(0, 3) : ['work', 'dance', 'nap'].includes(tone) ? free.slice(0, 5) : [a, b])
+      }
+    }
+    if ((c.think -= dt) <= 0) {
+      c.think = 45
+      if (w.help === 'proactive' && !c.quiet && !c.busy && !c.off) for (const m of list) {
+        const job = jobOf(crew(), m.id), idea = job && think(job)
+        if (!job || !idea?.offer || seen.has(idea.key)) continue
+        seen.add(idea.key); tell(m.id, idea.text, propose(m.id, job, idea) ?? undefined); break
+      }
+    }
+    for (const m of list) {
+      const el = dom.current.get(m.id)
+      if (!el) continue
+      const left = m.x - size / 2, top = m.y - size * FEET
+      feel(m.pose, m.b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - m.x) / 420)), y: Math.max(-1, Math.min(1, (top + size * 0.45 - pointer.current.y) / 420)) })
+      el.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+      const gone = lost(m) ? '1' : ''
+      if ((el.dataset.gone ?? '') !== gone) el.dataset.gone = gone
+      if (el.dataset.mood !== m.b.mood) el.dataset.mood = m.b.mood
+      const p = said.current.get(m.id)
+      if (p) {
+        if (p.textContent !== (m.says ?? '')) { p.textContent = m.says ?? ''; p.hidden = !m.says }
+        if (m.says) { const w = p.offsetWidth, at = Math.min(innerWidth - w - 8, Math.max(8, m.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, m.x - at))}px`) }
+      }
+    }
+  }, [size, calm, begin])
+
+  // Somebody asked for a scene, or finished something worth a party.
+  const wish = useNowCrew((s) => s.ask), cheers = useUi((s) => s.cheer)
+  useEffect(() => {
+    if (!wish) return
+    const list = [...kept.current.values()].map((l) => l.m).filter((m) => !m.v && m.b.mood !== 'dragged'), first = list.find((m) => m.id === wish.who)
+    list.forEach((m) => { if (m.b.mood === 'sleep') idle(m) })
+    const cast = [...(first ? [first] : []), ...list.filter((m) => m !== first)]
+    if (cast.length > 1) begin(wish.tone, ['work', 'dance', 'nap', 'party'].includes(wish.tone) ? cast : cast.slice(0, wish.tone === 'photobomb' ? 3 : 2))
+  }, [wish, begin])
+  const known = useRef(cheers)
+  useEffect(() => { if (cheers !== known.current) { known.current = cheers; if (!calm) playNow('party') } }, [cheers, calm])
+
+  const flat = depth === '2d' || !canDraw()
+  const still = calm
+  useEffect(() => (flat ? pace((_, dt) => turn(dt)) : undefined), [flat, turn])
+  const words = useNowCrew((s) => s.words), menu = useNowCrew((s) => s.menu)
+  useEffect(() => { if (!words) return; const t = setTimeout(() => { if (useNowCrew.getState().words === words) useNowCrew.setState({ words: null }) }, words.entry ? 22_000 : 4000 + words.text.length * 45); return () => clearTimeout(t) }, [words])
+
+  const grab = useRef<{ id: BuddyId; x: number; y: number; dx: number; dy: number; up: boolean; v: { x: number; y: number }; at: number } | null>(null)
+  const nothing = useCallback(() => {}, []), seldom = useCallback(() => 0, [])
+  if (editing) return null
+  return (
+    <>
+      <div className="crew" data-calm={calm || undefined}>
+        {!flat && <Safe><Suspense><Stage3d all={all} turn={turn} still={still} size={size} /></Suspense></Safe>}
+        {props.map((p) => <span key={p.n} className="crew-thing" data-thing={p.thing} aria-hidden style={{ left: p.at.x, top: p.at.y, '--s': `${p.s}s`, '--dx': `${(p.to?.x ?? p.at.x) - p.at.x}px`, '--dy': `${(p.to?.y ?? p.at.y) - p.at.y}px`, '--size': `${size}px` } as React.CSSProperties}>{p.thing in FACE ? <i className={FACE[p.thing as keyof typeof FACE]} /> : p.thing === 'desk' ? <i className="desk" /> : Array.from({ length: p.thing === 'dust' ? 6 : 14 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span>)}
+        {all.map((l) => {
+          const { m } = l, id = m.id, who = BUDDIES.find((b) => b.id === id)!, job = jobOf(crew(), id), wants = log.some((e) => e.who === id && e.state === 'offer'), told = words?.who === id ? words : null
+          return (
+            <div key={id} ref={(el) => { if (el) dom.current.set(id, el); else dom.current.delete(id) }} className="mate" data-mate={id} data-gone="1" style={{ width: size, height: size, '--buddy': who.color } as React.CSSProperties}>
+              {flat ? <Sprite id={id} brain={{ current: m.b }} pose={m.pose} turn={nothing} least={seldom} still={still} cell={{ current: 0 }} /> : <canvas ref={(c) => { l.canvas = c; l.drawn = 0 }} aria-hidden />}
+              <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
+              <p className="mate-says" hidden aria-hidden ref={(p) => { if (p) said.current.set(id, p); else said.current.delete(id) }} />
+              {wants && !told && <b className="mate-wants" aria-hidden>!</b>}
+              <button type="button" className="mate-touch" aria-haspopup="dialog" aria-expanded={menu === id} aria-label={`${nameOf(id)}, ${who.what}.${job ? ` ${JOBS[job].busy}.` : ''}${wants ? ' Has something for you.' : ''}`}
+                onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); grab.current = { id, x: e.clientX, y: e.clientY, dx: e.clientX - m.x, dy: e.clientY - m.y, up: false, v: { x: 0, y: 0 }, at: performance.now() } }}
+                onPointerMove={(e) => {
+                  const g = grab.current
+                  if (!g || g.id !== id) return
+                  if (!g.up && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 6) { g.up = true; stop(m); m.v = null; m.on = null; m.b.mood = 'dragged'; m.b.age = 0 }
+                  if (!g.up) return
+                  const now = performance.now(), dt = Math.max(8, now - g.at) / 1000, x = e.clientX - g.dx, y = e.clientY - g.dy
+                  g.v = { x: g.v.x * 0.6 + ((x - m.x) / dt) * 0.4, y: g.v.y * 0.6 + ((y - m.y) / dt) * 0.4 }; g.at = now
+                  m.b.face += (Math.sign(x - m.x || m.b.face) - m.b.face) * 0.3; m.x = x; m.y = y
+                }}
+                onPointerUp={() => { const g = grab.current; if (g?.up) { const cap = (v: number) => Math.max(-1400, Math.min(1400, v)); const old = performance.now() - g.at > 90; m.b.mood = 'fall'; m.b.age = 0; m.v = calm || old ? { x: 0, y: 0 } : { x: cap(g.v.x), y: cap(g.v.y) } } else grab.current = null }}
+                onPointerCancel={() => { if (grab.current?.up) { m.b.mood = 'fall'; m.v = { x: 0, y: 0 } } grab.current = null }}
+                onClick={() => { if (grab.current?.up) { grab.current = null; return } stop(m); m.todo = [{ do: 'act', act: 'wave', s: 1.6, face: 0 }]; m.next = 12; useNowCrew.setState({ menu: menu === id ? null : id, words: null }) }} />
+              {told && <div className="mate-told" role="status" data-side={m.x > wide / 2 ? 'left' : 'right'}><p>{told.text}</p>{told.entry && log.some((e) => e.id === told.entry && e.state === 'offer') && <span className="btn-line"><button type="button" className="btn small main" onClick={() => { accept(told.entry!); useNowCrew.setState({ words: null }); m.todo = [{ do: 'cheer', s: 1.6 }] }}>Yes please</button><button type="button" className="btn small plain" onClick={() => { decline(told.entry!); useNowCrew.setState({ words: null }) }}>Not now</button></span>}</div>}
+            </div>
+          )
+        })}
+      </div>
+      {menu && here.includes(menu) && <MateCard id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
+      <Today />
+    </>
+  )
+}
+const seen = new Set<string>()
+/** Keeps the day at hand for whoever plans it. By itself, so that a new minute does not draw everybody again. */
+function Today() { const { of } = useDays(); useEffect(() => { today.day = of; return () => { today.day = null } }, [of]); return null }
+
+
+export default Crew

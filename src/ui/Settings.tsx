@@ -38,14 +38,15 @@ import { testSignal } from './Palette'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
 
+const CrewSettings = lazy(() => Promise.all([import('../crew/CrewSettings'), import('../crew/crew.css')]).then(([m]) => ({ default: m.CrewSettings })))
 const LinkSettings = lazy(() => import('../phone/Linked').then((m) => ({ default: m.LinkSettings })))
-const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['buddy', 'Buddy'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
+const TABS = [['general', 'General'], ['alerts', 'Alerts'], ['buddy', 'Buddy'], ['crew', 'Crew'], ['keys', 'Keys'], ['connections', 'Connections'], ['desktop', 'Desktop'], ['phone', 'Phone'], ['data', 'Your data'], ['about', 'About']] as const
 
 export function SettingsSheet() {
   const open = useUi((s) => s.sheet === 'settings')
   const tab = useUi((s) => s.settingsTab)
   if (!open) return null
-  const V = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
+  const V = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: Phone, data: YourData, about: About }[tab] ?? General
   return (
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Settings" className="wide settings">
       <nav className="tabs" aria-label="Settings sections">{TABS.map(([id, name]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => ui({ settingsTab: id })}>{name}</button>)}</nav>

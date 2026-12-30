@@ -17,6 +17,7 @@ import { activeProfile, useLayout } from '../store/layout'
 import { useLinked } from '../store/linked'
 import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
+import { useCrew } from '../crew/state'
 import { openSettings, toast, ui, useUi, type Sheet } from '../store/ui'
 import { redo, undo } from '../store/undo'
 import { Beam, Confetti } from '../ui/Beam'
@@ -40,6 +41,7 @@ const LinkedView = part(() => import('../phone/Linked').then((m) => m.LinkedView
 const Buddy = lazy(() => import('../buddies/Buddy'))
 const Mini = lazy(() => import('../widgets/mini'))
 const PopWindow = lazy(() => import('../popout/PopPage'))
+const Crew = lazy(() => import('../crew/Crew'))
 const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
 const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
 const ThemeSheet = part(() => import('../ui/Themes').then((m) => m.ThemeSheet))
@@ -135,6 +137,7 @@ function Main() {
   // The desktop side opens and closes its own windows, so it has to know how this one is set.
   const dock = useSettings((s) => s.dockSide)
   const buddyOut = usePopped('buddy')
+  const crewOn = useCrew((s) => s.ways.on !== false)
   useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock }), [buddy, buddyOut, dock])
   usePopWithMode(mode)
   useEffect(() => { void platform.setMode(settings().mode) }, [])
@@ -162,7 +165,7 @@ function Main() {
       </div>
       <Beam />
       {/* Until the buddy has loaded, signals land in the corner instead. */}
-      {view === 'island' ? null : buddy && !buddyOut && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy /></Suspense></Safe> : <Arrivals />}
+      {view === 'island' ? null : buddy && !buddyOut && view !== 'dock' ? <Safe instead={<Arrivals />}><Suspense fallback={<Arrivals />}><Buddy />{crewOn && <Crew />}</Suspense></Safe> : <Arrivals />}
       {mini && !editing && <Suspense><Mini /></Suspense>}
       <Confetti n={cheers} />
       <Strips />

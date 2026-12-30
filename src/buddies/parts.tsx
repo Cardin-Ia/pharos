@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { Specs } from '../crew/Worn'
 import { fret, glad, newPose, sad, said, THING, type Pose } from './pose'
 
 export const PoseNow = createContext<Pose>(newPose())
@@ -131,6 +132,7 @@ export function Eyes({ at, size = 0.1, lid, brows = true }: { at: Spot; size?: n
     } else { ball.visible = !closed; ball.scale.set(wide, Math.max(0.1, pose.eyes) * wide, 1) }
   }))
   return (
+    <><Specs x={at.x ?? 0} y={at.y} z={Math.sqrt(Math.max(0, at.r ** 2 - (lid ? 0 : (at.x ?? 0) ** 2))) + size * (lid ? 1.15 : 0.62)} size={size} />
     <group ref={both} name="eyes">{[0, 1].map((i) => (
       <group key={i}>
         {lid
@@ -140,7 +142,7 @@ export function Eyes({ at, size = 0.1, lid, brows = true }: { at: Spot; size?: n
         {lid ? <mesh material={skin}><sphereGeometry args={[size * 1.07, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh> : <group />}
         <mesh name="brow" geometry={brow} material={line} />
       </group>
-    ))}</group>
+    ))}</group></>
   )
 }
 

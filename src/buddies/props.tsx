@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
+import { Worn } from '../crew/Worn'
 import * as THREE from 'three'
 import type { Act } from './brain'
 import { box, clay, horn, turned, useClay, usePose } from './parts'
@@ -77,6 +78,7 @@ export function HeadKit({ top, r, ears, ear, side = 0.5 }: { /** Where a cap sit
   })
   return (
     <group name="kit">
+      <Worn top={top} r={r} ear={ear} ears={ears} side={side} />
       <group ref={cap} position={top} visible={false}><mesh geometry={geo.cap} material={cloth} /><mesh geometry={geo.trim} material={cream} /><mesh material={cream} position={[r * 1.52, r * 0.42, 0.15]}><sphereGeometry args={[r * 0.27, 20, 16]} /></mesh></group>
       <group ref={phones} position={ear} visible={false}><mesh geometry={geo.band} material={dark} />{[-1, 1].map((s) => <group key={s} position={[s * w, 0, 0]}><mesh geometry={geo.pad} material={dark} /><mesh geometry={geo.cup} material={red} position={[s * cup * 0.22, 0, 0]} /></group>)}</group>
       <group ref={stars} position={[top[0], top[1] + r * 0.9, top[2]]} visible={false}>{[0, 1, 2].map((i) => <mesh key={i} geometry={geo.star} material={gold} position={[Math.cos((i / 3) * 6.283) * (r + 0.2), 0.03 * i, sin((i / 3) * 6.283) * (r + 0.2)]} />)}</group>

@@ -10,7 +10,7 @@ import { upcoming, type Reply } from './content'
 import { reason } from './provider'
 import './model.css'
 
-function schedule() {
+export function schedule() {
   const now = Date.now()
   const { tasks, deadlines } = useData.getState()
   const mine = useLive.getState().calendar.data?.events ?? []

@@ -1,8 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
-import { Cheeks, clay, Eyes, feather, Feet, Glow, Held, horn, lifted, Mouth, turned, useClay, usePose } from './parts'
-import { box } from './parts'
+import { Cheeks, clay, Eyes, feather, Feet, Glow, Held, horn, lifted, Mouth, turned, useClay, usePose, box } from './parts'
 import { yawn, type Pose } from './pose'
 import { HandKit, HeadKit, reach, type Reach } from './props'
 

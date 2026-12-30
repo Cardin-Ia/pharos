@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useLook } from '../app/theme'
 import { pace, ratio } from '../backgrounds/pace'
+import { useCrew, type Wear } from '../crew/state'
+import { WearNow } from '../crew/Worn'
 import { BODY } from './bodies'
 import type { Brain } from './brain'
 import { PoseNow, usePose } from './parts'
@@ -47,7 +49,7 @@ function Rig({ brain, still, children }: { brain: RefObject<Brain>; still: boole
       <directionalLight position={[-3, 5.5, 5]} intensity={2.5} color="#fff6e8" castShadow={!low} shadow-mapSize={[1024, 1024]} shadow-camera-left={-1.9} shadow-camera-right={1.9} shadow-camera-top={2} shadow-camera-bottom={-2} shadow-camera-near={2} shadow-camera-far={12} shadow-radius={5} shadow-bias={-0.0005} shadow-normalBias={0.025} />
       <directionalLight position={[4, 2.5, -3.5]} intensity={2.6} color={theme.colors.accent} />
       <mesh ref={shade} material={dark} position={[0, 0.005, 0.05]} rotation-x={-Math.PI / 2}><planeGeometry args={[2, 1.5]} /></mesh>
-      <group ref={all}>{children}</group>
+      <group ref={all} userData={{ mate: true }}>{children}</group>
     </>
   )
 }
@@ -64,10 +66,12 @@ function Crank({ turn, least }: { turn: (dt: number) => void; least: () => numbe
 
 /** The 3D buddy by itself. The portraits in the theme sheet are pictures of this. */
 export default function Figure({ id, brain, pose, turn, least, still }: { id: keyof typeof BODY; brain: RefObject<Brain>; pose: Pose; turn: (dt: number) => void; least: () => number; still: boolean }) {
-  const Body = BODY[id]
+  const Body = BODY[id], one = useCrew((s) => s.one[id])
+  // The main buddy only brings something along when it was given to it.
+  const wear = useMemo(() => ({ hat: 'none', glasses: 'none', neck: 'none', tool: 'none', ...one?.wear }) as Wear, [one])
   return (
     <Canvas frameloop="never" gl={{ alpha: true, antialias: true, powerPreference: 'low-power', toneMapping: THREE.NeutralToneMapping }} camera={{ position: [0, 1.62, 6.2], fov: 31, near: 1, far: 20 }} onCreated={({ camera }) => camera.lookAt(0, 1.24, 0)} style={{ pointerEvents: 'none' }} tabIndex={-1}>
-      <PoseNow value={pose}><Rig brain={brain} still={still}><Body /></Rig></PoseNow>
+      <PoseNow value={pose}><WearNow value={wear}><Rig brain={brain} still={still}><Body /></Rig></WearNow></PoseNow>
       <Crank turn={turn} least={least} />
     </Canvas>
   )
