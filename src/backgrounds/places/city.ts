@@ -1,7 +1,7 @@
-import { dice, gold, ink, lights, sea } from './draw'
+import { visitor, dice, gold, ink, lights, sea } from './draw'
 import { place } from './place'
 
-export default place(['#150e32', '#834688', '#291737'], ['#3d5279', '#bd8291', '#382749'], (p, t) => {
+export default place(['#150e32', '#834688', '#291737'], ['#3d5279', '#bd8291', '#382749'], (p, t, detail) => {
   const neon = ['#ff4493', '#53deee', '#b696ff']
   for (let i = 0; i < 36; i++) {
     const x = (i % 18) * 124 - 233, y = 63 + dice(i) * 340 + (i >= 18 ? 120 : 0)
@@ -32,5 +32,17 @@ export default place(['#150e32', '#834688', '#291737'], ['#3d5279', '#bd8291', '
     lights(p, x + d * 58, y, 16, 9)
     lights(p, x - d * 58, y, 11, 9, '#ff365b')
   }
+  const draw = detail(788)
+  // Waiting for the train under a striped umbrella.
+  draw('box', ink, 987, 805, 390, 37)
+  for (const x of [836, 1126]) draw('box', ink, x, 916, 28, 236)
+  draw('box', gold, 986, 788, 376, 5)
+  draw('box', '#c5b7cc', 1038, 689, 7, 157)
+  visitor(draw, 978, 786, 123, t)
+  draw('arc', '#f96685', 997, 646, 253, 162, Math.PI)
+  draw('ball', '#ed4776', 997, 646, 254, 14)
+  draw('peak', '#ff7693', 997, 608, 249, 76)
+  draw('peak', '#ffe1ab', 997, 608, 124, 76)
+  draw('ball', gold, 997, 569, 16, 15)
   for (let i = 0; i < 255; i++) p('box', '#847dad', dice(i) * 2100 - 250, (dice(i + 11) * 970 + t * 581) % 970 - 35, 1.4, 34, .17)
 })

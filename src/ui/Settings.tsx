@@ -41,7 +41,7 @@ import { WhoBrings } from './WhoBrings'
 import { PhoneRows } from '../phone/PhoneRows'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
-import { ClockPeek, DeckPeek, DetailPeek, FreePeek, KeeperPeek, MiniPeek, MovePeek, OverviewPeek, SpacePeek, TextPeek, TiltPeek, WarmPeek } from './Peek'
+import { ClockPeek, DeckPeek, DetailPeek, FreePeek, VisitsPeek, KeeperPeek, MiniPeek, MovePeek, OverviewPeek, SpacePeek, TextPeek, TiltPeek, WarmPeek } from './Peek'
 
 const CrewSettings = lazy(() => Promise.all([import('../crew/CrewSettings'), import('../crew/crew.css')]).then(([m]) => ({ default: m.CrewSettings })))
 const RoamSettings = lazy(() => import('./RoamSettings').then((m) => ({ default: m.RoamSettings })))
@@ -92,6 +92,7 @@ function General() {
   return (
     <>
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
+      <Row title="Buddy visits" peek={<VisitsPeek />} hint="Let your main buddy visit the bedroom, reef and other scenes. The lighthouse has its own keeper switch."><Switch label="Buddy visits" on={!!s.sceneBuddy} set={(sceneBuddy) => s.set({ sceneBuddy })} /></Row>
       <Row title="Lighthouse keeper" peek={<KeeperPeek />} hint="Let your main buddy patrol the lighthouse balcony in this background."><Switch label="Lighthouse keeper" on={!!s.lighthouseKeeper} set={(lighthouseKeeper) => s.set({ lighthouseKeeper })} /></Row>
       <Row title="Day overview" peek={<OverviewPeek />} hint="Show a greeting, due items and shortcuts above your dashboard."><Switch label="Day overview" on={!!s.overview} set={(overview) => s.set({ overview })} /></Row>
       <Row title="Free placement" peek={<FreePeek />} hint="Move and resize widgets between grid lines on wider screens. Turn this off to return to your grid. Phones always use the grid."><Switch label="Free placement" on={!!s.freePlacement} set={(freePlacement) => s.set({ freePlacement })} /></Row>

@@ -107,3 +107,25 @@ export function drawRocks(ctx: Ctx, x: number, shore: number, s: Stone) {
     }
   }
 }
+
+export function cottage(c: Ctx, x: number, shore: number, s: Stone) {
+  const box = (color: string, dx: number, dy: number, w: number, h: number) => {
+    c.fillStyle = color
+    c.fillRect(x + dx, shore + dy, w, h)
+  }
+  box(s.trim, -60, -43, 1, 36)
+  box(s.trim, -51, -42, 4, 13)
+  box(s.trimLight, -52, -42, 6, 2)
+  box(s.mid, -54, -30, 28, 16)
+  box(s.shade, -30, -30, 5, 14)
+  for (let i = 0; i < 9; i++) box(i < 2 ? '#e47b58' : '#ae4135', -55 - (i >> 2), -38 + i, 29 + (i >> 2) * 2, 1)
+  box(s.trimDark, -57, -29, 33, 2)
+  box(s.trim, -43, -26, 6, 12)
+  box(s.pane, -42, -25, 4, 3)
+  for (const dx of [-52, -35]) {
+    box(s.trim, dx, -26, 7, 8)
+    box(s.pane, dx + 1, -25, 5, 6)
+    box(s.trim, dx + 3, -25, 1, 6)
+    box(s.light, dx, -18, 7, 1)
+  }
+}

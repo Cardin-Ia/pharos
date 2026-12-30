@@ -7,11 +7,12 @@ import { airNow, drift, overcast, sheetLight, type Air } from '../../world/air'
 import { lampHue } from '../../world/light'
 import { useWorld } from '../../world/now'
 import { moonAge } from '../../world/sky'
+import { buoy, pennant, swell } from '../coast'
 import { daylight, hourNow } from '../daylight'
 import { pulse, since } from '../pace'
 import { spot } from '../spot'
 import { dice, layer, run, weave, type Ctx } from './grid'
-import { drawLamp, drawRocks, drawTower, HORIZON, K, SHORE, type Stone } from './tower'
+import { cottage, drawLamp, drawRocks, drawTower, HORIZON, K, SHORE, type Stone } from './tower'
 
 /** Every colour in the picture, from the theme, the time of day and the weather. */
 function palette(theme: Theme, hour: number, air: Air) {
@@ -141,6 +142,7 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
         }
         back.globalAlpha = 1
         land.clearRect(0, 0, w, h)
+        cottage(land, lx, sy, p.stone)
         drawRocks(land, lx, sy, p.stone)
         drawTower(land, lx, ly, p.stone)
         // The rock's own reflection: a dark, broken edge.
@@ -262,11 +264,41 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
         const visit = () => {
           if (!portrait?.naturalWidth) return
           const x = lx + Math.round(10 * Math.sin(patrol))
-          out.drawImage(portrait, x - 4, ly + 11, 8, 11)
+          out.drawImage(portrait, x - 4, ly + 15, 9, 12)
         }
         if (Math.cos(patrol) < 0) visit()
         out.drawImage(land.canvas, 0, 0)
-        if (Math.cos(patrol) >= 0) visit()
+        if (Math.cos(patrol) >= 0 && portrait?.naturalWidth) {
+          visit()
+          out.fillStyle = p.stone.trim
+          out.fillRect(lx - 10, ly + 24, 21, 1)
+          for (let i = -10; i <= 10; i += 4) out.fillRect(lx + i, ly + 25, 1, 2)
+        }
+
+        out.fillStyle = '#f56042'
+        const slope = pennant(sea, air.wind)
+        for (let i = 1; i <= 15; i++) {
+          const half = Math.floor((15 - i) / 5)
+          out.fillRect(lx - 59 - i, sy - 40 + Math.round(i * slope) - half, 1, 1 + half * 2)
+        }
+
+        // Keep the marker in the channel even when the tower is near the screen edge.
+        const bx = Math.max(10, lx + Math.round(buoy.x * K * 46 / (46 - buoy.z)))
+        const by = sy + 23 - Math.round(swell(sea, air.wind) * K)
+        out.fillStyle = trough
+        out.fillRect(bx - 8, by, 17, 2)
+        out.fillStyle = p.stone.trimLight
+        out.fillRect(bx - 1, by - 16, 3, 13)
+        out.fillStyle = '#de523c'
+        out.fillRect(bx - 6, by - 5, 13, 6)
+        out.fillStyle = '#ffe3ae'
+        out.fillRect(bx - 5, by - 6, 11, 2)
+        out.fillStyle = l.lamp
+        disc(out, bx, by - 17, 2)
+        out.globalAlpha = .25
+        disc(out, bx, by - 17, 5)
+        for (let i = 0; i < 6; i++) out.fillRect(bx - 3 + Math.round(3 * Math.sin(i + sea)), by + 4 + i * 3, 7 - i, 1)
+        out.globalAlpha = 1
         // Fog lies on the water in long banks and takes the foot of the tower with it.
         if (air.fog > 0.05) {
           out.fillStyle = p.haze

@@ -99,12 +99,12 @@ async function peeks() {
   await fromMenu(d, 'Settings')
   const box = d.getByRole('dialog', { name: 'Settings' }); await box.waitFor({ timeout: 8000 })
   const row = (t) => box.locator('.row').filter({ has: d.locator('.row-text > b', { hasText: new RegExp(`^${t}\\s*$`) }) }), says = (t) => row(t).locator('.peek > small').innerText()
-  const names = ['Lighthouse keeper', 'Day overview', 'Free placement', 'Leave space between widgets', 'Text size', 'Battery saver', 'Background detail', 'Buddy detail', 'Performance', 'Movement', 'Draw everything in', 'Mini player', 'Deck buttons across']
+  const names = ['Buddy visits', 'Lighthouse keeper', 'Day overview', 'Free placement', 'Leave space between widgets', 'Text size', 'Battery saver', 'Background detail', 'Buddy detail', 'Performance', 'Movement', 'Draw everything in', 'Mini player', 'Deck buttons across']
   const none = []; for (const n of names) if (!await row(n).locator('.peek [role=img]').isVisible().catch(() => false)) none.push(n)
   check('every setting that changes how something looks has a picture', !none.length, none.join(', '))
   if (shots) for (const n of ['Lighthouse keeper', 'Performance', 'Mini player']) { await row(n).scrollIntoViewIfNeeded(); await shot(d, `peek-${n.split(' ')[0]}`) }
   const same = []
-  for (const n of ['Day overview', 'Free placement', 'Leave space between widgets', 'Mini player']) { const was = await says(n); await row(n).getByRole('switch').click(); if (!await until(async () => await says(n) !== was, 2000)) same.push(n) }
+  for (const n of ['Buddy visits', 'Day overview', 'Free placement', 'Leave space between widgets', 'Mini player']) { const was = await says(n); await row(n).getByRole('switch').click(); if (!await until(async () => await says(n) !== was, 2000)) same.push(n) }
   const text = await says('Text size'); await row('Text size').locator('select').selectOption('larger'); if (await says('Text size') === text) same.push('Text size')
   await row('Text size').locator('select').selectOption('normal')
   await row('Draw everything in').getByRole('radio', { name: '2D' }).click(); if (!/pixel/.test(await says('Draw everything in'))) same.push('Draw everything in')

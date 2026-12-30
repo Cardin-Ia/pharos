@@ -1,7 +1,7 @@
-import { dice, gold, ink, lights, moon, pine, sea, sin } from './draw'
+import { visitor, dice, gold, ink, lights, moon, pine, sea, sin } from './draw'
 import { place } from './place'
 
-export default place(['#111f46', '#cd7480', '#193856'], ['#548fbd', '#ffd6a0', '#2a8294'], (p, t) => {
+export default place(['#111f46', '#cd7480', '#193856'], ['#548fbd', '#ffd6a0', '#2a8294'], (p, t, detail) => {
   moon(p, 615, 208, 183)
   for (let i = 0; i < 17; i++) p('peak', i < 8 ? '#716686' : '#394866', dice(i) * 2000 - 200, 526, 631, dice(i) * 418 + 217)
   for (let i = 0; i < 42; i++) pine(p, dice(i) * 2100 - 250, 548, dice(i + 4) * 233 + 89, '#215057')
@@ -30,4 +30,17 @@ export default place(['#111f46', '#cd7480', '#193856'], ['#548fbd', '#ffd6a0', '
     p('ball', ink, x, y, 257, 61)
     p('box', '#dc6650', x, y - 18, 261, 14)
   }
+  // A little tug in front of the sailboats.
+  const tx = 831 + 222 * sin(t * .1), ty = 783 + 7 * sin(t * 1.3)
+  const draw = detail(ty)
+  draw('ball', '#11465b', tx, ty + 42, 288, 18)
+  draw('box', ink, tx - 79, ty - 68, 33, 87)
+  draw('box', '#fa865a', tx - 79, ty - 97, 38, 15)
+  draw('box', '#ffda95', tx + 12, ty - 73, 137, 117)
+  draw('box', '#365076', tx + 12, ty - 71, 114, 96)
+  visitor(draw, tx + 12, ty - 17, 100, t)
+  draw('box', ink, tx + 12, ty - 132, 165, 14)
+  draw('ball', '#b94543', tx, ty, 268, 82)
+  draw('box', ink, tx, ty - 27, 261, 17)
+  for (const d of [-1, 1]) draw('ring', '#ffdbb2', tx + d * 72, ty, 43, 43)
 })

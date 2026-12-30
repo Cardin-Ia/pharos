@@ -20,6 +20,19 @@ function Sea({ flat, goes, slow, children }: { flat: boolean; goes?: boolean; sl
   return <><Tower flat={flat} /><i className="peek-sea" /><svg className={cx('peek-boat', goes && 'goes', slow && 'slow')} viewBox="0 0 12 12" shapeRendering={flat ? 'crispEdges' : undefined} aria-hidden><path fill="#f3dfb4" d="M6 0v8H1z" /><path fill="#d98a6a" d="M7 2v6h4z" /><path fill="#5b3b2c" d="M0 9h12l-2 3H2z" /></svg>{children}</>
 }
 
+export function VisitsPeek() {
+  const { sceneBuddy, buddy, roam } = useSettings()
+  const visible = sceneBuddy && buddy.on && !roam?.hidden
+  return <Box className="reef" says={!sceneBuddy ? 'No buddy visits.' : visible ? 'Your buddy visits the reef and eight other scenes.' : 'Show your buddy to see visits.'}>
+    <svg width="100%" height="100%" viewBox="0 0 300 76" preserveAspectRatio="none" aria-hidden>
+      <path fill="#22657d" d="M0 0H300V76H0Z" />
+      <path fill="#163e50" d="M0 55Q40 40 100 60T300 48V76H0Z" />
+      <path stroke="#f49576" strokeWidth="6" strokeLinecap="round" fill="none" d="M65 65V29M65 52Q45 48 45 36M65 43Q82 43 82 22" />
+      <g stroke="#b2ebed" fill="none"><circle cx="209" cy="41" r="5"/><circle cx="222" cy="23" r="8"/><circle cx="201" cy="11" r="3"/></g>
+    </svg>
+    {visible && <Figure className="alone" id={buddy.id} flat={false} />}
+  </Box>
+}
 export function KeeperPeek() {
   const { lighthouseKeeper: on, buddy } = useSettings(), { depth, low } = useDetail('sceneDetail'), { background } = useLook()
   return <Box className="on-sea tall" says={!on ? 'Nobody on the balcony.' : !buddy.on ? 'Turn your buddy on to see it here.' : background === 'lighthouse' ? 'Your buddy keeps the light.' : 'Shows with the Lighthouse background.'}><Sea flat={depth === '2d' || low}>{on && buddy.on && <Figure id={buddy.id} flat={depth === '2d' || low} size={0.4} className="keeps" />}</Sea></Box>

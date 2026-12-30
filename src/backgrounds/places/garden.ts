@@ -1,8 +1,8 @@
-import { cos, dice, gold, ink, lights, moon, sea, sin } from './draw'
+import { visitor, cos, dice, gold, ink, lights, moon, sea, sin } from './draw'
 import { fish } from './fish'
 import { place } from './place'
 
-export default place(['#151939', '#995d88', '#173651'], ['#508ca9', '#ffd3b7', '#285064'], (p, t) => {
+export default place(['#151939', '#995d88', '#173651'], ['#508ca9', '#ffd3b7', '#285064'], (p, t, detail) => {
   moon(p, 1030, 189, 153)
   for (let i = 0; i < 20; i++) p('peak', i < 10 ? '#61547a' : '#383e61', dice(i) * 2200 - 300, 539, 603, 290 + dice(i + 10) * (i < 10 ? 440 : 202))
   sea(p, t, 518, '#224457', '#326078')
@@ -44,5 +44,16 @@ export default place(['#151939', '#995d88', '#173651'], ['#508ca9', '#ffd3b7', '
     const a = t * .16 + i * Math.PI / 3
     fish(p, 810 + 414 * sin(a), 715 + 91 * cos(a), Math.sign(cos(a)) * (69 + 48 * Math.abs(cos(a))), '#ffe3bf', t + i, true)
   }
+  const draw = detail(700)
+  // A fishing float follows the ripples beside the stone.
+  draw('ball', '#172e43', 566, 721, 270, 66)
+  draw('ball', '#547073', 566, 700, 245, 65)
+  visitor(draw, 567, 681, 112, t)
+  draw('box', '#deac6a', 688, 584, 226, 6, -.53)
+  const bob = 5 * sin(t * 1.6)
+  draw('box', '#a4c4bc', 785, 602 + bob / 2, 2, 150 + bob)
+  draw('ring', '#68a5a2', 785, 681 + bob, 76 + 4 * bob, 13)
+  draw('ball', '#ff7955', 785, 674 + bob, 17, 22)
+  draw('box', gold, 785, 677 + bob, 18, 5)
   for (let i = 0; i < 78; i++) p('ball', '#ffafbc', dice(i) * 1750 + 62 * sin(t + i), (dice(i + 7) * 950 + t * 32) % 950, 14, 7, t + i)
 })

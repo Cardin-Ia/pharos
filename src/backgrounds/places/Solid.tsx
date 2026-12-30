@@ -1,11 +1,14 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as T from 'three'
 import { Scene } from '../Scene'
-import type { Put } from './draw'
+import { details, type Put } from './draw'
 import type { View } from './place'
 
 function batch() {
+  const map = new T.Texture()
+  map.colorSpace = T.SRGBColorSpace
+  const face = new T.MeshBasicMaterial({ map, alphaTest: .45 })
   const stone = new T.MeshLambertMaterial({ flatShading: true })
   const halo = new T.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending,
@@ -23,6 +26,7 @@ function batch() {
     return o
   }
   const shapes = {
+    buddy: mesh(new T.PlaneGeometry(), 1, face),
     box: mesh(new T.BoxGeometry(), 1800),
     peak: mesh(new T.ConeGeometry(.5, 1, 8), 600),
     ball: mesh(new T.IcosahedronGeometry(.5, 1), 1500),
@@ -35,7 +39,8 @@ function batch() {
   const o = new T.Object3D(), tint = new T.Color()
   let z = 0
   // Each new solid sits just in front of the previous one.
-  const put: Put = (kind, color, x, y, w, h, a = 0, depth = Math.min(w, h) * .7) => {
+  const put: Put = (kind, color, x, y, w, h, a = 0, depth = Math.min(w, h) * .7, scaleY = 1) => {
+    if (kind === 'buddy' && !map.image) return
     const m = shapes[kind]
     const box = kind === 'box'
     const span = depth + (box ? .1 * (w + h) : 0)
@@ -44,23 +49,32 @@ function batch() {
     o.rotation.set(box ? .08 : 0, box ? -.08 : 0, -a, 'ZXY')
     o.scale.set(w, h, depth)
     o.updateMatrix()
+    // Scale the rotated shape along the screen axis, keeping tilted rods attached.
+    if (scaleY !== 1) for (const i of [1, 5, 9]) o.matrix.elements[i] *= scaleY
     m.setMatrixAt(m.count, o.matrix)
     m.setColorAt(m.count++, tint.set(color))
     z += span / 2
   }
-  return { put, all, reset() { z = 0; for (const m of all) m.count = 0 },
-    dispose() { for (const m of all) { m.dispose(); m.geometry.dispose() } stone.dispose(); halo.dispose(); mist.dispose() } }
+  return { put, all, map, reset() { z = 0; for (const m of all) m.count = 0 },
+    dispose() { for (const m of all) { m.dispose(); m.geometry.dispose() } map.dispose(); face.dispose(); stone.dispose(); halo.dispose(); mist.dispose() } }
 }
 
-function Model({ paint, day }: View) {
+function Model({ paint, portrait, still }: View) {
+  const advance = useThree((s) => s.advance)
+  const time = useThree((s) => s.clock)
   const b = useMemo(batch, [])
   useEffect(() => () => b.dispose(), [b])
+  useEffect(() => {
+    b.map.image = portrait
+    if (portrait) b.map.needsUpdate = true
+    if (still && !document.hidden) advance(time.elapsedTime)
+  }, [b, portrait, still, advance, time])
   useFrame(({ clock, camera, size }) => {
     const width = Math.max(760, 900 * size.width / size.height)
     camera.projectionMatrix.makeOrthographic(-width / 2, width / 2, 450, -450, 1, 200000)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     b.reset()
-    paint(b.put, clock.elapsedTime, day)
+    paint(b.put, clock.elapsedTime, details(b.put, size.width / size.height, portrait))
     for (const m of b.all) {
       if (!m.count) continue
       for (const attr of [m.instanceMatrix, m.instanceColor!]) {

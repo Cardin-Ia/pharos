@@ -10,6 +10,7 @@ import { airNow, drift, overcast, sheetLight, type Air } from '../world/air'
 import { lampHue } from '../world/light'
 import { useWorld } from '../world/now'
 import { moonAge } from '../world/sky'
+import { buoy, pennant, swell } from './coast'
 import { daylight, hourNow } from './daylight'
 import { Fall } from './Fall'
 import { NOISE } from './glsl'
@@ -104,6 +105,8 @@ function Sea({ u }: { u: U }) {
         vec3 c = mix(deep * (0.8 + 0.25 * h), sky(r), clamp(fres * 0.92, 0.0, 1.0));
         vec3 toLamp = normalize(vec3(0.0, ${LAMP.y.toFixed(2)}, 0.0) - w);
         float shine = pow(max(dot(r, toLamp), 0.0), 130.0); c += lamp * shine * 1.3 * power * mix(0.25, 1.0, dark);
+        vec3 toBuoy = vec3(${buoy.x}, 1.53, ${buoy.z.toFixed(1)}) - w;
+        c += lamp * pow(max(dot(r, normalize(toBuoy)), 0.0), 55.0) * exp(-length(toBuoy) * 0.19);
         c += orbColor * orbUp * pow(max(dot(r, orb), 0.0), 260.0) * 0.5;
         // White horses, only when it really blows.
         if (wind > 0.4 && far < 260.0) c = mix(c, mix(low, vec3(1.0), 0.5), smoothstep(0.4, 0.9, wind) * smoothstep(1.0, 1.35, h + 0.18 * wind) * smoothstep(0.56, 0.8, noise(w.xz * vec2(1.5, 4.2) + vec2(sea * 0.5, sea * 0.3)) * 0.6 + noise(w.xz * vec2(5.0, 11.0) - sea * 0.4) * 0.45) * exp(-far * 0.012) * mix(0.75, 0.42, dark));
@@ -156,6 +159,50 @@ function Halo({ u, flare }: { u: U; flare: { value: number } }) {
 }
 
 /* ---------- Boats and gulls ---------- */
+/** A cottage on the sheltered side of the rock and a marker in the channel. */
+function Coast({ u, s }: { u: U; s: ReturnType<typeof useStone> }) {
+  const flag = useRef<THREE.Group>(null)
+  const marker = useRef<THREE.Group>(null)
+  const lamp = useRef<THREE.MeshBasicMaterial>(null)
+  useFrame(() => {
+    const wind = u.wind.value, sea = u.sea.value
+    if (flag.current) flag.current.rotation.z = pennant(sea, wind)
+    if (marker.current) {
+      marker.current.position.y = swell(sea, wind)
+      marker.current.rotation.z = (.07 + .14 * wind) * Math.sin(sea * 1.15)
+    }
+    lamp.current?.color.copy(u.lamp.value)
+  })
+  return <>
+    <group position={[-3.9, 1.67, 1.2]} rotation-y={.24}>
+      <mesh castShadow receiveShadow><boxGeometry args={[2.65, 2.6, 1.8]} /><meshStandardMaterial color="#efd7ad" /></mesh>
+      <mesh position={[-.86, 1.91, -.24]} material={s.rail}><boxGeometry args={[.35, 1.24, .38]} /></mesh>
+      {[-1, 1].map(d => <group key={d}>
+        <mesh rotation-x={d * .59} position={[0, 1.62, d * .53]} castShadow>
+          <boxGeometry args={[3.08, .18, 1.42]} /><meshStandardMaterial color="#a34137" />
+        </mesh>
+        <mesh position={[d * .83, .72, .91]} material={s.recess}><boxGeometry args={[.62, .76, .07]} /></mesh>
+        <mesh position={[d * .83, .72, .96]} material={s.pane}><boxGeometry args={[.48, .6, .04]} /></mesh>
+        <mesh position={[d * .83, .72, 1]} material={s.rail}><boxGeometry args={[.05, .62, .04]} /></mesh>
+      </group>)}
+      <mesh position={[0, .12, .92]} material={s.rail}><boxGeometry args={[.55, 1.82, .09]} /></mesh>
+      <mesh position={[0, .72, .98]} material={s.pane}><boxGeometry args={[.36, .34, .04]} /></mesh>
+      <mesh position={[-1.98, .46, .34]} material={s.rail}><cylinderGeometry args={[.032, .052, 4.42, 8]} /></mesh>
+      <group ref={flag} position={[-1.98, 2.59, .34]}>
+        <mesh rotation-z={Math.PI / 2} position={[-.72, -.28, 0]}>
+          <coneGeometry args={[.34, 1.46, 4]} /><meshBasicMaterial color="#f56042" />
+        </mesh>
+      </group>
+    </group>
+    <group ref={marker} position={[buoy.x, 0, buoy.z]}>
+      <mesh><cylinderGeometry args={[.58, .43, .72, 16]} /><meshStandardMaterial color="#e44a32" /></mesh>
+      <mesh position={[0, .44, 0]}><cylinderGeometry args={[.48, .58, .18, 16]} /><meshStandardMaterial color="#ffe6bb" /></mesh>
+      <mesh position={[0, .96, 0]} material={s.rail}><cylinderGeometry args={[.1, .24, 1, 8]} /></mesh>
+      <mesh position={[0, 1.53, 0]}><sphereGeometry args={[.19, 12, 8]} /><meshBasicMaterial ref={lamp} /></mesh>
+    </group>
+  </>
+}
+
 function Cutters() {
   const boats = useRef<THREE.Group>(null)
   const hull = useMemo(() => {
@@ -410,6 +457,7 @@ function World({ still }: { still: boolean }) {
       <Sky u={u} />
       <Sea u={u} />
       <Cutters />
+      <Coast u={u} s={s} />
       <mesh geometry={rocks[0]} material={s.land} castShadow receiveShadow position={[0, -0.12, 0]} scale={[1.1, 1, 0.9]} />
       <mesh geometry={rocks[1]} material={s.land} castShadow receiveShadow position={[5.4, -0.3, 1.2]} />
       <mesh geometry={rocks[2]} material={s.land} castShadow receiveShadow position={[-5.9, -0.3, 1.9]} />
