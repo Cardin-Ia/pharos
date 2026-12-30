@@ -50,7 +50,7 @@ export function page(name: string, cells: Cell[], newId = uid): Page {
     items.push({ id, active: 0, widgets: (Array.isArray(type) ? type : [type]).map((t) => ({ id: newId(), type: t })) })
     lg.push({ i: id, x, y, w, h })
   }
-  return { id: newId(), name, items, layouts: { lg, md: flow(lg, COLS.md), sm: flow(lg, COLS.sm), xs: flow(lg, COLS.xs) } }
+  return { id: newId(), name, items, layouts: { lg, md: tidy(flow(lg, COLS.md), COLS.md), sm: tidy(flow(lg, COLS.sm), COLS.sm), xs: flow(lg, COLS.xs) } }
 }
 
 const profile = (id: string, name: string, icon: string, pages: Page[]): Profile => ({ id, name, icon, pages, page: pages[0]!.id })

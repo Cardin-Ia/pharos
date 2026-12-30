@@ -61,6 +61,32 @@ describe('moving a card', () => {
     }
     expect(ours).toBeLessThan(pushed * 0.55)
   })
+  it('leaves no hole that a card further down could close, on every page of a new install and every screen size', () => {
+    for (const p of defaultProfiles()) for (const g of p.pages) for (const bp of Object.keys(COLS) as Bp[]) {
+      const cols = COLS[bp]
+      const start = rise(g.layouts[bp]!)
+      let before = 0
+      for (const c of start) for (let x = 0; x + c.w <= cols; x++) for (let y = 0; y <= bottomOf(start); y++) {
+        if (x === c.x && y === c.y) { before = gaps(start, cols); continue }
+        const next = reflow(start, c.i, { x, y }, cols)
+        const holes = gaps(next, cols)
+        const worth = next.some((o) => {
+          if (o.i === c.i || !holes) return false
+          const rest = next.filter((q) => q !== o)
+          const to = firstFit(rest, o.w, o.h, cols)
+          return to.y < o.y && gaps(rise([...rest, { ...o, ...to }]), cols) <= holes - 6
+        })
+        expect(worth, `${p.name} ${g.name} ${bp} ${c.i} to ${x},${y} leaves ${holes}, it was ${before}`).toBe(false)
+      }
+    }
+  })
+  it('weather, or any other card, at the top left of the first page leaves nothing open to speak of', () => {
+    for (const c of today()) {
+      const next = reflow(today(), c.i, { x: 0, y: 0 }, 12)
+      expect(at(next, c.i)).toEqual([0, 0])
+      expect(gaps(next, 12), c.i).toBeLessThanOrEqual(c.i === 'weather' ? 0 : 6)
+    }
+  })
   it('is quick enough to run while dragging, even on a full page', () => {
     const start = random(12, 40)
     const t = performance.now()
@@ -75,6 +101,11 @@ describe('resizing, arrow keys and tidying', () => {
     expect(overlaps(next)).toBe(false)
     expect(next.find((c) => c.i === 'deadlines')).toMatchObject({ x: 0, y: 4, w: 4, h: 7 })
     expect(at(next, 'calendar')).toEqual([4, 4])
+  })
+  it('closes the hole that a smaller card leaves', () => {
+    const next = reflow(today(), 'clock', { x: 0, y: 0, w: 2, h: 4 }, 12)
+    expect(next.find((c) => c.i === 'clock')).toMatchObject({ x: 0, y: 0, w: 2, h: 4 })
+    expect(gaps(next, 12)).toBeLessThanOrEqual(8)
   })
   it('one press of an arrow key always does something when there is somewhere to go', () => {
     expect(at(step(today(), 'calendar', 1, 0, 12), 'calendar')[0]).toBeGreaterThan(4)

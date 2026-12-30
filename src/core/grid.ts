@@ -74,13 +74,65 @@ function spot(c: Cell, hole: Cell, all: Cell[]): Cell | null {
 }
 
 const gone = (a: Cell, b: Cell) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+/** What an empty cell in the middle of the page costs, next to moving a card about. A hole is worse than two cards that move. */
+const HOLE = 0.9
+
+/**
+ * Lets cards change places, sideways too, until no hole is left that one of them could close. The page is a row of cards
+ * dropped in from below, one after another, each at its own column. So a new place in the row is a new page, and working
+ * one out takes no more than adding up. The card `id` is wanted at `to`, and may be `slack` columns off.
+ */
+function close(all: Cell[], id: string, to: { x: number; y: number }, slack: number, start: Map<string, Cell>, cols: number): { all: Cell[]; cost: number } {
+  /** Drops one card onto the page, and says what that costs. */
+  const drop = (tops: Int32Array, c: Cell, from: Cell, x: number) => {
+    let y = 0, n = 0
+    const end = x + c.w
+    for (let k = x; k < end; k++) if (tops[k]! > y) y = tops[k]!
+    for (let k = x; k < end; k++) { n += (y - tops[k]!) * HOLE; tops[k] = y + c.h }
+    // Being pushed down, away from the pointer, is a little worse than rising, which every card does.
+    if (c.i === id) return n + Math.abs(x - to.x) * 0.9 + (y > to.y ? (y - to.y) * 2 : (to.y - y) * 1.6)
+    const d = Math.abs(x - from.x) + Math.abs(y - from.y)
+    return d ? n + 0.6 + d * 0.22 : n
+  }
+  const row = [...all].sort(reading)
+  const froms = row.map((c) => start.get(c.i)!)
+  const tops = new Int32Array(cols), after = new Int32Array(cols)
+  let best = row.reduce((n, c, k) => n + drop(tops, c, froms[k]!, c.x), 0)
+  for (let pass = 0, better = true; better && pass < 4; pass++) {
+    better = false
+    for (const c of [...row].reverse()) {
+      const k = row.findIndex((o) => o.i === c.i)
+      const from = froms[k]!
+      // Only columns that line up with somebody, or with the side of the page, can close anything.
+      const xs = new Set([c.x])
+      for (const e of [0, cols, to.x, ...row.flatMap((o) => (o === c ? [] : [o.x, o.x + o.w]))]) for (const x of [e, e - c.w]) if (x >= 0 && x + c.w <= cols && (c.i !== id || Math.abs(x - to.x) <= slack)) xs.add(x)
+      row.splice(k, 1); froms.splice(k, 1)
+      let next = { x: c.x, at: k }
+      for (const x of xs) {
+        tops.fill(0)
+        let before = 0
+        // What stands before it stays the same, so it is only counted once, and nothing later can make it less.
+        for (let at = 0; at <= row.length && before < best; at++) {
+          after.set(tops)
+          let v = before + drop(after, c, from, x)
+          for (let j = at; j < row.length && v < best; j++) v += drop(after, row[j]!, froms[j]!, row[j]!.x)
+          if (v < best - 1e-9) { best = v; next = { x, at }; better = true }
+          if (at < row.length) before += drop(tops, row[at]!, froms[at]!, row[at]!.x)
+        }
+      }
+      row.splice(next.at, 0, { ...c, x: next.x }); froms.splice(next.at, 0, from)
+    }
+  }
+  tops.fill(0)
+  return { cost: best, all: row.map((c) => { const y = Math.max(...tops.subarray(c.x, c.x + c.w)); tops.fill(y + c.h, c.x, c.x + c.w); return { ...c, y } }) }
+}
 
 /**
  * The whole page when one card is taken to a new place or size. It always starts from how things stood when the card
  * was picked up, so passing over others leaves no trace, and going back puts everything back.
  *
  * It looks at a few places close to the pointer, such as in line with a neighbour, and takes the one that asks the
- * least of everybody: near the pointer, few others moved, no holes.
+ * least of everybody: near the pointer, few others moved. Then the others close up, so that no hole is left behind.
  */
 export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; y: number; w?: number; h?: number }, cols: number): T[] {
   const from = start.find((c) => c.i === id)
@@ -90,7 +142,7 @@ export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; 
   const x = Math.min(cols - w, Math.max(0, to.x))
   const y = Math.max(0, to.y)
   const sized = w !== from.w || h !== from.h
-  const same = x === from.x && y === from.y && !sized
+  if (x === from.x && y === from.y && !sized) return start.map((c) => ({ ...c }))
   const rest = start.filter((c) => c.i !== id)
   const seats = new Map<string, Cell>()
   const offer = (px: number, py: number) => {
@@ -109,14 +161,39 @@ export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; 
     }
     for (const px of xs) for (const py of ys) offer(px, py)
   }
-  let best: { all: Cell[]; cost: number } | null = null
-  for (const me of same ? [{ ...from, i: id }] : seats.values()) for (const fill of sized ? [false] : [false, true]) {
-    const all = seat(rest, me, from, fill)
+  const was = new Map<string, Cell>(start.map((c) => [c.i, c]))
+  const low = Math.min(y, bottomOf(rest))
+  const tries: { all: Cell[]; cost: number }[] = []
+  const attempt = (all: Cell[]) => {
     const end = all.find((c) => c.i === id)!
     const moved = rest.reduce((n, c) => { const d = gone(c, all.find((o) => o.i === c.i)!); return n + (d ? 0.6 + d * 0.22 : 0) }, 0)
-    // Where the pointer is counts most, and where the card ends up after rising counts nearly as much.
-    const cost = gone(me, { ...me, x, y }) * 0.9 + Math.max(0, me.y - end.y) * 0.15 + moved + gaps(all, cols) * 0.14
-    if (!best || cost < best.cost - 1e-9) best = { all, cost }
+    tries.push({ all, cost: Math.abs(end.x - x) * 0.9 + Math.abs(end.y - low) * 1.6 + moved + gaps(all, cols) * HOLE })
+  }
+  const inOrder = [...rest].sort(reading)
+  for (const me of seats.values()) {
+    attempt(seat(rest, me, from, false))
+    if (sized) continue
+    attempt(seat(rest, me, from, true))
+    if (start.length > 24 && (me.x !== x || me.y !== y)) continue
+    // Everybody lines up again around the card, in the order they were in.
+    const fresh: Cell[] = [{ ...me, y: Math.min(me.y, low) }]
+    for (const c of inOrder) fresh.push({ ...c, ...(clear(c, fresh) ? {} : firstFit(fresh, c.w, c.h, cols)) })
+    attempt(rise(fresh))
+  }
+  // Or its whole row changes places with the row it is taken to.
+  if (!sized && y !== from.y && Math.abs(x - from.x) <= Math.max(2, w / 2)) {
+    const mine = (c: Cell) => c.i === id || (c.y >= from.y && c.y < from.y + from.h)
+    const rank = (c: Cell) => (y > from.y ? (mine(c) ? 2 : c.y <= y ? 1 : 3) : mine(c) ? 1 : c.y + c.h <= y ? 0 : 2)
+    const row = [...rest, { ...from, i: id }].sort((a, b) => rank(a) - rank(b) || reading(a, b))
+    const tops = new Array<number>(cols).fill(0)
+    attempt(row.map((c) => { const top = Math.max(...tops.slice(c.x, c.x + c.w)); tops.fill(top + c.h, c.x, c.x + c.w); return { ...c, y: top } }))
+  }
+  // Closing up is looked at from the best ways to begin.
+  let best: { all: Cell[]; cost: number } | null = null
+  const slack = sized ? 0 : Math.max(2, w / 2)
+  for (const t of tries.sort((a, b) => a.cost - b.cost).slice(0, start.length > 24 ? 1 : 3)) {
+    const done = close(t.all, id, { x, y: low }, slack, was, cols)
+    if (!best || done.cost < best.cost - 1e-9) best = done
   }
   return start.map((c) => ({ ...c, ...best!.all.find((o) => o.i === c.i)! }))
 }
