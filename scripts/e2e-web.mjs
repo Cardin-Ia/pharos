@@ -580,8 +580,13 @@ async function talk() {
   check('with reduced motion the widget lights up and nothing travels', !b.up && !b.arrow && b.dark)
   // A rule that brings a signal and says something as well: the words wait for the card.
   await r.evaluate(() => new Promise((ok) => { const q = indexedDB.open(localStorage.getItem('pharos:demo') ? 'pharos-demo:state' : 'pharos:state'); q.onsuccess = () => { const x = q.result.transaction('stores', 'readwrite'); x.objectStore('stores').put({ rev: 'x', version: 0, state: { ran: {}, rules: [{ id: 'hi', name: 'Hello', on: true, when: { type: 'open' }, then: [{ type: 'say', text: 'The kettle is on' }, { type: 'notify', title: 'Welcome aboard', priority: 'high' }] }] } }, 'rules'); x.oncomplete = () => { q.result.close(); ok() } } }))
-  await r.goto(`http://localhost:${PORT}/icon-512.png`); await r.goto(`http://localhost:${PORT}/`); const kettle = r.locator('.says', { hasText: 'The kettle is on' }); await r.locator('.brought').first().waitFor({ timeout: 20000 }).catch(() => {})
-  check('what a rule wants said waits for the signal in its hand', await until(async () => { if (await kettle.count()) return true; const x = r.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 60_000), await kettle.count() ? '' : (await r.locator('.buddy-card').innerText().catch(() => 'no buddy')).replace(/\n/g, ' ').slice(0, 160))
+  // The page itself writes down what the buddy holds and says. Words are gone after a few seconds, and on a slow machine a look from outside can come too late.
+  await r.addInitScript(() => { const seen = (window.seen = []); new MutationObserver(() => { const x = [...document.querySelectorAll('.brought, .says')].map((e) => `${e.classList[0]}: ${e.innerText.replace(/\s+/g, ' ').slice(0, 50)}`).join(' + '); if (x !== seen.at(-1)) seen.push(x) }).observe(document, { subtree: true, childList: true, characterData: true }) })
+  await r.goto(`http://localhost:${PORT}/icon-512.png`); await r.goto(`http://localhost:${PORT}/`)
+  const heard = () => r.evaluate(() => window.seen); const at = (l, what) => l.findIndex((x) => x.includes(what))
+  await until(async () => { if (at(await heard(), 'The kettle is on') >= 0) return true; const x = r.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 60_000)
+  const all = await heard(), card = at(all, 'Welcome aboard'), words = all.findLastIndex((x) => x.includes('The kettle is on'))
+  check('what a rule wants said waits for the signal in its hand', card >= 0 && words > card && !all.some((x) => x.includes('brought') && x.includes('The kettle is on')), card >= 0 && words > card ? '' : all.join(' > ').slice(0, 400))
   await r.context().close()
   // On a phone the widget is often further down. It asks before it goes there.
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)

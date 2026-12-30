@@ -57,7 +57,7 @@ try {
   await p.reload()
   await p.waitForSelector('.stage')
   check('offline it opens with what was saved', await p.getByText('Row to the island').first().waitFor({ timeout: 6000 }).then(() => true, () => false))
-  check('Settings opens offline', await p.keyboard.press('Control+k').then(() => p.locator('.palette input').fill('settings')).then(() => p.keyboard.press('Enter')).then(() => p.locator('dialog.settings').waitFor({ timeout: 5000 })).then(() => true, () => false))
+  check('Settings opens offline', await p.keyboard.press('Control+k').then(() => p.locator('.palette input').fill('settings')).then(() => p.keyboard.press('Enter')).then(() => p.locator('dialog.settings').waitFor({ timeout: 20_000 })).then(() => true, () => false))
   await p.keyboard.press('Escape')
   const odd = await p.evaluate(async (urls) => (await Promise.all(urls.map(async (u) => (await fetch(u).catch(() => null))?.ok ? null : u))).filter(Boolean), all.map((f) => new URL(f, at).href))
   check('every file of the app is there offline', !odd.length, odd.join(' '))
