@@ -1,0 +1,112 @@
+import { newBrain, type Act, type Brain, type Dir } from '../buddies/brain'
+import { newPose, type Pose } from '../buddies/pose'
+import type { BuddyId } from '../store/settings'
+
+/** How the crew gets about. Places are in pixels of the page, `y` is where the feet are. No page in here. */
+/** Something to stand on, from one side to the other. */
+export interface Ledge { id: string; x0: number; x1: number; y: number }
+export type Step =
+  | { do: 'walk'; x: number; fast?: number }
+  | { do: 'leap'; x: number; to: Ledge | null; high?: number }
+  | { do: 'act'; act: Act; s: number; dir?: Dir; face?: number }
+  | { do: 'say'; text: string; s: number }
+  | { do: 'wait'; s: number }
+  | { do: 'face'; to: number }
+  | { do: 'climb'; to: Ledge }
+  | { do: 'slide'; to: Ledge }
+  /** Waits for everybody who has the same one. */
+  | { do: 'meet'; key: string; n: number }
+  | { do: 'call'; run: () => void }
+  | { do: 'cheer'; s: number }
+export interface Mate {
+  id: BuddyId
+  b: Brain
+  pose: Pose
+  x: number
+  y: number
+  size: number
+  on: Ledge | null
+  todo: Step[]
+  /** Seconds into the step on top of the list. */
+  t: number
+  from: { x: number; y: number } | null
+  /** Being thrown. */
+  v: { x: number; y: number } | null
+  says: string | null
+  /** The scene it is part of. */
+  scene: string | null
+  /** When it next does something by itself. */
+  next: number
+  energy: number
+  spin: number
+}
+export const newMate = (id: BuddyId, x: number, on: Ledge, size: number): Mate => ({ id, b: newBrain(0.5, 1000), pose: newPose(), x, y: on.y, size, on, todo: [], t: 0, from: null, v: null, says: null, scene: null, next: 2 + Math.random() * 6, energy: 1, spin: 0 })
+
+const go = (m: Mate, mood: Brain['mood'], act: Act | null = null) => { if (m.b.mood !== mood || m.b.act !== act) { m.b.mood = mood; m.b.act = act; m.b.age = 0 } }
+export const idle = (m: Mate) => { m.b.goal = null; go(m, 'idle') }
+/** Forgets its plans, and stands where it is. */
+export function stop(m: Mate) { m.todo = []; m.t = 0; m.from = null; m.says = null; m.scene = null; if (m.b.mood !== 'dragged' && m.b.mood !== 'fall') idle(m) }
+const PULL = 2400
+const keep = (x: number, l: Ledge | null) => (l ? Math.min(l.x1, Math.max(l.x0, x)) : x)
+
+/** Who stands on one of the keys, so that nobody starts before the others are there. */
+export type Meet = Map<string, Set<BuddyId>>
+export function step(m: Mate, dt: number, o: { calm: boolean; meet: Meet; ledges: Ledge[]; floor: number; wide: number; speed: number }) {
+  const { b } = m
+  b.age += dt
+  b.talk = Math.max(0, b.talk - dt)
+  b.thud = Math.max(0, b.thud - dt * 3.2)
+  b.y = m.on?.id === 'deck' ? 0 : 1
+  if (b.mood === 'dragged') return
+  if (m.v) {
+    // Thrown or let go: it falls to whatever is below it, and bounces once.
+    m.v.y += PULL * dt
+    const was = m.y
+    m.x = Math.min(o.wide - 20, Math.max(20, m.x + m.v.x * dt)); m.y += m.v.y * dt
+    if (m.x <= 21 || m.x >= o.wide - 21) m.v.x *= -0.5
+    const land = m.v.y > 0 ? o.ledges.filter((l) => was <= l.y + 1 && m.y >= l.y && m.x > l.x0 - 8 && m.x < l.x1 + 8).sort((p, q) => p.y - q.y)[0] : undefined
+    const hit = land?.y ?? (m.y >= o.floor ? o.floor : null)
+    if (hit === null) return
+    m.y = hit; b.thud = Math.min(1, m.v.y / 1100)
+    if (m.v.y > 420 && !o.calm) { m.v.y *= -0.34; m.v.x *= 0.5; return }
+    m.v = null; m.on = land ?? null; idle(m)
+    return
+  }
+  const s = m.todo[0]
+  if (!s) return
+  if (!m.t) begin(m, s, o)
+  m.t += dt
+  const face = (to: number, k = 12) => { b.face += (to - b.face) * Math.min(1, dt * k) }
+  let over = false
+  switch (s.do) {
+    case 'walk': {
+      const to = keep(s.x, m.on), left = to - m.x, most = o.speed * (s.fast ?? 1) * dt
+      if (o.calm || Math.abs(left) <= most) { m.x = to; over = true } else { m.x += Math.sign(left) * most; face(Math.sign(left)) }
+      break
+    }
+    case 'leap': case 'climb': case 'slide': {
+      const to = s.to, y = to ? to.y : m.y, x = s.do === 'leap' ? keep(s.x, to) : keep(m.from!.x, to), a = m.from!
+      const time = o.calm ? 0.01 : s.do === 'leap' ? Math.min(1.15, 0.45 + Math.hypot(x - a.x, y - a.y) / 1100) : Math.max(0.5, Math.abs(y - a.y) / (s.do === 'climb' ? 90 : 210))
+      const k = Math.min(1, m.t / time)
+      m.x = a.x + (x - a.x) * k
+      if (s.do === 'leap') { m.y = a.y + (y - a.y) * k - 4 * k * (1 - k) * ((s.high ?? 40) + Math.abs(y - a.y) * 0.28); face(Math.sign(x - a.x) || b.face, 10) } else m.y = a.y + (y - a.y) * k + (s.do === 'climb' ? Math.sin(m.t * 9) * 2 : 0)
+      if (k >= 1) { m.y = y; m.on = to ?? m.on; b.thud = s.do === 'climb' ? 0 : 0.45; over = true }
+      break
+    }
+    case 'act': if (s.face !== undefined) face(s.face, 6); over = m.t >= s.s; break
+    case 'cheer': case 'say': over = m.t >= s.s; break
+    case 'wait': over = m.t >= s.s; break
+    case 'face': face(s.to, 9); over = m.t > 0.3; break
+    // Nobody waits for ever for somebody who was picked up on the way.
+    case 'meet': over = (o.meet.get(s.key)?.size ?? 0) >= s.n || m.t > 14; break
+    case 'call': s.run(); over = true
+  }
+  if (over) { if (s.do === 'say') m.says = null; m.todo.shift(); m.t = 0; m.from = null; b.goal = null; const n = m.todo[0]; if (!n || (n.do !== 'walk' && n.do !== 'act')) idle(m); if (!m.todo.length) m.scene = null }
+}
+function begin(m: Mate, s: Step, o: { meet: Meet }) {
+  const { b } = m
+  b.goal = null
+  if (s.do === 'walk') { b.goal = s.x; b.pace = 62 * (s.fast ?? 1); go(m, 'walk') } else if (s.do === 'leap' || s.do === 'slide') { m.from = { x: m.x, y: m.y }; go(m, 'leap'); b.age = 0 } else if (s.do === 'climb') { m.from = { x: m.x, y: m.y }; b.goal = m.x; go(m, 'walk') }
+  else if (s.do === 'act') { b.act = null; go(m, 'act', s.act); b.until = s.s; if (s.dir) b.dir = s.dir } else if (s.do === 'cheer') { go(m, 'celebrate'); b.age = 0 }
+  else if (s.do === 'say') { m.says = s.text; b.talk = Math.min(3, 0.4 + s.text.length * 0.05); if (b.mood === 'walk') idle(m) } else if (s.do === 'meet') { const all = o.meet.get(s.key) ?? new Set(); all.add(m.id); o.meet.set(s.key, all) }
+}
