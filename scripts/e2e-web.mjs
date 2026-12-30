@@ -222,10 +222,6 @@ async function freePlacement() {
     await d.locator('dialog[open]').waitFor({ state: 'detached' })
     await d.locator('.free-board').waitFor({ state: on ? 'visible' : 'detached' })
   }
-  await card.waitFor()
-  const original = await at()
-  await toggle(true)
-  await d.getByRole('button', { name: 'Edit layout' }).click()
   const move = card.locator('.card-move')
   const drag = async (handle, dx, dy, cancel = false) => {
     await handle.scrollIntoViewIfNeeded()
@@ -236,6 +232,22 @@ async function freePlacement() {
     if (cancel) await d.keyboard.press('Escape')
     await d.mouse.up()
   }
+  await card.waitFor()
+  await d.getByRole('button', { name: 'Settings', exact: true }).click()
+  await d.getByRole('switch', { name: 'Leave space between widgets', exact: true }).click()
+  await d.keyboard.press('Escape')
+  await d.locator('dialog[open]').waitFor({ state: 'detached' })
+  await d.getByRole('button', { name: 'Edit layout' }).click()
+  const top = async () => Number((await at()).split(',')[1])
+  const before = await top()
+  await drag(move, 0, 156)
+  await d.getByRole('button', { name: 'Done editing' }).click()
+  const original = await at()
+  const dropped = await top()
+  check('the grid leaves a gap above the widget', dropped > before, before + ' to ' + dropped)
+  await toggle(true)
+  check('free placement keeps the gap above the widget', await top() === dropped, dropped + ' to ' + await top())
+  await d.getByRole('button', { name: 'Edit layout' }).click()
   const base = await at(), [x, y, w, h] = base.split(',').map(Number)
   const dx = x > 10 ? -9 : 9
   await drag(move, dx, 11)

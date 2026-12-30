@@ -16,6 +16,7 @@ interface Props {
   width: number
   row: number
   gap: number
+  loose: boolean
   editing: boolean
   classFor(item: Item): string
   card(item: Item, move: FreeMove): ReactNode
@@ -26,13 +27,14 @@ interface Drag { pointer: number; handle: Handle; start: Cell; x: number; y: num
 
 /** All measurements here are relative to the board, including after a scroll.
  * A gesture only writes to the layout once, on release. */
-export function FreeBoard({ page, items, bp, width, row, gap, editing, classFor, card }: Props) {
+export function FreeBoard({ page, items, bp, width, row, gap, loose, editing, classFor, card }: Props) {
   const base = useMemo(() => {
     const visible = new Map(items.map(item => [item.id, item.free?.[bp]]))
     const grid = (page.layouts[bp] ?? []).filter(c => visible.has(c.i))
-    const cells = verticalCompactor.compact(grid, COLS[bp]).map(c => pixels(c, visible.get(c.i), width, COLS[bp], row, gap))
+    const positions = loose ? grid : verticalCompactor.compact(grid, COLS[bp])
+    const cells = positions.map(c => pixels(c, visible.get(c.i), width, COLS[bp], row, gap))
     return makeRoom(cells, undefined, new Set(items.filter(item => item.free?.[bp]).map(item => item.id)))
-  }, [page.layouts, items, bp, width, row, gap])
+  }, [page.layouts, items, bp, width, row, gap, loose])
   const drag = useRef<Drag | null>(null)
   const [preview, show] = useState<Cell | null>(null)
   const cancel = () => { drag.current = null; show(null) }

@@ -176,7 +176,7 @@ export function Dashboard() {
             <motion.div key={page.id} custom={way} variants={calm ? HELD : PASS} initial="from" animate="here" exit="gone">
               {guides.map((g) => <i key={`${g.along}${g.end}${!!g.mid}`} className="guide-line" data-along={g.along} data-mid={g.page ? 'page' : g.mid ? 'card' : undefined} style={line(g)} aria-hidden />)}
               {items.length && free ? (
-                <FreeBoard page={page} items={items} bp={bp} width={Math.floor(width)} row={tall} gap={gap} editing={editing} classFor={classFor} card={card} />
+                <FreeBoard page={page} items={items} bp={bp} width={Math.floor(width)} row={tall} gap={gap} loose={!!loose} editing={editing} classFor={classFor} card={card} />
               ) : items.length ? (
                 <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={tall} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}

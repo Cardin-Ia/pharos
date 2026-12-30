@@ -4,7 +4,7 @@ Turn on **Settings > General > Free placement**, then choose **Edit layout**. Th
 
 - Drag a widget or its resize handles. With the move button focused, arrow keys move one pixel and Shift plus an arrow resizes one pixel. Escape cancels a drag.
 - Guides show exact alignments without pulling the widget. Gaps stay open. If widgets overlap, the one you moved stays put and the others move down to make room.
-- **Tidy up** resets free positions and sizes on this page for the current screen size. This starts again from a compact copy of the grid, even if the grid allows gaps. Undo can restore the free arrangement.
+- **Tidy up** resets free positions and sizes on this page for the current screen size. This starts again from the grid and keeps its gaps when **Leave space between widgets** is on. Undo can restore the free arrangement.
 - Horizontal positions and widths scale with the board. Heights and distances from the top stay in pixels. Each wide screen size has its own arrangement. A size with no saved positions starts from its grid. Phones and the narrowest board size always use the regular grid.
 
 ## Compatibility
