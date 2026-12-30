@@ -123,6 +123,25 @@ async function peeks() {
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
   await m.context().close()
 }
+/** Three widgets that take no drops, on an account with nothing in it. */
+async function empties() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  await d.getByRole('button', { name: 'Edit layout' }).click(); await d.getByRole('button', { name: 'Add a widget' }).click()
+  for (const w of ['Checklist', 'Time tracker', 'Focus streak']) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').first().click(); await d.waitForTimeout(150) }
+  await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Done', exact: true }).click()
+  const [list, track, streak] = ['checklist', 'timetracker', 'streak'].map((w) => d.locator(`.board .card.w-${w}`).last())
+  for (const c of [list, track, streak]) await c.locator('.empty').waitFor({ timeout: 8000 })
+  await streak.evaluate((x) => x.scrollIntoView({ block: 'center' })); await d.waitForTimeout(400); await shot(d, 'empties')
+  const cut = []; for (const [n, c] of [['Checklist', list], ['Time tracker', track], ['Focus streak', streak]]) { const [a, b] = [await c.boundingBox(), await c.locator('.empty .btn').boundingBox()]; if (b.y + b.height > a.y + a.height) cut.push(n) }
+  check('three empty widgets say what they do, and the first step is in view', !cut.length, cut.join(', '))
+  await list.getByRole('button', { name: 'Add the first thing' }).click(); await d.keyboard.type('Charger'); await d.keyboard.press('Enter')
+  check('the first step of a checklist leads to a first entry', await until(async () => await list.locator('li').count() === 1 && !await list.locator('.empty').count(), 3000))
+  await track.getByLabel('What are you working on?').fill('Essay'); await track.getByRole('button', { name: 'Start the clock' }).click()
+  check('the time tracker makes way once the clock runs', await until(async () => !await track.locator('.empty').count() && /Essay/.test(await track.innerText()), 3000))
+  await streak.getByRole('button', { name: /^Focus for/ }).click(); check('and the streak starts a focus session', await until(async () => /One is running/.test(await streak.innerText()), 3000))
+  await d.context().close()
+}
 /** A button on the deck shows where it lands, and an empty deck says what it is for. */
 async function landing3() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
@@ -1713,7 +1732,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3 }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

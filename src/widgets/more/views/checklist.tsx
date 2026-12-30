@@ -1,8 +1,8 @@
-import { Check, X } from 'lucide-react'
+import { Check, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { drop, moved, paper, putBack, uid, useThings, write } from '../../../store/things'
 import { cheer, toast } from '../../../store/ui'
-import { cx, IconButton } from '../../../ui/kit'
+import { Button, cx, Empty, IconButton } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../checklist'
 import type { Item } from '../../../core/things'
@@ -39,6 +39,7 @@ export default function Checklist() {
           <IconButton label={`Delete ${i.text}`} onClick={() => remove(i)}><X size={14} /></IconButton>
         </li>
       ))}</ul>
+      {!items.length && <Empty title="What goes on this list?" action={<Button small onClick={(e) => e.currentTarget.closest('.checklist')?.querySelector('input')?.focus()}><Plus size={14} /> Add the first thing</Button>}>For things you do again and again, like packing or shopping. Tick them off, then untick them all to use the list again. Paste several lines and each one becomes an entry.</Empty>}
       {!items.length && <LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'check'); if (old) { put(() => old.items); drop('papers', [from]) } }} bin={(x) => drop('papers', [x])} />}
       {done.length > 0 && <p className="list-foot">{o.count && <span>{done.length} of {items.length} done</span>}<button type="button" className="link" onClick={again}>Untick all</button></p>}
     </div>

@@ -331,7 +331,8 @@ export function Focus() {
 /** Focus minutes over the last weeks, one cell a day. */
 export function Streak() {
   const data = useData()
-  const { focusLog } = data
+  const { focusLog, timer, startTimer } = data
+  const work = useSettings((s) => s.focus.work)
   const box = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<number | null>(null)
   const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -340,7 +341,9 @@ export function Streak() {
     return { d, min: focusLog.filter((f) => new Date(f.at).toDateString() === d.toDateString()).reduce((a, f) => a + f.minutes, 0) }
   })
   // All of it counts, not only the days that are drawn.
-  const streak = streaks(focusDays(data), +today).now
+  const all = focusDays(data)
+  if (![...all.values()].some((n) => n > 0)) return <Empty title="Focus a little every day" action={<Button small disabled={!!timer} onClick={() => startTimer(work, 'work')}><Play size={14} /> {timer ? 'One is running' : `Focus for ${work} min`}</Button>}>This counts the days in a row on which you finish a focus session. The first one starts your streak.</Empty>
+  const streak = streaks(all, +today).now
   const shown = days[tip ?? 34]!
   return (
     <div className="streak" ref={box}>
