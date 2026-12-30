@@ -1,3 +1,5 @@
+import { Guides } from '../ui/Guides'
+import { Routines } from '../ui/Routines'
 import { MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
 import { keyFrom, pressed } from '../core/keys'
@@ -83,7 +85,7 @@ function Sheets() {
     <>
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
-        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
+        {sheet === 'routines' && <Routines />}{palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
         {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -163,6 +165,7 @@ function Main() {
     <>
       <Backdrop />
       <DemoLabel />
+      <Guides />
       <div className="stage" data-mode={view}>
         {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
         {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /><LampSpot /></>}
@@ -187,7 +190,7 @@ function Main() {
 }
 
 /** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
-const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor'] satisfies Sheet[]
+const SHEETS: readonly string[] = ['routines', 'numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor'] satisfies Sheet[]
 function useSheetsInMain() {
   useEffect(() => (platform.role === 'main'
     ? hearAsked((w) => {
@@ -230,6 +233,8 @@ const Small = () => <><Contents /><WidgetOptions /><OutputBox /><TextBox /><AskB
 
 export function App() {
   useSheetsInMain()
+  const size = useSettings((s) => s.textSize)
+  useLayoutEffect(() => { document.documentElement.dataset.text = size }, [size])
   useSolid()
   const look = useThemeOnPage()
   const role = platform.role
