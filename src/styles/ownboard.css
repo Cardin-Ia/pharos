@@ -1,0 +1,8 @@
+/* The board with cards of its own. Columns and cards look like those of the other boards, see life.css. */
+.ownb .kan-col { position: relative; }
+.ownb .kan-col > .landing { padding: 8px; font-size: 0.85rem; border-width: 2px; }
+.ownb .l-card.before { box-shadow: 0 0 0 2px var(--accent); }
+.ownb .l-card[data-tint]:not([data-tint='0']) { background: color-mix(in oklab, var(--tint) 20%, var(--surface)); }
+.ownb .own-note { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ownb.none-yet { overflow-y: auto; }
+.ownb.none-yet > .empty { flex: 1 0 auto; height: auto; }

@@ -182,6 +182,49 @@ async function empties5() {
   await bed.getByRole('button', { name: 'Add last night' }).click(); await d.locator('dialog[open]').getByRole('button', { name: 'Save' }).click()
   check('and a night brings out the chart', await until(() => bed.locator('.slp-week').isVisible(), 3000)); await d.context().close()
 }
+/** The board with columns and cards of its own. */
+async function ownboard() {
+  const d = await bare(['Custom board'])
+  const b = last(d, 'ownboard'), col = (n) => b.locator('.kan-col').nth(n), holds = (n, t) => until(async () => (await col(n).locator('.l-open b').allInnerTexts()).join() === t, 3000)
+  await tells(d, 'ownboard-empty', { 'Custom board': b })
+  await b.getByRole('button', { name: 'Add a card' }).click(); for (const t of ['Logo', 'Texts', 'Photos']) { await d.keyboard.type(t); await d.keyboard.press('Enter') }
+  check('cards go in the first column', await holds(0, 'Logo,Texts,Photos'))
+  await col(0).getByRole('button', { name: 'Add to To do' }).click()
+  await b.getByRole('button', { name: 'Change Doing' }).click(); await d.locator('dialog[open]').getByLabel('Name').fill('This week'); await d.locator('dialog[open]').getByRole('button', { name: 'Save' }).click()
+  check('a column takes the name it is given', await until(async () => await col(1).locator('h3').innerText() === 'This week', 3000))
+  await b.evaluate((x) => x.scrollIntoView({ block: 'center' })); await d.waitForTimeout(300)
+  const mid = async (l) => { const x = await l.boundingBox(); return [x.x + x.width / 2, x.y + x.height / 2] }
+  const carry = async (from, to, name) => { const [a, z] = [await mid(from), await mid(to)]; await d.mouse.move(...a); await d.mouse.down(); await d.mouse.move(a[0] + 12, a[1] + 6, { steps: 3 }); await d.mouse.move(...z, { steps: 8 }); if (name) { await d.waitForTimeout(200); check('the column shows where a card lands', /This week/.test(await b.locator('.landing').innerText().catch(() => ''))); await shot(d, name) } await d.mouse.up(); /* The click that comes with letting go is ignored for 60 ms. */ await d.waitForTimeout(120) }
+  await carry(b.locator('.l-card', { hasText: 'Logo' }), col(1), 'ownboard-carry'); check('and it lands there', await holds(1, 'Logo') && await holds(0, 'Texts,Photos'))
+  await d.getByRole('button', { name: 'Undo' }).last().click(); check('and can be put back in its old place', await holds(0, 'Logo,Texts,Photos'))
+  await carry(b.locator('.l-card', { hasText: 'Photos' }), b.locator('.l-card', { hasText: 'Logo' })); check('a card can go above another', await holds(0, 'Photos,Logo,Texts'))
+  await b.locator('[data-grip]').first().focus(); await d.keyboard.press('ArrowRight'); check('the arrow keys move one too', await holds(1, 'Photos'))
+  await b.getByRole('button', { name: 'Texts', exact: true }).click(); await d.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click(); check('a card can be deleted', await holds(0, 'Logo'))
+  await d.getByRole('button', { name: 'Undo' }).last().click(); check('and brought back', await holds(0, 'Logo,Texts'))
+  await col(1).getByRole('button', { name: 'Change This week' }).click(); await d.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click(); check('cards of a deleted column are not lost', await holds(0, 'Logo,Texts,Photos') && await b.locator('.kan-col').count() === 2)
+  await d.getByRole('button', { name: 'Undo' }).last().click(); check('and go back with it', await holds(1, 'Photos'))
+  const hand = (type) => b.evaluate((x, type) => { const t = new DataTransfer(); t.setData('text/plain', '- One\n- Two'); x.querySelector('.kan-board').dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: t })) }, type)
+  await hand('dragover'); check('text in the hand shows where it lands', await b.locator('> .landing').waitFor({ timeout: 3000 }).then(() => true, () => false)); await hand('drop'); check('and each line becomes a card', await holds(0, 'Logo,Texts,One,Two'))
+  await d.waitForTimeout(700); await d.reload(); check('all of it is still there after a reload', await holds(0, 'Logo,Texts,One,Two') && await holds(1, 'Photos'))
+  await d.setViewportSize({ width: 390, height: 844 }); await d.waitForTimeout(500); await b.evaluate((x) => x.scrollIntoView({ block: 'center' })); await d.waitForTimeout(300); await shot(d, 'ownboard-phone')
+  check('it fits on a phone', await d.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await b.getByRole('button', { name: 'Logo', exact: true }).click(); await d.locator('dialog[open]').getByLabel('Column').selectOption({ label: 'Done' }); await d.locator('dialog[open]').getByRole('button', { name: 'Save' }).click(); check('where the form moves a card', await holds(2, 'Logo'))
+  await d.context().close()
+}
+/** The same board, filled from the tasks. */
+async function owntasks() {
+  const d = await bare(['Custom board', 'Kanban board'])
+  const b = last(d, 'ownboard'), kan = last(d, 'kanban'), tasks = d.locator('.board .card.w-tasks').first()
+  await kan.getByRole('button', { name: 'Add a task' }).click(); await d.keyboard.type('Essay'); await d.keyboard.press('Enter')
+  await b.getByRole('button', { name: 'Use my tasks' }).click(); const card = b.locator('.l-card', { hasText: 'Essay' })
+  check('the board takes in the tasks', await card.waitFor({ timeout: 3000 }).then(() => true, () => false))
+  await card.locator('[data-grip]').focus(); await d.keyboard.press('ArrowRight'); check('a card moved with the keys keeps the focus', await until(() => b.locator('.kan-col').nth(1).locator('[data-grip]:focus').count(), 3000)); await d.keyboard.press('ArrowRight')
+  check('the last column ticks it off in Tasks', await until(async () => await tasks.getByRole('checkbox', { name: 'Essay' }).getAttribute('aria-checked') === 'true', 3000))
+  await d.getByRole('button', { name: 'Undo' }).last().click(); check('and undo unticks it', await until(async () => await tasks.getByRole('checkbox', { name: 'Essay' }).getAttribute('aria-checked') === 'false' && await b.locator('.kan-col').nth(1).locator('.l-card').count() === 1, 3000))
+  check('the other board keeps its own places', await kan.locator('.kan-col').first().locator('.l-card').count() === 1)
+  await card.locator('.l-open').click(); await d.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click(); check('deleting it there deletes the task', await until(async () => !await tasks.getByRole('checkbox', { name: 'Essay' }).count(), 3000))
+  await d.getByRole('button', { name: 'Undo' }).last().click(); check('and undo brings it back', await card.waitFor({ timeout: 3000 }).then(() => true, () => false)); await d.context().close()
+}
 /** Three widgets that take no drops, on an account with nothing in it. */
 async function empties() {
   const d = await bare(['Checklist', 'Time tracker', 'Focus streak'])
@@ -1787,7 +1830,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5 }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

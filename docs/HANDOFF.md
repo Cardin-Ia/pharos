@@ -49,6 +49,14 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - A new option that changes a look needs a `peek`. The `peeks` part of `scripts/e2e-web.mjs` lists the ones that must have it.
 - They are drawings, not the real scenes. A 3D canvas for each would be too heavy for a phone.
 
+## Custom board
+
+- `src/widgets/more/ownboard.ts` and its view. What it holds is a paper of the kind `board` in `src/core/things.ts`, by the id of the widget, so every board has its own columns and it is part of backups and copied layouts. An older version leaves such a paper out and counts it.
+- The setting Cards says whether it shows its own cards, the tasks, or both. For a task the board only keeps the column (`at`), so the places on the Kanban board, which are the same for all of those, are not touched. A column can be marked as done, and that ticks the task.
+- A card of a deleted column falls back to the first one and keeps the old name of the column, so Undo puts it back.
+- Dragging goes through `useCarry`, with `Sign` on the column. Text from elsewhere goes through `useLanding`. On a phone the form of a card has the column in it, as the next one is often off the screen.
+- Browser checks `ownboard` and `owntasks`, unit test `tests/ownboard.test.ts`. A drag with a real finger was not tried.
+
 ## Drag targets and empty states
 
 - Done for every widget that takes drops: Tasks, Notes, Photos, Quick links, Shelf and the Shortcuts deck. The deck only takes its own buttons, to put them in another order, so there the target is one key (`Sign`) and not the card. World clock, Habits, Checklist and the boards carry their rows with `useCarry`, which is no drop, and were left alone. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
