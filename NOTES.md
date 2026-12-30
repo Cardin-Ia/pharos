@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T00:50:04Z
+Heartbeat: 2026-12-30T01:06:31Z
 Status: IN PROGRESS
 
 ## Exact next step
-release v2.0.0 is published, run 52649005218 builds the installers; check the 5 files, then delete the scheduled task and wip/notes, final report
+calendar file button + link check, several Gmail accounts with Mail widget, simple sign-in (needs the owner's client IDs) are built in pharos-4, uncommitted; full checks running, then push to main. Then cloud sessions in the tracker: needs the owner's choice. Then 2.0.1
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -51,6 +51,7 @@ release v2.0.0 is published, run 52649005218 builds the installers; check the 5 
 - final build finished
 - gate passed on 4fa4d4c: web, Windows, Mac green, live checked, clean clone passed
 - owner published v2.0.0 on 4fa4d4c
+- release v2.0.0 has all five installers
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
