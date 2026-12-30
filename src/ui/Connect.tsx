@@ -3,6 +3,7 @@ import { ArrowUpRight, Plus, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { calendars, type Choice } from '../connect/sources/gcal'
 import { SOURCES } from '../connect'
+import { builtIn } from '../connect/clients'
 import { Trouble, type Link, type Source } from '../connect/types'
 import { fit, valuesOf } from '../core/options'
 import { trial } from '../connect/gate'
@@ -13,7 +14,9 @@ import { isDemo } from '../platform/storage'
 import { linkSet, nameOf, NOTHING, useBrought, useLinks } from '../store/links'
 import { uid } from '../store/persist'
 import { confirmBox, toast, ui, useUi } from '../store/ui'
+import { pageLink } from '../core/callink'
 import { Icon } from './Icon'
+import { IcsFile } from './IcsFile'
 import { Button, cx, DesktopBadge, Dialog, Row, Switch, useNow } from './kit'
 import { Field } from './WidgetOptions'
 
@@ -72,7 +75,17 @@ export function ConnectSheet() {
 
 function Setup({ s, old }: { s: Source; old?: Link }) {
   const id = useRef(old?.id ?? uid()).current
-  const [set, setSet] = useState(() => (old ? linkSet(old) : valuesOf(s.fields)))
+  const app = builtIn(s.id, caps.desktop)
+  /** Signing in with Pharos's own registration takes no setup. Somebody with their own keeps it. */
+  const [mine, setMine] = useState(() => !app || (!!old && linkSet(old).client !== app.client))
+  const easy = app && !mine
+  const [set, setSet] = useState(() => {
+    if (old) return linkSet(old)
+    if (app) return { ...valuesOf(s.fields), client: app.client }
+    // One Google client signs in every account, so a second one starts with what the first one uses.
+    const client = s.id === 'gmailweb' || s.id === 'gcal' ? useLinks.getState().links.find((l) => (l.source === 'gmailweb' || l.source === 'gcal') && l.set.client)?.set.client : undefined
+    return { ...valuesOf(s.fields), ...(client !== undefined && { client }) }
+  })
   const [name, setName] = useState(old?.name ?? '')
   const [keys, setKeys] = useState<Record<string, string>>({})
   const [keep, setKeep] = useState(!s.signIn && s.id !== 'ics' && s.id !== 'ghnotices')
@@ -124,6 +137,8 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const make = (): Link => ({ id, source: s.id, set, keys: [...new Set([...kept.current, ...Object.keys(typed)])], on: true, added: old?.added ?? Date.now(), ...(name.trim() && { name: name.trim() }) })
   /** Tries it for real. Only what worked is kept, unless the person wants it anyway. */
   const go = async (anyway = false) => {
+    const page = s.id === 'ics' && typed.url && pageLink(typed.url)
+    if (page) return setSaid({ ok: false, text: page })
     setBusy(true); setSaid(null)
     const l = make()
     const names = Object.keys(typed)
@@ -186,7 +201,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
       setSaid({ ok: false, text: e instanceof Trouble ? e.message : 'The browser did not allow sign-in. Check your site settings.' })
     })
   }
-  const action = login ? (busy ? 'Signing in' : old ? 'Sign in again' : 'Sign in') : (busy ? 'Testing' : old ? 'Test and save' : 'Test and connect')
+  const action = login ? (busy ? 'Signing in' : old ? 'Sign in again' : easy ? `Sign in with ${app.name}` : 'Sign in') : (busy ? 'Testing' : old ? 'Test and save' : 'Test and connect')
   const leave = close
   const cut = async () => {
     if (!(await confirmBox({ title: `Disconnect ${name || s.name}?`, body: login ? 'Pharos will forget this sign-in on this device.' : 'Its key is deleted from this device, and its widgets are empty until you connect it again.', yes: 'Disconnect', danger: true }))) return
@@ -203,14 +218,16 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
       {old && <p className={cx('link-state', f.error && 'bad')}>{f.error ? <>{f.error} {f.okAt > 0 && `Last worked ${ago(f.okAt, now)}.`}</> : f.okAt ? <>{s.found(f.data)}. Last checked {ago(f.okAt, now)}. {f.note}</> : 'Not loaded yet.'} <button type="button" className="link" disabled={f.busy || wait > 0} onClick={() => void loadLink(id, true)}><RefreshCw size={12} aria-hidden /> {wait > 0 ? `Check again in ${wait} min` : 'Check now'}</button></p>}
       {isDemo && <p className="demo-note">The demo shows made-up data. Leave it to connect your own.</p>}
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
+      {s.id === 'ics' && !old && !isDemo && <Row title="Have a file instead?" hint={caps.desktop ? 'Works with any calendar. It does not update by itself.' : 'Use this for Google Calendar, which does not let a website read its link. It does not update by itself.'} wide><IcsFile added={close} /></Row>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
-        {steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
-        {redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
-        {Object.entries(s.fields).filter(([k]) => s.id !== 'gcal' || k !== 'calendars').map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
-        {google && caps.desktop && <Row title="Client secret" hint="Optional. If Google requires it, Pharos keeps it with this sign-in." wide><input type="password" aria-label="Client secret" autoComplete="off" spellCheck={false} disabled={busy} value={keys.secret ?? ''} onChange={(e) => { setSaid(null); setKeys({ secret: e.target.value }) }} /></Row>}
+        {!easy && steps.length > 0 && <ol className="guide">{steps.map((x, i) => <li key={i}>{x.text}{x.url && <> <button type="button" className="link" onClick={() => platform.openUrl(x.url!)}>Open <ArrowUpRight size={12} aria-hidden /></button></>}</li>)}</ol>}
+        {!easy && redirect && <Row title="Redirect URI" wide><input readOnly aria-label="Redirect URI" value={redirect} onFocus={(e) => e.currentTarget.select()} /><Button onClick={copy}>Copy</Button></Row>}
+        {Object.entries(s.fields).filter(([k]) => (s.id !== 'gcal' || k !== 'calendars') && !(easy && k === 'client')).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}
+        {!easy && google && caps.desktop && <Row title="Client secret" hint="Optional. If Google requires it, Pharos keeps it with this sign-in." wide><input type="password" aria-label="Client secret" autoComplete="off" spellCheck={false} disabled={busy} value={keys.secret ?? ''} onChange={(e) => { setSaid(null); setKeys({ secret: e.target.value }) }} /></Row>}
         {Object.entries(s.keys ?? {}).map(([k, x]) => <Row key={k} title={<>{x.name}{x.optional && <small className="quiet"> optional</small>}</>} hint={x.hint} wide><input type="password" autoComplete="off" spellCheck={false} aria-label={x.name} placeholder={kept.current.includes(k) ? 'Saved. Type here to replace it.' : x.placeholder} value={keys[k] ?? ''} onChange={(e) => { setSaid(null); setKeys((y) => ({ ...y, [k]: e.target.value })) }} /></Row>)}
         {(s.keys || login) && !caps.secureSecrets && <label className="check"><input type="checkbox" disabled={busy} checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
         {s.many && <Row title="Name" hint="Shown on widgets and signals."><input aria-label="Name" disabled={busy} maxLength={40} placeholder={s.name} value={name} onChange={(e) => setName(e.target.value)} /></Row>}
+        {app && <p className="fine"><button type="button" className="link" disabled={busy} onClick={() => { setMine(!mine); setSaid(null); setKeys({}); setSet((x) => ({ ...x, client: mine ? app.client : '' })) }}>{mine ? `Use the simple sign-in with ${app.name}` : 'Use an app registration of my own'}</button></p>}
         <button type="submit" hidden />
       </form>}
       {works && login?.web === 'token' && !caps.desktop && <p className="fine">Google signs you out after about an hour, even if you choose to remember this sign-in.</p>}

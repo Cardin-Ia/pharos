@@ -7,6 +7,8 @@ import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { under } from './check-buddy.mjs'
 
+// Always around noon for the app, whatever the hour is: quiet hours and the end of the day would change what there is to see.
+process.env.TZ = `Etc/GMT${((h) => (h > 0 ? `-${h}` : `+${-h}`))(12 - new Date().getUTCHours())}`
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 const PORT = +(process.env.PORT ?? 4173)
@@ -491,7 +493,7 @@ async function signin() {
   const c = p.context()
   p.setDefaultTimeout(9000)
   try {
-    let proof, access, gmail, refuse = false
+    let proof, access, gmail, refuse = false, school = ''
     const origin = `http://localhost:${PORT}`
     await c.route((u) => u.hostname === '127.0.0.1' && u.port === String(PORT) && /^\/signin\.(html|js)$/.test(u.pathname), (r) => r.continue())
     await c.route((u) => ['accounts.spotify.com', 'accounts.google.com', 'api.spotify.com', 'gmail.googleapis.com'].includes(u.hostname), async (r) => {
@@ -505,7 +507,7 @@ async function signin() {
         check('the redirect matches the setup screen', back === (google ? origin : `http://127.0.0.1:${PORT}`) + '/signin.html')
         if (google) check('Google asks only to read mail', q.get('response_type') === 'token' && q.get('scope') === 'https://www.googleapis.com/auth/gmail.readonly')
         else proof = q.get('code_challenge_method') === 'S256' && q.get('code_challenge')
-        const answer = refuse ? 'error=access_denied' : google ? 'access_token=web-test-mail&expires_in=3600' : 'code=allowed'
+        const answer = refuse ? 'error=access_denied' : google ? `access_token=web-test-mail${school}&expires_in=3600` : 'code=allowed'
         const url = back + (google ? '#' : '?') + answer + '&state=' + encodeURIComponent(q.get('state'))
         return r.fulfill({ contentType: 'text/html', body: `<a href="${url}">Continue</a>` })
       }
@@ -523,7 +525,9 @@ async function signin() {
         gmail = req.headers().authorization
         return r.fulfill({ headers, json: { messages: [{ id: 'abc' }] } })
       }
-      if (u.pathname.endsWith('/messages/abc')) return r.fulfill({ headers, json: { internalDate: '1700000000000', labelIds: ['UNREAD'], payload: { headers: [{ name: 'Subject', value: 'See you soon' }] } } })
+      const second = req.headers().authorization === 'Bearer web-test-mail-school'
+      if (u.pathname.endsWith('/profile')) return r.fulfill({ headers, json: { emailAddress: second ? 'sam@school.example' : 'sam@home.example' } })
+      if (u.pathname.endsWith('/messages/abc')) return r.fulfill({ headers, json: { internalDate: '1700000000000', labelIds: ['UNREAD'], payload: { headers: [{ name: 'From', value: 'Ines' }, { name: 'Subject', value: second ? 'Your grade is in' : 'See you soon' }] } } })
       return r.abort()
     })
     await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
@@ -600,6 +604,22 @@ async function signin() {
     await mail.getByText('Continue').click()
     await sheet.waitFor({ state: 'detached' })
     check('Gmail reads metadata and remembers the browser choice', gmail === 'Bearer web-test-mail' && (await stored())[0].includes('web-test-mail') && (await p.locator('.link-row').innerText()).includes('1 unread'))
+    // A second account, with the same client.
+    school = '-school'
+    await p.setViewportSize({ width: 1360, height: 900 })
+    await p.locator('.sources button').filter({ hasText: 'Gmail' }).click()
+    check('a second account starts with the same Client ID', await sheet.getByLabel('Client ID').inputValue() === 'sample.apps.googleusercontent.com')
+    await sheet.getByLabel('Name', { exact: true }).fill('School'); await sheet.getByRole('checkbox').check()
+    const more = await popup(); await more.getByText('Continue').click(); await sheet.waitFor({ state: 'detached' })
+    check('both accounts are connected, each with its own sign-in', await p.locator('.link-row').count() === 2 && /web-test-mail"/.test((await stored())[0].replaceAll('\\', '')) && (await stored())[0].includes('web-test-mail-school'))
+    await p.keyboard.press('Escape')
+    const put = async () => { await p.getByRole('button', { name: 'Edit layout' }).click(); await p.getByRole('button', { name: 'Add a widget' }).click(); await p.getByLabel('Find a widget').fill('mail'); await p.locator('.picker button').filter({ hasText: 'Unread and important mail' }).first().click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click() }
+    await put(); const cards = p.locator('.card.w-mail'); await cards.first().scrollIntoViewIfNeeded()
+    check('one Mail widget is split by account', await until(async () => (await cards.first().locator('section').count()) === 2) && /See you soon/.test(await cards.first().getByRole('region', { name: 'sam@home.example' }).innerText()) && /grade is in/.test(await cards.first().getByRole('region', { name: 'School' }).innerText()))
+    await shot(p, 'mail-split')
+    await put(); await cards.nth(1).scrollIntoViewIfNeeded(); await cards.nth(1).hover(); await p.waitForTimeout(300); await p.getByRole('button', { name: /^Options for Mail/ }).last().click(); await p.getByRole('menuitem', { name: 'Change this widget' }).click()
+    await p.locator('dialog[open]').getByLabel('From').selectOption({ label: 'School' }); await p.keyboard.press('Escape')
+    check('and another one shows a single account', await until(async () => { const s = await cards.nth(1).innerText(); return /grade is in/.test(s) && !/See you soon/.test(s) })); await shot(p, 'mail-one')
     check('tokens stay out of the interface', !(await p.locator('body').innerText()).includes('web-test-'))
   } finally { await c.close() }
 }
@@ -1298,7 +1318,25 @@ async function model() {
   await p.context().close()
 }
 
-const parts = { signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
+async function file() {
+  // A calendar from a file, from the place where a link is asked for, and what a link for people gets as an answer.
+  const p = await open({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true }); p.setDefaultTimeout(9000)
+  await p.getByRole('button', { name: 'Skip setup' }).click()
+  const dialog = async () => { await p.keyboard.press(','); await p.getByRole('button', { name: 'Connections', exact: true }).click(); await p.getByRole('button', { name: /^Calendar link/ }).first().click(); await p.locator('dialog.connect').waitFor() }
+  await dialog(); const d = p.locator('dialog.connect')
+  await d.getByLabel('Calendar URL').fill('https://calendar.google.com/calendar/u/1?cid=abc'); await d.getByRole('button', { name: 'Test and connect' }).click()
+  check('a Google link for people says which one to copy', await until(async () => /basic\.ics/.test(await d.innerText())) && await d.isVisible()); await shot(p, 'ics-link')
+  const give = async (name, text) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), d.getByRole('button', { name: 'Add an .ics file' }).click()]); await c.setFiles({ name, mimeType: 'text/calendar', buffer: Buffer.from(text) }) }
+  await give('page.ics', '<html>no</html>')
+  check('a file that is no calendar is refused', await until(() => p.getByText('That file is not a calendar').isVisible()) && await d.isVisible())
+  const t = new Date(Date.now() + 36e5).toISOString().replace(/[-:]|\.\d+/g, ''), e = new Date(Date.now() + 72e5).toISOString().replace(/[-:]|\.\d+/g, '')
+  await give('school.ics', `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:${t}\r\nDTEND:${e}\r\nSUMMARY:Lecture on tides\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`)
+  await d.waitFor({ state: 'detached' }); await p.keyboard.press('Escape')
+  check('its events are on the dashboard', await until(async () => (await p.getByText('Lecture on tides').count()) > 0)); await shot(p, 'ics-file')
+  await p.context().close()
+}
+
+const parts = { file, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
 const asked = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 // This one moves a 3D scene at the sharpness of a phone. Without a graphics card that leaves nothing for a part next to it, so it goes last and alone.
 const alone = asked.filter((n) => n === 'pocket')

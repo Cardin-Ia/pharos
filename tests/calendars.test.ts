@@ -1,3 +1,4 @@
+import { pageLink } from '../src/core/callink'
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -225,4 +226,13 @@ it('reads further for a day that is looked at, and not for good', async () => {
     await loadLink('ics', true)
     expect(asked).toEqual(['791', '791', '91', '91'])
   } finally { load.mockRestore() }
+})
+
+describe('a calendar link', () => {
+  it('that opens a page for people is told apart from one with the events', () => {
+    for (const l of ['https://calendar.google.com/calendar/u/1?cid=abc', 'https://calendar.google.com/calendar/embed?src=a%40example.org', 'https://www.google.com/calendar/render', ' https://calendar.google.com/calendar/u/0/r '])
+      expect(pageLink(l)).toMatch(/basic\.ics/)
+    for (const l of ['https://calendar.google.com/calendar/ical/a%40example.org/private-1/basic.ics', 'webcal://p01.example.org/x', 'https://example.org/calendar/u/1?cid=abc', 'nonsense', ''])
+      expect(pageLink(l)).toBeUndefined()
+  })
 })

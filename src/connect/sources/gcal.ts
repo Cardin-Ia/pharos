@@ -36,7 +36,7 @@ export default source<Agenda>({
   fields: { client: text('Client ID', 256), calendars: text('Calendars', 2000) }, needs: ['client'],
   signIn: {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', client: 'client',
-    hosts: ['www.googleapis.com'], scopes: scopes.map((s) => 'https://www.googleapis.com/auth/' + s), web: 'token', more: { prompt: 'consent' },
+    hosts: ['www.googleapis.com'], scopes: scopes.map((s) => 'https://www.googleapis.com/auth/' + s), web: 'token', more: { prompt: 'select_account consent' },
   },
   async load(io) {
     const { from, to } = span(io.now, io.day)

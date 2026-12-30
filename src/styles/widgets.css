@@ -171,6 +171,10 @@
 .rows .quiet { padding: 10px 0; }
 .avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: min(var(--r-ctl), 12px); background: color-mix(in oklab, var(--support) 26%, transparent); font-weight: 700; }
 .mail li:not(.unread) b, .mail li:not(.unread) em { font-weight: 440; color: var(--dim); }
+.mailboxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px 22px; align-content: start; }
+.mailboxes section { min-width: 0; }
+.mailboxes h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 14px; font-weight: 640; overflow-wrap: anywhere; }
+.mailboxes h4 small { flex: none; color: var(--dim); font-weight: 440; }
 .mail .unread .avatar { background: var(--accent); color: var(--accent-ink); }
 
 /* System */

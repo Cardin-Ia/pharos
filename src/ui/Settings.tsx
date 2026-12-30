@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
 import { SOUNDS, playSound } from '../core/sound'
 import { SoundRows } from '../sound/SoundRows'
+import { pageLink } from '../core/callink'
 import { quietNow } from '../core/notify'
 import { findPlaces, type PlaceHit } from '../core/weather'
 import { dueText } from '../core/when'
@@ -12,7 +13,7 @@ import { MAY } from '../link/words'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
 import type { Account, DesktopSettings, PhoneInfo } from '../platform/types'
-import { useBulk, useData } from '../store/data'
+import { useData } from '../store/data'
 import type { FeedName } from '../store/live'
 import { settled } from '../store/persist'
 import { useNotifs } from '../store/notifs'
@@ -28,8 +29,9 @@ import { Links } from './Connect'
 import { LIMITS } from '../popout/Offer'
 import { popKind } from '../popout/pops'
 import { Backups } from './Backups'
+import { IcsFile } from './IcsFile'
 import { BuddySettings } from './BuddySettings'
-import { Button, DesktopBadge, Dialog, IconButton, pickFile, Row, Segmented, Slider, Switch } from './kit'
+import { Button, DesktopBadge, Dialog, IconButton, Row, Segmented, Slider, Switch } from './kit'
 import { SystemAlerts } from './SystemAlerts'
 import { toCalendar } from './toCalendar'
 import { testSignal } from './Palette'
@@ -178,8 +180,11 @@ function Secret({ name, title, hint, placeholder, feed, badge, children }: { nam
   const [has, setHas] = useState<boolean | null>(null)
   const [v, setV] = useState('')
   const [keep, setKeep] = useState(false)
+  const [bad, setBad] = useState('')
   useEffect(() => { void platform.secrets.present().then((p) => setHas(p[name])) }, [name])
   const save = async () => {
+    const wrong = name === 'ical' && pageLink(v)
+    if (wrong) { setBad(wrong); return }
     const r = await platform.secrets.set(name, v.trim(), keep)
     if (!r.ok) { toast(r.error, 'bad'); return }
     setV(''); setHas(true); toast('Saved', 'good'); void reload(feed)
@@ -188,10 +193,11 @@ function Secret({ name, title, hint, placeholder, feed, badge, children }: { nam
     <Row title={title} hint={hint} badge={badge} wide>
       {!badge && (has ? <span className="btn-line"><span className="ok">Connected</span><Button small onClick={async () => { await platform.secrets.clear(name); setHas(false); void reload(feed) }}>Disconnect</Button></span> : (
         <form className="secret" onSubmit={(e) => { e.preventDefault(); void save() }}>
-          <input type="password" autoComplete="off" spellCheck={false} placeholder={placeholder} aria-label={title} value={v} onChange={(e) => setV(e.target.value)} /><Button small tone="main" type="submit" disabled={!v.trim()}>Save</Button>
+          <input type="password" autoComplete="off" spellCheck={false} placeholder={placeholder} aria-label={title} value={v} onChange={(e) => { setBad(''); setV(e.target.value) }} /><Button small tone="main" type="submit" disabled={!v.trim()}>Save</Button>
           {!caps.secureSecrets && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember in this browser. It is stored without encryption, so skip this on a shared computer.</label>}
         </form>
       ))}
+      {bad && <p className="link-state bad" role="alert">{bad}</p>}
       {children}
     </Row>
   )
@@ -199,11 +205,10 @@ function Secret({ name, title, hint, placeholder, feed, badge, children }: { nam
 
 /** A calendar's private link, or a file when there is none. */
 export function CalendarLink() {
-  const { icsFile } = useBulk()
-  const setFile = (f: { name: string; text: string } | null) => { useBulk.setState({ icsFile: f }); void reload('calendar') }
   return (
     <Secret name="ical" feed="calendar" title="Calendar link" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" hint="Google Calendar: Settings, pick your calendar, Integrate calendar, copy the secret address in iCal format. Outlook and Apple have a similar link.">
-      <p className="fine">{caps.desktop ? 'No link? Add an .ics file instead.' : 'Most calendars block browsers from reading this link. If yours does, add the .ics file by hand.'} The file is used when there is no link, or when the link does not work. {icsFile ? <>Added: <b>{icsFile.name}</b>. <button type="button" className="link" onClick={() => setFile(null)}>Remove</button></> : <button type="button" className="link" onClick={async () => { const [f] = await pickFile('.ics,text/calendar'); if (!f) return; if (f.size > 2e6) { toast('That file is over 2 MB. Export a smaller calendar.', 'bad'); return } setFile({ name: f.name, text: await f.text() }) }}>Add an .ics file</button>}</p>
+      <p className="fine">{caps.desktop ? 'No link? Add an .ics file instead.' : 'Google and most others do not let a website read this link. Add the .ics file here instead.'} The file is used when there is no link, or when the link does not work. It does not update by itself.</p>
+      <IcsFile />
     </Secret>
   )
 }

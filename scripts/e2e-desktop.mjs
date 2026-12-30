@@ -6,6 +6,8 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { _electron, chromium } from 'playwright'
 
+// Always around noon for the app, whatever the hour is: quiet hours and the end of the day would change what there is to see.
+process.env.TZ = `Etc/GMT${((h) => (h > 0 ? `-${h}` : `+${-h}`))(12 - new Date().getUTCHours())}`
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 let failed = 0

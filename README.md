@@ -38,7 +38,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 
 | | Web | Desktop |
 | --- | --- | --- |
-| Widgets on a grid, 45 kinds, and a builder for your own | yes | yes |
+| Widgets on a grid, 46 kinds, and a builder for your own | yes | yes |
 | Pages, stacks, layouts and profiles, with import and export | yes | yes |
 | Signals with snooze, quiet hours, grouping and history | yes | yes |
 | Eleven themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
@@ -61,7 +61,7 @@ Everything is optional and lives in Settings, under Connections. Each one shows 
 | | How | Web |
 | --- | --- | --- |
 | Weather | Type your town in Settings, General. No key is needed | yes |
-| Google Calendar, Gmail | Make your own free Google client. Settings walks through it. Read only | yes |
+| Google Calendar, Gmail | Make your own free Google client. Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
 | Outlook and Microsoft 365 calendar | Make your own free app registration. A school or workplace may have to allow it | yes |
 | Apple and other calendars | Paste the calendar link, or open an .ics file | many calendars refuse links in a browser, so use the file there |
 | Canvas | An access token from Account, Settings, if your school allows them | the calendar file only, since Canvas does not let other websites read it |

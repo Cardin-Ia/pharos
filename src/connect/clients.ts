@@ -1,0 +1,20 @@
+/**
+ * Pharos as the sign-in services know it. A client ID is public, it travels in every sign-in address, so it may be in here.
+ * With one, connecting is a single button. Without one, the setup asks for the person's own, step by step.
+ * A client secret never goes in here.
+ */
+export const CLIENTS: Record<'google' | 'googleDesktop' | 'microsoft' | 'spotify', string> = { google: '', googleDesktop: '', microsoft: '', spotify: '' }
+
+const WHO: Record<string, { name: string; web: keyof typeof CLIENTS; desktop: keyof typeof CLIENTS }> = {
+  gmailweb: { name: 'Google', web: 'google', desktop: 'googleDesktop' },
+  gcal: { name: 'Google', web: 'google', desktop: 'googleDesktop' },
+  outlook: { name: 'Microsoft', web: 'microsoft', desktop: 'microsoft' },
+  spotify: { name: 'Spotify', web: 'spotify', desktop: 'spotify' },
+}
+
+/** Who to sign in with and as which app, or nothing when Pharos is not registered there. */
+export function builtIn(source: string, desktop: boolean): { name: string; client: string } | undefined {
+  const w = Object.hasOwn(WHO, source) ? WHO[source]! : undefined
+  const client = w && CLIENTS[desktop ? w.desktop : w.web]
+  return client ? { name: w!.name, client } : undefined
+}
