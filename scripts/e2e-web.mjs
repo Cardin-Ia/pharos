@@ -313,8 +313,10 @@ async function aside() {
     const max = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight)
     for (const part of [0.4, 1, 0.6, 0]) { await p.evaluate((y) => scrollTo(0, y), max * part); await look('while scrolling', 1300) }
     await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(1600)
-    const roam = !(await p.locator('.buddy[data-docked]').count())
-    check(`it still stands on the floor where there is room, ${w} wide`, roam)
+    // It waits in the bar until it has finished what it is saying, and only then goes down.
+    const held = await p.evaluate(() => `${document.querySelector('.buddy').dataset.docked !== undefined ? 'in the bar' : 'on the floor'}${document.querySelector('.says, .brought') ? ', talking' : ''}`)
+    const roam = await until(async () => !(await p.locator('.buddy[data-docked]').count()), 20_000)
+    check(`it still stands on the floor where there is room, ${w} wide`, roam, `first ${held}`)
     await p.evaluate(() => [...document.querySelectorAll('.top button')].find((x) => x.textContent.trim() === 'Build').click()); await p.locator('.w-notes').first().waitFor(); await look('on another page', 2000)
     await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await look('at its end', 1600)
     if (!phone) {
