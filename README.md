@@ -19,7 +19,11 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 - **Windows:** in the blue box, choose *More info*, then *Run anyway*.
 - **Mac:** open it once, then go to System Settings, Privacy & Security, and choose *Open Anyway*. Use the arm64 file for Apple chips and x64 for Intel.
 
-## New in version 2
+## New in version 3
+
+Choose a crew of up to eight buddies, give them jobs and save routines. Try the new backgrounds, widgets, larger text and layout previews. See the [release notes](docs/releases/v3.0.0.md) for setup and desktop details.
+
+## From version 2
 
 - **Buddies that help.** They read you the day in the morning and in the evening, walk to the widget that matters and point at it, and bring up signals with buttons such as Done, Later and Start focus. You choose how much they talk. They can speak out loud too, with natural voices that are made on your own device after one download of about 120 MB. Off at first, and no account needed.
 - **Connections** to music, calendars, mail, school, markets, news, trains, matches and any service with an address, listed below.
@@ -38,11 +42,11 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 
 | | Web | Desktop |
 | --- | --- | --- |
-| Widgets on a grid, 46 kinds, and a builder for your own | yes | yes |
+| Widgets on a grid, and a builder for your own | yes | yes |
 | Pages, stacks, layouts and profiles, with import and export | yes | yes |
 | Signals with snooze, quiet hours, grouping and history | yes | yes |
 | Nineteen themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
-| Four buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
+| 16 buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
 | Dashboard, minimal, island, dock and deck modes | yes | yes |
 | Pop-outs | one at a time, on top of other tabs in Chrome and Edge. Other browsers open an ordinary window that cannot stay on top | up to six, on top of other apps |
 | Music player | Spotify | Spotify, and whatever the system is playing |

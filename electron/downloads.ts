@@ -1,5 +1,5 @@
-import { access, lstat, mkdir, readdir, rename } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { link, lstat, mkdir, readdir, unlink } from 'node:fs/promises'
+import { dirname, extname, join } from 'node:path'
 import type { Download, Result } from '../src/platform/types'
 
 const KINDS: Record<string, string> = {
@@ -15,12 +15,24 @@ const skip = (n: string) => n.startsWith('.') || n.startsWith('~$') || /\.(crdow
 interface Dependencies { folder: string; ask(detail: string, count: number): Promise<boolean>; now?: () => number }
 /** Sorts loose files into folders by what they are. It never deletes or writes over anything, and it asks outside of the page each time. */
 export function createDownloads({ folder, ask, now = Date.now }: Dependencies) {
-  let last: { from: string; to: string }[] = []
-  const free = async (at: string) => {
+  const identity = async (path: string) => {
+    const file = await lstat(path, { bigint: true })
+    if (!file.isFile()) throw new Error('File changed')
+    return [file.dev, file.ino, file.size, file.mtimeNs].join(':')
+  }
+  let last: { from: string; to: string; id: string }[] = []
+  const move = async (from: string, at: string, id: string) => {
     const end = extname(at)
     for (let i = 1; i < 500; i++) {
       const to = i === 1 ? at : `${at.slice(0, at.length - end.length)} (${i})${end}`
-      if (await access(to).then(() => false, (e) => e.code === 'ENOENT')) return to
+      // A new name for the same file. A name already taken can never be overwritten.
+      try { await link(from, to) } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
+        throw e
+      }
+      if (await identity(to) !== id || await identity(from) !== id) throw new Error('File changed')
+      await unlink(from)
+      return to
     }
     throw new Error('No free name')
   }
@@ -48,28 +60,35 @@ export function createDownloads({ folder, ask, now = Date.now }: Dependencies) {
       const by = new Map<string, Download[]>()
       for (const f of moves) by.set(f.to!, [...(by.get(f.to!) ?? []), f])
       const detail = [...by].map(([to, all]) => `${to}: ${all.slice(0, 6).map((f) => f.name.slice(0, 60)).join(', ')}${all.length > 6 ? ` and ${all.length - 6} more` : ''}`).join('\n\n')
+      const approved = new Map(await Promise.all(moves.map(async (f) =>
+        [f.name, await identity(join(folder, f.name)).catch(() => null)] as const)))
       if (!(await ask(detail, moves.length))) return { ok: false, error: '' }
       const done: typeof last = []
       for (const f of moves) {
         try {
+          const from = join(folder, f.name), id = approved.get(f.name)
+          if (!id || await identity(from) !== id) continue
           const dir = join(folder, f.to!)
           await mkdir(dir, { recursive: true })
           // A link in place of the folder would lead out of Downloads.
           if (!(await lstat(dir)).isDirectory()) continue
-          const to = await free(join(dir, f.name))
-          await rename(join(folder, f.name), to)
-          done.push({ from: join(folder, f.name), to })
+          const to = await move(from, join(dir, f.name), id)
+          done.push({ from, to, id })
         } catch { /* In use or gone. It stays. */ }
       }
       if (done.length) last = done
-      return done.length ? { ok: true, data: done.length, ...(done.length < moves.length && { note: `${moves.length - done.length} stayed where they were, because another program is using them.` }) } : { ok: false, error: 'Nothing could be moved. The files may be in use.' }
+      return done.length ? { ok: true, data: done.length, ...(done.length < moves.length && { note: `${moves.length - done.length} stayed where they were, because they changed or could not be moved.` }) } : { ok: false, error: 'Nothing could be moved. The files may be in use.' }
     },
     /** Puts the last batch back, unless something else has taken the place meanwhile. */
     async undo(): Promise<Result<number>> {
       let back = 0
       const left: typeof last = []
       for (const m of last) {
-        try { await rename(m.to, await free(m.from)); back++ } catch { left.push(m) }
+        try {
+          if (!(await lstat(dirname(m.to))).isDirectory() || await identity(m.to) !== m.id) continue
+          await move(m.to, m.from, m.id)
+          back++
+        } catch { left.push(m) }
       }
       last = left.length && back ? left : []
       return back ? { ok: true, data: back, ...(left.length && { note: `${left.length} could not be put back.` }) } : { ok: false, error: 'There was nothing to put back.' }

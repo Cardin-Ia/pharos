@@ -134,3 +134,11 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - Routine suggestions use the width of the drawer. Adding a suggestion saves it for later. Deleting a saved routine asks first.
 - Keep Escape with a fading line until it is gone. Otherwise a second press during the exit animation can switch from Deck to the dashboard. Touch users can scroll vertically through the crew and start a drag sideways.
 - Check the crew against page text and controls along the whole path, including after the page moves. Reuse the measured rectangles between updates.
+
+**Desktop review before version 3**
+
+- Reviewed the changes in the eleven Electron files since 1583376. Checked which windows can request an action, local system queries, service addresses, mail headers, device sign-in, screen choice, clipboard and app activity retention, and file moves. This was a source review with automated checks. Real accounts, multiple physical monitors and removable drives still need hands-on testing.
+- A cancelled GitHub request must not reopen the browser. A screenshot must match the selected screen on a multiple display system. Keep it in memory until the person confirms the task.
+- Downloads checks the file again after approval and on undo. Create the new name exclusively before releasing the old name, so a name collision cannot overwrite another file. Skip unsupported file systems. If a move is interrupted between those two operations, both names can remain.
+- Keep the existing release workflow. Wait for all required jobs on the version commit and the Pages deployment before tagging that exact commit. Check the release and all five installer and archive assets afterwards.
+- Preserve the punctuation shown in a command's name. Searching for "pop out: mini" must match the mini player. Put direct actions ahead of floating copies so "token" opens the log first.

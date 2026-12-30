@@ -40,13 +40,12 @@ export async function shotTask(): Promise<void> {
   try {
     const r = await platform.local.shot()
     if (!r.ok) { toast(r.error, 'bad'); return }
+    if (platform.role === 'main') platform.win('show')
+    const title = await nameBox('What should you do about this?', '', 'Add task')
+    if (!title) return
     const id = uid()
     await putPicture(id, new Blob([r.data as BlobPart], { type: 'image/png' }))
     if (!(await getPicture(id))) throw new Error('The picture could not be kept.')
-    if (platform.role === 'main') platform.win('show')
-    const title = await nameBox('What should you do about this?', '', 'Add task')
-    // Without a task nothing goes by the picture, and it is thrown away after a day.
-    if (!title) return
     const d = useData.getState()
     d.editTask(d.addTask(title), { picture: id })
     toast('Added, with the picture.', 'good')

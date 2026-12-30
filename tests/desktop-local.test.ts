@@ -90,3 +90,25 @@ it('changes text the way it says', () => {
   expect(run('count', 'one two\nthree')).toEqual({ says: '3 words, 13 characters, 2 lines' })
   expect(findTransforms('sort lines').map((t) => t.id)).toEqual(['sort']); expect(findTransforms('')).toEqual([])
 })
+
+it('leaves changed downloads alone after confirmation and on undo', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'pharos-'))
+  const file = join(folder, 'a.png')
+  await writeFile(file, 'before')
+  const d = createDownloads({ folder, now: () => Date.now() + 60000, ask: async () => { await writeFile(file, 'replacement'); return true } })
+  expect((await d.tidy(['a.png'])).ok).toBe(false)
+  const next = createDownloads({ folder, now: () => Date.now() + 60000, ask: async () => true })
+  expect((await next.tidy(['a.png'])).ok).toBe(true)
+  await writeFile(join(folder, 'Pictures', 'a.png'), 'new')
+  expect((await next.undo()).ok).toBe(false)
+  expect(await readdir(folder)).toEqual(['Pictures'])
+})
+
+it('does not open GitHub after a cancelled sign-in request resolves', async () => {
+  const open = vi.fn()
+  const g = createGitHubSignIn({ client: 'id', open, save: vi.fn(), fetch: async () => Response.json({ device_code: 'code', user_code: 'ABCD' }) })
+  const result = g.start()
+  g.cancel()
+  expect((await result).ok).toBe(false)
+  expect(open).not.toHaveBeenCalled()
+})

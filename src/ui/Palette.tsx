@@ -136,22 +136,6 @@ export function Palette() {
       ...activeProfile(layout).pages.map((p) => item('page/' + p.id, 'page ' + p.name, () => layout.setPage(p.id), <><Icon name="app-window" size={16} />Page: {p.name}</>)),
       ...MODES.map((m) => item('mode/' + m.id, 'mode ' + m.name, () => setMode(m.id as Mode), <><Icon name={m.icon} size={16} />{m.name}</>, m.id === 'tray' && !caps.tray)),
     ]],
-    ['Pop out', [
-      ...activePage(layout).items.flatMap((i) => i.widgets).flatMap((w) => {
-        const def = WIDGETS[w.type]
-        return def ? [pop(`w:${w.id}`, typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : def.name)] : []
-      }),
-      popKind() !== 'page' && pop(MINI, 'mini player'),
-      pop(`p:${activePage(layout).id}`, 'this page'),
-      ...PLACES.map((p) => pop(`m:${p}`, PLACE_INFO[p].name)),
-      buddyOn && pop('buddy', 'your buddy'),
-    ]],
-    ['Music', canHear() ? ([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => item('music/' + c, name + ' music song pause', () => void command(c).then((why) => { if (why) toast(why, 'bad') }), <><Icon name={icon} size={16} />{name}</>)) : []],
-    ['Clipboard', TRANSFORMS.map((t) => item('clip/' + t.id, t.name + ' ' + t.also, () => void runTransform(t.id), <><Icon name="clipboard" size={16} />{t.name}</>))],
-    ['Routines', [
-      ...routines.map((r) => item('routine/' + r.id, r.name + ' routine', () => platform.role === 'main' ? void runRoutine(r.id) : ui({ sheet: 'routines' }), <><Icon name={r.icon} size={16} />{r.name}</>)),
-      item('routines', 'Routines', () => ui({ sheet: 'routines' }), <><Icon name="list-checks" size={16} />Routines</>),
-    ]],
     ['Do', [
       item('tutorial', 'Buddy tutorial tour', () => ui({ sheet: 'none', tour: 1 }), <><Icon name="sparkles" size={16} />Buddy tutorial</>),
       item('day', "your day today timeline agenda schedule plan tomorrow week", () => ui({ sheet: 'today' }), <><Icon name="sunrise" size={16} />Your day</>),
@@ -182,10 +166,26 @@ export function Palette() {
       item('test', 'Send a test signal', () => testSignal(), <><Icon name="send" size={16} />Send a test signal</>),
       item('settings', 'Settings', () => openSettings('general'), <><Icon name="settings" size={16} />Settings</>),
     ]],
+    ['Pop out', [
+      ...activePage(layout).items.flatMap((i) => i.widgets).flatMap((w) => {
+        const def = WIDGETS[w.type]
+        return def ? [pop(`w:${w.id}`, typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : def.name)] : []
+      }),
+      popKind() !== 'page' && pop(MINI, 'mini player'),
+      pop(`p:${activePage(layout).id}`, 'this page'),
+      ...PLACES.map((p) => pop(`m:${p}`, PLACE_INFO[p].name)),
+      buddyOn && pop('buddy', 'your buddy'),
+    ]],
+    ['Music', canHear() ? ([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => item('music/' + c, name + ' music song pause', () => void command(c).then((why) => { if (why) toast(why, 'bad') }), <><Icon name={icon} size={16} />{name}</>)) : []],
+    ['Clipboard', TRANSFORMS.map((t) => item('clip/' + t.id, t.name + ' ' + t.also, () => void runTransform(t.id), <><Icon name="clipboard" size={16} />{t.name}</>))],
+    ['Routines', [
+      ...routines.map((r) => item('routine/' + r.id, r.name + ' routine', () => platform.role === 'main' ? void runRoutine(r.id) : ui({ sheet: 'routines' }), <><Icon name={r.icon} size={16} />{r.name}</>)),
+      item('routines', 'Routines', () => ui({ sheet: 'routines' }), <><Icon name="list-checks" size={16} />Routines</>),
+    ]],
     ['Themes', [...THEMES, ...custom].map((t) => item('theme/' + t.id, 'theme ' + t.name, () => useSettings.getState().set({ theme: t.id, background: null }), <><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</>))],
   ]
   function pop(id: Parameters<typeof popOut>[0], name: string) {
-    return item('pop/' + id, 'pop out ' + name + ' float window', () => void popOut(id), <><PictureInPicture2 size={16} />Pop out: {name}</>)
+    return item('pop/' + id, 'pop out: ' + name + ' float window', () => void popOut(id), <><PictureInPicture2 size={16} />Pop out: {name}</>)
   }
   const byId = new Map(groups.flatMap(([, rows]) => rows.flatMap((r) => r ? [[r.id, r] as const] : [])))
   const savedRows = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])

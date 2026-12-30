@@ -1,7 +1,7 @@
 {
   "name": "pharos",
   "productName": "Pharos",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "A lookout for your day: notification center, widget dashboard, shortcut deck and token tracker.",
   "license": "MIT",
   "private": true,

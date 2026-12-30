@@ -110,7 +110,7 @@ function start() {
       return await windows.aside(async (): Promise<Result<Uint8Array>> => {
         const at = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
         const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(at.size.width * at.scaleFactor), height: Math.round(at.size.height * at.scaleFactor) } })
-        const picture = (all.find((s) => s.display_id === String(at.id)) ?? all[0])?.thumbnail
+        const picture = (all.find((s) => s.display_id === String(at.id)) ?? (all.length === 1 && screen.getAllDisplays().length === 1 ? all[0] : undefined))?.thumbnail
         return picture && !picture.isEmpty() ? { ok: true, data: new Uint8Array(picture.toPNG()) } : { ok: false, error: 'The screen could not be captured here.' }
       })
     } catch { return { ok: false, error: 'The screen could not be captured here.' } }

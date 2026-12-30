@@ -60,7 +60,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [~] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Never run on a real computer
 - [~] Clipboard tools, screenshot to a task, meeting mode and routines
 - [ ] Sitting on windows of other apps, layouts that follow the app in front, summary of selected text, suggestions for files, routines at start and end of the day
-- [ ] A security look at what was added in `electron/`
+- [x] Reviewed the Electron additions since 1583376. Decisions and limits in PLAN.md.
 
 ## 9 Web and phone
 - [x] Everybody aboard (crew drawer, also on the phone), swipe between pages, encrypted sync by file, browser extension
