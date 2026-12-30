@@ -91,6 +91,38 @@ async function start() {
   await p.context().close()
 
 }
+/** What changes how something looks shows it where the option is. */
+async function peeks() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  await d.getByRole('button', { name: 'Settings', exact: true }).click()
+  const box = d.getByRole('dialog', { name: 'Settings' }); await box.waitFor({ timeout: 8000 })
+  const row = (t) => box.locator('.row').filter({ has: d.locator('.row-text > b', { hasText: new RegExp(`^${t}\\s*$`) }) }), says = (t) => row(t).locator('.peek > small').innerText()
+  const names = ['Lighthouse keeper', 'Day overview', 'Leave space between widgets', 'Text size', 'Battery saver', 'Background detail', 'Buddy detail', 'Performance', 'Movement', 'Draw everything in', 'Mini player', 'Deck buttons across']
+  const none = []; for (const n of names) if (!await row(n).locator('.peek [role=img]').isVisible().catch(() => false)) none.push(n)
+  check('every setting that changes how something looks has a picture', !none.length, none.join(', '))
+  if (shots) for (const n of ['Lighthouse keeper', 'Performance', 'Mini player']) { await row(n).scrollIntoViewIfNeeded(); await shot(d, `peek-${n.split(' ')[0]}`) }
+  const same = []
+  for (const n of ['Day overview', 'Leave space between widgets', 'Mini player']) { const was = await says(n); await row(n).getByRole('switch').click(); if (!await until(async () => await says(n) !== was, 2000)) same.push(n) }
+  const text = await says('Text size'); await row('Text size').locator('select').selectOption('larger'); if (await says('Text size') === text) same.push('Text size')
+  await row('Text size').locator('select').selectOption('normal')
+  await row('Draw everything in').getByRole('radio', { name: '2D' }).click(); if (!/pixel/.test(await says('Draw everything in'))) same.push('Draw everything in')
+  await row('Mini player').scrollIntoViewIfNeeded(); await shot(d, 'peek-on')
+  check('and it changes as the setting does', !same.length, same.join(', '))
+  check('nothing in them moves with reduced motion', await box.evaluate((x) => x.getAnimations({ subtree: true }).filter((a) => /^peek-/.test(a.animationName ?? '')).length) === 0 && /still/.test(await says('Movement')))
+  await d.keyboard.press('Escape'); await box.waitFor({ state: 'detached' })
+  await d.getByRole('button', { name: 'Looks', exact: true }).click(); const looks = d.getByRole('dialog', { name: 'Looks' })
+  await looks.getByRole('radio', { name: 'Background', exact: true }).click(); await looks.locator('.peek-dim').waitFor({ timeout: 5000 }); await shot(d, 'peek-background')
+  const dim = () => looks.locator('.peek-dim').evaluate((x) => x.style.opacity), dimmed = await dim(); await looks.getByLabel('Dim the background').fill('0.6')
+  check('the dimming shows next to its slider', dimmed !== '0.6' && await until(async () => await dim() === '0.6', 2000), `${dimmed} to ${await dim()}`); await looks.locator('.world-set').scrollIntoViewIfNeeded(); await shot(d, 'peek-world')
+  await looks.getByRole('radio', { name: 'Buddy', exact: true }).first().click(); const big = looks.locator('.peek-buddy.alone'); const h = (await big.boundingBox()).height; await looks.getByLabel('Buddy size').fill('1.6'); await looks.locator('.peek-buddy.alone').scrollIntoViewIfNeeded(); await d.waitForTimeout(200)
+  check('and so does the size of the buddy', (await big.boundingBox()).height > h * 1.2); await shot(d, 'peek-buddy')
+  await looks.getByRole('radio', { name: 'Editor', exact: true }).click(); await looks.locator('.theme-peek .card').waitFor(); await shot(d, 'peek-editor')
+  await d.context().close()
+  const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
+  await m.getByRole('button', { name: 'Settings', exact: true }).click(); await m.locator('.settings .peek').first().waitFor(); await m.locator('.settings .peek').nth(3).scrollIntoViewIfNeeded(); await shot(m, 'peek-phone')
+  check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
+  await m.context().close()
+}
 async function edit() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   check('demo data is labeled', await d.locator('.demo-label').isVisible())
@@ -1598,7 +1630,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

@@ -39,6 +39,7 @@ import { toCalendar } from './toCalendar'
 import { testSignal } from './Palette'
 import { setSource } from './Signals'
 import { DepthRow } from './Depth'
+import { ClockPeek, DeckPeek, DetailPeek, KeeperPeek, MiniPeek, MovePeek, OverviewPeek, SpacePeek, TextPeek, TiltPeek, WarmPeek } from './Peek'
 
 const CrewSettings = lazy(() => Promise.all([import('../crew/CrewSettings'), import('../crew/crew.css')]).then(([m]) => ({ default: m.CrewSettings })))
 const RoamSettings = lazy(() => import('./RoamSettings').then((m) => ({ default: m.RoamSettings })))
@@ -89,35 +90,35 @@ function General() {
   return (
     <>
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
-      <Row title="Lighthouse keeper" hint="Let your main buddy patrol the lighthouse balcony in this background."><Switch label="Lighthouse keeper" on={!!s.lighthouseKeeper} set={(lighthouseKeeper) => s.set({ lighthouseKeeper })} /></Row>
-      <Row title="Day overview" hint="Show a greeting, due items and shortcuts above your dashboard."><Switch label="Day overview" on={!!s.overview} set={(overview) => s.set({ overview })} /></Row>
-      <Row title="Leave space between widgets" hint="Keep empty rows when moving widgets on wider screens. Widgets still snap to the grid."><Switch label="Leave space between widgets" on={!!s.looseGrid} set={(looseGrid) => s.set({ looseGrid })} /></Row>
+      <Row title="Lighthouse keeper" peek={<KeeperPeek />} hint="Let your main buddy patrol the lighthouse balcony in this background."><Switch label="Lighthouse keeper" on={!!s.lighthouseKeeper} set={(lighthouseKeeper) => s.set({ lighthouseKeeper })} /></Row>
+      <Row title="Day overview" peek={<OverviewPeek />} hint="Show a greeting, due items and shortcuts above your dashboard."><Switch label="Day overview" on={!!s.overview} set={(overview) => s.set({ overview })} /></Row>
+      <Row title="Leave space between widgets" peek={<SpacePeek />} hint="Keep empty rows when moving widgets on wider screens. Widgets still snap to the grid."><Switch label="Leave space between widgets" on={!!s.looseGrid} set={(looseGrid) => s.set({ looseGrid })} /></Row>
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <PlacePicker />
       </Row>
-      <Row title="Text size"><select aria-label="Text size" value={s.textSize} onChange={(e) => s.set({ textSize: e.target.value as typeof s.textSize })}><option value="normal">Normal</option><option value="large">Large</option><option value="larger">Larger</option></select></Row>
+      <Row title="Text size" peek={<TextPeek />}><select aria-label="Text size" value={s.textSize} onChange={(e) => s.set({ textSize: e.target.value as typeof s.textSize })}><option value="normal">Normal</option><option value="large">Large</option><option value="larger">Larger</option></select></Row>
       <Row title="Setup"  hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none', again: true }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
-      <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
-      <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
+      <Row title="24 hour time"><ClockPeek /><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
+      <Row title="Celsius"><WarmPeek /><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
       <details className="widget-presets"><summary>Permissions</summary>
         {platform.local && <Row title="Jobs from paired phones" hint="Let paired phones request a review of tasks, deadlines or signals. Review suggestions on this computer."><Switch label="Jobs from paired phones" on={!!s.phoneJobs} set={(phoneJobs) => s.set({ phoneJobs })} /></Row>}
         <p className="fine">Choose which tools you can use in Pharos. This does not change system permissions or erase saved data.</p>
         {([['speech', 'Voice questions'], ['location', 'Find my location'], ['clipboardTools', 'Clipboard text tools'], ['taskPictures', 'Screenshots for tasks']] as const).map(([key, label]) =>
           <Row key={key} title={label}><Switch label={label} on={s.allow?.[key] !== false} set={(on) => s.set({ allow: { ...s.allow, [key]: on } })} /></Row>)}
       </details>
-      <Row title="Battery saver" hint="Pauses moving backgrounds, uses pixel buddies that move less, and draws less often. Turn it off to get your choices back."><Switch label="Battery saver" on={!!s.batterySaver} set={(batterySaver) => s.set({ batterySaver })} /></Row>
+      <Row title="Battery saver" peek={<MovePeek of="saver" />} hint="Pauses moving backgrounds, uses pixel buddies that move less, and draws less often. Turn it off to get your choices back."><Switch label="Battery saver" on={!!s.batterySaver} set={(batterySaver) => s.set({ batterySaver })} /></Row>
       {(['sceneDetail', 'buddyDetail'] as const).map((key) => {
         const label = key === 'sceneDetail' ? 'Background detail' : 'Buddy detail'
-        return <Row key={key} title={label} hint="Low power can still turn down 3D."><select aria-label={label} value={s[key] ?? 'default'} onChange={(e) => s.set({ [key]: e.target.value })}><option value="default">Match look</option><option value="2d">2D</option><option value="3d">3D</option></select></Row>
+        return <Row key={key} title={label} peek={<DetailPeek of={key} />} hint="Low power can still turn down 3D."><select aria-label={label} value={s[key] ?? 'default'} onChange={(e) => s.set({ [key]: e.target.value })}><option value="default">Match look</option><option value="2d">2D</option><option value="3d">3D</option></select></Row>
       })}
-      <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
-      <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
+      <Row title="Performance" peek={<MovePeek of="performance" />} hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
+      <Row title="Movement" peek={<MovePeek of="motion" />} hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
       <DepthRow />
-      {s.depth === '3d' && <Row title="Tilting cards"><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>}
-      <Row title="Mini player" hint={`A small bar with what is playing, its buttons and its place in the song. ${popKind() === 'page' ? 'On a phone it stays on the page, because a phone browser cannot float things over other apps.' : `It can pop out. ${LIMITS[popKind()]}`}`}><Switch label="Mini player" on={s.mini} set={(mini) => s.set({ mini })} /></Row>
+      {s.depth === '3d' && <Row title="Tilting cards" peek={<TiltPeek />}><Switch label="Tilting cards" on={s.tilt} set={(tilt) => s.set({ tilt })} /></Row>}
+      <Row title="Mini player" peek={<MiniPeek />} hint={`A small bar with what is playing, its buttons and its place in the song. ${popKind() === 'page' ? 'On a phone it stays on the page, because a phone browser cannot float things over other apps.' : `It can pop out. ${LIMITS[popKind()]}`}`}><Switch label="Mini player" on={s.mini} set={(mini) => s.set({ mini })} /></Row>
       <InstallRow />
       <Row title="Focus lengths" hint="Work and break, in minutes."><span className="btn-line"><input type="number" min={1} max={240} aria-label="Work minutes" value={s.focus.work} onChange={(e) => s.set({ focus: { ...s.focus, work: Math.max(1, +e.target.value) } })} /><input type="number" min={1} max={120} aria-label="Break minutes" value={s.focus.short} onChange={(e) => s.set({ focus: { ...s.focus, short: Math.max(1, +e.target.value) } })} /></span></Row>
-      <Row title="Deck buttons across"><Slider label="Deck buttons across" min={2} max={8} step={1} value={s.deckColumns} set={(deckColumns) => s.set({ deckColumns })} /></Row>
+      <Row title="Deck buttons across" peek={<DeckPeek />}><Slider label="Deck buttons across" min={2} max={8} step={1} value={s.deckColumns} set={(deckColumns) => s.set({ deckColumns })} /></Row>
     </>
   )
 }

@@ -43,7 +43,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] 8 new themes, themes by day, night, focus and profile
 - [x] Clock sizes, multi-select, bulk styling, tidy up
 - [x] Command bar as the entry point; pinned and recent commands are available
-- [~] Day overview with greeting and shortcuts, alignment guides, optional empty rows on wide screens. The guides also cover the middle of widgets and of the page, and draw the card gently. Still open: placement between grid lines and more settings previews.
+- [~] Day overview with greeting and shortcuts, alignment guides, optional empty rows on wide screens. The guides also cover the middle of widgets and of the page, and draw the card gently. Settings that change how something looks show it where the option is. Still open: placement between grid lines.
 
 ## 6 Worlds
 - [x] Bedroom, reef, space station, rainy city, Japanese garden, cabin, floating islands, aquarium, harbor

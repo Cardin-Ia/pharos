@@ -11,6 +11,7 @@ import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
 import { BuddySettings } from './BuddySettings'
 import { DepthRow } from './Depth'
+import { BackPeek, SizePeek, Swatch, ThemePeek, WorldPeek } from './Peek'
 import { WorldSwitches } from '../world/Switches'
 import { DressAll } from './Dress'
 import { ShareTheme } from '../share/ShareTheme'
@@ -77,7 +78,7 @@ function AutoThemes() {
   const profiles = useLayout((s) => s.profiles)
   const put = (p: Partial<typeof a>) => set({ autoTheme: { ...a, ...p } })
   const all = [...THEMES, ...customThemes]
-  const pick = (label: string, value: string, on: (id: string) => void, none: string) => <select aria-label={label} value={all.some((t) => t.id === value) ? value : ''} onChange={(e) => on(e.target.value)}><option value="">{none}</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+  const pick = (label: string, value: string, on: (id: string) => void, none: string) => <><Swatch colors={all.find((t) => t.id === value)?.colors} /><select aria-label={label} value={all.some((t) => t.id === value) ? value : ''} onChange={(e) => on(e.target.value)}><option value="">{none}</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></>
   const hour = (label: string, value: number, on: (h: number) => void) => <select aria-label={label} value={value} onChange={(e) => on(+e.target.value)}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{timeOf(new Date(2026, 0, 1, h).getTime(), clock24)}</option>)}</select>
   return (
     <section className="auto-themes">
@@ -104,6 +105,7 @@ function Edit() {
   const low = ratio(t.colors.ink, t.colors.surface) < 4.5 ? 'Text on cards is hard to read.' : ratio(t.colors.accentInk, t.colors.accent) < 4.5 ? 'Text on the lamp color is hard to read.' : ratio(t.colors.dim, t.colors.surface) < 4.5 ? 'Quiet text on cards is hard to read.' : null
   return (
     <div className="theme-edit">
+      <ThemePeek />
       {t.custom ? <Row title="Name"><input value={t.name} aria-label="Theme name" maxLength={30} onChange={(e) => put({ name: e.target.value })} /></Row> : <p className="fine">Change anything and Pharos saves it as your own copy of {t.name}.</p>}
       {low && <p className="warn">{low}</p>}
       <div className="color-grid">{NAMES.map(([k, n]) => <label key={k}><input type="color" value={t.colors[k]} onChange={(e) => put({ colors: { ...t.colors, [k]: e.target.value } })} /><span>{n}</span></label>)}</div>
@@ -139,8 +141,9 @@ function Backdrop() {
     <>
       <Radios manual className="bg-grid" label="Background">{BGS.map((b) => <button key={b.id} type="button" role="radio" aria-checked={now === b.id} data-bg={b.id} onClick={() => void choose(b.id)}><b>{b.name}</b><small>{kindOf(b.kind)}</small></button>)}</Radios>
       {s.background && <Button small onClick={() => s.set({ background: null })}>Use the theme's own</Button>}
-      <Row title="Dim it"><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
+      <Row title="Dim it" peek={<BackPeek {...own} dim={s.backgroundDim} still={now === 'gradient' || now === 'none'} />}><Slider label="Dim the background" min={0} max={0.8} step={0.05} value={s.backgroundDim} set={(backgroundDim) => s.set({ backgroundDim })} show={(v) => `${Math.round(v * 100)}%`} /></Row>
       {now === 'gradient' && <><Row title="From"><input type="color" aria-label="Gradient from" value={own.from} onChange={(e) => blend({ from: e.target.value })} /></Row><Row title="To"><input type="color" aria-label="Gradient to" value={own.to} onChange={(e) => blend({ to: e.target.value })} /></Row><Row title="Angle"><Slider label="Gradient angle" min={0} max={360} step={5} value={own.angle} set={(angle) => blend({ angle })} /></Row></>}
+      <WorldPeek />
       <WorldSwitches now={now} />
     </>
   )
@@ -153,7 +156,7 @@ export function BuddyPick({ short }: { short?: boolean }) {
     <>
       <Row title="Buddy" hint="Brings your signals in person. Drag it anywhere along the bottom."><Switch label="Buddy" on={buddy.on} set={(on) => put({ on })} /></Row>
       <Radios className="buddy-grid" label="Buddy">{BUDDIES.map((b) => <button key={b.id} type="button" role="radio" aria-checked={buddy.id === b.id} className={cx(!buddy.on && 'off')} onClick={() => put({ id: b.id as BuddyId, on: true })}><img className={cx(depth === '2d' && 'pixels')} src={`./buddies/${b.id}${depth === '2d' ? '.2d.png' : '.webp'}`} alt="" width={72} height={72} loading="lazy" /><b>{b.name}</b><em>{b.what}</em><small>{b.about}</small></button>)}</Radios>
-      {!short && <><Row title="Size"><Slider label="Buddy size" min={0.6} max={1.8} step={0.1} value={buddy.size} show={(v) => `${Math.round(v * 100)}%`} set={(size) => put({ size })} /></Row>
+      {!short && <><Row title="Size" peek={<SizePeek />}><Slider label="Buddy size" min={0.6} max={1.8} step={0.1} value={buddy.size} show={(v) => `${Math.round(v * 100)}%`} set={(size) => put({ size })} /></Row>
       <Button small onClick={cheer} disabled={!buddy.on}>Make it celebrate</Button>
       <BuddySettings /></>}
     </>

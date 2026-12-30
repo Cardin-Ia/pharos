@@ -22,11 +22,12 @@ export function Switch({ on, set, label, disabled }: { on: boolean; set: (v: boo
 }
 
 /** One line in a settings panel: words on the left, the control on the right. */
-export function Row({ title, hint, children, badge, wide }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; badge?: boolean; wide?: boolean }) {
+export function Row({ title, hint, children, badge, wide, peek }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; badge?: boolean; wide?: boolean; /** A small picture of what it does now. */ peek?: ReactNode }) {
   return (
     <div className={cx('row', wide && 'wide')}>
       <div className="row-text"><b>{title} {badge && <DesktopBadge />}</b>{hint && <small>{hint}</small>}</div>
       {children && <div className="row-control">{children}</div>}
+      {peek}
     </div>
   )
 }

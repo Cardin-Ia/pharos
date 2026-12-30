@@ -41,3 +41,10 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Nothing is animated, so reduced motion needs no case of its own. It works with a finger as well.
 - The lines used to be drawn off by the padding of the page. `.board` is now what they are measured from.
 - Cards still land on the grid. Placement between grid lines is not built.
+
+## Settings previews
+
+- `src/ui/Peek.tsx` has a small picture for every option under Settings, General and in Looks that changes how something looks. `Row` takes it as `peek`. They read the same settings, `useDetail` and `useQuality` as the app, so they also show when low power or reduced motion wins over a choice.
+- The Crew page already had its mirror, and theme and background tiles are their own previews. The editor in Looks has a real card in the theme that stays in view above the sliders.
+- A new option that changes a look needs a `peek`. The `peeks` part of `scripts/e2e-web.mjs` lists the ones that must have it.
+- They are drawings, not the real scenes. A 3D canvas for each would be too heavy for a phone.
