@@ -1,0 +1,10 @@
+.bg-grid [data-bg='bedroom'] { --pic: radial-gradient(circle at 27% 48%, #ffe4ae, #ec753855 16%, transparent 33%), linear-gradient(90deg, #52223e 18%, #283760 18% 81%, #52223e 81%); }
+.bg-grid [data-bg='reef'] { --pic: repeating-linear-gradient(113deg, transparent 0 23px, #7afffc28 28px 40px), linear-gradient(#1b99ae, #0a2346); }
+.bg-grid [data-bg='station'] { --pic: radial-gradient(ellipse at 64% 41%, transparent 27%, #edb294 28% 31%, transparent 32%) center / 100% 41% no-repeat, radial-gradient(circle at 64% 46%, #fd935e, #aa5065 21%, transparent 22%), linear-gradient(#101332, #563986); }
+.bg-grid [data-bg='city'] { --pic: repeating-linear-gradient(99deg, transparent 0 14px, #bbdfff44 15px 16px), repeating-linear-gradient(90deg, #312346 0 24px, #bc599d 25px 30px, #191833 31px 48px, #50c6e2 49px 53px); }
+.bg-grid [data-bg='garden'] { --pic: radial-gradient(ellipse at 0 0, #da7692 24%, transparent 25%), radial-gradient(ellipse at 95% 0, #ffadc2 24%, transparent 25%), linear-gradient(#584884, #ffbb9c 60%, #264451 61%); }
+.bg-grid [data-bg='cabin'] { --pic: radial-gradient(circle, #ffffff90 1px, transparent 2px) 4px 0 / 23px 19px, linear-gradient(140deg, transparent 42%, #435472 43%), linear-gradient(222deg, transparent 46%, #a0b0d4 47%), #304575; }
+.bg-grid [data-bg='islands'] { --pic: radial-gradient(ellipse at 54% 36%, #52936a 19%, transparent 20%), conic-gradient(from -36deg at 54% 92%, #695067 72deg, transparent 73deg) 0 100% / 100% 66% no-repeat, linear-gradient(#4f93cb, #edc1ca); }
+.bg-grid [data-bg='aquarium'] { --pic: radial-gradient(ellipse 18px 9px at 65% 35%, #ffad59 96%, transparent), radial-gradient(ellipse 13px 7px at 44% 48%, #74c5df 96%, transparent), linear-gradient(#247f91, #0b2d4b); }
+.bg-grid [data-bg='harbor'] { --pic: conic-gradient(from 185deg at 65% 12%, #ffdd97 34deg, transparent 35deg) 0 8% / 100% 66% no-repeat, linear-gradient(#394474, #f99278 60%, #175a70 61%); }
+.backdrop[data-place] ~ .stage :is(.clock-date, .clock-time > small) { text-shadow: 0 0 2px var(--bg), 0 0 14px var(--bg), 0 1px 26px var(--bg); opacity: 1; }

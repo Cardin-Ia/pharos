@@ -15,6 +15,15 @@ import { ShareTheme } from '../share/ShareTheme'
 import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
 
 const BGS: { id: BackgroundId; name: string; kind: 'Scene' | 'Shader' | 'Still' | 'Yours' }[] = [
+  { id: 'bedroom', name: 'Cozy bedroom', kind: 'Scene' },
+  { id: 'reef', name: 'Underwater reef', kind: 'Scene' },
+  { id: 'station', name: 'Space station', kind: 'Scene' },
+  { id: 'city', name: 'Rainy city', kind: 'Scene' },
+  { id: 'garden', name: 'Japanese garden', kind: 'Scene' },
+  { id: 'cabin', name: 'Mountain cabin', kind: 'Scene' },
+  { id: 'islands', name: 'Floating islands', kind: 'Scene' },
+  { id: 'aquarium', name: 'Aquarium', kind: 'Scene' },
+  { id: 'harbor', name: 'Miniature harbor', kind: 'Scene' },
   { id: 'lighthouse', name: 'Lighthouse', kind: 'Scene' }, { id: 'lens', name: 'Great lens', kind: 'Scene' },
   { id: 'aurora', name: 'Aurora', kind: 'Shader' }, { id: 'contours', name: 'Depth lines', kind: 'Shader' }, { id: 'radar', name: 'Radar sweep', kind: 'Shader' }, { id: 'flags', name: 'Signal flags', kind: 'Shader' },
   { id: 'godrays', name: 'Lamp rays', kind: 'Shader' }, { id: 'mesh', name: 'Soft swirl', kind: 'Shader' },

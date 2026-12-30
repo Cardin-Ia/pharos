@@ -20,24 +20,25 @@ function Crank({ still, at }: { still: boolean; at: number }) {
       const from = clock.current
       return pace((s) => { clock.current = from + s; advance(at + clock.current) }, fit, undefined, true)
     }
-    const once = () => advance(at + clock.current)
+    const once = () => { if (!document.hidden) advance(at + clock.current) }
     // Twice, because some materials only finish compiling after the first picture.
     once()
     const soon = setTimeout(once, 120)
     const often = setInterval(() => { if (!document.hidden) once() }, 300_000)
+    document.addEventListener('visibilitychange', once)
     const off = useWorld.subscribe(once)
-    return () => { clearTimeout(soon); clearInterval(often); off() }
+    return () => { clearTimeout(soon); clearInterval(often); document.removeEventListener('visibilitychange', once); off() }
   }, [advance, setDpr, still, at, size, theme])
   return null
 }
 
 /** A three.js canvas that never steals clicks, focus or battery. */
-export function Scene({ children, still, at = 0, camera, setup }: { children: ReactNode; still: boolean; at?: number; camera: { position: [number, number, number]; fov: number; near?: number; far?: number }; setup?: (s: RootState) => void }) {
+export function Scene({ children, still, at = 0, camera, setup, transparent = false }: { children: ReactNode; still: boolean; at?: number; camera: { position: [number, number, number]; fov: number; near?: number; far?: number }; transparent?: boolean; setup?: (s: RootState) => void }) {
   const [ok] = useState(canDraw)
   if (!ok) return null
   return (
     <div className="scene">
-      <Canvas frameloop="never" dpr={ratio()} camera={camera} gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', stencil: false }} flat onCreated={setup} style={{ pointerEvents: 'none' }} tabIndex={-1}>
+      <Canvas frameloop="never" dpr={ratio()} camera={camera} gl={{ antialias: true, alpha: transparent, powerPreference: 'high-performance', stencil: false }} flat onCreated={setup} style={{ pointerEvents: 'none' }} tabIndex={-1}>
         {children}
         <Crank still={still} at={at} />
       </Canvas>

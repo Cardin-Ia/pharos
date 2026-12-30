@@ -1,4 +1,4 @@
-export type BackgroundId = 'lighthouse' | 'lens' | 'aurora' | 'contours' | 'radar' | 'flags' | 'godrays' | 'mesh' | 'gradient' | 'image' | 'video' | 'none'
+export type BackgroundId = 'lighthouse' | 'bedroom' | 'reef' | 'station' | 'city' | 'garden' | 'cabin' | 'islands' | 'aquarium' | 'harbor' | 'lens' | 'aurora' | 'contours' | 'radar' | 'flags' | 'godrays' | 'mesh' | 'gradient' | 'image' | 'video' | 'none'
 
 /** How cards, buttons and headings are built, apart from their colors. */
 export const LOOKS = { lamp: 'Lamp lit', stone: 'Cut stone', flag: 'Flag blocks', tube: 'Screen tube', glass: 'Thick glass', chart: 'Chart paper', mist: 'Soft mist', puff: 'Blown up', pastel: 'Pastel widgets', pixel: 'Pixel blocks', ticket: 'Paper ticket' } as const
@@ -138,7 +138,7 @@ export function cleanTheme(x: unknown): Theme | null {
     },
     blur: clamp(t.blur, 0, 40, 10), glow: clamp(t.glow, 0, 1, 0.4), radius: clamp(t.radius, 0, 40, 16), border: clamp(t.border, 0, 4, 1),
     density: clamp(t.density, 0.8, 1.3, 1), motion: clamp(t.motion, 0, 1.5, 1),
-    background: ['lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'image', 'video', 'none'].includes(t.background) ? t.background : 'gradient',
+    background: ['lighthouse', 'bedroom', 'reef', 'station', 'city', 'garden', 'cabin', 'islands', 'aquarium', 'harbor', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'image', 'video', 'none'].includes(t.background) ? t.background : 'gradient',
     look: Object.hasOwn(LOOKS, t.look) ? t.look : 'lamp',
     custom: true,
   }

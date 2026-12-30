@@ -34,7 +34,7 @@ function palette(theme: Theme, hour: number, air: Air) {
   const stone: Stone = {
     light: mix(wall, night2, dim), mid: mix(wall, night2, 0.14 + dim), shade: mix(wall, d ? night2 : '#5d7f92', (d ? 0.4 : 0.34) + dim * 0.6), deep: mix(wall, night2, d ? 0.72 : 0.62),
     trim, trimLight: mix(trim, d ? '#cfe6e2' : '#ffffff', 0.3), trimDark: mix(trim, '#04101c', 0.4),
-    pane: d ? mix('#8a6a3e', '#ffd58a', 0.4 + 0.6 * night) : '#48616d', paneDark: d ? '#e59b3f' : '#33474f', line: d ? mix(bg, '#000814', 0.35) : mix(trim, '#04101c', 0.45),
+    pane: mix('#ffbd58', '#fff2af', night), paneDark: d ? '#e59b3f' : '#33474f', line: d ? mix(bg, '#000814', 0.35) : mix(trim, '#04101c', 0.45),
     rock: [mix(land, '#ffffff', d ? 0.1 : 0.32), land, mix(land, d ? bg : '#5b6b78', 0.42), mix(land, d ? '#000814' : '#3f5562', 0.68)],
   }
   if (air.snow) { const white = d ? '#c4d6da' : '#ffffff'; stone.rock[0] = mix(stone.rock[0], white, 0.85 * air.snow); stone.rock[1] = mix(stone.rock[1], white, 0.3 * air.snow) }
@@ -123,6 +123,17 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
           }
           back.globalAlpha = 1
         }
+        back.fillStyle = mix(p.top, p.deep, .55)
+        for (let x = 0; x < w; x++) {
+          const height = Math.min(1, Math.abs(x - lx) / 190) * (13 + 6 * Math.sin(x * .056) + 3 * Math.sin(x * .13))
+          back.fillRect(x, hy, 1, -Math.floor(height + dice(x) * 2))
+        }
+        back.fillStyle = p.haze
+        for (let i = 0; i < 7; i++) {
+          back.globalAlpha = .22 - i * .03
+          back.fillRect(0, hy - i * 2, w, 2)
+        }
+        back.globalAlpha = 1
         land.clearRect(0, 0, w, h)
         drawRocks(land, lx, sy, p.stone)
         drawTower(land, lx, ly, p.stone)
@@ -231,6 +242,16 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
         path(lx, sy + 3, l.sea, strong * (p.d ? 0.62 : 0.4), 0.09)
 
         out.globalAlpha = 1
+        for (const d of [-1, 1]) {
+          const x = Math.round((((t - 30) * 6 + (w + 40) * (d < 0 ? .22 : .21)) % (w + 40)) - 20)
+          const at = d < 0 ? w - x : x, y = hy + (d < 0 ? 18 : 25)
+          out.fillStyle = trough
+          out.fillRect(at - 12, y, 25, 2); out.fillRect(at - 10, y + 2, 21, 2)
+          out.fillStyle = '#ffd698'
+          for (let j = 1; j < 20; j++) out.fillRect(at - Math.ceil(j / 2), y - 21 + j, Math.ceil(j / 2), 1)
+          out.fillStyle = '#cf8863'
+          for (let j = 1; j < 16; j++) out.fillRect(at + 1, y - 17 + j, Math.ceil(j / 2), 1)
+        }
         out.drawImage(land.canvas, 0, 0)
         // Fog lies on the water in long banks and takes the foot of the tower with it.
         if (air.fog > 0.05) {
