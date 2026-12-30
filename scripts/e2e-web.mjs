@@ -151,6 +151,16 @@ async function empties2() {
   check('a timer and a city take the place of the words', await until(async () => !await tim.locator('.empty').count() && !await zone.locator('.empty').count(), 3000))
   await d.context().close()
 }
+/** The boards that sort tasks. */
+async function empties3() {
+  const d = await bare(['Kanban board', 'Priority matrix', 'Weekly planner'])
+  const [kan, mat, week] = ['kanban', 'eisenhower', 'weekplan'].map((w) => last(d, w))
+  await tells(d, 'empties3', { 'Kanban board': kan, 'Priority matrix': mat, 'Weekly planner': week })
+  await kan.getByRole('button', { name: 'Add a task' }).click(); await d.keyboard.type('Essay'); await d.keyboard.press('Enter')
+  check('the first task goes in the first column', await until(async () => await kan.locator('.kan-col').first().locator('.l-card').count() === 1, 3000))
+  check('and brings the other boards out', await until(async () => await mat.locator('.l-card').count() === 1 && await week.locator('.l-card').count() === 1 && !await mat.locator('.empty').count(), 3000))
+  await shot(d, 'empties3-after'); await d.context().close()
+}
 /** Three widgets that take no drops, on an account with nothing in it. */
 async function empties() {
   const d = await bare(['Checklist', 'Time tracker', 'Focus streak'])
@@ -1756,7 +1766,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2 }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)
