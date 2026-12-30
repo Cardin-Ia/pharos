@@ -45,7 +45,6 @@
 .deck.editing .key:not(.new) { animation: wobble 420ms ease-in-out infinite alternate; }
 .deck.editing .key-wrap:nth-child(2n) .key { animation-direction: alternate-reverse; }
 @keyframes wobble { from { rotate: -0.7deg; } to { rotate: 0.7deg; } }
-.deck-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.83rem; }
 
 .deck.wide-keys .keys { gap: clamp(10px, 2.2vmin, 20px); }
 .deck.wide-keys .key { --lift: 8px; }

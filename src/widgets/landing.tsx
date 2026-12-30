@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom'
 
 /** What the thing in the hand would do here: words when it can land, `no` when it cannot, and null when it is none of our business. */
 export type Lands = { says: string; no?: boolean } | null
+/** What shows where it would land. */
+export const Sign = ({ says, no }: { says: string; no?: boolean }) => <div className="landing" data-no={no || undefined} role="status">{no ? <Ban size={22} /> : <Download size={22} />}<b>{says}</b></div>
 /** Makes the whole card a place to let go of something. `ref` goes on anything inside the card, and `sign` somewhere in it. */
 export function useLanding(what: (d: DataTransfer) => Lands, take: (d: DataTransfer) => void, on = true) {
   const [at, ref] = useState<HTMLElement | null>(null)
@@ -26,7 +28,7 @@ export function useLanding(what: (d: DataTransfer) => Lands, take: (d: DataTrans
     card.addEventListener('dragover', over); card.addEventListener('dragleave', leave); card.addEventListener('drop', drop)
     return () => { setSees(null); card.removeEventListener('dragover', over); card.removeEventListener('dragleave', leave); card.removeEventListener('drop', drop) }
   }, [card, on])
-  return { ref, sign: sees && card ? createPortal(<div className="landing" data-no={sees.no || undefined} role="status">{sees.no ? <Ban size={22} /> : <Download size={22} />}<b>{sees.says}</b></div>, card) : null }
+  return { ref, sign: sees && card ? createPortal(<Sign {...sees} />, card) : null }
 }
 
 export const hasFiles = (d: DataTransfer) => d.types.includes('Files')

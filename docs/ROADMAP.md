@@ -71,7 +71,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 10 Everyday
 - [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
 - [x] Text size, pinned and recent, trying out a layout, tutorial by the buddy. Reviewed the tutorial, routines and larger text at 390 and 1360 pixels.
-- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks, Notes, Photos, Quick links and Shelf light up as a whole while something is held over them, say what a drop does or why it cannot land, and say what they are for while empty. Drag targets and empty states of the other widgets are open.
+- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks, Notes, Photos, Quick links and Shelf light up as a whole while something is held over them, say what a drop does or why it cannot land, and say what they are for while empty. The deck does the same for its own buttons, on the key where one lands. That is every widget that takes drops. Empty states of widgets that take none are open.
 - [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
 - [x] Messenger per signal source, alongside the existing sound and mute settings.
 

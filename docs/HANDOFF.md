@@ -51,8 +51,9 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## Drag targets and empty states
 
-- Done for five widgets: Tasks, Notes, Photos, Quick links and Shelf. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
+- Done for every widget that takes drops: Tasks, Notes, Photos, Quick links, Shelf and the Shortcuts deck. The deck only takes its own buttons, to put them in another order, so there the target is one key (`Sign`) and not the card. World clock, Habits, Checklist and the boards carry their rows with `useCarry`, which is no drop, and were left alone. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
 - `useLanding` in `src/widgets/landing.tsx` makes the whole card the target. It says in words what a drop will do, and turns red with the reason when something cannot land. Other widgets can use it. It took the place of the older `useDrop`, which is gone.
 - Tasks makes one task of each line, at most 50, and reads a day or time in it. Notes makes one note of a text, or of each text file up to 200 KB, 20 at a time. Photos takes pictures, Quick links one web address at a time, and Shelf text, links and pictures. Every drop can be undone, and on the Shelf that also brings back what had to make room.
 - An open note and the form of a link are left alone, since their text boxes take text by themselves. A drag that only moves something, like a deck key, is ignored.
-- The words about dropping are hidden where there is no mouse. The `landing` and `landing2` parts of `scripts/e2e-web.mjs` cover all of this with made-up drag events, not a real drag from another program.
+- The words about dropping are hidden where there is no mouse. The `landing`, `landing2` and `landing3` parts of `scripts/e2e-web.mjs` cover all of this with made-up drag events, not a real drag from another program. Only the deck is tested with a real mouse drag.
+- Two Mac builds in a row ended red for reasons outside the app: a speed limit in `tests/grid.test.ts` on a slow machine, and `hdiutil` that could not eject the disk image. The site does not wait for them.

@@ -123,6 +123,26 @@ async function peeks() {
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
   await m.context().close()
 }
+/** A button on the deck shows where it lands, and an empty deck says what it is for. */
+async function landing3() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  await d.evaluate(() => [...document.querySelectorAll('.top button')].find((x) => x.textContent.trim() === 'Build').click())
+  const deck = d.locator('.board .deck').first(); await deck.waitFor(); await deck.scrollIntoViewIfNeeded(); await deck.getByRole('button', { name: 'Edit', exact: true }).click(); await d.waitForTimeout(300)
+  const names = () => deck.locator('.key-wrap .key-label').allInnerTexts(), keys = deck.locator('.key-wrap'), was = await names()
+  // A real drag, with the mouse.
+  const [a, b] = [await keys.nth(0).boundingBox(), await keys.nth(2).boundingBox()], mid = (r) => [r.x + r.width / 2, r.y + r.height / 3]
+  await d.mouse.move(...mid(a)); await d.mouse.down(); await d.mouse.move(...mid(b), { steps: 8 }); await d.mouse.move(mid(b)[0] + 2, mid(b)[1])
+  const sign = deck.locator('.landing'); const seen = await until(async () => await sign.count() === 1, 2000), at = seen ? await sign.boundingBox() : null; await shot(d, 'landing-deck')
+  check('a button held over another place shows that it lands there', seen && /move it here/.test(await sign.innerText()) && Math.abs(at.x - b.x) < 4 && at.width > b.width - 8)
+  await d.mouse.up(); const want = [was[1], was[2], was[0], ...was.slice(3)].join()
+  check('and it does', await until(async () => (await names()).join() === want, 3000) && !await sign.count(), (await names()).slice(0, 3).join(', '))
+  await d.getByRole('button', { name: 'Undo', exact: true }).last().click(); check('and it can be put back', await until(async () => (await names()).join() === was.join(), 3000))
+  const home = deck.locator('.deck-bar .tab').first(); await deck.getByRole('button', { name: 'Add a deck page' }).click(); await d.waitForTimeout(500); await deck.evaluate((x) => x.scrollIntoView({ block: 'center' }))
+  check('an empty deck page says what goes there', await deck.locator('.empty b').innerText().then((x) => /your own buttons go here/i.test(x), () => false)); await shot(d, 'landing-deck-empty')
+  await home.click(); await deck.getByRole('button', { name: /^Delete / }).click(); await d.locator('dialog[open]').getByRole('button', { name: 'Delete', exact: true }).click()
+  await deck.getByRole('button', { name: 'Add a few ready-made buttons' }).click(); check('and the ready-made buttons are one press away', await until(async () => await keys.count() > 3, 3000) && !await deck.locator('.empty').count())
+  await d.context().close()
+}
 /** Photos, Quick links and Shelf do the same as Tasks and Notes. */
 async function landing2() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
@@ -1693,7 +1713,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2 }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

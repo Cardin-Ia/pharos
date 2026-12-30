@@ -2,8 +2,10 @@
 .landing svg { color: var(--accent); }
 .landing[data-no] { border-color: var(--bad); background: color-mix(in oklab, var(--bad) 12%, var(--surface)); }
 .landing[data-no] svg { color: var(--bad); }
+/* On the deck the place is one key. */
+.key-wrap > .landing { gap: 4px; padding: 4px; border-radius: min(var(--r), 18px); font-size: 0.72rem; line-height: 1.15; }
 @keyframes landing { from { opacity: 0; } }
-:is(.tasks, .clips, .qlinks, .blank-frame) > .empty { height: auto; min-height: 0; padding: 10px 0; }
+:is(.deck, .tasks, .clips, .qlinks, .blank-frame) > .empty { height: auto; min-height: 0; padding: 10px 0; }
 .tasks > .empty .btn { white-space: normal; text-align: start; }
 /* Nothing can be dragged in with a finger. */
 @media (hover: none) { .by-mouse { display: none; } }

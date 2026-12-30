@@ -12,7 +12,8 @@ import { useSystem } from '../store/keys'
 import { useLinked } from '../store/linked'
 import { buzz } from '../phone/buzz'
 import { useSettings } from '../store/settings'
-import { confirmBox, nameBox, ui } from '../store/ui'
+import { confirmBox, nameBox, toast, ui } from '../store/ui'
+import { Sign } from '../widgets/landing'
 import { Button, cx, IconButton } from './kit'
 import { PageApps } from './PageApps'
 import { inkOn, KeyFace } from './KeyFace'
@@ -44,6 +45,14 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
   const [edit, setEdit] = useState(false)
   const [state, setState] = useState<{ id: string; s: 'busy' | 'ok' } | null>(null)
   const [drag, setDrag] = useState<number | null>(null)
+  const [over, setOver] = useState<number | null>(null)
+  const letGo = (to: number) => {
+    const from = drag, id = from !== null && board.slots[from]?.id
+    setDrag(null); setOver(null)
+    if (from === null || !id || from === to) return
+    deck.moveSlot(board.id, from, to)
+    toast('Button moved.', 'good', { label: 'Undo', run: () => { const d = useDeck.getState(), now = d.boards[board.id]?.slots ?? []; d.moveSlot(board.id, now.findIndex((x) => x.id === id), Math.min(from, now.length - 1)) } })
+  }
   const [apps, setApps] = useState(false)
   // A website that is paired with the desktop app has its buttons next to its own.
   const linked = useLinked((s) => !!s.paired) && !caps.desktop && !page
@@ -80,10 +89,11 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
       {there && linked ? <div className="deck-there" style={{ '--cols': columns ?? deckColumns } as React.CSSProperties}><Suspense fallback={null}><LinkedDeck /></Suspense></div> : <AnimatePresence mode="popLayout" initial={false}>
         <motion.div key={board.id} className="keys" style={{ '--cols': columns ?? deckColumns } as React.CSSProperties} initial={{ opacity: 0, scale: board.parent ? 0.92 : 1.05 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
           {board.slots.map((s, i) => (
-            <div key={s.id} className={cx('key-wrap', drag === i && 'dragging')} draggable={edit} onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id) }} onDragEnd={() => setDrag(null)}
-              onDragOver={(e) => { if (drag !== null) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); if (drag !== null) deck.moveSlot(board.id, drag, i); setDrag(null) }}
+            <div key={s.id} className={cx('key-wrap', drag === i && 'dragging')} draggable={edit} onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id) }} onDragEnd={() => { setDrag(null); setOver(null) }}
+              onDragOver={(e) => { if (drag === null) return; e.preventDefault(); if (over !== i) setOver(i) }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((x) => (x === i ? null : x)) }} onDrop={(e) => { e.preventDefault(); letGo(i) }}
               onKeyDown={(e) => { if (edit && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); deck.moveSlot(board.id, i, i + (e.key === 'ArrowLeft' ? -1 : 1)) } }}>
               <DeckKey slot={s} editing={edit} state={state?.id === s.id ? state.s : null} onPress={() => void press(s)} />
+              {drag !== null && over === i && drag !== i && <Sign says="Drop to move it here" />}
               {edit && <span className="key-move">
                 <IconButton label={`Move ${s.kind === 'action' ? s.action.label : s.label} earlier`} disabled={i === 0} onClick={() => deck.moveSlot(board.id, i, i - 1)}><ChevronLeft size={13} /></IconButton>
                 <IconButton label={`Move ${s.kind === 'action' ? s.action.label : s.label} later`} disabled={i === board.slots.length - 1} onClick={() => deck.moveSlot(board.id, i, i + 1)}><ChevronRight size={13} /></IconButton>
@@ -94,7 +104,7 @@ export function DeckGrid({ big, columns, page }: { big?: boolean; columns?: numb
         </motion.div>
       </AnimatePresence>}
       {apps && <PageApps board={board} close={() => setApps(false)} />}
-      {!board.slots.length && !board.parent && !(there && linked) && deck.pages.length === 1 && <p className="deck-start quiet">Nothing here yet. <Button small onClick={() => deck.addStarters()}>Add a few ready-made buttons</Button></p>}
+      {!board.slots.length && !(there && linked) && <div className="empty deck-start"><b>Your own buttons go here</b><p>One press on a button does something for you, or a few things in a row. Press Add button to make your first one{!board.parent && deck.pages.length === 1 ? ', or start with some that are ready' : ''}.</p>{!board.parent && deck.pages.length === 1 && <Button small onClick={() => deck.addStarters()}><Plus size={14} /> Add a few ready-made buttons</Button>}</div>}
     </div>
   )
 }
