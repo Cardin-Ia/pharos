@@ -90,7 +90,7 @@ export function step(m: Mate, dt: number, o: { calm: boolean; meet: Meet; ledges
       const time = o.calm ? 0.01 : s.do === 'leap' ? Math.min(1.15, 0.45 + Math.hypot(x - a.x, y - a.y) / 1100) : Math.max(0.5, Math.abs(y - a.y) / (s.do === 'climb' ? 90 : 210))
       const k = Math.min(1, m.t / time)
       m.x = a.x + (x - a.x) * k
-      if (s.do === 'leap') { m.y = a.y + (y - a.y) * k - 4 * k * (1 - k) * ((s.high ?? 40) + Math.abs(y - a.y) * 0.28); face(Math.sign(x - a.x) || b.face, 10) } else m.y = a.y + (y - a.y) * k + (s.do === 'climb' ? Math.sin(m.t * 9) * 2 : 0)
+      if (s.do === 'leap') { m.y = a.y + (y - a.y) * k - 4 * k * (1 - k) * ((s.high ?? 40) + Math.abs(y - a.y) * 0.28); face(Math.sign(x - a.x) || b.face, 10) } else m.y = a.y + (y - a.y) * (s.do === 'slide' ? k * k : k) + (s.do === 'climb' && !o.calm ? Math.sin(m.t * 9) * 2 : 0)
       if (k >= 1) { m.y = y; m.on = to ?? m.on; b.thud = s.do === 'climb' ? 0 : 0.45; over = true }
       break
     }

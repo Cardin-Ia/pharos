@@ -142,3 +142,10 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - Downloads checks the file again after approval and on undo. Create the new name exclusively before releasing the old name, so a name collision cannot overwrite another file. Skip unsupported file systems. If a move is interrupted between those two operations, both names can remain.
 - Keep the existing release workflow. Wait for all required jobs on the version commit and the Pages deployment before tagging that exact commit. Check the release and all five installer and archive assets afterwards.
 - Preserve the punctuation shown in a command's name. Searching for "pop out: mini" must match the mini player. Put direct actions ahead of floating copies so "token" opens the log first.
+
+**Crew after 3.0**
+
+- A job schedule checks on the chosen weekdays in local time while Pharos runs. It skips missed minutes and leaves pending offers alone. Only the main engine checks schedules. Approval is still needed to act.
+- Mail replies start with an editable local template. They use the displayed name and subject. The person copies the draft and sends it in their own mail app. There is no new mail permission.
+- Mood draws on recent scenes, energy and the existing job log. Remember only the latest activity and energy, never a transcript. Energy returns while Pharos is closed. Favorite activities change the chances of a scene. Sunset follows the weather location when available.
+- Important only reads high priority and urgent signals aloud. It respects quiet hours and leaves every other message on screen.

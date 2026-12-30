@@ -1,3 +1,4 @@
+import { Reply } from "../../Reply"
 import { platform } from '../../../platform'
 import { useState } from 'react'
 import { inTab, MailRows, NONE, Tabs } from '../../mailtabs'
@@ -12,7 +13,7 @@ export default function Mail() {
   const [tab, setTab] = useState<MailBox>('inbox')
   const now = useNow(60e3)
   const row = (m: MailItem, key: string, of?: string) => (
-    <li key={key} className={cx(m.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(m.url)}><span className="avatar" aria-hidden>{m.from.trim()[0]?.toUpperCase()}</span><span><b>{m.from}</b><em>{m.subject}</em>{(of || o.snippet) && <small>{[of, o.snippet && m.snippet].filter(Boolean).join(' · ')}</small>}</span><time>{ago(m.at, now)}</time></button></li>
+    <li key={key} className={cx(m.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(m.url)}><span className="avatar" aria-hidden>{m.from.trim()[0]?.toUpperCase()}</span><span><b>{m.from}</b><em>{m.subject}</em>{(of || o.snippet) && <small>{[of, o.snippet && m.snippet].filter(Boolean).join(' · ')}</small>}</span><time>{ago(m.at, now)}</time></button><Reply mail={m} /></li>
   )
   return (
     <LinkView<MailItem[]> source="gmailweb" only={o.from} say="Your mail goes here">{(found) => {

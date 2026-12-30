@@ -4,7 +4,7 @@ import type { Ledge, Mate, Step } from './move'
 import type { Bond, Ways } from './state'
 
 /** Little plays for two or more of them. Each gives everybody a list of steps. Nothing in here draws or reads a page. */
-export type Tone = 'tease' | 'chat' | 'argue' | 'help' | 'prank' | 'photobomb' | 'catch' | 'tag' | 'race' | 'fight' | 'trade' | 'fish' | 'work' | 'dance' | 'nap' | 'party'
+export type Tone = 'tease' | 'chat' | 'argue' | 'help' | 'prank' | 'photobomb' | 'catch' | 'tag' | 'race' | 'fight' | 'trade' | 'fish' | 'work' | 'dance' | 'nap' | 'party' | 'sunset'
 export interface Talk { tone: Tone; lines: string[]; a?: BuddyId; b?: BuddyId }
 /** Things that lie or fly about while a scene goes on. */
 export type Thing = 'ball' | 'dust' | 'desk' | 'snowman' | 'gift' | 'hat' | 'confetti' | 'note' | 'fish' | 'steps'
@@ -17,16 +17,19 @@ export interface Stage {
   rand: () => number
   talk: Talk[]
   chatty: boolean
+  bond?: Bond
 }
 export const SCENES: Record<Tone, { name: string; about: string }> = {
+  sunset: { name: 'Watch the sunset', about: 'Sit together and watch the last light.' },
   tease: { name: 'Teasing', about: 'Somebody runs off with somebody else’s hat.' }, chat: { name: 'A chat', about: 'Two of them catch up.' }, argue: { name: 'An argument', about: 'About nothing at all. They turn their backs.' },
   help: { name: 'A helping hand', about: 'One pulls the other up.' }, prank: { name: 'A prank', about: 'Hides, waits, jumps out.' }, photobomb: { name: 'Photobomb', about: 'A picture with one too many in it.' }, catch: { name: 'Catch', about: 'With a beach ball.' },
   tag: { name: 'Tag', about: 'You are it.' }, race: { name: 'A race', about: 'From one end to the other.' }, fight: { name: 'Play fight', about: 'A cloud of dust, then a hug.' }, trade: { name: 'Trading', about: 'One treasure for another.' },
   fish: { name: 'Fishing', about: 'From the edge of a widget.' }, work: { name: 'Working together', about: 'Around a very small desk.' }, dance: { name: 'Dancing', about: 'All at once, nearly in time.' }, nap: { name: 'A nap', about: 'Side by side.' }, party: { name: 'A party', about: 'Because you finished something.' },
 }
 const NAUGHTY = new Set<Tone>(['tease', 'prank', 'photobomb', 'fight'])
-export function likely(tone: Tone, o: { bond: Bond; mischief: Ways['mischief']; music: boolean; night: boolean; focus: boolean; recent: Tone[]; count: number }): number {
+export function likely(tone: Tone, o: { bond: Bond; mischief: Ways['mischief']; music: boolean; night: boolean; focus: boolean; recent: Tone[]; count: number; favorites?: Tone[]; sunset?: boolean; tired?: boolean }): number {
   if (o.focus) return tone === 'work' ? 5 : tone === 'nap' ? 1 : 0
+  if (tone === 'sunset') return o.sunset && !o.recent.includes(tone) ? 80 : 0
   if (NAUGHTY.has(tone) && o.mischief === 'off') return 0
   let w = tone === 'party' ? 0 : tone === 'chat' ? 3 : 1.4
   if (tone === 'photobomb') w = o.count > 2 ? 1.4 : 0
@@ -36,6 +39,8 @@ export function likely(tone: Tone, o: { bond: Bond; mischief: Ways['mischief']; 
   if (o.bond === 'pranks' && NAUGHTY.has(tone)) w *= 2.2
   if (o.bond === 'rivals' && (tone === 'race' || tone === 'argue' || tone === 'tag')) w *= 2.4
   if ((o.bond === 'best' || o.bond === 'guardian') && (tone === 'help' || tone === 'nap' || tone === 'fish')) w *= 2
+  if (o.favorites?.includes(tone)) w *= 2.5
+  if (o.tired) w *= tone === 'nap' ? 9 : ['race', 'tag', 'fight'].includes(tone) ? 0.1 : 1
   // What was just on is not on again for a while.
   const ago = o.recent.indexOf(tone)
   return ago < 0 ? w * 1.5 : ago < 4 ? 0 : w * 0.5
@@ -87,7 +92,16 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
   const together = () => { come(a, at(a)); come(b, at(b)); meet('here'); to(a, { do: 'face', to: side(a) * 0.9 }); to(b, { do: 'face', to: side(b) * 0.9 }) }
   const foot = ledge.y
   switch (tone) {
-    case 'chat': together(); to(a, act('wave', 1.4, a)); to(b, act('wave', 1.4, b)); say(); to(a, act('think', 1.6, a)); to(b, { do: 'cheer', s: 1.2 }); break
+    case 'sunset':
+      together()
+      for (const m of [a, b]) to(m, { do: 'face', to: 0.4 }, { do: 'act', act: 'look', s: 2, dir: 'up' }, act('sit', 8), act('wave', 1.5))
+      break
+    case 'chat': together();
+      if (st.bond === 'rivals') { to(a, act('twirl', 2, a)); to(b, act('twirl', 2, b)) }
+      if (st.bond === 'guardian') { to(a, act('umbrella', 3, a)); to(b, act('sit', 3, b)) }
+      if (st.bond === 'best') { for (const m of [a, b]) to(m, act('dance', 2, m)) }
+      if (st.bond === 'pranks') { to(a, act('peek', 1.2, a)); to(b, act('startle', 1.2, b)) }
+       to(a, act('wave', 1.4, a)); to(b, act('wave', 1.4, b)); say(); to(a, act('think', 1.6, a)); to(b, { do: 'cheer', s: 1.2 }); break
     case 'argue': together(); say(); to(a, act('sulk', 4)); to(b, act('sulk', 4)); meet('calm'); to(a, act('look', 1.4, a)); to(b, act('look', 1.4, b)); to(a, act('wave', 1.6, a)); to(b, act('wave', 1.6, b)); break
     case 'tease': {
       together(); to(a, { do: 'call', run: () => put('hat', { x: a.x, y: foot - a.size }, 5, { x: side(a) > 0 ? ledge.x0 : ledge.x1, y: foot - a.size }) }); to(b, act('startle', 0.8, b))

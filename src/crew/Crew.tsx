@@ -1,3 +1,5 @@
+import { daylight, hourNow } from '../backgrounds/daylight'
+import { recall } from './rhythm'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLook } from '../app/theme'
 import { canDraw } from '../backgrounds/can'
@@ -24,7 +26,7 @@ import { MateCard } from './MateCard'
 import { idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
 import { again, closest, ledgesOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
-import { bond, crew, jobOf, JOBS, lived, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
+import { bond, crew, jobOf, JOBS, lived, putOne, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
 import { useWorld } from '../world/now'
 import type { Live } from './Stage3d'
 import './crew.css'
@@ -58,6 +60,7 @@ export function Crew() {
     if (was) { was.m.size = size; return was }
     const x = innerWidth * (0.12 + (0.76 * (i + 0.5)) / here.length)
     const l = { m: newMate(id, x, { id: 'deck', x0: 0, x1: innerWidth, y: innerHeight - 8 }, size), canvas: null, drawn: 0 }
+    l.m.energy = recall(crew(), id, Date.now()).energy
     kept.current.set(id, l)
     return l
   }), [here, size])
@@ -89,8 +92,12 @@ export function Crew() {
     const c = clock.current, w = { ...WAYS, ...crew().ways }
     for (const ledge of [...on, ...[...ledges.current].sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0)).slice(0, 2)]) {
       if (![...kept.current.values()].some((l) => l.m.scene)) meet.current.clear()
-      if (!play(tone, cast, { ledge, ledges: ledges.current, put, rand: Math.random, talk: BANTER, chatty: w.chatter !== 'silent' && !c.quiet && !c.busy })) continue
+      if (!play(tone, cast, { ledge, ledges: ledges.current, put, rand: Math.random, talk: BANTER, bond: bond(crew(), cast[0]!.id, cast[1]!.id).kind, chatty: w.chatter !== 'silent' && !c.quiet && !c.busy })) continue
       c.recent = [tone, ...c.recent].slice(0, 9)
+      for (const m of cast) {
+        m.energy = Math.min(1, Math.max(0, m.energy + (tone === 'nap' ? 0.55 : tone === 'sunset' ? 0.2 : ['race', 'tag', 'fight'].includes(tone) ? -0.22 : -0.06)))
+        putOne(m.id, { memory: { at: Date.now(), tone, energy: m.energy } })
+      }
       lived(cast[0]!.id, cast[1]!.id, tone)
       useNowCrew.setState({ scene: tone })
       return true
@@ -172,7 +179,7 @@ export function Crew() {
           const to = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !list.some((o) => o !== m && o.on?.id === n.id && n.x1 - n.x0 < size))
           const bar = to.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : to[Math.floor(Math.random() * to.length)]
           if (n?.hang) { m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }, { do: 'act', act: 'stretch', s: 5 + Math.random() * 3 }]; m.next = 0.1 }
-          else if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [n.y < l.y - 120 && Math.random() < 0.3 && m.x > n.x0 && m.x < n.x1 ? { do: 'climb', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
+          else if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [Math.abs(n.y - l.y) > 120 && Math.random() < 0.5 && m.x > n.x0 && m.x < n.x1 ? { do: n.y < l.y ? 'climb' : 'slide', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
         } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'sit' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
       }
       step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
@@ -183,7 +190,9 @@ export function Crew() {
       const free = list.filter((m) => m.on && !m.scene && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'sleep' && useNowCrew.getState().menu !== m.id).sort(() => Math.random() - 0.5)
       if (w.social !== 'off' && free.length > 1 && !calm) {
         const [a, b] = free as [Mate, Mate], bondNow = bond(crew(), a.id, b.id).kind
-        const tone = choose(Math.random, { bond: bondNow, mischief: w.mischief, music: c.music, night: c.night, focus: c.busy, recent: c.recent, count: free.length })
+        const light = daylight(hourNow(), sky?.sun)
+        const tone = choose(Math.random, { sunset: light.evening && light.glow > 0.9, tired: a.energy < 0.25 || b.energy < 0.25,
+          favorites: [a, b].map((m) => recall(crew(), m.id, Date.now()).favorite), bond: bondNow, mischief: w.mischief, music: c.music, night: c.night, focus: c.busy, recent: c.recent, count: free.length })
         if (tone) begin(tone, tone === 'photobomb' ? free.slice(0, 3) : ['work', 'dance', 'nap'].includes(tone) ? free.slice(0, 5) : [a, b])
       }
     }
@@ -201,6 +210,9 @@ export function Crew() {
       const left = m.x - size / 2, top = m.y - size * FEET
       feel(m.pose, m.b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - m.x) / 420)), y: Math.max(-1, Math.min(1, (top + size * 0.45 - pointer.current.y) / 420)) })
       el.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+      const move = m.todo[0]?.do
+      const travel = !calm && (move === 'slide' || move === 'climb') ? move : ''
+      if ((el.dataset.travel ?? '') !== travel) el.dataset.travel = travel
       const hang = m.on?.hang && m.b.mood === 'act' ? '1' : ''
       if ((el.dataset.hang ?? '') !== hang) el.dataset.hang = hang
       if (sky && sky.snow > 0.05 && !calm && m.b.mood === 'walk' && Math.abs(m.x - (steps.current.get(m.id) ?? -99)) > size * 0.3) { steps.current.set(m.id, m.x); put('steps', { x: m.x, y: m.y }, 5) }

@@ -13,13 +13,13 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Up to 8 buddies at once (2 on a phone, 4 on a small window), one primary
 - [x] 16 characters in 3D, and a pixel mode
 - [x] Per buddy: nickname, look, job, own movement and chatter; own lines and own friendships
-- [~] Energy and mood, favourite activities and a memory of what was said, per buddy: only basics
-- [~] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Scenes hardly change with them
+- [~] Mood, energy recovery, favorite activities and last update per buddy. No private chat transcripts. More recall in conversation is open.
+- [x] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Relationships change greetings and activity choices
 - [x] Scenes: teasing, chat, argument, helping up, prank, photobomb, catch, tag, race, play fight, trading, fishing, working, dancing, nap, party
 - [x] Movement: walk on widgets, jump, get picked up and dropped, follow or flee the cursor, umbrella, snowman, footprints
 - [~] Hanging from the top bar: built, never seen happening
-- [ ] Climb and slide down edges as animations, ride widgets while editing, hide behind the lighthouse, watch the sunset together
-- [~] Separate controls: movement, chatter, social, mischief, help, focus, roaming. Check that voice has "important only"
+- [~] Climb and slide, ride the move handle and watch the sunset. Still open: hide behind the lighthouse and follow the exact widget edge.
+- [x] Separate controls: movement, chatter, social, mischief, help, focus, roaming. Voice can read important signals only.
 
 ## 2 Workers
 - [x] Ten jobs, a crew widget with history, yes or no, and undo
@@ -27,7 +27,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Plan the day, split a task, move what is late, sum up signals, watch builds, money, breaks and habits
 - [x] Local first, connected or local AI optional
 - [x] "Everyone, start my coding setup": saved routines, including the coding suggestion, by name
-- [ ] Draft replies to mail; jobs that come back on a schedule the person sets
+- [x] Editable local replies to mail and jobs on chosen weekdays at a chosen time while Pharos runs.
 
 ## 3 Models and animation
 - [~] New 3D bodies with faces, blinking, breathing and hats that move
@@ -41,7 +41,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 5 Look and dashboard
 - [x] 8 new themes, themes by day, night, focus and profile
 - [x] Clock sizes, multi-select, bulk styling, tidy up
-- [~] Command bar as the entry point; pinned and recent commands are available
+- [x] Command bar as the entry point; pinned and recent commands are available
 - [ ] Freeform placement, alignment guides, a header with greeting and what needs attention, simpler navigation, previews in the settings
 
 ## 6 Worlds

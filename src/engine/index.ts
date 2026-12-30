@@ -1,3 +1,4 @@
+import { checkJobs } from '../crew/schedule'
 import { cheer, toast } from '../store/ui'
 import { bySource, repeatDue, heldBack, parseWebhook, quietNow, quietSummary } from '../core/notify'
 import { playSound } from '../core/sound'
@@ -211,6 +212,7 @@ function tick() {
   const s = settings()
   if (s.dnd && s.dndUntil && s.dndUntil <= now) useSettings.setState((x) => (x.dnd && x.dndUntil && x.dndUntil <= now ? { dnd: false, dndUntil: undefined } : {}))
   useNotifs.getState().wake(now)
+  checkJobs(now)
   // One that could not be saved is still there at the next tick, and the person has been told.
   void checkTimer(now).catch(trouble)
   void checkReminders(now).catch(trouble)

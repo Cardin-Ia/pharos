@@ -1,3 +1,5 @@
+import { recall } from './rhythm'
+import { SCENES } from './scenes'
 import { Heart, Mic, Send, Undo2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -44,11 +46,14 @@ export function MateCard({ id, at, close }: { id: BuddyId; at: () => { x: number
     setBusy(true)
     try { setReply(await answer(id, q, w.signal)); setQ('') } catch (e) { if (!w.signal.aborted) setReply({ text: e instanceof Error ? e.message : 'That did not work.' }) } finally { if (!w.signal.aborted) setBusy(false) }
   }
+  const memory = recall(s, id, Date.now())
   const entry = reply ? s.log.find((e) => e.id === reply.entry) : s.log.find((e) => e.who === id && e.state === 'offer')
   const friends = here.filter((x) => x !== id).map((x) => ({ x, ...bond(crew(), id, x) })).sort((a, b) => b.times - a.times || +(a.kind === 'new') - +(b.kind === 'new')).slice(0, 3)
   return createPortal(
     <div ref={box} className="mate-card" role="dialog" aria-label={name} tabIndex={-1} style={{ '--buddy': who.color } as React.CSSProperties}>
       <header><img src={`./buddies/${id}.webp`} alt="" width={42} height={60} /><span><b>{name}</b><small>{who.about}</small></span><IconButton label="Close" onClick={close}><X size={16} /></IconButton></header>
+      <small>{memory.mood} · {Math.round(memory.energy * 100)}% energy · Likes {SCENES[memory.favorite]?.name.toLowerCase()}</small>
+      {memory.last && !reply && !entry && <details><summary>Last update</summary><p>{memory.last.text}</p></details>}
       {job && <p className="mate-job"><Icon name={JOBS[job].icon} size={15} /><span>{JOBS[job].busy}</span><Button small onClick={() => setReply(doJob(id, job))}>Do it now</Button></p>}
       {(reply || entry) && <div className="mate-reply" role="status">
         <p>{reply?.text ?? entry!.text}</p>

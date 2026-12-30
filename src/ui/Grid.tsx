@@ -182,6 +182,7 @@ function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others }
   const def = WIDGETS[w.type as WidgetType]
   const many = item.widgets.length > 1
   const flat = useSettings((s) => s.depth === '2d')
+  const rider = useSettings((s) => s.buddy.on && !s.roam?.hidden ? s.buddy.id : null)
   const [told, setTold] = useState('')
   const skin = useSkin(w)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
@@ -254,7 +255,7 @@ function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others }
           change(e.shiftKey ? 'Resize' : 'Move', () => nudge(item.id, bp, e.shiftKey ? { w: d[0], h: d[1] } : { x: d[0], y: d[1] }))
           const c = activePage(useLayout.getState()).layouts[bp]?.find((q) => q.i === item.id)
           if (c) setTold(`${label}: column ${c.x + 1}, row ${c.y + 1}, ${c.w} wide, ${c.h} tall`)
-        }}><GripVertical size={15} /><Icon name={def.icon} size={14} /> {label}</button>
+        }}>{rider && <img className="rider" src={`./buddies/${rider}.webp`} alt="" draggable={false} />}<GripVertical size={15} /><Icon name={def.icon} size={14} /> {label}</button>
         <span className="sr" aria-live="polite">{told}</span>
         <span className="grow" />
         <button type="button" className="icon-btn pick-box" aria-pressed={picked} aria-label={`Select ${label}`} title="Select several, then change them together" onClick={() => toggle(item.id)}>{picked ? <Check size={15} /> : <SquareDashed size={15} />}</button>

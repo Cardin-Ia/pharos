@@ -1,3 +1,5 @@
+import type { Tone } from './scenes'
+import type { Hours } from './rhythm'
 import type { BuddyId } from '../store/settings'
 import { saved, uid } from '../store/persist'
 
@@ -20,7 +22,7 @@ export type Neck = 'none' | 'bow' | 'scarf' | 'medal' | 'tag'
 export type Tool = 'none' | 'laptop' | 'mug' | 'rod' | 'headphones' | 'telescope' | 'clipboard' | 'pillow' | 'belt' | 'camera' | 'skateboard'
 export interface Wear { hat: Hat; glasses: Glasses; neck: Neck; tool: Tool }
 export type JobKind = 'day' | 'tasks' | 'builds' | 'breaks' | 'signals' | 'money' | 'habits' | 'deadlines' | 'notes' | 'music'
-export interface One { nick?: string; job?: JobKind | null; wear?: Partial<Wear>; movement?: Movement; chatter?: Ways['chatter'] }
+export interface One { hours?: Hours; favorite?: Tone; memory?: { at: number; tone: Tone; energy: number }; nick?: string; job?: JobKind | null; wear?: Partial<Wear>; movement?: Movement; chatter?: Ways['chatter'] }
 export type Bond = 'new' | 'friends' | 'best' | 'rivals' | 'pranks' | 'guardian'
 /** One thing somebody in the crew did or suggests. `offer` waits for a yes. */
 export interface Entry { id: string; at: number; who: BuddyId; job: JobKind | 'chat'; text: string; detail?: string; state: 'offer' | 'done' | 'undone' | 'no' | 'failed'; plan?: Offer; undo?: Undo; why?: string }

@@ -71,3 +71,6 @@
 @media (any-pointer: coarse) {
   .crew .mate-touch, .buddy .buddy-touch { touch-action: pan-y pinch-zoom; }
 }
+.crew:not([data-calm]) .mate[data-travel=climb] > :is(canvas,.sprite) { animation: climb-grip 340ms ease-in-out infinite alternate; }
+.crew:not([data-calm]) .mate[data-travel=slide] > :is(canvas,.sprite) { rotate: -14deg; transform-origin: 50% 80%; }
+@keyframes climb-grip { from { rotate: -7deg; translate: -2px 2px; } to { rotate: 7deg; translate: 2px -2px; } }

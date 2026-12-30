@@ -70,3 +70,28 @@ describe('their jobs', () => {
   })
   it('cuts a task where it says and', () => { expect(splitTask('buy milk, call mum and book train')).toEqual(['Buy milk', 'Call mum', 'Book train']); expect(splitTask('Write essay')).toHaveLength(3) })
 })
+
+import { due, recall } from '../src/crew/rhythm'
+import { draftReply } from '../src/widgets/Reply'
+import { dayKey } from '../src/core/numbers'
+
+it('checks a scheduled job only in its chosen local minute and once that day', () => {
+  const now = new Date(2026, 1, 3, 9, 10, 30)
+  const h = { time: '09:10', days: [now.getDay()] }
+  expect(due(h, +now)).toBe(true)
+  expect(due({ ...h, last: dayKey(now) }, +now)).toBe(false)
+  expect(due({ ...h, days: [] }, +now)).toBe(false)
+  expect(due(h, +now + 60000)).toBe(false)
+})
+
+it('remembers activity separately and recovers energy while away', () => {
+  const s = { one: { pip: { memory: { at: 0, tone: 'race' as const, energy: 0.1 } } }, log: [] }
+  expect(recall(s, 'pip', 0).mood).toBe('Sleepy')
+  expect(recall(s, 'pip', 1800000).energy).toBe(1)
+  expect(recall(s, 'gus', 0).favorite).toBe('prank')
+})
+
+it('writes a local reply without using an address as a greeting', () => {
+  expect(draftReply({ from: 'Sam Doe', subject: 'Re: Picnic' }, 'acknowledge')).toContain('Hi Sam,\n\nThanks for getting in touch about “Picnic”')
+  expect(draftReply({ from: 'sender@example.com', subject: 'Test' }, 'details')).toMatch(/^Hello,/)
+})

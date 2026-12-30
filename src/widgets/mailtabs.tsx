@@ -1,3 +1,4 @@
+import { Reply } from "./Reply"
 import { useState } from 'react'
 import { platform } from '../platform'
 import type { MailBox, MailItem } from '../platform/types'
@@ -14,7 +15,7 @@ export const Tabs = <T extends Tab>({ tab, set, all = ['inbox', 'sent', 'drafts'
 )
 export const MailRows = ({ list, now, none }: { list: MailItem[]; now: number; none: string }) => (
   <ul className="rows mail">
-    {list.map((x) => { const to = x.box === 'sent' || x.box === 'drafts', who = to ? (x.who ? `To ${x.who}` : 'Nobody yet') : x.from; return <li key={`${x.to ?? ''}${x.id}`} className={cx(x.unread && !to && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{(to ? x.who || '?' : x.from).replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{who}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button></li> })}
+    {list.map((x) => { const to = x.box === 'sent' || x.box === 'drafts', who = to ? (x.who ? `To ${x.who}` : 'Nobody yet') : x.from; return <li key={`${x.to ?? ''}${x.id}`} className={cx(x.unread && !to && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{(to ? x.who || '?' : x.from).replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{who}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button>{!to && <Reply mail={x} />}</li> })}
     {!list.length && <li className="quiet">{none}</li>}
   </ul>
 )

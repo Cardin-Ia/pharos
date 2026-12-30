@@ -58,6 +58,7 @@ function Speaking({ name }: { name: string }) {
     <>
       <Row title="Speak out loud" hint={`${name} says its lines out loud. Silent during do not disturb and quiet hours.`}><Switch label="Speak out loud" on={voice.on} set={(x) => { put({ on: x, offered: true }); if (!x) speaker.stop() }} /></Row>
       {voice.on && <>
+        <Row title="Important only" hint="Read high priority and urgent signals aloud. Keep other lines on screen."><Switch label="Important only" on={!!voice.importantOnly} set={(importantOnly) => { speaker.stop(); put({ importantOnly }) }} /></Row>
         <Row title="Kind of voice" hint={speaks}><Segmented label="Kind of voice" value={kind} set={(k) => { speaker.stop(); put({ kind: k, offered: true }) }} options={[{ id: 'natural', name: 'Natural' }, { id: 'system', name: 'From this device' }]} /></Row>
         {kind === 'natural' ? <>
           {has === 'here' ? <Row title={`${name}'s voice`} hint="Each buddy has its own. A line can take a few seconds to start.">

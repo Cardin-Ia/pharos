@@ -8,7 +8,7 @@ import { playNow, useNowCrew } from './live'
 import type { Tone } from './scenes'
 import { JOBS, jobOf, matesOf, useCrew } from './state'
 
-const PLAY: [Tone, string][] = [['dance', 'Dance'], ['race', 'Race'], ['catch', 'Play catch'], ['party', 'Party'], ['work', 'Work together'], ['nap', 'Nap']]
+const PLAY: [Tone, string][] = [['dance', 'Dance'], ['race', 'Race'], ['catch', 'Play catch'], ['party', 'Party'], ['work', 'Work together'], ['nap', 'Nap'], ['sunset', 'Watch the sunset']]
 /** Everybody in the crew in one place, also those there is no room for on a small screen. */
 export function CrewSheet() {
   const s = useCrew(), main = useSettings((x) => x.buddy.id), here = useNowCrew((x) => x.here), now = useNow(30_000), mates = matesOf(s, main)

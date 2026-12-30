@@ -63,3 +63,7 @@
 .react-grid-item.spot { z-index: 4; }
 .spot > .card { animation: spot 2.4s ease-out both; }
 @keyframes spot { 0%, 100% { outline: 3px solid transparent; outline-offset: 3px; } 12%, 70% { outline: 3px solid var(--accent); outline-offset: 5px; } }
+
+.card-move .rider { display: none; pointer-events: none; }
+html[data-calm=false] .react-draggable-dragging .card-move .rider { display: block; width: 22px; height: 30px; object-fit: contain; }
+html[data-calm=false] .react-draggable-dragging .card-move:has(.rider) > svg:first-of-type { display: none; }

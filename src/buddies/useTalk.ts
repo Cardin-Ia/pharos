@@ -58,7 +58,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   /** What is still to come of a briefing. */
   const script = useRef<{ lines: Line[]; at: number } | null>(null)
 
-  const aloud = useCallback((text: string) => { const s = settings(); if (s.voice.on && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, now.current.id, s.voice, () => now.current.body.chat(text)) }, [])
+  const aloud = useCallback((text: string, important = false) => { const s = settings(); if (s.voice.on && (!s.voice.importantOnly || important) && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, now.current.id, s.voice, () => now.current.body.chat(text)) }, [])
   const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true } = {}) => {
     // Cut off before anybody could read it: it comes round again.
     if (cur.current?.keep && Date.now() - since.current < 1500) later.unshift(cur.current.text)
@@ -109,7 +109,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
     // The line it broke into is said again afterwards.
-    if (top) { if (cur.current?.step && script.current) script.current.at--; if (cur.current?.keep) later.unshift(cur.current.text); put(null); now.current.body.done(); theSpeaker().stop(); aloud(top.title) } else if (later.length) say(later.shift()!, { keep: true }); else if (script.current) next()
+    if (top) { if (cur.current?.step && script.current) script.current.at--; if (cur.current?.keep) later.unshift(cur.current.text); put(null); now.current.body.done(); theSpeaker().stop(); aloud(top.title, top.priority === 'high' || top.priority === 'urgent') } else if (later.length) say(later.shift()!, { keep: true }); else if (script.current) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.id])
   // One after the other, once nothing else is being said.

@@ -1,3 +1,5 @@
+import { Schedule } from './Hours'
+import { favorites } from './rhythm'
 import { Undo2 } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { BUDDIES } from '../buddies/list'
@@ -45,6 +47,10 @@ export function CrewSettings() {
           <div>
             <Row title="Nickname"><input value={one?.nick ?? ''} maxLength={20} placeholder={who.name} aria-label={`Nickname for ${who.name}`} onChange={(e) => putOne(pick, { nick: e.target.value || undefined })} /></Row>
             {pick !== main && <><Row title="Job" hint={job ? JOBS[job].about : 'Just here for the company.'}><select aria-label={`Job for ${name}`} value={job ?? ''} onChange={(e) => putOne(pick, { job: (e.target.value || null) as JobKind | null })}><option value="">No job</option>{(Object.keys(JOBS) as JobKind[]).map((k) => <option key={k} value={k}>{JOBS[k].name}</option>)}</select></Row>
+            {pick !== main && job && <Schedule key={pick} id={pick} />}
+            <Row title="Favorite activity"><select aria-label="Favorite activity" value={one?.favorite ?? favorites[pick]} onChange={(e) => putOne(pick, { favorite: e.target.value as Tone })}>
+              {(Object.keys(SCENES) as Tone[]).filter((t) => t !== 'party').map((t) => <option key={t} value={t}>{SCENES[t].name}</option>)}
+            </select></Row>
             <Pick label={`Movement of ${name}`} of={{ '': 'Like the others', still: 'Still', relaxed: 'Relaxed', active: 'Active', energetic: 'Energetic' }} value={one?.movement ?? ''} set={(v) => putOne(pick, { movement: v || undefined })} /></>}
             <Pick label="Hat" of={HATS} value={wear.hat} set={(hat) => putWear(pick, { hat })} />
             <Pick label="Glasses" of={GLASSES} value={wear.glasses} set={(glasses) => putWear(pick, { glasses })} />
