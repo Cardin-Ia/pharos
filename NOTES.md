@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T06:25:38Z
+Heartbeat: 2026-12-30T06:35:21Z
 Status: IN PROGRESS
 
 ## Exact next step
-watch main run, then move tag v2.0.1 to the green commit
+full browser run, push, then move tag
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -65,6 +65,7 @@ watch main run, then move tag v2.0.1 to the green commit
 - bubble, grid and flaky checks fixed
 - checks hardened
 - bubble row and floor fixed
+- slow computers: 3D leaves time for the page
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
