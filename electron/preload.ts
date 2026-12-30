@@ -48,6 +48,8 @@ const bridge: Platform = {
     downloads: () => call('downloads'), tidyDownloads: (names) => call('downloads.tidy', names), undoDownloads: () => call('downloads.undo'),
   },
   media: { read: () => call('media.read'), send: (c, value) => call('media.send', c, value) },
+  workspace: { snapshot: () => call('workspace.snapshot'), restore: (boxes) => call('workspace.restore', boxes) },
+  appSounds: (change) => call('appSounds', change),
   volume: (cmd) => call('volume', cmd),
   watchFront: (on, ending) => tell('watchFront', on, ending),
   settings: { get: () => call('settings.get'), set: (p) => call('settings.set', p) },

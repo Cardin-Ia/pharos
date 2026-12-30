@@ -170,3 +170,9 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - A memory question draws on the last activity and job log already on this computer. Do not send the question to a model. Summarizing selected or copied text locally picks up to two source sentences. No clipboard replacement.
 - Keep a lighthouse keeper optional. Place the 3D body behind the balcony rails, and use a small portrait in pixel mode. Pause the patrol during focus and reduced motion. Let a crew member hang from the top bar on request only where there is room. Choose an unobstructed shared side when climbing, otherwise jump.
 - A slow trace showed automatic quality changes stopped widget visits. Preserve idle visits at the slower frame rate, except when someone explicitly chose Low, battery saver or reduced movement. Ignore gaps of ten seconds or more when estimating rendering cost.
+
+**Desktop window groups and sound**
+
+- A workspace records the open Pharos pop-outs and their bounds on this computer. Restore only after confirmation. Do not close other windows. Reject a group that would exceed six or has duplicate or invalid windows. Fit saved rectangles into the work area when a screen disappears. Other applications' windows are outside this first version.
+- Windows App volume uses a short-lived Core Audio query only on Show, Refresh or Apply. Target a playing process on the default output by its ID and start time. Take an integer percent only. Skip inaccessible sessions and system sounds. The app names are for display only. No window titles or executable paths are needed. Keep both new desktop calls in the main window. No Mac per-app control is claimed.
+- The sign-in check found three indistinguishable 2D radio buttons. Use separate labeled selects for background and buddy detail. Keep the original look control and all tests.

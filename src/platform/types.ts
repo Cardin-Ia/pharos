@@ -125,7 +125,13 @@ export interface PhoneInfo {
 /** A press that was not made here, with the number the desktop side gave it. */
 export interface Via { kind: 'phone' | 'hotkey'; press: number }
 
+export interface AppSound { id: string; name: string; level: number }
 export interface Platform {
+  workspace?: {
+    snapshot(): Promise<import('../core/workspaces').PanelBox[]>
+    restore(boxes: import('../core/workspaces').PanelBox[]): Promise<boolean>
+  }
+  appSounds?(change?: { id: string; level: number }): Promise<Result<AppSound[]>>
   os: 'win32' | 'darwin' | 'linux' | 'web'
   role: Role
   caps: Caps

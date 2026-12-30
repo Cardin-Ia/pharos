@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
 import { app, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, systemPreferences, Tray } from 'electron'
+import { appSounds } from './mixer'
 import { fetchGitHub } from '../src/core/github'
 import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
@@ -220,6 +221,9 @@ function start() {
     drives: () => parts.local.drives(), gpu: () => parts.local.gpu(), servers: () => parts.local.servers(), blue: () => parts.local.blue(),
   }
   const mainOnly: Record<string, Handler> = {
+    'workspace.snapshot': () => windows.snapshot(),
+    'workspace.restore': (_, boxes) => windows.restore(boxes),
+    appSounds: (_, change) => appSounds(change),
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left', roam: s?.roam }),
     erase: async () => { links.stop(); await school.leave(); gmail.forget(); github.cancel(); clips.drop(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.

@@ -1,3 +1,4 @@
+import { fitPanel, MAX_PANELS, validPanel, workspaceOf } from '../src/core/workspaces'
 import { join } from 'node:path'
 import { app, BrowserWindow, screen, type WebContents } from 'electron'
 import { cleanRoam, roamBox, roamScreens, type Roam } from '../src/core/roam'
@@ -9,9 +10,9 @@ type Overlay = 'island' | 'buddy' | 'dock' | 'tray' | 'bar'
 export const HOME = 'app://pharos/index.html'
 const APART = new Set<Mode>(['island', 'dock', 'tray'])
 /** What a pop-out may show, see src/popout/pops.ts. */
-const SHOW = /^(?:buddy|m:(?:island|dock|deck|tray|minimal)|[wpx]:.{1,90})$/
+const SHOW = validPanel
 /** More than this at once is a mistake, not a wish. */
-const MOST_POPS = 6
+const MOST_POPS = MAX_PANELS
 type Places = Record<string, Electron.Rectangle>
 const mac = process.platform === 'darwin'
 
@@ -179,6 +180,18 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
 
   return {
     pop,
+    snapshot: () => [...pops].filter(([, w]) => !w.isDestroyed()).map(([show, w]) => ({ show, ...w.getBounds() })),
+    restore(input: unknown) {
+      const list = workspaceOf(input)
+      if (!list || new Set([...pops.keys(), ...list.map((b) => b.show)]).size > MAX_PANELS) return false
+      for (const box of list) {
+        const { show, ...bounds } = box
+        const safe = fitPanel(bounds, screen.getDisplayMatching(bounds).workArea)
+        pop(show, safe)
+        pops.get(show)?.setBounds(safe)
+      }
+      return true
+    },
     /** Forgets where they were. */
     forget: () => places.erase(),
     closePop: (show: unknown) => { pops.get(String(show))?.close() },

@@ -54,7 +54,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Development: GitHub center, deployments, AI forecast, model comparison, service status, snippets
 - [x] Personal: aquarium, mood, sleep, water and meals, subscriptions, finance, reading, backlog, packages, sounds, vinyl, journal, milestones, desk toys, crew
 - [~] Desktop: clipboard history, network, storage, graphics card, batteries, app time, downloads, local servers. Never run on a real computer
-- [ ] Volume per app, window workspaces
+- [~] Windows app volume and groups of Pharos pop-outs on Windows and Mac. Need native tests, Mac per-app control and workspaces for other windows.
 
 ## 8 Desktop
 - [~] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Never run on a real computer

@@ -5,6 +5,8 @@ const at = (name: 'Clips' | 'NetSpeed' | 'Drives' | 'Graphics' | 'AppTime' | 'Do
 export const servers = { all: onOff('Show every program', false, 'Otherwise only what looks like something you are building.') }
 /** What only the desktop app can see. The views are in ./desktop, and what they ask for is in electron/. */
 export const DESKTOP = [
+  extra({ id: 'workspaces', name: 'Window workspaces', icon: 'app-window', about: 'Save and reopen groups of Pharos pop-outs', words: 'desktop windows layouts screens', shelf: 'Pharos', size: { w: 4, h: 4 }, desktop: true, view: () => import('./WindowTools').then((m) => ({ default: m.Workspaces })) }),
+  extra({ id: 'mixer', name: 'App volume', icon: 'volume-2', about: 'Adjust playing apps on Windows', words: 'sound volume mixer audio', shelf: 'Music and video', size: { w: 4, h: 4 }, desktop: true, view: () => import('./WindowTools').then((m) => ({ default: m.Mixer })) }),
   extra({ id: 'cliphistory', name: 'Clipboard history', icon: 'clipboard', about: 'What you copied lately, once you switch it on', words: 'copy paste recent', shelf: 'Handy', size: { w: 4, h: 5 }, desktop: true, view: at('Clips') }),
   extra({ id: 'network', name: 'Network speed', icon: 'wifi', about: 'Down and up over the last hour', words: 'internet traffic bandwidth', shelf: 'Handy', size: { w: 5, h: 4 }, desktop: true, view: at('NetSpeed') }),
   extra({ id: 'drives', name: 'Storage', icon: 'database', about: 'How full each drive is', words: 'disk space usb', shelf: 'Handy', size: { w: 4, h: 4 }, desktop: true, view: at('Drives') }),

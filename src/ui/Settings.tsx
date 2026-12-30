@@ -108,7 +108,7 @@ function General() {
       <Row title="Battery saver" hint="Pause moving backgrounds and use pixel buddies. Turn it off to restore your choices."><Switch label="Battery saver" on={!!s.batterySaver} set={(batterySaver) => s.set({ batterySaver })} /></Row>
       {(['sceneDetail', 'buddyDetail'] as const).map((key) => {
         const label = key === 'sceneDetail' ? 'Background detail' : 'Buddy detail'
-        return <Row key={key} title={label} hint="Low power can still turn down 3D."><Segmented label={label} value={s[key] ?? 'default'} set={(v) => s.set({ [key]: v })} options={[{ id: 'default', name: 'Match look' }, { id: '2d', name: '2D' }, { id: '3d', name: '3D' }]} /></Row>
+        return <Row key={key} title={label} hint="Low power can still turn down 3D."><select aria-label={label} value={s[key] ?? 'default'} onChange={(e) => s.set({ [key]: e.target.value })}><option value="default">Match look</option><option value="2d">2D</option><option value="3d">3D</option></select></Row>
       })}
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
       <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
