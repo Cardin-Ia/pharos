@@ -17,7 +17,7 @@ import { hasFiles, hasText, linesOf, Sign, useLanding } from '../../landing'
 import { useMine } from '../../options'
 import { options } from '../ownboard'
 import { AddLine, DayInput, Edit, F, LeftOver, Tints, useAllWidgets, useCarry, useWidgetId } from './bits'
-import './life-bits'
+import { focusSoon } from './life-bits'
 
 type Board = Extract<Paper, { kind: 'board' }>
 /** What lies in a column: a card of the board, or a task. */
@@ -125,7 +125,7 @@ export default function OwnBoard() {
     else if (next && next.card && x.card) land(x.id, `k:${next.id}`)
     else return
     const box = e.currentTarget.closest('.ownb')
-    requestAnimationFrame(() => requestAnimationFrame(() => box?.querySelector<HTMLElement>(`[data-grip="${x.id}"]`)?.focus()))
+    focusSoon(box, `[data-grip="${x.id}"]`)
   }
   const newColumn = () => setForm({ c: { id: uid(), title: '', tint: columns.length % 6 }, old: false })
 

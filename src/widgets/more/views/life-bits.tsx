@@ -25,8 +25,10 @@ export const arrows = (places: string[], at: string, go: (to: string) => void, f
   if (to === undefined) return
   const box = e.currentTarget.closest('.life')
   go(to)
-  requestAnimationFrame(() => requestAnimationFrame(() => box?.querySelector<HTMLElement>(find)?.focus()))
+  focusSoon(box, find)
 }
+/** Puts the focus on something that has just been moved, once it is drawn in its new place. */
+export const focusSoon = (box: Element | null, find: string) => { requestAnimationFrame(() => requestAnimationFrame(() => box?.querySelector<HTMLElement>(find)?.focus())) }
 /** Every event that is known, from all calendars, asking for the days up to `to`. */
 export function useEvents(to: number): CalEvent[] {
   const feed = useFeed('calendar')
