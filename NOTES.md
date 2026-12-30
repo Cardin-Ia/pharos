@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T00:09:05Z
+Heartbeat: 2026-12-30T00:22:04Z
 Status: IN PROGRESS
 
 ## Exact next step
-watch the build of main (version 2.0.0), check the live site, then clean clone test, proofs, release
+check live 2.0.0, proofs, release
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -46,6 +46,7 @@ watch the build of main (version 2.0.0), check the live site, then clean clone t
 - fix-phone2 and fix-rest merged, version 2.0.0 set
 - Windows check on afe1f93 failed only on the program list in a pop-out (12 s wait), wait made as long as the app's own
 - all parts green here, pushed to main
+- main 4694a1b build finished
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
