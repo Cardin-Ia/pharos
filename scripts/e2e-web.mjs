@@ -123,6 +123,12 @@ async function peeks() {
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
   await fromMenu(m, 'Settings'); await m.locator('.settings .peek').first().waitFor(); await m.locator('.settings .peek').nth(3).scrollIntoViewIfNeeded(); await shot(m, 'peek-phone')
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
+  const settings = m.locator('dialog.settings')
+  await settings.getByRole('button', { name: 'Desktop', exact: true }).click()
+  for (const name of ['Notifications', 'Clipboard', 'File watching', 'Window info']) {
+    const control = settings.getByRole('switch', { name, exact: true })
+    check(`${name} is explained and unavailable on the web`, await control.isDisabled() && await control.evaluate(e => !!e.closest('.row').querySelector('.row-text small')?.textContent))
+  }
   await m.context().close()
 }
 /** An account with nothing in it, with these widgets put on its board. */

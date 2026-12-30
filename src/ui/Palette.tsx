@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { AskModel } from '../ask-model/AskModel'
 import { Command } from 'cmdk'
 import { AlarmClock, Flag, ListChecks, PictureInPicture2, StickyNote, Timer } from 'lucide-react'
@@ -216,7 +217,7 @@ export function Palette() {
           {/* The list moves loose rows below every group, so the direct answer has a group of its own, and it is the first. */}
           <Command.Group>
             {asked && <Answer ask={asked} go={go} />}
-            {sum && <Command.Item value="sum" onSelect={go(() => { const all = copyText(q) ?? sum.text; void navigator.clipboard?.writeText(all).then(() => toast(`Copied ${all}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
+            {sum && <Command.Item value="sum" onSelect={go(() => { const all = copyText(q) ?? sum.text; void copyTextToClipboard(all).then(() => toast(`Copied ${all}`, 'good'), () => toast('This browser does not allow copying here.', 'bad')) })}><Icon name="calculator" size={18} /><span className="answer"><b>{sum.text}</b><small>{sum.about}. Press Enter to copy.</small></span></Command.Item>}
             {place && <Command.Item value="place" onSelect={go(() => platform.openUrl(place.url))}><Icon name="globe" size={18} /><span className="answer"><b>Open {place.name}</b><small>{place.url}</small></span></Command.Item>}
             {cap && cap.kind !== 'before' && G && <Command.Item value="capture" onSelect={go(() => saveCapture(cap))}><G size={16} />{describe(cap)}</Command.Item>}
             {huh && <Command.Item value="before unclear" disabled><AlarmClock size={16} />{huh.why}</Command.Item>}

@@ -1,3 +1,4 @@
+import { filesOff } from './permissions'
 import { link, lstat, mkdir, readdir, unlink } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import type { Download, Result } from '../src/platform/types'
@@ -15,6 +16,7 @@ const skip = (n: string) => n.startsWith('.') || n.startsWith('~$') || /\.(crdow
 interface Dependencies { folder: string; ask(detail: string, count: number): Promise<boolean>; now?: () => number }
 /** Sorts loose files into folders by what they are. It never deletes or writes over anything, and it asks outside of the page each time. */
 export function createDownloads({ folder, ask, now = Date.now }: Dependencies) {
+  let generation = 0
   const identity = async (path: string) => {
     const file = await lstat(path, { bigint: true })
     if (!file.isFile()) throw new Error('File changed')
@@ -37,21 +39,27 @@ export function createDownloads({ folder, ask, now = Date.now }: Dependencies) {
     throw new Error('No free name')
   }
   async function list(): Promise<Result<{ files: Download[]; undo: number }>> {
+    const turn = generation
     try {
       const names = (await readdir(folder)).filter((n) => !skip(n))
+      if (turn !== generation) return filesOff
       const all = await Promise.all(names.slice(0, 3000).map(async (name): Promise<Download[]> => {
         // A link or a folder stays where it is.
         const s = await lstat(join(folder, name)).catch(() => null)
         return s?.isFile() ? [{ name, size: s.size, at: s.mtimeMs, to: kindOf(name) }] : []
       }))
+      if (turn !== generation) return filesOff
       return { ok: true, data: { files: all.flat().sort((a, b) => b.at - a.at), undo: last.length } }
     } catch { return { ok: false, error: 'The Downloads folder could not be read.' } }
   }
   return {
     list,
+    stop() { generation++ },
     /** The page only names files. Where each one goes is worked out here, from what is in the folder right now. */
     async tidy(names: unknown): Promise<Result<number>> {
+      const turn = generation
       const now_ = await list()
+      if (turn !== generation) return filesOff
       if (!now_.ok) return now_
       const want = new Set(Array.isArray(names) ? names : [])
       // One that was changed a moment ago may still be on its way in.
@@ -62,35 +70,47 @@ export function createDownloads({ folder, ask, now = Date.now }: Dependencies) {
       const detail = [...by].map(([to, all]) => `${to}: ${all.slice(0, 6).map((f) => f.name.slice(0, 60)).join(', ')}${all.length > 6 ? ` and ${all.length - 6} more` : ''}`).join('\n\n')
       const approved = new Map(await Promise.all(moves.map(async (f) =>
         [f.name, await identity(join(folder, f.name)).catch(() => null)] as const)))
+      if (turn !== generation) return filesOff
       if (!(await ask(detail, moves.length))) return { ok: false, error: '' }
       const done: typeof last = []
       for (const f of moves) {
+        if (turn !== generation) break
         try {
           const from = join(folder, f.name), id = approved.get(f.name)
           if (!id || await identity(from) !== id) continue
+          if (turn !== generation) break
           const dir = join(folder, f.to!)
           await mkdir(dir, { recursive: true })
+          if (turn !== generation) break
           // A link in place of the folder would lead out of Downloads.
           if (!(await lstat(dir)).isDirectory()) continue
+          if (turn !== generation) break
           const to = await move(from, join(dir, f.name), id)
           done.push({ from, to, id })
         } catch { /* In use or gone. It stays. */ }
       }
       if (done.length) last = done
+      if (turn !== generation) return filesOff
       return done.length ? { ok: true, data: done.length, ...(done.length < moves.length && { note: `${moves.length - done.length} stayed where they were, because they changed or could not be moved.` }) } : { ok: false, error: 'Nothing could be moved. The files may be in use.' }
     },
     /** Puts the last batch back, unless something else has taken the place meanwhile. */
     async undo(): Promise<Result<number>> {
+      const turn = generation
       let back = 0
       const left: typeof last = []
       for (const m of last) {
+        if (turn !== generation) { left.push(m); continue }
         try {
-          if (!(await lstat(dirname(m.to))).isDirectory() || await identity(m.to) !== m.id) continue
+          if (!(await lstat(dirname(m.to))).isDirectory()) continue
+          if (turn !== generation) { left.push(m); continue }
+          if (await identity(m.to) !== m.id) continue
+          if (turn !== generation) { left.push(m); continue }
           await move(m.to, m.from, m.id)
           back++
         } catch { left.push(m) }
       }
-      last = left.length && back ? left : []
+      last = left.length && (back || turn !== generation) ? left : []
+      if (turn !== generation) return filesOff
       return back ? { ok: true, data: back, ...(left.length && { note: `${left.length} could not be put back.` }) } : { ok: false, error: 'There was nothing to put back.' }
     },
   }

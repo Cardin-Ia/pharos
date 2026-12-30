@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { Copy, Upload } from 'lucide-react'
 import { cloudId, CLOUD_REQUEST, type CloudUse } from '../core/tokens/cloud'
 import { readLogs } from '../engine/logs'
@@ -28,7 +29,7 @@ export async function takeCloud(files: File[]): Promise<File[]> {
 export function CloudSessions() {
   const list = useBulk((s) => s.cloud) ?? []
   const copy = async () => {
-    try { await navigator.clipboard.writeText(CLOUD_REQUEST); toast('Copied. Paste it into your cloud session.', 'good') } catch { toast('Your browser did not allow copying.', 'bad') }
+    try { await copyTextToClipboard(CLOUD_REQUEST); toast('Copied. Paste it into your cloud session.', 'good') } catch { toast('Your browser did not allow copying.', 'bad') }
   }
   const add = async () => {
     const files = await pickFile('.jsonl', true)

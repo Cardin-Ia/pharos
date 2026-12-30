@@ -92,7 +92,7 @@ export const frontPage = (d: Deck, app: string | null): string | null => {
 /** Runs where the engine runs: listens for the app in front while a page wants to know, and keeps shared keys fresh for phones. */
 export function watchSystem() {
   platform.on('phones', (n) => useSystem.setState({ phones: n }))
-  platform.on('front', (app) => app && useSystem.setState((s) => ({ front: app, apps: [app, ...s.apps.filter((x) => x !== app)].slice(0, 8) })))
+  platform.on('front', (app) => useSystem.setState((s) => ({ front: app || null, apps: app ? [app, ...s.apps.filter((x) => x !== app)].slice(0, 8) : [] })))
   let watching = ''
   const need = () => {
     const on = caps.system && (useSystem.getState().choosing || Object.values(useDeck.getState().boards).some((b) => b.apps) || cleanRoam(settings().roam).aware || useRules.getState().rules.some((r) => r.on && r.when.type === 'app'))

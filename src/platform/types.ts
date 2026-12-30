@@ -40,10 +40,12 @@ export interface LocalServer { port: number; app: string; open: boolean }
 export interface BlueThing { name: string; parts: { part: '' | 'left' | 'right' | 'case'; level: number }[] }
 export interface Clip { id: string; text: string; at: number }
 export interface AppDay { day: string; spans: { app: string; from: number; to: number }[] }
+export interface FileSuggestion { id: string; name: string; reason: string; action: 'Open file' | 'Open folder' | 'Show in folder' }
 /** `to` is the folder it would go in, or null when Pharos does not know the kind. */
 export interface Download { name: string; size: number; at: number; to: string | null }
 /** Things only the desktop app can look up. None of them leaves the computer. */
 export interface Local {
+  canUseClipboard(): Promise<boolean>
   drives(): Promise<Result<Drive[]>>
   gpu(): Promise<Result<Gpu[]>>
   servers(): Promise<Result<LocalServer[]>>
@@ -53,6 +55,8 @@ export interface Local {
   clip(what: 'copy' | 'drop' | 'clear', id?: string): Promise<void>
   appTime(): Promise<{ on: boolean; days: AppDay[] }>
   clearAppTime(): Promise<void>
+  suggestions(): Promise<Result<FileSuggestion[]>>
+  useSuggestion(id: string): Promise<Result<boolean>>
   downloads(): Promise<Result<{ files: Download[]; undo: number }>>
   /** Moves them after a question outside of the page. An empty error means that the answer was no. */
   tidyDownloads(names: string[]): Promise<Result<number>>
@@ -102,6 +106,9 @@ export interface DesktopSettings {
   /** The Pharos website in a browser on this same computer. */
   site: { enabled: boolean; port: number }
   nativeNotifications: boolean
+  clipboardAccess: boolean
+  fileWatching: boolean
+  windowInfo: boolean
   /** Remembers what was copied, until Pharos closes. */
   clips: boolean
   /** Counts which app was in front. */
@@ -215,6 +222,7 @@ export interface Platform {
   on(event: 'joined', cb: (name: string) => void): () => void
   /** How many devices are looking right now. */
   on(event: 'phones', cb: (n: number) => void): () => void
+  on(event: 'permissions', cb: (settings: DesktopSettings) => void): () => void
   /** The name of the app that came to the front. */
   on(event: 'front', cb: (app: string) => void): () => void
   /** An app that had been in front was closed. */

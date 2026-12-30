@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../platform/copy'
 import { SCHOOL } from '../connect/school'
 import { GITHUB } from '../connect/clients'
 import { FINDERS } from '../connect/finders'
@@ -148,7 +149,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const redirect = login && redirectFor(s.id, caps.desktop)
   const copy = async () => {
     if (!redirect) return
-    try { await navigator.clipboard.writeText(redirect); toast('Redirect address copied.', 'good') }
+    try { await copyTextToClipboard(redirect); toast('Redirect address copied.', 'good') }
     catch { toast('Select the redirect address and copy it by hand.', 'info') }
   }
   const steps = [...s.steps]
@@ -273,7 +274,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     if (!start.ok) return stop(start.error)
     if (gone.current) return g.cancel()
     setCode(start.data.code)
-    void navigator.clipboard.writeText(start.data.code).catch(() => {})
+    void copyTextToClipboard(start.data.code).catch(() => {})
     const done = await g.finish(id)
     if (!done.ok) return stop(done.error)
     const l: Link = { ...make(), keys: ['token'] }
@@ -314,7 +315,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
       {s.web !== true && !caps.desktop && <div className="cannot"><b>Not in a browser</b><p>{s.web}</p></div>}
       {!works && s.id === 'canvas' && !isDemo && guide && <><Guide guide={guide} /><IcsFile added={close} /></>}
       {works && soon && s.id === 'spotify' && !old && !isDemo && (caps.nowPlaying ? <div className="cannot"><b>Only want what plays on this computer?</b><p>Pharos can show and control that without any of this, Spotify included.</p><span className="btn-line"><Button small onClick={() => { useLayout.getState().addWidget('media', { w: 4, h: 3 }); toast('Now playing is on your page.', 'good'); close() }}>Show what is playing</Button></span></div> : null)}
-      {code && <div className="cannot" role="status"><b>Enter this code at GitHub</b><p className="device-code">{code}</p><p>It is on your clipboard already. This goes on by itself once GitHub has it.</p></div>}
+      {code && <div className="cannot" role="status"><b>Enter this code at GitHub</b><p className="device-code">{code}</p><p>Copy the code if you need it. Pharos continues once GitHub accepts it.</p></div>}
       {s.id === 'ics' && !old && !isDemo && <Row title="Have a file instead?" hint={caps.desktop ? 'Works with any calendar. It does not update by itself.' : 'Use this for Google Calendar, which does not let a website read its link. It does not update by itself.'} wide><IcsFile added={close} /></Row>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
         {easy && s.id === 'gmailweb' && guide && <Guide brief guide={guide} />}

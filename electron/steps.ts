@@ -8,7 +8,7 @@ interface Dependencies {
   os: NodeJS.Platform
   openPath(path: string): Promise<string>
   request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
-  copy(text: string): void
+  copy(text: string): void | Promise<void>
 }
 interface Launch { file: string; args: string[]; shell?: boolean; cwd?: string }
 
@@ -101,7 +101,7 @@ export function createExecutor({ os, openPath, request, copy }: Dependencies) {
         return launch({ file: s.command, args: [], shell: true, cwd: s.cwd }, !!s.showOutput)
       case 'script': return existsSync(s.path) ? launch(scriptLaunch(os, s.path, s.args), false) : bad(`There is no file ${s.path}.`)
       case 'request': return request(s)
-      case 'copy': copy(s.text); return good()
+      case 'copy': await copy(s.text); return good()
       default: return bad('That step does not run here.')
     }
   }

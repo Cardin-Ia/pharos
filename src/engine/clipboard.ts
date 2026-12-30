@@ -20,7 +20,7 @@ async function transform(id: string): Promise<void> {
   const t = TRANSFORMS.find((x) => x.id === id)
   if (!t) return
   let text: string
-  try { text = await read() } catch { toast('The browser did not let Pharos read the clipboard.', 'bad'); return }
+  try { text = await read() } catch { toast(platform.local ? 'Check Clipboard in Settings under Desktop.' : 'The browser did not let Pharos read the clipboard.', 'bad'); return }
   if (!text) { toast('There is no text on the clipboard.'); return }
   const r = t.run(text)
   if ('error' in r) { toast(r.error, 'bad'); return }
