@@ -48,7 +48,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 | Music player | Spotify | Spotify, and whatever the system is playing |
 | Deck buttons: websites, web requests, timers, sounds, themes, rules, music | yes | yes |
 | Deck buttons: apps, files, commands, scripts | apps that have a link, like `spotify:`. The rest through the desktop app, when it runs on the same computer | yes |
-| Token use and cost for Claude, Codex, Gemini and Grok | from files you pick, or a folder it reads again (Chrome and Edge) | reads the logs by itself |
+| Token use and cost for Claude, Codex, Gemini and Grok | from files you pick, or a folder it reads again (Chrome and Edge). Cloud sessions from a small usage file | reads the logs by itself |
 | Official usage figures with your own admin key | OpenAI | OpenAI, Anthropic and xAI |
 | Reminders while Pharos is closed | no, a browser stops the page | in the tray |
 
@@ -61,7 +61,7 @@ Everything is optional and lives in Settings, under Connections. Each one shows 
 | | How | Web |
 | --- | --- | --- |
 | Weather | Type your town in Settings, General. No key is needed | yes |
-| Google Calendar, Gmail | Make your own free Google client. Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
+| Google Calendar, Gmail | On the website, press Sign in with Google. In a browser it lasts about an hour. The desktop app needs a free Google client of your own, and Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
 | Outlook and Microsoft 365 calendar | Make your own free app registration. A school or workplace may have to allow it | yes |
 | Apple and other calendars | Paste the calendar link, or open an .ics file | many calendars refuse links in a browser, so use the file there |
 | Canvas | An access token from Account, Settings, if your school allows them | the calendar file only, since Canvas does not let other websites read it |

@@ -44,7 +44,6 @@ jobs:
           # An Intel Mac builds for both kinds of Mac, and is much less in demand than the Apple silicon ones.
           - { os: macos-15-intel, script: 'dist:mac', name: mac }
     runs-on: ${{ matrix.os }}
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
@@ -88,11 +87,22 @@ jobs:
             release/*.dmg
             release/*.zip
           if-no-files-found: error
-      # Each system adds its own files once it has passed, so one that has to queue does not hold up the other.
-      - if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Pharos ${GITHUB_REF_NAME#v}" --notes "Installers for Windows and Mac. Each one appears here as soon as it has been built and tried. They are not signed, so the first start shows a warning. The README says how to get past it." || gh release view "$GITHUB_REF_NAME"
-          shopt -s nullglob
-          gh release upload "$GITHUB_REF_NAME" release/*.exe release/*.dmg release/*.zip --clobber
+
+  # Nothing is released unless the web checks and both systems are green.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, desktop]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v5
+        with: { path: release, pattern: pharos-*, merge-multiple: true }
+      - run: |
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          test -s "$notes"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
+          else gh release create "$GITHUB_REF_NAME" --verify-tag --title "Pharos ${GITHUB_REF_NAME#v}" --notes-file "$notes"; fi
+          gh release upload "$GITHUB_REF_NAME" $(find release -name '*.exe' -o -name '*.dmg' -o -name '*.zip') --clobber
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

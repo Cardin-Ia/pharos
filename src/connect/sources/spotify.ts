@@ -49,7 +49,7 @@ export default source<NowPlaying | null>({
     { text: 'Add the Redirect URI below. Review the Developer Terms of Service and Design Guidelines, accept them if you agree, then click Save.' },
     { text: 'Copy Client ID from the app overview and paste it here. Leave the client secret in Spotify.' },
   ],
-  note: 'Control needs Spotify Premium. On the Personal tier (formerly Development Mode), the owner also needs Premium. Only the owner and up to five people added in User Management can use the app. Not tried with a real account.',
+  note: 'Needs your own Spotify login: what is playing, its cover, play, pause, skip, volume and the device. The Web player widget shows a Spotify or YouTube link without it. Control needs Spotify Premium. On the Personal tier (formerly Development Mode), the owner also needs Premium. Only the owner and up to five people added in User Management can use the app. Not tried with a real account.',
   fields: { client: text('Client ID', 128) }, needs: ['client'],
   signIn: {
     authorize: 'https://accounts.spotify.com/authorize', token: 'https://accounts.spotify.com/api/token', client: 'client',
