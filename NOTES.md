@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T01:44:13Z
+Heartbeat: 2026-12-30T01:52:53Z
 Status: IN PROGRESS
 
 ## Exact next step
-talk part by helper a, desktop check, then push main
+push main when parts pass, watch CI, release 2.0.1
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -56,6 +56,7 @@ talk part by helper a, desktop check, then push main
 - gallery, deck and dock defaults, Gmail on the web, pop-out fix
 - voices, drag gaps, buddy, Windows covers and volume
 - one-button Google on desktop, Canvas school sign-in
+- buddy and grid joined
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
