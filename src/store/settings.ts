@@ -15,6 +15,8 @@ export interface AutoTheme { on: boolean; day: string; night: string; focus: str
 export interface Place { name: string; lat: number; lon: number }
 
 export interface Settings {
+  meeting?: { dnd: boolean; dndUntil?: number; focus: boolean }
+  textSize: 'normal' | 'large' | 'larger'
   welcomed: boolean
   name: string
   mode: Mode
@@ -82,7 +84,7 @@ export interface Settings {
 }
 
 export const defaults: Settings = {
-  welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, autoTheme: { on: false, day: '', night: '', focus: '', profiles: {}, from: 7, to: 19 }, customThemes: [], background: null, backgroundDim: 0.15,
+  textSize: 'normal', welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, autoTheme: { on: false, day: '', night: '', focus: '', profiles: {}, from: 7, to: 19 }, customThemes: [], background: null, backgroundDim: 0.15,
   gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
   performance: 'auto', motion: 'system', depth: '3d', tilt: true, world: { lamp: true, weather: true, focus: true, day: true }, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',

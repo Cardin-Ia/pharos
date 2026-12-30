@@ -7,7 +7,7 @@ import { defaultProfiles, useLayout, type WidgetType } from '../store/layout'
 import { useLive } from '../store/live'
 import { settled } from '../store/persist'
 import { useSettings } from '../store/settings'
-import { toast, useUi } from '../store/ui'
+import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { DepthRow } from './Depth'
@@ -56,6 +56,7 @@ export default function Welcome() {
     if (!last) return setStep(step + 1)
     if (trim && out.length) { change('Leave out empty widgets', () => useLayout.getState().leaveOut(new Set(out)), profiles.flatMap((p) => p.pages)); toast(`Left out for now: ${names}. The pencil can undo this or add them later.`) }
     done()
+    if (!useUi.getState().again) ui({ tour: 0 })
   }
   return (
     <Dialog open onClose={done} title={STEPS[step]!} className="welcome" footer={<>

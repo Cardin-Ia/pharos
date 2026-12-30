@@ -7,7 +7,10 @@ import { answerAgenda, answerDone, answerDue, answerFocus, answerStreak, answerW
 import { parseCapture, unclear } from '../core/capture'
 import { parseOpen, search, snippet } from '../core/find'
 import { copyText, reckon } from '../core/sums'
-import { findTransforms } from '../core/transforms'
+import { picked, pin, useCommands } from '../store/commands'
+import { runRoutine, useRoutines } from '../engine/routines'
+import { Star } from 'lucide-react'
+import { TRANSFORMS } from '../core/transforms'
 import { playNow } from '../crew/live'
 import { useCrew } from '../crew/state'
 import { runTransform, shotTask } from '../engine/clipboard'
@@ -94,6 +97,8 @@ function Found({ q, go }: { q: string; go: (fn: () => void) => () => void }) {
 export function Palette() {
   const open = useUi((s) => s.palette)
   const [q, setQ] = useState('')
+  const { recent, pinned } = useCommands()
+  const { routines } = useRoutines()
   const deck = useDeck()
   const layout = useLayout()
   const custom = useSettings((s) => s.customThemes)
@@ -103,7 +108,7 @@ export function Palette() {
   const crewOn = useCrew((s) => s.ways.on !== false && s.mates.length > 0)
   useEffect(() => { if (open) { setQ(''); setAt('') } }, [open])
   /** The full name of a command or a button is what it says, never something to write down. */
-  const named = useMemo(() => /^\s*add (a |another )?widget\s*$/i.test(q) || allActions(deck).some((a) => a.label.toLowerCase() === q.trim().toLowerCase()), [q, deck])
+  const named = useMemo(() => /^\s*add (a |another )?widget\s*$/i.test(q) || routines.some((r) => r.name.toLowerCase() === q.trim().toLowerCase()) || allActions(deck).some((a) => a.label.toLowerCase() === q.trim().toLowerCase()), [q, deck, routines])
   const asked = useMemo(() => parseAsk(q), [q])
   const sum = useMemo(() => (asked ? null : reckon(q)), [q, asked])
   const place = useMemo(() => (asked || named ? null : parseOpen(q)), [q, asked, named])
@@ -122,13 +127,83 @@ export function Palette() {
   // What is on the deck's own pages comes before what is tucked away in its folders.
   const front = new Set(deck.pages.flatMap((id) => deck.boards[id]?.slots.map((s) => s.id) ?? []))
   const buttons = allActions(deck).sort((a, b) => +front.has(b.id) - +front.has(a.id))
+  const item = (id: string, words: string, run: () => void, label: React.ReactNode, off = false) => ({ id, words, run, label, off })
+  type Row = ReturnType<typeof item>
+  const groups: [string, (Row | false)[]][] = [
+    ['Deck', buttons.map((a) => item('deck/' + a.id, a.label + ' deck', () => void runAction(a.id, 'palette'), <><Icon name={a.icon} size={16} />{a.label}</>, needsDesktop(a) && !caps.commands))],
+    ['Go to', [
+      ...layout.profiles.map((p) => item('layout/' + p.id, 'layout ' + p.name, () => layout.setProfile(p.id), <><Icon name={p.icon} size={16} />Layout: {p.name}</>)),
+      ...activeProfile(layout).pages.map((p) => item('page/' + p.id, 'page ' + p.name, () => layout.setPage(p.id), <><Icon name="app-window" size={16} />Page: {p.name}</>)),
+      ...MODES.map((m) => item('mode/' + m.id, 'mode ' + m.name, () => setMode(m.id as Mode), <><Icon name={m.icon} size={16} />{m.name}</>, m.id === 'tray' && !caps.tray)),
+    ]],
+    ['Pop out', [
+      ...activePage(layout).items.flatMap((i) => i.widgets).flatMap((w) => {
+        const def = WIDGETS[w.type]
+        return def ? [pop(`w:${w.id}`, typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : def.name)] : []
+      }),
+      popKind() !== 'page' && pop(MINI, 'mini player'),
+      pop(`p:${activePage(layout).id}`, 'this page'),
+      ...PLACES.map((p) => pop(`m:${p}`, PLACE_INFO[p].name)),
+      buddyOn && pop('buddy', 'your buddy'),
+    ]],
+    ['Music', canHear() ? ([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => item('music/' + c, name + ' music song pause', () => void command(c).then((why) => { if (why) toast(why, 'bad') }), <><Icon name={icon} size={16} />{name}</>)) : []],
+    ['Clipboard', TRANSFORMS.map((t) => item('clip/' + t.id, t.name + ' ' + t.also, () => void runTransform(t.id), <><Icon name="clipboard" size={16} />{t.name}</>))],
+    ['Routines', [
+      ...routines.map((r) => item('routine/' + r.id, r.name + ' routine', () => platform.role === 'main' ? void runRoutine(r.id) : ui({ sheet: 'routines' }), <><Icon name={r.icon} size={16} />{r.name}</>)),
+      item('routines', 'Routines', () => ui({ sheet: 'routines' }), <><Icon name="list-checks" size={16} />Routines</>),
+    ]],
+    ['Do', [
+      item('tutorial', 'Buddy tutorial tour', () => ui({ sheet: 'none', tour: 1 }), <><Icon name="sparkles" size={16} />Buddy tutorial</>),
+      item('day', "your day today timeline agenda schedule plan tomorrow week", () => ui({ sheet: 'today' }), <><Icon name="sunrise" size={16} />Your day</>),
+      item('mini', "show the mini player hide put the mini player away music bar", () => useSettings.setState((s) => ({ mini: !s.mini })), <><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</>),
+      item('contents', "what is in each mode island dock deck taskbar contents customize", () => ui({ sheet: 'modes', settingsTab: 'island' }), <><Icon name="layout-grid" size={16} />What is in each mode</>),
+      item('signals', 'Open signals', () => ui({ sheet: 'signals' }), <><Icon name="bell" size={16} />Open signals</>),
+      item('briefing', "give me the briefing my day wrap-up buddy", () => askBuddy('brief'), <><Icon name="book-open" size={16} />Give me the briefing</>),
+      item('talk', "talk to me buddy", () => askBuddy('talk'), <><Icon name="sparkles" size={16} />Talk to me</>),
+      buddyOn && (hushed({ hushUntil }, Date.now()) ? item('unhush', "let the buddy talk again unhush", unhush, <><Icon name="bell" size={16} />Let the buddy talk again</>) : item('hush', "hush the buddy for an hour quiet", () => hush(60), <><Icon name="moon" size={16} />Hush the buddy for an hour</>)),
+      item('harbor', "the harbor world town village ships lighthouse visit", () => ui({ sheet: 'harbor' }), <><Icon name="ship" size={16} />Visit the harbor</>),
+      buddyOn && crewOn && item('crew', 'everybody aboard crew buddies ask jobs drawer', () => ui({ sheet: 'crew' }), <><Icon name="users" size={16} />Everybody aboard</>),
+      ...buddyOn && crewOn ? ([['dance', 'Crew: dance'], ['race', 'Crew: race'], ['party', 'Crew: throw a party'], ['nap', 'Crew: take a nap']] as const).map(([t, name]) => item('crew/' + t, `${name} buddies crew play`, () => playNow(t), <><Icon name="users" size={16} />{name}</>)) : [],
+      !!platform.local && item('screenshot', "picture of the screen to task screenshot", () => void shotTask(), <><Icon name="image" size={16} />Picture of the screen to a task</>),
+      item('edit', 'Edit this layout', () => ui({ editing: true }), <><Icon name="layout-grid" size={16} />Edit this layout</>),
+      item('add', 'Add a widget', () => ui({ sheet: 'widgets', editing: true }), <><Icon name="sparkles" size={16} />Add a widget</>),
+      item('dnd', 'Toggle do not disturb', () => toggleDnd('toggle'), <><Icon name="bell-off" size={16} />Toggle do not disturb</>),
+      item('depth', depth === '2d' ? 'switch to 3d look' : 'switch to 2d look pixel sprites flat', () => useSettings.getState().set({ depth: depth === '2d' ? '3d' : '2d' }), <><Icon name="sparkles" size={16} />Switch to {depth === '2d' ? '3D' : '2D'}</>),
+      item('numbers', "statistics numbers review streak", () => ui({ sheet: 'numbers' }), <><Icon name="chart-column" size={16} />Statistics and weekly review</>),
+      item('activity', "activity history rules imports automations", () => ui({ sheet: 'activity' }), <><Icon name="clock" size={16} />Activity history</>),
+      item('shortcuts', "all keys keyboard shortcuts hotkeys help", () => ui({ sheet: 'shortcuts' }), <><Icon name="key" size={16} />All keys</>),
+      item('shareTheme', "share this theme code link qr", () => ui({ sheet: 'share', settingsTab: 'theme', shared: '' }), <><Icon name="share-2" size={16} />Share this theme</>),
+      item('shareLayout', "share this layout code link qr", () => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }), <><Icon name="share-2" size={16} />Share this layout</>),
+      item('code', "use a code for a theme or layout paste shared", () => ui({ sheet: 'share', settingsTab: 'code', shared: '' }), <><Icon name="share-2" size={16} />Use a code for a theme or layout</>),
+      item('rules', "rules automation when then", () => ui({ sheet: 'rules' }), <><Icon name="zap" size={16} />Rules</>),
+      item('tokens', 'Token log and costs', () => ui({ sheet: 'tokens' }), <><Icon name="chart-column" size={16} />Token log and costs</>),
+      item('calendar', "make a calendar file export ics reminders deadlines", () => void toCalendar(), <><Icon name="calendar" size={16} />Make a file for my calendar</>),
+      item('backup', "back up now backup", () => void backupNow('hand').then((b) => toast(b ? 'Backup made. It is in Settings, Your data.' : 'Nothing has been saved yet.', 'good'), () => toast('There is no room for a backup here.', 'bad')), <><Icon name="archive" size={16} />Back up now</>),
+      item('test', 'Send a test signal', () => testSignal(), <><Icon name="send" size={16} />Send a test signal</>),
+      item('settings', 'Settings', () => openSettings('general'), <><Icon name="settings" size={16} />Settings</>),
+    ]],
+    ['Themes', [...THEMES, ...custom].map((t) => item('theme/' + t.id, 'theme ' + t.name, () => useSettings.getState().set({ theme: t.id, background: null }), <><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</>))],
+  ]
+  function pop(id: Parameters<typeof popOut>[0], name: string) {
+    return item('pop/' + id, 'pop out ' + name + ' float window', () => void popOut(id), <><PictureInPicture2 size={16} />Pop out: {name}</>)
+  }
+  const byId = new Map(groups.flatMap(([, rows]) => rows.flatMap((r) => r ? [[r.id, r] as const] : [])))
+  const savedRows = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
+  const group = (name: string, rows: (Row | false)[]) => rows.some(Boolean) && <Command.Group key={name} heading={name}>
+    {rows.map((r) => r && <Command.Item key={r.id} value={name + '/' + r.id} keywords={[r.words]} disabled={r.off} onSelect={go(() => { picked(r.id); r.run() })}>
+      {r.label}{r.off && <DesktopBadge />}
+      <button type="button" className="pin" aria-label={pinned.includes(r.id) ? 'Unpin' : 'Pin'} aria-pressed={pinned.includes(r.id)} onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); pin(r.id) }}><Star size={15} fill={pinned.includes(r.id) ? 'currentColor' : 'none'} /></button>
+    </Command.Item>)}
+  </Command.Group>
   return (
     <Dialog open onClose={close} title="Commands" className="palette">
-      <Command loop label="Commands" value={at} onValueChange={(v) => setAt(v.startsWith('maybe') && !chose.current ? `none ${++none.current}` : v)} onKeyDownCapture={(e) => { if (/^(Arrow|Home|End|Tab)/.test(e.key)) chose.current = true }} onPointerMoveCapture={() => { chose.current = true }} filter={(v, s) => { if (/^(answer|capture|sum|place|before)\b/.test(v)) return 2; if (v.startsWith('found ')) return 0.2; if (v.startsWith('maybe')) return 0.001; const a = v.toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
+      <Command loop label="Commands" value={at} onValueChange={(v) => setAt(v.startsWith('maybe') && !chose.current ? `none ${++none.current}` : v)} onKeyDownCapture={(e) => { if (/^(Arrow|Home|End|Tab)/.test(e.key)) chose.current = true }} onPointerMoveCapture={() => { chose.current = true }} filter={(v, s, keys) => { if (/^(answer|capture|sum|place|before)\b/.test(v)) return 2; if (v.startsWith('found ')) return 0.2; if (v.startsWith('maybe')) return 0.001; const a = (keys?.[0] ?? v).toLowerCase(); const b = s.toLowerCase().trim(); return a.includes(b) ? 1 - a.indexOf(b) / 200 : b.split(/\s+/).every((w) => a.includes(w)) ? 0.4 : 0 }}>
         <Command.Input data-first value={q} onValueChange={(v) => { chose.current = false; setQ(v) }} placeholder='Ask, add or find: "what is due", "12% of 80", "remind me to stretch every 2 hours"' />
         {maybe.length > 0 && !huh && <AskModel q={q} close={close} />}
         <Command.List>
           <Command.Empty>{q ? 'Nothing matches. Try "task", "note", "remind me", "deadline" or "timer 10".' : ''}</Command.Empty>
+          {!q.trim() && group('Recent', savedRows(recent))}
+          {!q.trim() && group('Pinned', savedRows(pinned))}
           {/* The list moves loose rows below every group, so the direct answer has a group of its own, and it is the first. */}
           <Command.Group>
             {asked && <Answer ask={asked} go={go} />}
@@ -143,56 +218,7 @@ export function Palette() {
             return <Command.Group heading={`Remind me ${leadText(cap.ms)}`}>{all.map((x) => <Command.Item key={x.id} value={`before ${x.id}`} onSelect={go(() => remindBefore(x, cap.ms))}><AlarmClock size={16} /><span className="answer"><span>{x.title}</span><small>Due {when(x.at)}</small></span></Command.Item>)}</Command.Group>
           })()}
           {huh && huh.offer.length > 0 && <Command.Group heading="Did you mean this? Nothing is set until you pick.">{huh.offer.map((o, i) => <Command.Item key={i} value={`maybe offer ${i}`} onSelect={go(() => saveCapture(o))}><AlarmClock size={16} />{describe(o)}</Command.Item>)}</Command.Group>}
-          <Command.Group heading="Deck">{buttons.map((a) => {
-            const off = needsDesktop(a) && !caps.commands
-            return <Command.Item key={a.id} value={`${a.label} deck ${a.id}`} disabled={off} onSelect={go(() => void runAction(a.id, 'palette'))}><Icon name={a.icon} size={16} />{a.label}{off && <DesktopBadge />}</Command.Item>
-          })}</Command.Group>
-          <Command.Group heading="Go to">
-            {layout.profiles.map((p) => <Command.Item key={p.id} value={`layout ${p.name}`} onSelect={go(() => layout.setProfile(p.id))}><Icon name={p.icon} size={16} />Layout: {p.name}</Command.Item>)}
-            {activeProfile(layout).pages.map((p) => <Command.Item key={p.id} value={`page ${p.name}`} onSelect={go(() => layout.setPage(p.id))}><Icon name="app-window" size={16} />Page: {p.name}</Command.Item>)}
-            {MODES.map((m) => <Command.Item key={m.id} value={`mode ${m.name}`} disabled={m.id === 'tray' && !caps.tray} onSelect={go(() => setMode(m.id as Mode))}><Icon name={m.icon} size={16} />{m.name}{m.id === 'tray' && !caps.tray && <DesktopBadge />}</Command.Item>)}
-          </Command.Group>
-          {(!q || /\b(pop|float|window|pin)/i.test(q)) && <Command.Group heading="Pop out">
-            {activePage(layout).items.flatMap((i) => i.widgets).map((w) => WIDGETS[w.type] && <Command.Item key={w.id} value={`pop out: ${WIDGETS[w.type]!.name} float window ${w.id}`} onSelect={go(() => void popOut(`w:${w.id}`))}><PictureInPicture2 size={16} />Pop out: {typeof w.set?.title === 'string' && w.set.title.trim() ? w.set.title : WIDGETS[w.type]!.name}</Command.Item>)}
-            {popKind() !== 'page' && <Command.Item value="pop out: mini player music float window" onSelect={go(() => void popOut(MINI))}><PictureInPicture2 size={16} />Pop out: mini player</Command.Item>}
-            <Command.Item value="pop out: this page float window" onSelect={go(() => void popOut(`p:${activePage(layout).id}`))}><PictureInPicture2 size={16} />Pop out: this page</Command.Item>
-            {PLACES.map((p) => <Command.Item key={p} value={`pop out: ${PLACE_INFO[p].name} float window`} onSelect={go(() => void popOut(`m:${p}`))}><PictureInPicture2 size={16} />Pop out: {PLACE_INFO[p].name}</Command.Item>)}
-            {buddyOn && <Command.Item value="pop out: your buddy float window" onSelect={go(() => void popOut('buddy'))}><PictureInPicture2 size={16} />Pop out: your buddy</Command.Item>}
-          </Command.Group>}
-          {canHear() && <Command.Group heading="Music">
-            {([['toggle', 'Play or pause', 'play'], ['next', 'Next song', 'skip-forward'], ['previous', 'Previous song', 'skip-back']] as const).map(([c, name, icon]) => <Command.Item key={c} value={`${name} music song pause`} onSelect={go(() => void command(c).then((why) => { if (why) toast(why, 'bad') }))}><Icon name={icon} size={16} />{name}</Command.Item>)}
-          </Command.Group>}
-          {/clip|case|json|line|trim|count|dedup|sort/i.test(q) && <Command.Group heading="Clipboard">{findTransforms(q).map((t) => <Command.Item key={t.id} value={`${t.name} ${t.also}`} onSelect={go(() => void runTransform(t.id))}><Icon name="clipboard" size={16} />{t.name}</Command.Item>)}</Command.Group>}
-          <Command.Group heading="Do">
-            <Command.Item value="your day today timeline agenda schedule plan tomorrow week" onSelect={go(() => ui({ sheet: 'today' }))}><Icon name="sunrise" size={16} />Your day</Command.Item>
-            <Command.Item value="show the mini player hide put the mini player away music bar" onSelect={go(() => useSettings.setState((s) => ({ mini: !s.mini })))}><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</Command.Item>
-            <Command.Item value="what is in each mode island dock deck taskbar contents customize" onSelect={go(() => ui({ sheet: 'modes', settingsTab: 'island' }))}><Icon name="layout-grid" size={16} />What is in each mode</Command.Item>
-            <Command.Item onSelect={go(() => ui({ sheet: 'signals' }))}><Icon name="bell" size={16} />Open signals</Command.Item>
-            <Command.Item value="give me the briefing my day wrap-up buddy" onSelect={go(() => askBuddy('brief'))}><Icon name="book-open" size={16} />Give me the briefing</Command.Item>
-            <Command.Item value="talk to me buddy" onSelect={go(() => askBuddy('talk'))}><Icon name="sparkles" size={16} />Talk to me</Command.Item>
-            {buddyOn && (hushed({ hushUntil }, Date.now()) ? <Command.Item value="let the buddy talk again unhush" onSelect={go(unhush)}><Icon name="bell" size={16} />Let the buddy talk again</Command.Item> : <Command.Item value="hush the buddy for an hour quiet" onSelect={go(() => hush(60))}><Icon name="moon" size={16} />Hush the buddy for an hour</Command.Item>)}
-            <Command.Item value="the harbor world town village ships lighthouse visit" onSelect={go(() => ui({ sheet: 'harbor' }))}><Icon name="ship" size={16} />Visit the harbor</Command.Item>
-            {buddyOn && crewOn && <Command.Item value="everybody aboard crew buddies ask jobs drawer" onSelect={go(() => ui({ sheet: 'crew' }))}><Icon name="users" size={16} />Everybody aboard</Command.Item>}
-            {buddyOn && crewOn && ([['dance', 'Crew: dance'], ['race', 'Crew: race'], ['party', 'Crew: throw a party'], ['nap', 'Crew: take a nap']] as const).map(([t, name]) => <Command.Item key={t} value={`${name} buddies crew play`} onSelect={go(() => playNow(t))}><Icon name="users" size={16} />{name}</Command.Item>)}
-            {!!platform.local && <Command.Item value="picture of the screen to task screenshot" onSelect={go(() => void shotTask())}><Icon name="image" size={16} />Picture of the screen to a task</Command.Item>}
-            <Command.Item onSelect={go(() => ui({ editing: true }))}><Icon name="layout-grid" size={16} />Edit this layout</Command.Item>
-            <Command.Item onSelect={go(() => ui({ sheet: 'widgets', editing: true }))}><Icon name="sparkles" size={16} />Add a widget</Command.Item>
-            <Command.Item onSelect={go(() => toggleDnd('toggle'))}><Icon name="bell-off" size={16} />Toggle do not disturb</Command.Item>
-            <Command.Item value={depth === '2d' ? 'switch to 3d look' : 'switch to 2d look pixel sprites flat'} onSelect={go(() => useSettings.getState().set({ depth: depth === '2d' ? '3d' : '2d' }))}><Icon name="sparkles" size={16} />Switch to {depth === '2d' ? '3D' : '2D'}</Command.Item>
-            <Command.Item value="statistics numbers review streak" onSelect={go(() => ui({ sheet: 'numbers' }))}><Icon name="chart-column" size={16} />Statistics and weekly review</Command.Item>
-            <Command.Item value="activity history rules imports automations" onSelect={go(() => ui({ sheet: 'activity' }))}><Icon name="clock" size={16} />Activity history</Command.Item>
-            <Command.Item value="all keys keyboard shortcuts hotkeys help" onSelect={go(() => ui({ sheet: 'shortcuts' }))}><Icon name="key" size={16} />All keys</Command.Item>
-            <Command.Item value="share this theme code link qr" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'theme', shared: '' }))}><Icon name="share-2" size={16} />Share this theme</Command.Item>
-            <Command.Item value="share this layout code link qr" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }))}><Icon name="share-2" size={16} />Share this layout</Command.Item>
-            <Command.Item value="use a code for a theme or layout paste shared" onSelect={go(() => ui({ sheet: 'share', settingsTab: 'code', shared: '' }))}><Icon name="share-2" size={16} />Use a code for a theme or layout</Command.Item>
-            <Command.Item value="rules automation when then" onSelect={go(() => ui({ sheet: 'rules' }))}><Icon name="zap" size={16} />Rules</Command.Item>
-            <Command.Item onSelect={go(() => ui({ sheet: 'tokens' }))}><Icon name="chart-column" size={16} />Token log and costs</Command.Item>
-            <Command.Item value="make a calendar file export ics reminders deadlines" onSelect={go(() => void toCalendar())}><Icon name="calendar" size={16} />Make a file for my calendar</Command.Item>
-            <Command.Item value="back up now backup" onSelect={go(() => void backupNow('hand').then((b) => toast(b ? 'Backup made. It is in Settings, Your data.' : 'Nothing has been saved yet.', 'good'), () => toast('There is no room for a backup here.', 'bad')))}><Icon name="archive" size={16} />Back up now</Command.Item>
-            <Command.Item onSelect={go(() => testSignal())}><Icon name="send" size={16} />Send a test signal</Command.Item>
-            <Command.Item onSelect={go(() => openSettings('general'))}><Icon name="settings" size={16} />Settings</Command.Item>
-          </Command.Group>
-          <Command.Group heading="Themes">{[...THEMES, ...custom].map((t) => <Command.Item key={t.id} value={`theme ${t.name}`} onSelect={go(() => useSettings.getState().set({ theme: t.id, background: null }))}><span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.colors.bg} 50%, ${t.colors.accent} 50%)` }} />{t.name}</Command.Item>)}</Command.Group>
+          {groups.map(([name, rows]) => group(name, rows))}
           <Found q={q} go={go} />
           {maybe.length > 0 && <Command.Group heading={isQuestion(q) ? 'No local answer. Keep this question?' : 'Did you mean one of these? Nothing is saved until you pick.'}>{maybe.map((c) => { const M = GLYPH[c.kind]; return <Command.Item key={c.kind} value={`maybe ${c.kind}`} onSelect={go(() => { if (c.kind !== 'before') saveCapture(c) })}><M size={16} />{describe(c)}</Command.Item> })}</Command.Group>}
         </Command.List>

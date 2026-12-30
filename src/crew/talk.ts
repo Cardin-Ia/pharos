@@ -3,6 +3,7 @@ import { parseCapture } from '../core/capture'
 import { schedule } from '../ask-model/AskModel'
 import { ask as askModel, useModel } from '../ask-model/connection'
 import { alsoDated } from '../engine/everyday'
+import { findRoutine, runRoutine } from '../engine/routines'
 import { useData } from '../store/data'
 import { useLive } from '../store/live'
 import { useNotifs } from '../store/notifs'
@@ -14,7 +15,7 @@ import { playNow } from './live'
 import { crew, jobOf, note, type JobKind } from './state'
 
 /** What somebody answers when you write to them. First what Pharos knows by itself, and only then a model, if you connected one. */
-export interface Answer { text: string; entry?: string; save?: () => void }
+export interface Answer { text: string; entry?: string; save?: () => void; /** What the yes says, when nothing is written down. */ yes?: string }
 const WANTS: [RegExp, JobKind][] = [[/\b(plan|organi[sz]e|sort out)\b.*\b(day|today|afternoon|evening|schedule)\b/i, 'day'], [/\b(late|overdue|tidy|clean up)\b/i, 'tasks'], [/\bdeadlines?\b/i, 'deadlines'], [/\bbreak\b/i, 'breaks'], [/\b(signals?|notifications?|catch me up|what did i miss)\b/i, 'signals'], [/\b(builds?|ci|broken)\b/i, 'builds'], [/\b(budget|spend(ing)?|tokens?|cost)\b/i, 'money'], [/\bhabits?\b/i, 'habits'], [/\b(song|music|playing)\b/i, 'music']]
 const PLAY: [RegExp, Parameters<typeof playNow>[0]][] = [[/\bdance\b/i, 'dance'], [/\bparty\b/i, 'party'], [/\brace\b/i, 'race'], [/\b(play )?(catch|ball)\b/i, 'catch'], [/\btag\b/i, 'tag'], [/\bfight\b/i, 'fight'], [/\bfish(ing)?\b/i, 'fish'], [/\b(nap|sleep)\b/i, 'nap'], [/\bprank\b/i, 'prank'], [/\bwork together\b/i, 'work']]
 export function doJob(who: BuddyId, job: JobKind): Answer { const i = think(job, Date.now(), true)!; return { text: i.text, entry: i.offer && propose(who, job, i) || undefined } }
@@ -29,6 +30,8 @@ export async function answer(who: BuddyId, q: string, signal: AbortSignal): Prom
     const parts = splitTask(t.title)
     return { text: `I would do “${t.title.slice(0, 40)}” in ${parts.length} steps.`, entry: note({ who, job: 'tasks', text: `Cut “${t.title.slice(0, 40)}” into ${parts.length}`, detail: parts.join('\n'), state: 'offer', plan: { do: 'split', task: t.id, parts } }) }
   }
+  const routine = findRoutine(text.replace(/^(everyone|everybody|all)[,\s]+/i, ''))
+  if (routine) return { text: `Start “${routine.name}”?`, save: () => void runRoutine(routine.id), yes: 'Start it' }
   const ask = parseAsk(text)
   if (ask) {
     const facts = { tasks: kept.tasks, deadlines: [...kept.deadlines, ...alsoDated()], focusLog: kept.focusLog, h24: s.clock24, events: live.calendar.data?.events ?? null }

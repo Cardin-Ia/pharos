@@ -102,7 +102,7 @@ export function Dashboard() {
   /** Edges in line with those of other cards, while one is in the hand. */
   const [guides, setGuides] = useState<Guide[]>([])
   const guide = (l: Layout, _: LayoutItem | null, it: LayoutItem | null) => { const next = it ? guidesFor(l, it.i) : []; setGuides((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)) }
-  const gap = bp === 'xs' ? 12 : 16, tall = bp === 'xs' ? 60 : 62
+  const gap = bp === 'xs' ? 12 : 16, tall = (bp === 'xs' ? 60 : 62) + useSettings((s) => s.textSize === 'larger' ? 16 : s.textSize === 'large' ? 8 : 0)
   const wide = (width - gap * (COLS[bp] - 1)) / COLS[bp]
   const line = (g: Guide): React.CSSProperties => {
     const [a, b] = g.along === 'x' ? [wide, tall] : [tall, wide]
@@ -161,7 +161,7 @@ export function Dashboard() {
               {guides.map((g) => <i key={`${g.along}${g.end}`} className="guide-line" data-along={g.along} style={line(g)} aria-hidden />)}
               {items.length ? (
                 <Responsive key={anew}
-                  width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
+                  width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={tall} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
                   onDragStart={pick} onDrag={guide} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
                   {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target', picked.some((p) => p.id === it.id) && 'bulk-on')}><Card picking={picked.length > 0} picked={picked.some((p) => p.id === it.id)} toggle={toggle} item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}

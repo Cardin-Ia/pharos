@@ -53,7 +53,7 @@ export function MateCard({ id, at, close }: { id: BuddyId; at: () => { x: number
       {(reply || entry) && <div className="mate-reply" role="status">
         <p>{reply?.text ?? entry!.text}</p>
         {entry?.detail && entry.state === 'offer' && <ul>{entry.detail.split('\n').slice(0, 8).map((l, i) => <li key={i}>{l}</li>)}</ul>}
-        {reply?.save && <span className="btn-line"><Button small tone="main" onClick={() => { reply.save!(); setReply({ text: 'Written down.' }) }}>Yes, save it</Button><Button small onClick={() => setReply(null)}>No</Button></span>}
+        {reply?.save && <span className="btn-line"><Button small tone="main" onClick={() => { reply.save!(); setReply({ text: reply.yes ? 'On it.' : 'Written down.' }) }}>{reply.yes ?? 'Yes, save it'}</Button><Button small onClick={() => setReply(null)}>No</Button></span>}
         {entry?.state === 'offer' && <span className="btn-line"><Button small tone="main" onClick={() => { accept(entry.id); const e = crew().log.find((x) => x.id === entry.id)!; setReply({ text: e.state === 'failed' ? e.why! : `${e.text}.`, entry: entry.id }) }}>Yes please</Button><Button small onClick={() => { decline(entry.id); setReply(null) }}>Not now</Button></span>}
         {entry?.state === 'done' && entry.undo && <Button small onClick={() => { undoEntry(entry.id); setReply({ text: 'Put back as it was.' }) }}><Undo2 size={13} /> Undo</Button>}
       </div>}

@@ -31,11 +31,12 @@ function ProfileMenu() {
   const items: (MenuItem | 'line')[] = [
     ...s.profiles.map((x) => ({ key: x.id, label: x.name, icon: <Icon name={x.icon} size={15} />, checked: x.id === p.id, run: () => s.setProfile(x.id) })),
     'line',
+    { label: 'Try things out', disabled: !!s.trial, run: () => { s.tryLayout(); ui({ editing: true }) } },
     { label: 'New layout', icon: <Plus size={15} />, run: async () => { const n = await nameBox('Name the new layout', '', 'Create'); if (n) s.addProfile(n, false) } },
     { label: `Copy ${p.name}`, icon: <Copy size={14} />, run: async () => { const n = await nameBox('Name the copy', `${p.name} 2`, 'Copy'); if (n) s.addProfile(n, true) } },
     { label: `Rename ${p.name}`, icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this layout', p.name); if (n) s.renameProfile(p.id, n) } },
     { label: `Share ${p.name}`, icon: <Share2 size={14} />, run: () => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }) },
-    { label: `Delete ${p.name}`, icon: <Trash2 size={14} />, danger: true, disabled: s.profiles.length < 2, run: async () => { if (await confirmBox({ title: `Delete the ${p.name} layout?`, body: 'Its pages and widget places go. Your tasks, notes and dates stay.', yes: 'Delete', danger: true })) s.removeProfile(p.id) } },
+    { label: `Delete ${p.name}`, icon: <Trash2 size={14} />, danger: true, disabled: s.trial?.original.id === p.id || s.profiles.length < 2, run: async () => { if (await confirmBox({ title: `Delete the ${p.name} layout?`, body: 'Its pages and widget places go. Your tasks, notes and dates stay.', yes: 'Delete', danger: true })) s.removeProfile(p.id) } },
   ]
   return <Menu className="profile" align="start" label={`Layout: ${p.name}`} trigger={<><Icon name={p.icon} size={16} /><span>{p.name}</span><ChevronDown size={13} aria-hidden /></>} items={items} />
 }

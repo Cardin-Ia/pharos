@@ -84,6 +84,9 @@ export const defaultProfiles = (): Profile[] => {
 }
 
 interface LayoutState {
+  trial: { id: string; original: Profile } | null
+  tryLayout: () => void
+  finishTrial: (keep: boolean) => void
   profiles: Profile[]
   active: string
   setProfile: (id: string) => void
@@ -177,7 +180,23 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
   })
   const first = defaultProfiles()
   return {
-    profiles: first,
+    profiles: first, trial: null,
+    tryLayout: () => {
+      const id = uid(), here = activeProfile(get()).id
+      set((s) => {
+        const original = s.profiles.find((p) => p.id === here)
+        return s.trial || !original ? {} : { trial: { id, original } }
+      })
+    },
+    finishTrial: (keep) => {
+      const id = get().trial?.id
+      set((s) => {
+        if (!s.trial || s.trial.id !== id) return {}
+        const p = s.trial.original
+        const found = s.profiles.some((x) => x.id === p.id)
+        return keep && found ? { trial: null } : { trial: null, active: p.id, profiles: found ? s.profiles.map((x) => x.id === p.id ? p : x) : [...s.profiles, p] }
+      })
+    },
     active: first[0]!.id,
     setProfile: (id) => { if (get().profiles.some((p) => p.id === id)) set({ active: id }) },
     setPage: (id) => editProfile(activeProfile(get()).id, (p) => ({ ...p, page: id })),
@@ -192,7 +211,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     },
     renameProfile: (id, name) => editProfile(id, (p) => ({ ...p, name })),
     removeProfile: (id) => set((s) => {
-      if (s.profiles.length < 2) return s
+      if (s.trial?.original.id === id || s.profiles.length < 2) return s
       const profiles = s.profiles.filter((p) => p.id !== id)
       return { profiles, active: s.active === id ? profiles[0]!.id : s.active }
     }),

@@ -91,7 +91,8 @@ function General() {
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <PlacePicker />
       </Row>
-      <Row title="Setup" hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none', again: true }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
+      <Row title="Text size"><select aria-label="Text size" value={s.textSize} onChange={(e) => s.set({ textSize: e.target.value as typeof s.textSize })}><option value="normal">Normal</option><option value="large">Large</option><option value="larger">Larger</option></select></Row>
+      <Row title="Setup"  hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none', again: true }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
@@ -395,6 +396,7 @@ function About() {
   return (
     <div className="about">
       <p><b>Pharos {__APP_VERSION__}</b></p>
+      <Button onClick={() => ui({ sheet: 'none', tour: 1 })}>Buddy tutorial</Button>
       <p>Named after the lighthouse of Alexandria: a lookout that sends signals.</p>
       <p>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo <ExternalLink size={12} /></a>, CC BY 4.0. The buddies, the lighthouse, the icon and the sounds were all made in code for this app. Fonts are under the SIL Open Font License. The full list is in LICENSES.md.</p>
       <p>Pharos does not mirror notifications from other apps. Neither Windows nor Mac offers a dependable way for an ordinary app to read them.</p>
