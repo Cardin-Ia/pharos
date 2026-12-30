@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T00:26:00Z
+Heartbeat: 2026-12-30T00:41:16Z
 Status: IN PROGRESS
 
 ## Exact next step
-watch the build of the music helper fix on main; all three green means the release gate, then tag v2.0.0
+release gate: check result of ci-v3, then tag v2.0.0
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -48,6 +48,7 @@ watch the build of the music helper fix on main; all three green means the relea
 - all parts green here, pushed to main
 - main 4694a1b build finished
 - 4694a1b is live and checked at both sizes, web and Windows green, Mac failed one test, fixed
+- final build finished
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
