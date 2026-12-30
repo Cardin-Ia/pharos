@@ -278,6 +278,26 @@ async function aside() {
     await p.context().close()
   }
 }
+async function topleft() {
+  // Weather dragged to the top left: no hole while it is held, none once it is let go, and both ways back work.
+  const p = await open({ viewport: { width: 1360, height: 900 } }, true)
+  await p.getByRole('button', { name: 'Edit layout' }).click(); await p.waitForTimeout(700)
+  const cells = () => p.evaluate(() => [...document.querySelectorAll('[data-item]')].map((n) => { const r = n.getBoundingClientRect(); return { name: /w-(\w+)/.exec(n.querySelector('.card').className)[1], x: Math.round(r.left), y: Math.round(r.top + scrollY), r: Math.round(r.right), b: Math.round(r.bottom + scrollY) } }))
+  /** The open part of the page above the lowest card in every strip of 10 pixels, as a share of the page. */
+  const open_ = (all) => { const l = Math.min(...all.map((c) => c.x)), r = Math.max(...all.map((c) => c.r)), t = Math.min(...all.map((c) => c.y)), b = Math.max(...all.map((c) => c.b)); let n = 0; for (let x = l + 5; x < r; x += 10) { const on = all.filter((c) => c.x <= x && c.r >= x); const low = Math.max(t, ...on.map((c) => c.b)); n += Math.max(0, low - t - on.reduce((s, c) => s + c.b - c.y + 16, -16)) * 10 } return n / ((r - l) * (b - t)) }
+  const was = await cells()
+  const take = async () => { const g = await p.locator('.w-weather .card-move').boundingBox(); await p.mouse.move(g.x + 20, g.y + 10); await p.mouse.down(); for (let i = 1; i <= 12; i++) await p.mouse.move(g.x + 20 + ((40 - g.x) * i) / 12, g.y + 10 + 4 * Math.sin(i)); await p.waitForTimeout(500) }
+  await take()
+  const held = (await cells()).filter((c) => c.name !== 'weather'); await shot(p, 'topleft-held')
+  await p.mouse.up(); await p.waitForTimeout(600)
+  const now = await cells(); await shot(p, 'topleft')
+  const w = now.find((c) => c.name === 'weather')
+  check('weather goes to the top left and leaves no hole', w.x === Math.min(...was.map((c) => c.x)) && w.y === Math.min(...was.map((c) => c.y)) && open_(now) < 0.02, `${(open_(now) * 100).toFixed(1)}% open, ${(open_(was) * 100).toFixed(1)}% before`)
+  check('the others already stood there while it was held', JSON.stringify(held) === JSON.stringify(now.filter((c) => c.name !== 'weather')))
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(600); check('undo puts everything back', JSON.stringify(await cells()) === JSON.stringify(was))
+  await take(); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(600); const esc = await cells(); check('and so does Escape in the middle of it', JSON.stringify(esc) === JSON.stringify(was), JSON.stringify(esc.filter((c, i) => JSON.stringify(c) !== JSON.stringify(was[i]))))
+  await p.context().close()
+}
 async function scroll() {
   // The page scrolls with the pointer over any widget, and a widget with more to show scrolls first.
   const s = await open({ viewport: { width: 1100, height: 700 }, reducedMotion: 'reduce' }, true)
@@ -490,19 +510,20 @@ async function talk() {
   await t.context().close()
   }
   const calm = async () => {
-  // Left alone it goes and sits somewhere after a while.
+  // Left alone it goes and sits somewhere after a while, if there is open page above a widget. Between full rows there is not.
   const s = await open({ viewport: { width: 1360, height: 900 } }, true)
   await bar(s, 'switch to 2d'); await s.waitForTimeout(600); await s.clock.install({ time: new Date().setHours(15, 10, 0, 0) }); await s.reload(); await s.locator('.buddy').waitFor({ timeout: 20000 })
+  await s.addStyleTag({ content: '.board { padding-top: 190px }' })
   await until(async () => !(await s.locator('.brought').count())); await s.waitForTimeout(4500)
   let sat = false
   // It may have something to say first, and a slow computer takes its time over a jump.
   for (let i = 0; i < 6 && !sat; i++) { await s.mouse.move(500 + i, 300); await s.clock.fastForward(80_000); if (await until(async () => !!(await s.locator('.buddy[data-up]').count()), 4000)) sat = await until(async () => !!(await s.locator('.buddy[data-up]:not([data-mood=leap])').count()), 15000) }
-  await s.waitForTimeout(900); const u = await under(s); await shot(s, 'talk-sits')
+  await s.waitForTimeout(900); const u = await under(s); u.out.push(...await infront(s)); await shot(s, 'talk-sits')
   check('it sits on a widget now and then, and covers nothing', sat && !u.out.length, u.out.slice(0, 3).join(', '))
   // The other way is to peek from behind one. The part that is cut off is not in the way of a click either.
   await s.evaluate(() => { Math.random = () => 0.1 }); let peeks = null
   for (let i = 0; i < 9 && !peeks; i++) { await s.mouse.move(500 + i, 320); await s.clock.fastForward(80_000); peeks = await until(() => s.evaluate(() => [...document.querySelectorAll('.buddy *')].some((n) => /^inset/.test(n.style?.clipPath ?? ''))), 5000) }
-  await s.waitForTimeout(1200); const v = await under(s); await shot(s, 'talk-peeks')
+  await s.waitForTimeout(1200); const v = await under(s); v.out.push(...await infront(s)); await shot(s, 'talk-peeks')
   const blocked = await s.evaluate(() => { const r = document.querySelector('.buddy').getBoundingClientRect(); return [...document.querySelectorAll('.board input, .board button')].flatMap((n) => { const q = n.getBoundingClientRect(), x = Math.min(q.right, r.right) - 4, y = Math.min(q.bottom, r.bottom) - 3; if (x < Math.max(q.left, r.left) || y < Math.max(q.top, r.top)) return []; const top = document.elementFromPoint(x, y); return top?.closest('.buddy') ? [n.getAttribute('aria-label') ?? n.textContent] : [] }) })
   check('it peeks over one too, and leaves what is below free', !!peeks && !v.out.length && !blocked.length, `${v.out.slice(0, 3).join(', ')} ${blocked.join(', ')}`)
   await s.context().close()
@@ -1395,7 +1416,7 @@ async function cloud() {
   await p.context().close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
 const asked = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 // This one moves a 3D scene at the sharpness of a phone. Without a graphics card that leaves nothing for a part next to it, so it goes last and alone.
 const alone = asked.filter((n) => n === 'pocket')

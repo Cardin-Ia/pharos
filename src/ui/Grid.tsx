@@ -71,6 +71,7 @@ export function Dashboard() {
   const bp: Bp = getBreakpointFromWidth(BREAKPOINTS, width)
   const calm = useCalm()
   const [stackOn, setStackOn] = useState<string | null>(null)
+  const [anew, setAnew] = useState(0)
   const wrap = useRef<HTMLDivElement>(null)
   useLamp(wrap, tilt && !editing && !calm)
   const small = useSmall()
@@ -112,7 +113,8 @@ export function Dashboard() {
   const letGo = (what: string) => (l: Layout) => {
     const h = held.current
     held.current = null
-    if (h?.off) { setLayouts(page.id, h.page.layouts); return }
+    // The grid keeps its own copy of where things are. Without a last move of the pointer that is still the drag, so it starts over.
+    if (h?.off) { setLayouts(page.id, h.page.layouts); setAnew((n) => n + 1); return }
     // As it is now, not as it was when the card was picked up: what another window did meanwhile is no part of this.
     const here = useLayout.getState().profiles.flatMap((p) => p.pages).find((p) => p.id === page.id)
     if (h && here) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), here)
@@ -124,7 +126,7 @@ export function Dashboard() {
           {mounted && (
             <motion.div key={page.id} custom={way} variants={calm ? HELD : PASS} initial="from" animate="here" exit="gone">
               {items.length ? (
-                <Responsive
+                <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
                   onDragStart={pick} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>

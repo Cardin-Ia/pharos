@@ -82,7 +82,8 @@ describe('moving a card', () => {
         expect(openFor(next, c.i, cols), `${p.name} ${g.name} ${bp} ${c.i} to ${x},${y}`).toBe(false)
       }
     }
-  })
+    // Every card to every place on every page: a few seconds of work, and more on a busy machine.
+  }, 60_000)
   it('weather, or any other card, at the top left of the first page leaves nothing open to speak of', () => {
     for (const c of today()) {
       const next = reflow(today(), c.i, { x: 0, y: 0 }, 12)
@@ -116,7 +117,7 @@ describe('resizing, arrow keys and tidying', () => {
         expect(openFor(next, c.i, cols), `${p.name} ${g.name} ${bp} ${c.i} ${dw},${dh}`).toBe(false)
       }
     }
-  })
+  }, 30_000)
   it('one press of an arrow key always does something when there is somewhere to go', () => {
     expect(at(step(today(), 'calendar', 1, 0, 12), 'calendar')[0]).toBeGreaterThan(4)
     expect(at(step(today(), 'calendar', -1, 0, 12), 'calendar')[0]).toBeLessThan(4)

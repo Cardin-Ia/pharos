@@ -84,13 +84,16 @@ export function perchOn(el: HTMLElement, full: number, o: { x?: number; peek?: b
   const r = el.getBoundingClientRect()
   const bar = topOf()
   if (r.top <= bar || r.top > innerHeight) return null
-  let things = cards(bar)
+  const things = cards(bar)
   // Below the bar it is free to sit. In front of the bar it would hide the way around.
   if (bar) things.push({ left: 0, right: innerWidth, top: -999, bottom: bar })
+  let small: Box[] = []
+  // Sitting, its toes hang over the edge, so what is right below the edge counts for them.
+  const toes = (size: number) => small.filter((t) => t.top >= r.top && t.top < r.top + size * (BODY_IN.bottom - FEET)).map((t) => ({ left: t.left, right: t.right, top: r.top - 2, bottom: t.bottom }))
   const find = (peek: boolean) => {
     for (const size of o.size ? [o.size] : SIZES.map((k) => Math.round(full * k))) {
       if (size < SMALLEST) return null
-      const p = (peek ? peekOver : seatOn)({ widget: r, view: view(), size, things, floor: 0, x: o.x })
+      const p = (peek ? peekOver : seatOn)({ widget: r, view: view(), size, things: [...things, ...small, ...(peek ? [] : toes(size))], floor: 0, x: o.x })
       if (p) return { x: p.x, y: p.y, size, peek }
     }
     return null
@@ -98,6 +101,6 @@ export function perchOn(el: HTMLElement, full: number, o: { x?: number; peek?: b
   const best = () => (o.peek ? find(true) ?? find(false) : find(false) ?? find(true))
   // Reading the page piece by piece takes a while, and between full rows of cards there is no room to begin with.
   if (!best()) return null
-  things = [...things, ...pieces({ left: r.left - full, right: r.right + full, top: r.top - full, bottom: r.top + 30 })]
+  small = pieces({ left: r.left - full, right: r.right + full, top: r.top - full, bottom: r.top + 30 })
   return best()
 }
