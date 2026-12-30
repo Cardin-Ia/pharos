@@ -205,7 +205,7 @@ export function Workload() {
     <div className="life load">
       <header className="l-head"><div><h3>{d ? say(d) : over.length ? `${count(over.length, 'day')} over full` : peak.minutes ? 'It fits' : 'Nothing ahead'}</h3><p className="quiet" aria-live="polite">{d ? `${hoursText(d.minutes)}. ${what(d)}` : peak.minutes ? `The fullest is ${say(peak)}, ${hoursText(peak.minutes)}.` : 'No work with a date yet.'}</p></div>
         <Button small onClick={() => setEdit(true)}><Pencil size={13} /> Estimates</Button></header>
-      <div className="load-chart" role="group" aria-roledescription="chart" aria-label={`Work for ${o.days} days. Arrow keys read each day.`} style={{ '--full': `${(full / top) * 100}%` } as React.CSSProperties} onPointerLeave={() => setAt(null)} {...chartKeys(load.length, at, setAt)}>
+      <div className="load-chart" role="group" aria-roledescription="chart" aria-label={`Work for ${o.days} days. Arrow keys read each day.`} style={{ '--p': full / top } as React.CSSProperties} onPointerLeave={() => setAt(null)} {...chartKeys(load.length, at, setAt)}>
         <i className="load-line" aria-hidden><small>{o.hours} h</small></i>
         {load.map((x, i) => { const w = new Date(x.t).getDay(); return <span key={x.day} className={cx(at === i && 'on', (w === 0 || w === 6) && 'weekend', x.minutes > full && 'over')} onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)}><span><i style={{ height: `${(x.minutes / top) * 100}%`, '--heat': `${Math.min(100, (x.minutes / full) * 100)}%` } as React.CSSProperties} />{x.deadlines > 0 && <b aria-hidden />}</span><small>{new Date(x.t).toLocaleDateString(undefined, { weekday: 'narrow' })}<em>{new Date(x.t).getDate()}</em></small></span> })}
       </div>

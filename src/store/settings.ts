@@ -9,6 +9,8 @@ import { saved } from './persist'
 export type BuddyId = 'wick' | 'gus' | 'pinch' | 'bob'
 /** What the scenes react to. */
 export interface WorldSetting { lamp: boolean; weather: boolean; focus: boolean; day: boolean }
+/** Themes that change by themselves. An empty one leaves it at the theme that was picked. */
+export interface AutoTheme { on: boolean; day: string; night: string; focus: string; /** By the id of a profile. */ profiles: Record<string, string>; /** The hours of the day theme. */ from: number; to: number }
 export interface Place { name: string; lat: number; lon: number }
 
 export interface Settings {
@@ -16,6 +18,7 @@ export interface Settings {
   name: string
   mode: Mode
   theme: string
+  autoTheme: AutoTheme
   customThemes: Theme[]
   /** Overrides the theme's own background when set. */
   background: BackgroundId | null
@@ -73,7 +76,7 @@ export interface Settings {
 }
 
 export const defaults: Settings = {
-  welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, customThemes: [], background: null, backgroundDim: 0.15,
+  welcomed: false, name: '', mode: 'dashboard', theme: DEFAULT_THEME, autoTheme: { on: false, day: '', night: '', focus: '', profiles: {}, from: 7, to: 19 }, customThemes: [], background: null, backgroundDim: 0.15,
   gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
   performance: 'auto', motion: 'system', depth: '3d', tilt: true, world: { lamp: true, weather: true, focus: true, day: true }, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
@@ -93,8 +96,9 @@ interface Actions {
 export const useSettings = saved<Settings & Actions>('settings', (set) => ({
   ...defaults,
   // New quiet hours count from now on, also when the last ones were ended early.
-  set: (patch) => set('quiet' in patch ? { quietSkip: undefined, ...patch } : patch),
-  saveTheme: (t) => set((s) => ({ customThemes: [...s.customThemes.filter((x) => x.id !== t.id), { ...t, custom: true }], theme: t.id })),
+  // Picking a theme by hand or with a button means that one, so the automatic ones step back.
+  set: (patch) => set((s) => ({ ...('quiet' in patch && { quietSkip: undefined }), ...('theme' in patch && !('autoTheme' in patch) && s.autoTheme?.on && { autoTheme: { ...s.autoTheme, on: false } }), ...patch })),
+  saveTheme: (t) => set((s) => ({ customThemes: [...s.customThemes.filter((x) => x.id !== t.id), { ...t, custom: true }], theme: t.id, ...(s.autoTheme?.on && s.theme !== t.id && { autoTheme: { ...s.autoTheme, on: false } }) })),
   removeTheme: (id) => set((s) => ({ customThemes: s.customThemes.filter((x) => x.id !== id), theme: s.theme === id ? DEFAULT_THEME : s.theme })),
 }))
 export const settings = () => useSettings.getState()

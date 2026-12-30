@@ -1,3 +1,4 @@
+import { themeNow } from '../theme/useThemeId'
 import { create } from 'zustand'
 import { asksPhone, findAction } from '../core/actions'
 import type { Slot } from '../core/types'
@@ -66,7 +67,7 @@ const allDates = (now: number): Hub['dates'] => {
 export function hubNow(now = Date.now()): Hub {
   const s = settings()
   const d = useData.getState()
-  const t = findTheme(s.theme, s.customThemes)
+  const t = findTheme(themeNow(), s.customThemes)
   const c = t.colors
   const m = nowOn()
   const { data: w, okAt } = useLive.getState().weather

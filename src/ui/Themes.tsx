@@ -5,6 +5,8 @@ import { cheer, toast, ui, useUi } from '../store/ui'
 import { uid } from '../store/persist'
 import { ratio } from '../theme/contrast'
 import { findTheme, FONTS, LOOKS, THEMES, type BackgroundId, type LookId, type Theme } from '../theme/themes'
+import { useThemeId } from '../theme/useThemeId'
+import { useLayout } from '../store/layout'
 import { putMedia } from '../backgrounds/media'
 import { BUDDIES } from '../buddies/list'
 import { BuddySettings } from './BuddySettings'
@@ -12,7 +14,7 @@ import { DepthRow } from './Depth'
 import { WorldSwitches } from '../world/Switches'
 import { DressAll } from './Dress'
 import { ShareTheme } from '../share/ShareTheme'
-import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch } from './kit'
+import { Button, cx, Dialog, IconButton, pickFile, Radios, Row, Segmented, Slider, Switch, timeOf } from './kit'
 
 const BGS: { id: BackgroundId; name: string; kind: 'Scene' | 'Shader' | 'Still' | 'Yours' }[] = [
   { id: 'lighthouse', name: 'Lighthouse', kind: 'Scene' }, { id: 'lens', name: 'Great lens', kind: 'Scene' },
@@ -29,7 +31,7 @@ export function ThemeSheet() {
     <Dialog open onClose={() => { setTab('themes'); ui({ sheet: 'none' }) }} title="Looks" className="drawer looks">
       <DepthRow />
       <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'themes', name: 'Themes' }, { id: 'edit', name: 'Editor' }, { id: 'background', name: 'Background' }, { id: 'buddy', name: 'Buddy' }]} />
-      {tab === 'themes' && <><Pick edit={() => setTab('edit')} /><ShareTheme /><DressAll /></>}
+      {tab === 'themes' && <><Pick edit={() => setTab('edit')} /><AutoThemes /><ShareTheme /><DressAll /></>}
       {tab === 'edit' && <Edit />}
       {tab === 'background' && <Backdrop />}
       {tab === 'buddy' && <BuddyPick />}
@@ -38,7 +40,8 @@ export function ThemeSheet() {
 }
 
 export function Pick({ edit }: { edit: () => void }) {
-  const { theme, customThemes, set, removeTheme } = useSettings()
+  const { customThemes, set, removeTheme } = useSettings()
+  const theme = useThemeId()
   return (
     <Radios className="theme-grid" label="Theme">
       {[...THEMES, ...customThemes].map((t) => (
@@ -59,10 +62,33 @@ export function Pick({ edit }: { edit: () => void }) {
   )
 }
 
+/** Themes that go by the hour, by focus and by profile. */
+function AutoThemes() {
+  const { autoTheme: a, customThemes, set, clock24 } = useSettings()
+  const profiles = useLayout((s) => s.profiles)
+  const put = (p: Partial<typeof a>) => set({ autoTheme: { ...a, ...p } })
+  const all = [...THEMES, ...customThemes]
+  const pick = (label: string, value: string, on: (id: string) => void, none: string) => <select aria-label={label} value={all.some((t) => t.id === value) ? value : ''} onChange={(e) => on(e.target.value)}><option value="">{none}</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+  const hour = (label: string, value: number, on: (h: number) => void) => <select aria-label={label} value={value} onChange={(e) => on(+e.target.value)}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{timeOf(new Date(2026, 0, 1, h).getTime(), clock24)}</option>)}</select>
+  return (
+    <section className="auto-themes">
+      <Row title="Change by itself" hint="A theme for the day, the night, focus or a profile. Picking one above switches this off."><Switch label="Change the theme by itself" on={a.on} set={(on) => put({ on })} /></Row>
+      {a.on && <>
+        <Row title="By day">{pick('Theme by day', a.day, (day) => put({ day }), 'The one I picked')}</Row>
+        <Row title="At night">{pick('Theme at night', a.night, (night) => put({ night }), 'The one I picked')}</Row>
+        <Row title="The day runs"><span className="auto-hours">{hour('Day starts at', a.from, (from) => put({ from }))} to {hour('Day ends at', a.to, (to) => put({ to }))}</span></Row>
+        <Row title="While focusing">{pick('Theme while focusing', a.focus, (focus) => put({ focus }), 'No change')}</Row>
+        {profiles.length > 1 && profiles.map((p) => <Row key={p.id} title={`In ${p.name}`}>{pick(`Theme in ${p.name}`, a.profiles[p.id] ?? '', (id) => { const { [p.id]: _, ...rest } = a.profiles; put({ profiles: id ? { ...rest, [p.id]: id } : rest }) }, 'No change')}</Row>)}
+      </>}
+    </section>
+  )
+}
+
 const NAMES: [keyof Theme['colors'], string][] = [['bg', 'Background'], ['bg2', 'Background, second'], ['surface', 'Cards'], ['ink', 'Text'], ['dim', 'Quiet text'], ['line', 'Lines'], ['accent', 'Lamp'], ['accentInk', 'Text on lamp'], ['support', 'Second color']]
 
 function Edit() {
-  const { theme, customThemes, saveTheme } = useSettings()
+  const { customThemes, saveTheme } = useSettings()
+  const theme = useThemeId()
   const t = findTheme(theme, customThemes)
   // Editing a built-in theme makes a copy, so the originals are always there to go back to.
   const put = (patch: Partial<Theme>) => saveTheme({ ...t, ...patch, ...(t.custom ? {} : { id: `my-${uid()}`, name: `My ${t.name}`, blurb: `From ${t.name}` }) })
@@ -86,7 +112,7 @@ function Edit() {
 function Backdrop() {
   const s = useSettings()
   const kindOf = (k: string) => (k === 'Scene' ? (s.depth === '2d' ? 'Pixel scene' : '3D scene') : k === 'Shader' && s.depth === '2d' ? 'Pixel pattern' : k)
-  const theme = findTheme(s.theme, s.customThemes)
+  const theme = findTheme(useThemeId(), s.customThemes)
   const now = s.background ?? theme.background
   const own = s.background === 'gradient' ? s.gradient : { from: theme.colors.bg, to: theme.colors.bg2, angle: 168 }
   const blend = (p: Partial<typeof own>) => s.set({ background: 'gradient', gradient: { ...own, ...p } })

@@ -41,7 +41,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 | Widgets on a grid, 46 kinds, and a builder for your own | yes | yes |
 | Pages, stacks, layouts and profiles, with import and export | yes | yes |
 | Signals with snooze, quiet hours, grouping and history | yes | yes |
-| Eleven themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
+| Nineteen themes, an editor, 3D and shader backgrounds, your own picture or video | yes | yes |
 | Four buddies, in 3D or as pixel sprites | yes | yes, floating over other apps |
 | Dashboard, minimal, island, dock and deck modes | yes | yes |
 | Pop-outs | one at a time, on top of other tabs in Chrome and Edge. Other browsers open an ordinary window that cannot stay on top | up to six, on top of other apps |
