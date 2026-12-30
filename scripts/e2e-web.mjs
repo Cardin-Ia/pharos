@@ -336,7 +336,8 @@ async function topleft() {
   // Weather dragged to the top left: no hole while it is held, none once it is let go, and both ways back work.
   const p = await open({ viewport: { width: 1360, height: 900 } }, true)
   await p.getByRole('button', { name: 'Edit layout' }).click(); await p.waitForTimeout(700)
-  const cells = () => p.evaluate(() => [...document.querySelectorAll('[data-item]')].map((n) => { const r = n.getBoundingClientRect(); return { name: /w-(\w+)/.exec(n.querySelector('.card').className)[1], x: Math.round(r.left), y: Math.round(r.top + scrollY), r: Math.round(r.right), b: Math.round(r.bottom + scrollY) } }))
+  // Places within the page: the whole of it moves down while the buddy says something.
+  const cells = () => p.evaluate(() => { const top = document.querySelector('.page').getBoundingClientRect().top; return [...document.querySelectorAll('[data-item]')].map((n) => { const r = n.getBoundingClientRect(); return { name: /w-(\w+)/.exec(n.querySelector('.card').className)[1], x: Math.round(r.left), y: Math.round(r.top - top), r: Math.round(r.right), b: Math.round(r.bottom - top) } }) })
   /** Where everything is once nothing moves any more. A slow computer takes its time over that. */
   const settled = async () => { let last = '', same = 0; for (let k = 0; k < 40; k++) { const c = await cells(), s = JSON.stringify(c); same = s === last ? same + 1 : 0; if (same === 3) return c; last = s; await p.waitForTimeout(150) } return cells() }
   /** The open part of the page above the lowest card in every strip of 10 pixels, as a share of the page. The space between two cards belongs to both. */
