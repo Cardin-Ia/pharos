@@ -32,6 +32,12 @@ describe('now playing', () => {
     const last = start.mock.results[1].value as ReturnType<typeof start>
     await new Promise((r) => last.once('exit', r))
   })
+  it('does not rest while an answer is still on its way', async () => {
+    const code = `require('readline').createInterface({input:process.stdin}).on('line',l=>setTimeout(()=>console.log(JSON.stringify({title:l,app:'p'})),300))`
+    const start = vi.fn(() => spawn(process.execPath, ['-e', code]))
+    expect((await createMedia({ platform: 'win32', start, rest: 50 }).read()).ok).toBe(true)
+    await new Promise((r) => (start.mock.results[0]!.value as ReturnType<typeof start>).once('exit', r))
+  })
   it('is honest when there is nothing to ask, and does not wait forever', async () => {
     expect((await createMedia({ platform: 'linux' }).read()).ok).toBe(false)
     expect((await createMedia({ platform: 'win32', start: () => spawn('no-such-helper') }).read()).ok).toBe(false)

@@ -153,10 +153,10 @@ export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: 
       })
     }
     clearTimeout(bed)
-    bed = setTimeout(stop, rest)
     return new Promise<string>((yes) => {
       const slow = setTimeout(stop, patience)
-      waiting.push((l) => { clearTimeout(slow); yes(l) })
+      // It rests some time after its last answer, never in the middle of one.
+      waiting.push((l) => { clearTimeout(slow); if (helper && !waiting.length) bed = setTimeout(stop, rest); yes(l) })
       helper!.stdin.write(`${line}\n`)
     })
   }
