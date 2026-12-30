@@ -77,6 +77,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 11 Underneath
 - [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept
 - [x] Adaptive quality and pixel fallback for software rendering.
-- [~] Battery saver, separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. More desktop permissions remain.
+- [x] Battery saver, by one quality setting (`src/store/quality.ts`) that every animation and 3D scene follows. The switch was not tried in the desktop app on a real computer.
+- [~] Separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. More desktop permissions remain.
 - [!] Signed installers: need a paid certificate
 - [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person

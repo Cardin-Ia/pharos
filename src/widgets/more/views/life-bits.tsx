@@ -2,6 +2,7 @@ import { Star } from 'lucide-react'
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useCalendarDay } from '../../../engine/calendars'
 import { reachTo, useFeed } from '../../../engine/feeds'
+import { quality } from '../../../store/quality'
 import type { CalEvent } from '../../../core/types'
 import { cx, Radios } from '../../../ui/kit'
 import '../../../styles/life.css'
@@ -40,7 +41,7 @@ export function useFrames(on: boolean, el: React.RefObject<Element | null>, draw
   useEffect(() => {
     if (!on) return
     let id = 0, was = 0, seen = true
-    const go = (t: number) => { id = 0; const dt = was ? Math.min(0.05, (t - was) / 1000) : 0.016; was = t; f.current(t / 1000, dt); next() }
+    const go = (t: number) => { id = 0; if (was && t - was < quality().wait - 4) { next(); return } const dt = was ? Math.min(0.05, (t - was) / 1000) : 0.016; was = t; f.current(t / 1000, dt); next() }
     const next = () => { if (!id && seen && !document.hidden) id = requestAnimationFrame(go) }
     const io = new IntersectionObserver(([x]) => { seen = !!x?.isIntersecting; was = 0; next() })
     if (el.current) io.observe(el.current)

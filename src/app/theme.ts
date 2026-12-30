@@ -3,8 +3,8 @@ import { flushSync } from 'react-dom'
 import { softwareOnly } from '../backgrounds/can'
 import { tempo } from '../backgrounds/pace'
 import { platform } from '../platform'
+import { useQuality } from '../store/quality'
 import { useSettings } from '../store/settings'
-import { useUi } from '../store/ui'
 import { applyTheme, DEFAULT_THEME, findTheme, type BackgroundId, type Theme } from '../theme/themes'
 import { useThemeId } from '../theme/useThemeId'
 import { useCalm } from '../ui/calm'
@@ -28,12 +28,7 @@ function pass(e: MouseEvent) {
 }
 
 /** Low when asked for, or when Auto has seen frames drop on this device. */
-export const useLow = () => {
-  const p = useSettings((s) => s.performance)
-  const saver = useSettings((s) => s.batterySaver)
-  const slow = useUi((s) => s.lowPower)
-  return !!saver || p === 'low' || (p === 'auto' && slow)
-}
+export const useLow = () => useQuality().low
 
 /**
  * Puts the theme on the page. Picking another theme, or going between 2D and 3D, sweeps it in like the lamp going round,
@@ -45,7 +40,7 @@ export function useThemeOnPage(): Look {
   const override = useSettings((s) => s.background)
   const depth = useSettings((s) => s.depth)
   const preferLow = useLow()
-  const automatic = useSettings((s) => s.performance === 'auto')
+  const automatic = useQuality().auto
   const low = preferLow || (automatic && depth === '3d' && softwareOnly())
   const theme = findTheme(id, custom)
   // Movement turned all the way down in the theme editor means the same as reduced motion.

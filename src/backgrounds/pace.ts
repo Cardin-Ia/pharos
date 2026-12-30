@@ -1,5 +1,5 @@
-import { ui, useUi } from '../store/ui'
-import { useSettings } from '../store/settings'
+import { ui } from '../store/ui'
+import { onQuality, quality } from '../store/quality'
 import { onArrival } from '../store/notifs'
 import type { Priority } from '../core/types'
 
@@ -21,7 +21,7 @@ export const sharp = { now: 1 }
 const STEPS = [1, 0.78, 0.6, 0.45]
 
 /** The most pixels per point worth drawing. */
-export const ratio = () => Math.min(devicePixelRatio || 1, useSettings.getState().performance === 'high' ? 2 : 1.75) * sharp.now
+export const ratio = () => Math.min(devicePixelRatio || 1, quality().dots) * sharp.now
 
 /** After a very slow picture nothing is drawn for as long as that one took, by any scene. Without it a computer that needs a second for each has no time left to answer a key. */
 const rest = { until: 0 }
@@ -61,14 +61,14 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     if (drew && gap > HEAVY && gap < 10000) {
       rest.until = Math.max(rest.until, performance.now() + Math.min(gap, LONGEST))
       // Far too slow to wait for the usual count of pictures.
-      if (now - born > 2500 && ++heavy >= 4 && useSettings.getState().performance === 'auto') { heavy = 0; const next = STEPS[STEPS.indexOf(sharp.now) + 1]; if (next) { sharp.now = next; softer?.() } else if (!useUi.getState().lowPower) ui({ lowPower: true }) }
+      if (now - born > 2500 && ++heavy >= 4 && quality().auto) { heavy = 0; const next = STEPS[STEPS.indexOf(sharp.now) + 1]; if (next) { sharp.now = next; softer?.() } else ui({ lowPower: true }) }
     }
     drew = false
     if (now < rest.until) return
     const quiet = now - Math.max(touched, pulse.at)
     const rate = scene ? slowness(now) : 1
     // At a slow pace half the pictures look the same as all of them.
-    const every = Math.max(least?.() ?? 0, rate < 0.6 ? 33 : 0, quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0)
+    const every = Math.max(least?.() ?? 0, quality().wait, rate < 0.6 ? 33 : 0, quiet > 60_000 ? 80 : quiet > 12_000 ? 33 : 0)
     // Fast screens skip frames too. More than about 60 a second costs power and shows nothing new here.
     if (now - last < (every ? every - 4 : 10.5)) return
     const dt = Math.min(0.1, (now - last) / 1000)
@@ -84,12 +84,14 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     const slow = late / seen > 0.45
     // Single hiccups far apart are not a slow computer.
     seen = late = heavy = 0
-    if (!slow || useSettings.getState().performance !== 'auto') return
+    if (!slow || !quality().auto) return
     const next = STEPS[STEPS.indexOf(sharp.now) + 1]
-    if (next) { sharp.now = next; softer?.() } else if (!useUi.getState().lowPower) ui({ lowPower: true })
+    if (next) { sharp.now = next; softer?.() } else ui({ lowPower: true })
   }
   const vis = () => { cancelAnimationFrame(raf); if (!document.hidden) { before = last = performance.now(); drew = false; raf = requestAnimationFrame(tick) } }
   document.addEventListener('visibilitychange', vis)
+  // How sharp things are may change with it, and that counts at once.
+  const off = onQuality(() => softer?.())
   vis()
-  return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis) }
+  return () => { off(); cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis) }
 }

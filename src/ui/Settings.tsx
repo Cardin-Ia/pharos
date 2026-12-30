@@ -105,7 +105,7 @@ function General() {
         {([['speech', 'Voice questions'], ['location', 'Find my location'], ['clipboardTools', 'Clipboard text tools'], ['taskPictures', 'Screenshots for tasks']] as const).map(([key, label]) =>
           <Row key={key} title={label}><Switch label={label} on={s.allow?.[key] !== false} set={(on) => s.set({ allow: { ...s.allow, [key]: on } })} /></Row>)}
       </details>
-      <Row title="Battery saver" hint="Pause moving backgrounds and use pixel buddies. Turn it off to restore your choices."><Switch label="Battery saver" on={!!s.batterySaver} set={(batterySaver) => s.set({ batterySaver })} /></Row>
+      <Row title="Battery saver" hint="Pauses moving backgrounds, uses pixel buddies that move less, and draws less often. Turn it off to get your choices back."><Switch label="Battery saver" on={!!s.batterySaver} set={(batterySaver) => s.set({ batterySaver })} /></Row>
       {(['sceneDetail', 'buddyDetail'] as const).map((key) => {
         const label = key === 'sceneDetail' ? 'Background detail' : 'Buddy detail'
         return <Row key={key} title={label} hint="Low power can still turn down 3D."><select aria-label={label} value={s[key] ?? 'default'} onChange={(e) => s.set({ [key]: e.target.value })}><option value="default">Match look</option><option value="2d">2D</option><option value="3d">3D</option></select></Row>

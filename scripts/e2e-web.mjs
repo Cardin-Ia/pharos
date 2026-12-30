@@ -172,6 +172,11 @@ async function looks() {
   await themes.first().click()
   await d.keyboard.press('Escape'); await d.waitForTimeout(900)
   check('the background is a live 3D or shader canvas', await d.locator('canvas').count() > 0)
+  // The battery saver reaches an animation that nobody told about it, and lets go of it again.
+  const saver = async () => { await d.keyboard.press('Control+k'); await d.locator('.palette input').fill('settings'); await d.locator('.palette').getByRole('option', { name: 'Settings', exact: true }).first().click(); const sw = d.getByRole('switch', { name: 'Battery saver' }); if (!(await sw.isVisible().catch(() => false))) for (const t of await d.getByRole('tab').all()) { await t.click(); if (await sw.count()) break } await sw.click(); await d.waitForTimeout(400); const on = await sw.getAttribute('aria-checked'); await d.keyboard.press('Escape'); await d.waitForTimeout(600); return on }
+  const fresh = () => d.evaluate(() => { document.documentElement.dataset.calm = 'false'; const e = document.createElement('i'), st = document.createElement('style'); st.textContent = '@keyframes brandnew { to { rotate: 360deg } } .brandnew { animation: brandnew 1s infinite }'; e.className = 'brandnew'; document.head.append(st); document.body.append(e); const x = [document.documentElement.dataset.quality, getComputedStyle(e).animationIterationCount]; e.remove(); st.remove(); document.documentElement.dataset.calm = 'true'; return x.join(' ') })
+  const before = await fresh(), on = await saver(), during = await fresh(), off = await saver(), after = await fresh()
+  check('the battery saver ends endless animations it never heard of', on === 'true' && during === 'saver 1' && off === 'false' && !before.startsWith('saver') && before.endsWith('infinite') && after === before, [before, on, during, off, after].join(' > '))
   for (const [name, sel] of [['Minimal', '.minimal'], ['Island', '.island'], ['Side dock', '.dock'], ['Deck', '.deck-mode']]) {
     await d.getByRole('button', { name: 'Change mode' }).first().click()
     await d.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).click()

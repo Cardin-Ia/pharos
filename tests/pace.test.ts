@@ -40,3 +40,33 @@ test('a suspended tab does not lose quality when the clock jumps', async () => {
   stop()
   expect(sharp.now).toBe(1)
 })
+
+test('the battery saver draws about 20 a second at one pixel per point, and going back is at once', async () => {
+  vi.stubGlobal('devicePixelRatio', 2)
+  const { pace, ratio } = await import('../src/backgrounds/pace')
+  const { useSettings } = await import('../src/store/settings')
+  expect(useSettings.getState().batterySaver ?? false).toBe(false)
+  let drawn = 0, fitted = 0
+  const stop = pace(() => { drawn++ }, () => { fitted++ })
+  const second = () => { drawn = 0; for (const end = now + 1000; now < end;) { now += 16.7; next!(now) } return drawn }
+  expect(second()).toBeGreaterThan(55)
+  expect(ratio()).toBe(1.75)
+  useSettings.setState({ batterySaver: true })
+  expect([ratio(), fitted]).toEqual([1, 1])
+  const few = second()
+  expect(few).toBeGreaterThan(14); expect(few).toBeLessThan(22)
+  useSettings.setState({ batterySaver: false })
+  expect([ratio(), fitted]).toEqual([1.75, 2])
+  expect(second()).toBeGreaterThan(55)
+  stop()
+})
+test('nothing is drawn while the window is hidden', async () => {
+  let hear = () => {}
+  const page = { hidden: false, addEventListener: (_: string, f: () => void) => { hear = f }, removeEventListener() {} }
+  vi.stubGlobal('document', page)
+  const { pace } = await import('../src/backgrounds/pace')
+  const stop = pace(() => {})
+  page.hidden = true; hear(); expect(next).toBe(null)
+  page.hidden = false; hear(); expect(next).not.toBe(null)
+  stop()
+})

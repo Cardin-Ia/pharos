@@ -9,6 +9,7 @@ import { heldBy } from '../core/notify'
 import { platform } from '../platform'
 import { useLayout, type WidgetType } from '../store/layout'
 import { useNotifs } from '../store/notifs'
+import { quality } from '../store/quality'
 import { settings, useSettings } from '../store/settings'
 import { hushed } from './habits'
 import { touch } from './facts'
@@ -281,7 +282,7 @@ export default function Buddy() {
       const r = room.current
       const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
       Object.assign(r, { hush: focusing, night: dayPart(f.now) === 'night', music: !!f.media?.data?.playing, air: airOf(f) })
-      if (own || still || calm || settings().batterySaver || settings().performance === "low" || away || r.rest || seat.current || !settings().talk.sit || performance.now() < nextTrip.current) return
+      if (own || still || calm || !quality().trips || away || r.rest || seat.current || !settings().talk.sit || performance.now() < nextTrip.current) return
       nextTrip.current = performance.now() + TRIPS[settings().talk.chat] * 60_000 * (0.7 + Math.random() * 0.6)
       const all = [...document.querySelectorAll<HTMLElement>('[data-item]')].sort(() => Math.random() - 0.5)
       // While somebody concentrates it only keeps the timer company. Music is best heard from close by.

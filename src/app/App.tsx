@@ -20,6 +20,7 @@ import { OPEN_NEXT } from '../platform/storage'
 import { activeProfile, useLayout } from '../store/layout'
 import { useLinked } from '../store/linked'
 import { useNotifs } from '../store/notifs'
+import { qualityOnPage, useQuality } from '../store/quality'
 import { settings, useSettings } from '../store/settings'
 import { useCrew } from '../crew/state'
 import { openSettings, toast, ui, useUi, type Sheet } from '../store/ui'
@@ -258,11 +259,12 @@ export function App() {
   const size = useSettings((s) => s.textSize)
   useLayoutEffect(() => { document.documentElement.dataset.text = size }, [size])
   useSolid()
-  const look = useThemeOnPage()
+  const look = useThemeOnPage(), { still } = useQuality()
+  useLayoutEffect(() => qualityOnPage(), [])
   const role = platform.role
   return (
     <LookNow value={look}>
-      <MotionConfig reducedMotion={look.calm ? 'always' : 'never'}>
+      <MotionConfig reducedMotion={look.calm || still ? 'always' : 'never'}>
         {role === 'main' && <Main />}
         {role === 'island' && <><Island /><Small /></>}
         {role === 'dock' && <><Dock /><Small /></>}

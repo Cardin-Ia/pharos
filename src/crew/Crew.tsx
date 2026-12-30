@@ -17,6 +17,7 @@ import { feel } from '../buddies/pose'
 import { FEET } from '../buddies/space'
 import Sprite from '../buddies/Sprite'
 import { useData } from '../store/data'
+import { useQuality } from '../store/quality'
 import { settings, useSettings, type BuddyId } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useDays } from '../today/useDay'
@@ -45,6 +46,7 @@ export function Crew() {
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
   const editing = useUi((s) => s.editing)
   const { depth, calm, low } = useDetail('buddyDetail')
+  const q = useQuality()
   const [wide, setWide] = useState(innerWidth)
   useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
   const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
@@ -164,7 +166,7 @@ export function Crew() {
     if (!c.off) for (const m of list) {
       const me = waysOf(crew(), m.id)
       if (!m.todo.length && !m.v && m.b.mood !== 'dragged' && (m.next -= dt) <= 0) {
-        const r = Math.random(), l = m.on, much = { still: 0, relaxed: 0.45, active: 1, energetic: 1.7 }[me.movement]
+        const r = Math.random(), l = m.on, much = { still: 0, relaxed: 0.45, active: 1, energetic: 1.7 }[me.movement] * (q.lively)
         m.next = (5 + Math.random() * 11) / Math.max(0.5, much)
         if (!l) continue
         const crowd = list.find((o) => o !== m && o.on?.id === l.id && Math.abs(o.x - m.x) < size * 0.55)
@@ -187,7 +189,7 @@ export function Crew() {
             m.todo = side || [{ do: 'leap', x, to: n }]
             m.energy -= 0.09
           }
-        } else if (!calm && !c.quiet && me.movement !== 'still' && Math.random() < 0.65) {
+        } else if (!calm && !q.still && !c.quiet && me.movement !== 'still' && Math.random() < 0.65) {
           m.todo = performShow(wearOf(crew(), m.id).tool)
         } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'sit' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
       }
@@ -197,7 +199,7 @@ export function Crew() {
       const pause = { off: 1e9, rare: 150, normal: 46, frequent: 17 }[w.social]
       c.scene = w.social === 'off' ? 30 : pause * (0.6 + Math.random() * 0.8)
       const free = list.filter((m) => m.on && !m.scene && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'sleep' && useNowCrew.getState().menu !== m.id).sort(() => Math.random() - 0.5)
-      if (w.social !== 'off' && free.length > 1 && !calm) {
+      if (w.social !== 'off' && free.length > 1 && !calm && !q.still) {
         const [a, b] = free as [Mate, Mate], bondNow = bond(crew(), a.id, b.id).kind
         const light = daylight(hourNow(), sky?.sun)
         const tone = choose(Math.random, { sunset: light.evening && light.glow > 0.9, tired: a.energy < 0.25 || b.energy < 0.25,
@@ -241,7 +243,7 @@ export function Crew() {
         if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, m.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, m.x - at))}px`) }
       }
     }
-  }, [size, calm, begin, put])
+  }, [size, calm, q, begin, put])
 
   // Somebody asked for a scene, or finished something worth a party.
   const wish = useNowCrew((s) => s.ask), cheers = useUi((s) => s.cheer)
