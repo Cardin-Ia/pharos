@@ -93,7 +93,7 @@ describe('browser sign-in', () => {
     })
     expect(await auth.signIn('id', 'gmailweb', CLIENTS.google)).toEqual({ ok: true, data: true })
     expect(asked!.get('redirect_uri')).toBe(BRIDGE); expect(asked!.get('response_type')).toBe('token'); expect(asked!.has('code_challenge')).toBe(false)
-    expect(statuses).toEqual([400, 400, 200]); expect(JSON.parse(stored)).toMatchObject({ access: 'hour' })
+    await vi.waitFor(() => expect(statuses).toEqual([400, 400, 200])); expect(JSON.parse(stored)).toMatchObject({ access: 'hour' })
   })
   it('allows only one at a time and ends on cancellation or timeout', async () => {
     const wait: Browser = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))

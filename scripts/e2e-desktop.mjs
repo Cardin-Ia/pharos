@@ -395,7 +395,7 @@ try {
   await door.getByRole('button', { name: 'Let me in' }).click()
   check('signing in at the school connects Canvas and closes the window', await setup.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false) && door.isClosed(), await setup.innerText().catch(() => ''))
   canvas.close(); problems.splice(0, problems.length, ...problems.filter((x) => !/401/.test(x)))
-  await page.evaluate(() => window.pharos.win('hide'))
+  await page.evaluate(() => window.pharos.win('close'))
   check('closing hides to the tray instead of quitting', await until(async () => !(await has('main')).shown))
   // Hidden in the tray, it should be close to asleep. The first reading only starts the count.
   const busy = () => app.evaluate(({ app }) => app.getAppMetrics().map((m) => ({ part: m.name ?? m.type, use: m.cpu.percentCPUUsage })))
