@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLook } from '../app/theme'
+import { useDetail } from '../app/theme'
 import { useSettings } from '../store/settings'
 import type { BackgroundId } from '../theme/themes'
 import { useWorld, watchWorld } from '../world/now'
@@ -76,7 +76,7 @@ function Mine({ kind, still }: { kind: 'image' | 'video'; still: boolean }) {
 }
 
 export function Backdrop() {
-  const { background, calm, low, depth } = useLook()
+  const { background, calm, low, depth } = useDetail('sceneDetail')
   // A theme that asks for a gradient gets one from its own colors. Picked colors only count once a gradient was picked.
   const { backgroundDim, gradient, background: picked } = useSettings()
   const light = useWorld((s) => s.light)

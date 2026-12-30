@@ -46,6 +46,8 @@ export function Routines() {
       </> : draft ? <>
         <input aria-label="Routine name" placeholder="Name" maxLength={60} value={draft.name} onChange={(e) => edit({ ...draft, name: e.target.value })} />
         <div className="btn-line"><Icon name={draft.icon} /><select aria-label="Icon" value={draft.icon} onChange={(e) => edit({ ...draft, icon: e.target.value })}>{['star', 'laptop', 'sun', 'moon', 'users', 'heart', 'timer'].map((x) => <option key={x}>{x}</option>)}</select></div>
+        <label>Daily reminder <input type="time" value={draft.promptAt ?? ''} onChange={(e) => edit({ ...draft, promptAt: e.target.value || undefined })} /></label>
+        <p className="fine">While Pharos is open, show a reminder at this time. You decide when to start.</p>
         {draft.steps.map(({ kind, value }, i) => {
           const change = (s: Step) => edit({ ...draft, steps: draft.steps.map((x, j) => j === i ? s : x) })
           const field = { value, 'aria-label': kinds[kind], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => change(step(kind, e.target.value)) }

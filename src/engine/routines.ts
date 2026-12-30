@@ -12,8 +12,19 @@ import { endQuiet, runAction, toggleDnd } from './run'
 
 export const kinds = { profile: 'Switch layout', page: 'Switch page', focus: 'Start focus', quiet: 'Quiet', deck: 'Press a button', web: 'Open a website', list: 'Checklist', meeting: 'Quiet on and focus scene off' }
 export type Step = { kind: keyof typeof kinds; value: string }
-export interface Routine { id: string; name: string; icon: string; steps: Step[] }
+export interface Routine { id: string; name: string; icon: string; steps: Step[]; promptAt?: string }
 export const useRoutines = saved<{ routines: Routine[] }>('routines', () => ({ routines: [] }))
+
+const prompted = new Map<string, string>()
+// A clock may suggest opening a routine. Only a press can run it.
+export function remindRoutines(now: number) {
+  const d = new Date(now), time = d.toTimeString().slice(0, 5)
+  if (useSettings.getState().dnd || useProgress.getState().run) return
+  const due = useRoutines.getState().routines.filter((r) => r.promptAt === time && prompted.get(r.id) !== d.toDateString())
+  if (!due.length) return
+  for (const r of due) prompted.set(r.id, d.toDateString())
+  toast('Ready for ' + due.map((r) => r.name).join(', ') + '?', 'info', { label: 'Review', run: () => ui({ sheet: 'routines' }) })
+}
 
 const wordsOf = (s: string) => s.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g, ' ')
 export function findRoutine(words: string) {

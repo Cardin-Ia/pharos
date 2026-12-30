@@ -2,7 +2,7 @@ import './grid-tools.css'
 import { Check, ChevronLeft, ChevronRight, CopyPlus, Ellipsis, GripVertical, Layers, PictureInPicture2, Plus, SlidersHorizontal, SquareDashed, Wand, X } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
+import { getBreakpointFromWidth, Responsive, noCompactor, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
 import { guidesFor, type Guide } from '../core/guides'
 import { shownOn, useSmall } from '../phone/small'
@@ -80,6 +80,7 @@ export function Dashboard() {
   const [anew, setAnew] = useState(0)
   const wrap = useRef<HTMLDivElement>(null)
   useLamp(wrap, tilt && !editing && !calm)
+  const loose = useSettings((s) => s.looseGrid)
   const small = useSmall()
   const items = useMemo(() => page.items.filter((i) => shownOn(i, small)), [page.items, small])
   const pages = useLayout((s) => activeProfile(s).pages)
@@ -162,7 +163,7 @@ export function Dashboard() {
               {items.length ? (
                 <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={tall} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
-                  compactor={compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
+                  compactor={loose && bp !== 'xs' ? noCompactor : compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
                   onDragStart={pick} onDrag={guide} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
                   {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target', picked.some((p) => p.id === it.id) && 'bulk-on')}><Card picking={picked.length > 0} picked={picked.some((p) => p.id === it.id)} toggle={toggle} item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}
                 </Responsive>

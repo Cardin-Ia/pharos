@@ -12,6 +12,12 @@ import { useCalm } from '../ui/calm'
 export interface Look { theme: Theme; background: BackgroundId; calm: boolean; low: boolean; depth: '3d' | '2d' }
 export const LookNow = createContext<Look>({ theme: findTheme(DEFAULT_THEME, []), background: 'none', calm: false, low: false, depth: '3d' })
 export const useLook = () => useContext(LookNow)
+export function useDetail(key: 'sceneDetail' | 'buddyDetail') {
+  const look = useLook()
+  const detail = useSettings((s) => s[key])
+  const low = useLow()
+  return !detail || detail === 'default' ? look : { ...look, depth: detail, low: low || look.low }
+}
 
 /** Hands a click that landed on nothing to what is there now. */
 function pass(e: MouseEvent) {
@@ -24,8 +30,9 @@ function pass(e: MouseEvent) {
 /** Low when asked for, or when Auto has seen frames drop on this device. */
 export const useLow = () => {
   const p = useSettings((s) => s.performance)
+  const saver = useSettings((s) => s.batterySaver)
   const slow = useUi((s) => s.lowPower)
-  return p === 'low' || (p === 'auto' && slow)
+  return !!saver || p === 'low' || (p === 'auto' && slow)
 }
 
 /**

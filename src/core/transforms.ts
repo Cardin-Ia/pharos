@@ -20,7 +20,9 @@ const title = (t: string) => t.split('\n').map((line) => {
 const lines = (t: string, fn: (l: string[]) => string[]) => { const end = /\r?\n$/.exec(t)?.[0] ?? ''; return fn(t.slice(0, t.length - end.length).split(/\r?\n/)).join('\n') + end }
 const json = (t: string, gap?: number) => { try { return { text: JSON.stringify(JSON.parse(t), null, gap) } } catch { return { error: 'That is not JSON.' } } }
 
+import { extract } from './extract'
 export const TRANSFORMS: Transform[] = [
+  { id: 'summary', name: 'Summarize copied text', also: 'clipboard selection extract key sentences', run: (text) => ({ says: extract(text) }) },
   { id: 'upper', name: 'Clipboard to UPPER CASE', also: 'uppercase capitals', run: (t) => ({ text: t.toUpperCase() }) },
   { id: 'lower', name: 'Clipboard to lower case', also: 'lowercase', run: (t) => ({ text: t.toLowerCase() }) },
   { id: 'title', name: 'Clipboard to Title Case', also: 'capitalize headline', run: (t) => ({ text: title(t) }) },

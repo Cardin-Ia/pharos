@@ -14,6 +14,8 @@ import { WidgetCard } from '../ui/WidgetCard'
 import { WIDGETS } from '../widgets'
 import { closeMe, heldIn, HERE, holds, Inside, popped, sayDrawn, widgetOf, type Show } from './pops'
 
+import { useCrew } from '../crew/state'
+const Crew = lazy(() => import('../crew/Crew'))
 const Buddy = lazy(() => import('../buddies/Buddy'))
 /** Parts of the app that are not widgets and can pop out too, by the name in `x:<name>`. */
 const EXTRAS: Record<string, { name: string; view: ComponentType }> = {
@@ -45,6 +47,7 @@ function useWhat(show: Show) {
 }
 
 export function PopBody({ show, close }: { show: Show; close: () => void }) {
+  const crewOn = useCrew((s) => s.ways.on !== false)
   const what = useWhat(show)
   const ids = what?.ids.join('\n') ?? ''
   useEffect(() => holds(show, ids.split('\n')), [show, ids])
@@ -57,7 +60,7 @@ export function PopBody({ show, close }: { show: Show; close: () => void }) {
       {what.one && <WidgetCard w={what.one} />}
       {what.many && (what.many.length ? <Cards list={what.many} /> : <Empty title="An empty page">Add widgets to it in Pharos and they show up here.</Empty>)}
       {what.place && <Panel place={what.place} pop={false} />}
-      {show === 'buddy' && <Suspense><Buddy /></Suspense>}
+      {show === 'buddy' && <Suspense><Buddy />{crewOn && <Crew />}</Suspense>}
       {X && <Suspense><X /></Suspense>}
     </div>
   )

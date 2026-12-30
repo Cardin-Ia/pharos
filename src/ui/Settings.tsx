@@ -31,6 +31,7 @@ import { LIMITS } from '../popout/Offer'
 import { popKind } from '../popout/pops'
 import { Backups } from './Backups'
 import { IcsFile } from './IcsFile'
+import { BUDDIES } from '../buddies/list'
 import { BuddySettings } from './BuddySettings'
 import { Button, DesktopBadge, Dialog, IconButton, Row, Segmented, Slider, Switch } from './kit'
 import { SystemAlerts } from './SystemAlerts'
@@ -70,7 +71,7 @@ export function PlacePicker() {
   return (
     <>
         <form className="btn-line" onSubmit={(e) => { e.preventDefault(); void search() }}><input placeholder="Town or city" aria-label="Town or city" data-first={s.place ? undefined : true} value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Search" type="submit" disabled={q.trim().length < 2}><Search size={15} /></IconButton>
-          <IconButton label="Use where I am" onClick={() => (isDemo ? toast('Demo mode does not ask where you are.') : navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad')))}><MapPin size={15} /></IconButton></form>
+          <IconButton label="Use where I am" disabled={s.allow?.location === false} onClick={() => (isDemo ? toast('Demo mode does not ask where you are.') : navigator.geolocation.getCurrentPosition((p) => { s.set({ place: { name: 'Here', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) } }); void reload('weather') }, () => toast('Location is not available.', 'bad')))}><MapPin size={15} /></IconButton></form>
         {hits && <ul className="hits">{hits.map((h) => <li key={`${h.lat}${h.lon}`}><button type="button" onClick={() => { s.set({ place: { name: h.name, lat: h.lat, lon: h.lon } }); setHits(null); setQ(''); void reload('weather') }}><b>{h.name}</b> <small>{h.detail}</small></button></li>)}{!hits.length && <li className="quiet">No place by that name.</li>}</ul>}
     </>
   )
@@ -88,6 +89,9 @@ function General() {
   return (
     <>
       <Row title="Your name" hint="Only used to say hello."><input value={s.name} aria-label="Your name" maxLength={30} onChange={(e) => s.set({ name: e.target.value })} /></Row>
+      <Row title="Lighthouse keeper" hint="Let your main buddy patrol the lighthouse balcony in this background."><Switch label="Lighthouse keeper" on={!!s.lighthouseKeeper} set={(lighthouseKeeper) => s.set({ lighthouseKeeper })} /></Row>
+      <Row title="Day overview" hint="Show a greeting, due items and shortcuts above your dashboard."><Switch label="Day overview" on={!!s.overview} set={(overview) => s.set({ overview })} /></Row>
+      <Row title="Leave space between widgets" hint="Keep empty rows when moving widgets on wider screens. Widgets still snap to the grid."><Switch label="Leave space between widgets" on={!!s.looseGrid} set={(looseGrid) => s.set({ looseGrid })} /></Row>
       <Row title="Place for weather" hint={s.place ? s.place.name : 'Not set'} wide>
         <PlacePicker />
       </Row>
@@ -95,6 +99,17 @@ function General() {
       <Row title="Setup"  hint="Town, GitHub, calendar, buddy, look and layout, one after the other. It changes nothing until you do."><Button small disabled={isDemo} onClick={() => { ui({ sheet: 'none', again: true }); s.set({ welcomed: false }) }}>Go through it again</Button></Row>
       <Row title="24 hour time"><Switch label="24 hour time" on={s.clock24} set={(clock24) => s.set({ clock24 })} /></Row>
       <Row title="Celsius"><Switch label="Celsius" on={s.celsius} set={(celsius) => s.set({ celsius })} /></Row>
+      <details className="widget-presets"><summary>Permissions</summary>
+        {platform.local && <Row title="Jobs from paired phones" hint="Let paired phones request a review of tasks, deadlines or signals. Review suggestions on this computer."><Switch label="Jobs from paired phones" on={!!s.phoneJobs} set={(phoneJobs) => s.set({ phoneJobs })} /></Row>}
+        <p className="fine">Choose which tools you can use in Pharos. This does not change system permissions or erase saved data.</p>
+        {([['speech', 'Voice questions'], ['location', 'Find my location'], ['clipboardTools', 'Clipboard text tools'], ['taskPictures', 'Screenshots for tasks']] as const).map(([key, label]) =>
+          <Row key={key} title={label}><Switch label={label} on={s.allow?.[key] !== false} set={(on) => s.set({ allow: { ...s.allow, [key]: on } })} /></Row>)}
+      </details>
+      <Row title="Battery saver" hint="Pause moving backgrounds and use pixel buddies. Turn it off to restore your choices."><Switch label="Battery saver" on={!!s.batterySaver} set={(batterySaver) => s.set({ batterySaver })} /></Row>
+      {(['sceneDetail', 'buddyDetail'] as const).map((key) => {
+        const label = key === 'sceneDetail' ? 'Background detail' : 'Buddy detail'
+        return <Row key={key} title={label} hint="Low power can still turn down 3D."><Segmented label={label} value={s[key] ?? 'default'} set={(v) => s.set({ [key]: v })} options={[{ id: 'default', name: 'Match look' }, { id: '2d', name: '2D' }, { id: '3d', name: '3D' }]} /></Row>
+      })}
       <Row title="Performance" hint="Auto turns effects down when frames drop. Low keeps things still and light."><Segmented label="Performance" value={s.performance} set={(performance) => s.set({ performance })} options={[{ id: 'auto', name: 'Auto' }, { id: 'high', name: 'High' }, { id: 'low', name: 'Low' }]} /></Row>
       <Row title="Movement" hint="System follows your computer's reduced motion setting."><Segmented label="Movement" value={s.motion} set={(motion) => s.set({ motion })} options={[{ id: 'system', name: 'System' }, { id: 'full', name: 'Full' }, { id: 'reduced', name: 'Reduced' }]} /></Row>
       <DepthRow />
@@ -146,12 +161,13 @@ function Sources() {
   const own = new Set(['Reminders', 'Focus'])
   const names = [...new Set(['Reminders', 'Focus', 'Tasks', 'Deadlines', 'Calendar', 'GitHub', 'Inbox', 'Webhook', 'Tokens', 'Rules', ...list.map((n) => n.source), ...Object.keys(s.sources)])].slice(0, 40)
   return (
-    <details className="sources"><summary>Sound and mute for each source</summary>
+    <details className="sources"><summary>Buddy, sound and mute for each source</summary>
       <ul className="plain">{names.map((n) => {
         const mine = Object.hasOwn(s.sources, n) ? s.sources[n]! : {}
         return (
           <li key={n}><span><b>{n}</b>{mine.mute && <small>Muted. Still on the list</small>}{own.has(n) && <small>You set these yourself, so they always come through</small>}</span>
-            <select aria-label={`Sound for ${n}`} value={mine.sound ?? ''} onChange={(e) => { const v = e.target.value; setSource(n, { sound: v || undefined }); if (v && v !== 'none') playSound(v, s.sound.volume) }}><option value="">Usual sound</option><option value="none">No sound</option>{Object.entries(SOUNDS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select>
+            <span className="source-choices"><select aria-label={`Buddy for ${n}`} value={mine.buddy ?? ''} onChange={(e) => setSource(n, { buddy: BUDDIES.find((b) => b.id === e.target.value)?.id })}><option value="">Main buddy</option>{BUDDIES.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            <select aria-label={`Sound for ${n}`} value={mine.sound ?? ''} onChange={(e) => { const v = e.target.value; setSource(n, { sound: v || undefined }); if (v && v !== 'none') playSound(v, s.sound.volume) }}><option value="">Usual sound</option><option value="none">No sound</option>{Object.entries(SOUNDS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></span>
             {!own.has(n) && <Switch label={`Mute ${n}`} on={!!mine.mute} set={(mute) => setSource(n, { mute })} />}</li>
         )
       })}</ul></details>

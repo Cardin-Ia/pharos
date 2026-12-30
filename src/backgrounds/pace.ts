@@ -58,7 +58,7 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     const gap = now - before
     before = now
     // Only a wait that follows a picture was caused by one. A tab that comes back starts over, and so is not counted.
-    if (drew && gap > HEAVY) {
+    if (drew && gap > HEAVY && gap < 10000) {
       rest.until = Math.max(rest.until, performance.now() + Math.min(gap, LONGEST))
       // Far too slow to wait for the usual count of pictures.
       if (now - born > 2500 && ++heavy >= 4 && useSettings.getState().performance === 'auto') { heavy = 0; const next = STEPS[STEPS.indexOf(sharp.now) + 1]; if (next) { sharp.now = next; softer?.() } else if (!useUi.getState().lowPower) ui({ lowPower: true }) }

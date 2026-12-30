@@ -2,7 +2,7 @@ import { performShow } from './perform'
 import { daylight, hourNow } from '../backgrounds/daylight'
 import { recall } from './rhythm'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLook } from '../app/theme'
+import { useDetail } from '../app/theme'
 import { canDraw } from '../backgrounds/can'
 import { Safe } from '../backgrounds/Backdrop'
 import { pace } from '../backgrounds/pace'
@@ -24,7 +24,7 @@ import { BANTER } from './banter'
 import { accept, decline, propose, think, today } from './jobs'
 import { playNow, tell, useNowCrew } from './live'
 import { MateCard } from './MateCard'
-import { idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
+import { edgeTrip, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
 import { again, closest, ledgesOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
 import { bond, crew, jobOf, JOBS, lived, putOne, wearOf, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
@@ -44,7 +44,7 @@ export function Crew() {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
   const editing = useUi((s) => s.editing)
-  const { depth, calm, low } = useLook()
+  const { depth, calm, low } = useDetail('buddyDetail')
   const [wide, setWide] = useState(innerWidth)
   useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
   const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
@@ -113,7 +113,7 @@ export function Crew() {
     if (moved) { c.scroll = scrollY; c.look = Math.min(c.look, 0.18); for (const l of ledges.current) if (l.id !== 'deck') l.y -= moved; for (const m of list) if (m.on && m.on.id !== 'deck' && m.b.mood !== 'dragged') { m.y -= moved; if (m.from) m.from.y -= moved } }
     if (refresh.current || c.look <= dt || moved) {
       refresh.current = false
-      obstacles.current = pieces({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, '[data-item], .top, .guide, .buddy-card')
+      obstacles.current = pieces({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, '[data-item], .top, .overview, .guide, .buddy-card')
     }
     if ((c.look -= dt) <= 0) {
       c.look = 2.4
@@ -134,7 +134,8 @@ export function Crew() {
         }
       }
     }
-    const lead = !c.off ? document.querySelector('.buddy')?.getBoundingClientRect() : undefined
+    const carrier = !c.off ? document.querySelector<HTMLElement>('.buddy') : null
+    const lead = carrier?.getBoundingClientRect()
     // The main buddy goes first. Whoever is in its place makes room at once.
     if (!c.off && (c.main -= dt) <= 0) {
       c.main = 0.2
@@ -180,7 +181,12 @@ export function Crew() {
           const to = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !list.some((o) => o !== m && o.on?.id === n.id && n.x1 - n.x0 < size))
           const bar = to.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : to[Math.floor(Math.random() * to.length)]
           if (n?.hang) { m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }, { do: 'act', act: 'stretch', s: 5 + Math.random() * 3 }]; m.next = 0.1 }
-          else if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [Math.abs(n.y - l.y) > 120 && Math.random() < 0.5 && m.x > n.x0 && m.x < n.x1 ? { do: n.y < l.y ? 'climb' : 'slide', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
+          else if (n) {
+            const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260))
+            const side = !calm && Math.abs(n.y - l.y) > 120 && Math.random() < 0.5 && edgeTrip(l, n, m.x)
+            m.todo = side || [{ do: 'leap', x, to: n }]
+            m.energy -= 0.09
+          }
         } else if (!calm && !c.quiet && me.movement !== 'still' && Math.random() < 0.65) {
           m.todo = performShow(wearOf(crew(), m.id).tool)
         } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'sit' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
@@ -226,7 +232,7 @@ export function Crew() {
         top + size * 0.1 < lead.bottom
       const blocked = obstacles.current.some((r) => left + size * 0.85 > r.left && left + size * 0.15 < r.right &&
         top + size * 0.94 > r.top && top + size * 0.1 < r.bottom)
-      const gone = lost(m) || blocked || (overlap && m.b.mood !== 'dragged') ? '1' : ''
+      const gone = carrier?.dataset.carrier === m.id || lost(m) || blocked || (overlap && m.b.mood !== 'dragged') ? '1' : ''
       if ((el.dataset.gone ?? '') !== gone) el.dataset.gone = gone
       if (el.dataset.mood !== m.b.mood) el.dataset.mood = m.b.mood
       const p = said.current.get(m.id)
@@ -252,6 +258,18 @@ export function Crew() {
   const flat = low || depth === '2d' || !canDraw()
   const still = calm
   useEffect(() => (flat ? pace((_, dt) => turn(dt)) : undefined), [flat, turn])
+  const hang = (id: BuddyId) => {
+    const m = kept.current.get(id)?.m
+    if (!m || m.v || calm) return false
+    const spot = ledgesOf({ width: document.documentElement.clientWidth, ground: floor(), size })
+      .filter((l) => l.hang).sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))[0]
+    if (!spot) return false
+    stop(m)
+    m.todo = [{ do: 'leap', x: (spot.x0 + spot.x1) / 2, to: spot, high: 4 }, { do: 'act', act: 'stretch', s: 6 }]
+    m.next = 0
+    clock.current.scene = Math.max(10, clock.current.scene)
+    return true
+  }
   const words = useNowCrew((s) => s.words), menu = useNowCrew((s) => s.menu)
   useEffect(() => { if (!words) return; const t = setTimeout(() => { if (useNowCrew.getState().words === words) useNowCrew.setState({ words: null }) }, words.entry ? 22_000 : 4000 + words.text.length * 45); return () => clearTimeout(t) }, [words])
 
@@ -290,7 +308,7 @@ export function Crew() {
           )
         })}
       </div>
-      {menu && mates.includes(menu) && menu !== main && <MateCard key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
+      {menu && mates.includes(menu) && menu !== main && <MateCard hang={!calm && document.querySelector('.top') ? () => hang(menu) : undefined} key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
       <Today />
     </>
   )

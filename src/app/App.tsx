@@ -26,6 +26,7 @@ import { openSettings, toast, ui, useUi, type Sheet } from '../store/ui'
 import { redo, undo } from '../store/undo'
 import { Beam, Confetti } from '../ui/Beam'
 import { QuietBadge } from '../ui/Quiet'
+import { Overview } from './Overview'
 import { Dashboard } from '../ui/Grid'
 import { Guard, part } from '../ui/Guard'
 import { Button, Dialog } from '../ui/kit'
@@ -150,6 +151,7 @@ function Main() {
   useEffect(() => platform.on('mode', (m) => setMode(m)), [])
   // The desktop side opens and closes its own windows, so it has to know how this one is set.
   const dock = useSettings((s) => s.dockSide)
+  const overview = useSettings((s) => s.overview)
   const buddyOut = usePopped('buddy')
   const crewOn = useCrew((s) => s.ways.on !== false)
   useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock, roam }), [buddy, buddyOut, dock, roam])
@@ -169,7 +171,7 @@ function Main() {
       <DemoLabel />
       <Guides />
       <div className="stage" data-mode={view}>
-        {view === 'dashboard' && <><TopBar /><main className="page"><Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
+        {view === 'dashboard' && <><TopBar /><main className="page">{overview && !editing && <Overview />}<Dashboard /></main>{editing ? <EditBar /> : <PhoneBar />}</>}{view === 'deck' && <PhoneBar />}
         {view === 'minimal' && <><div className="quiet-line"><QuietBadge /></div><Minimal /><LampSpot /></>}
         {(view === 'island' || view === 'dock') && <>
           {view === 'island' ? <div className="island-place"><Island /></div> : <Dock />}

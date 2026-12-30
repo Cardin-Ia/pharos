@@ -121,6 +121,12 @@ export async function obey(v: Verb, until = Infinity, how: { by?: string; press?
   // Saving can wait behind something slow, so the time is looked at again right before it is written. What is left out then is lost for sure.
   const add = (f: (s: DataState) => Partial<DataState>) => transact([useData], (s) => { const late = Date.now() > until; return [[late ? null : f(s)], late ? LOST : null] }).catch(() => UNSAVED)
   switch (v.do) {
+    case 'review': {
+      if (!settings().phoneJobs) return 'Jobs from paired phones are off in Permissions.'
+      const { review } = await import('../crew/review')
+      if (Date.now() > until) return LOST
+      return review(v.job)
+    }
     case 'press': void press(v.id, how); return null
     case 'slide': return slideAction(v.id, v.value, 'phone') ? null : 'That slider does not work on your computer right now.'
     case 'task': { const t = { id: uid(), title: v.text, done: false, createdAt: Date.now() }; return add((s) => ({ tasks: [t, ...s.tasks] })) }

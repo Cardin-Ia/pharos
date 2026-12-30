@@ -8,14 +8,15 @@ export function ledgesOf(o: { width: number; ground: number; size: number }): Le
   const bar = document.querySelector('.top')?.getBoundingClientRect(), under = bar && bar.bottom > 0 ? bar.bottom : 0
   const cards = [...document.querySelectorAll<HTMLElement>('.stage [data-item]')].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width > size && r.bottom > 0 && r.top < innerHeight)
   const things: Box[] = pieces({ left: 0, right: width, top: 0, bottom: innerHeight })
-  for (const guide of document.querySelectorAll('.guide')) things.push(guide.getBoundingClientRect())
+  for (const guide of document.querySelectorAll('.overview, .guide')) things.push(guide.getBoundingClientRect())
   if (bar && under) things.push({ left: 0, right: width, top: -99, bottom: under })
   const me = document.querySelector('.buddy')?.getBoundingClientRect()
   if (me?.width) things.push({ left: me.left + me.width * 0.18, right: me.right - me.width * 0.18, top: me.top + me.height * 0.2, bottom: me.bottom })
   const add = (id: string, y: number, from: number, to: number, all: Box[]) => {
     for (const [i, [a, b]] of freeSpans(width, size, y - size * FEET, all, 2, { left: 0.24, right: 0.76, top: 0.2, bottom: FEET - 0.02 }).entries()) {
       const x0 = Math.max(a + half, from + size * 0.3), x1 = Math.min(b + half, to - size * 0.3)
-      if (x1 - x0 > 6) out.push({ id: i ? `${id}~${i}` : id, x0, x1, y })
+      if (x1 - x0 > 6) out.push({ id: i ? `${id}~${i}` : id, x0, x1, y,
+        ...(id !== 'bar' && id !== 'deck' && { edges: [from + size * 0.3, to - size * 0.3] }) })
     }
   }
   add('deck', ground, 0, width, [...things, ...(cards.length ? [] : boxes())])

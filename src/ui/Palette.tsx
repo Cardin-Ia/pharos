@@ -10,6 +10,7 @@ import { copyText, reckon } from '../core/sums'
 import { picked, pin, useCommands } from '../store/commands'
 import { runRoutine, useRoutines } from '../engine/routines'
 import { Star } from 'lucide-react'
+import { extract } from '../core/extract'
 import { TRANSFORMS } from '../core/transforms'
 import { playNow } from '../crew/live'
 import { useCrew } from '../crew/state'
@@ -96,6 +97,7 @@ function Found({ q, go }: { q: string; go: (fn: () => void) => () => void }) {
 
 export function Palette() {
   const open = useUi((s) => s.palette)
+  const [selection] = useState(() => window.getSelection()?.toString().trim().slice(0, 50000) ?? '')
   const [q, setQ] = useState('')
   const { recent, pinned } = useCommands()
   const { routines } = useRoutines()
@@ -141,6 +143,7 @@ export function Palette() {
       item('day', "your day today timeline agenda schedule plan tomorrow week", () => ui({ sheet: 'today' }), <><Icon name="sunrise" size={16} />Your day</>),
       item('mini', "show the mini player hide put the mini player away music bar", () => useSettings.setState((s) => ({ mini: !s.mini })), <><Icon name="music" size={16} />{miniOn ? 'Put the mini player away' : 'Show the mini player'}</>),
       item('contents', "what is in each mode island dock deck taskbar contents customize", () => ui({ sheet: 'modes', settingsTab: 'island' }), <><Icon name="layout-grid" size={16} />What is in each mode</>),
+      !!selection && item('extract', 'Summarize selected text selection', () => ui({ output: { title: 'Key sentences', text: extract(selection) } }), <><Icon name="book-open" size={16} />Summarize selected text</>),
       item('signals', 'Open signals', () => ui({ sheet: 'signals' }), <><Icon name="bell" size={16} />Open signals</>),
       item('briefing', "give me the briefing my day wrap-up buddy", () => askBuddy('brief'), <><Icon name="book-open" size={16} />Give me the briefing</>),
       item('talk', "talk to me buddy", () => askBuddy('talk'), <><Icon name="sparkles" size={16} />Talk to me</>),

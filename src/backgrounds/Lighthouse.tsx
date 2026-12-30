@@ -1,3 +1,4 @@
+import { Keeper } from './Keeper'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -414,6 +415,7 @@ function World({ still }: { still: boolean }) {
       <mesh geometry={rocks[2]} material={s.land} castShadow receiveShadow position={[-5.9, -0.3, 1.9]} />
       <mesh geometry={rocks[3]} material={s.land} castShadow receiveShadow position={[9.2, -0.25, 3]} />
       <mesh geometry={rocks[4]} material={s.land} castShadow receiveShadow position={[-9, -0.2, 0.4]} />
+      <Keeper still={still} />
       <Tower s={s} lens={lens} lamp={u.lamp} told={told} />
       <Gulls color={gull} count={theme.dark ? 3 : 6} />
       <Beams u={u} holder={beams} />

@@ -15,6 +15,14 @@ export interface AutoTheme { on: boolean; day: string; night: string; focus: str
 export interface Place { name: string; lat: number; lon: number }
 
 export interface Settings {
+  allow?: Partial<Record<'speech' | 'location' | 'clipboardTools' | 'taskPictures', boolean>>
+  phoneJobs?: boolean
+  lighthouseKeeper?: boolean
+  overview?: boolean
+  looseGrid?: boolean
+  batterySaver?: boolean
+  sceneDetail?: 'default' | '2d' | '3d'
+  buddyDetail?: 'default' | '2d' | '3d'
   meeting?: { dnd: boolean; dndUntil?: number; focus: boolean }
   textSize: 'normal' | 'large' | 'larger'
   welcomed: boolean
@@ -65,7 +73,7 @@ export interface Settings {
   /** Quiet hours ended early by hand, until this moment. */
   quietSkip?: number
   /** Muted sources, and sounds of their own. */
-  sources: Record<string, { mute?: boolean; sound?: string }>
+  sources: Record<string, { mute?: boolean; sound?: string; buddy?: BuddyId }>
   eventLead: number
   brief: boolean
   budget: { on: boolean; amount: number; period: 'week' | 'month' }

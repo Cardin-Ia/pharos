@@ -1,3 +1,4 @@
+import { crew } from '../crew/state'
 import { createContext, useContext } from 'react'
 import { create } from 'zustand'
 import { platform } from '../platform'
@@ -70,7 +71,7 @@ function sizeOf(show: Show): { width: number; height: number } {
   }
   // A bar. The desktop window has a strip to drag it by, and an ordinary one has to say that it cannot stay in front.
   if (show === MINI) return { width: 380, height: platform.pop ? 134 : popKind() === 'window' ? 160 : 100 }
-  const [width, height] = show === 'buddy' ? [320, 340] : show.startsWith('w:') ? px.m : px.l
+  const [width, height] = show === 'buddy' ? (crew().ways.on && crew().mates.length ? [1040, 420] : [320, 340]) : show.startsWith('w:') ? px.m : px.l
   return { width, height }
 }
 

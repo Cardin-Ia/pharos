@@ -81,8 +81,12 @@ const GULL = [['#.....#', '.#...#.', '..###..'], ['.......', '###.###', '..###..
 export default function Lighthouse2d({ still }: { still: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { theme } = useLook()
+  const keeper = useSettings((s) => s.lighthouseKeeper && s.buddy.on && !s.roam?.hidden ? s.buddy.id : null)
   const mode = useSettings((s) => s.mode)
   useEffect(() => {
+    const portrait = keeper ? new Image() : null
+    if (portrait) portrait.src = './buddies/' + keeper + '.webp'
+    let patrol = 0.7
     const canvas = ref.current!
     const out = canvas.getContext('2d', { alpha: false })!
     const root = document.documentElement.style
@@ -94,6 +98,8 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
     let told = useWorld.getState().light?.priority
     let from = lampOf(theme, told), to = from, l = from, step = 8, part = 8
     let blown = 0, sea = 30, before = 30
+    let paintKeeper: (() => void) | undefined
+    if (portrait && still) portrait.onload = () => paintKeeper?.()
     const stop = run(canvas, still, (w, h, cell) => {
       const { lamp: [fx, fy], orb } = spot(mode, innerWidth)
       const lx = Math.round((fx * innerWidth) / cell), ly = Math.round((fy * innerHeight) / cell)
@@ -164,7 +170,7 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
       const more = Array.from({ length: Math.ceil(w / 16) }, (_, i) => ({ x: dice(i + 260) * w, y: Math.round((hy - 26) * dice(i + 270) ** 0.8), n: Math.round(18 + 34 * dice(i + 280)), v: 0.5 + 0.5 * dice(i + 290), at: dice(i + 300) }))
       const drops = Array.from({ length: Math.round((w * h) / 380) }, (_, i) => ({ x: dice(i + 400) * w, y: dice(i + 1400) * h, v: 0.75 + 0.5 * dice(i + 2400), at: dice(i + 3400) }))
 
-      return (t) => {
+      const render = (t: number) => {
         // Goes by the scene's own time, which slows down when somebody concentrates.
         const dt = Math.max(0, Math.min(0.2, t - before)); before = t
         const world = useWorld.getState()
@@ -252,7 +258,15 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
           out.fillStyle = '#cf8863'
           for (let j = 1; j < 16; j++) out.fillRect(at + 1, y - 17 + j, Math.ceil(j / 2), 1)
         }
+        if (!still && !world.focus) patrol += dt * 0.42
+        const visit = () => {
+          if (!portrait?.naturalWidth) return
+          const x = lx + Math.round(10 * Math.sin(patrol))
+          out.drawImage(portrait, x - 4, ly + 11, 8, 11)
+        }
+        if (Math.cos(patrol) < 0) visit()
         out.drawImage(land.canvas, 0, 0)
+        if (Math.cos(patrol) >= 0) visit()
         // Fog lies on the water in long banks and takes the foot of the tower with it.
         if (air.fog > 0.05) {
           out.fillStyle = p.haze
@@ -304,8 +318,10 @@ export default function Lighthouse2d({ still }: { still: boolean }) {
           out.globalAlpha = 1
         }
       }
+      paintKeeper = () => render(30)
+      return render
     })
-    return () => { stop(); root.removeProperty('--lamp-x'); root.removeProperty('--lamp-y') }
-  }, [theme, mode, still])
+    return () => { if (portrait) portrait.onload = null; stop(); root.removeProperty('--lamp-x'); root.removeProperty('--lamp-y') }
+  }, [theme, mode, still, keeper])
   return <canvas ref={ref} className="scene pixels" />
 }

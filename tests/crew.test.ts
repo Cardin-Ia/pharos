@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { accept, planDay, propose, splitTask, think, today, undoEntry } from '../src/crew/jobs'
-import { newMate, step, type Ledge, type Mate } from '../src/crew/move'
+import { edgeTrip, newMate, step, type Ledge, type Mate } from '../src/crew/move'
 import { choose, play, SCENES, type Tone } from '../src/crew/scenes'
 import { BANTER } from '../src/crew/banter'
 import { bond, crew, jobOf, matesOf, useCrew } from '../src/crew/state'
@@ -117,4 +117,11 @@ it('uses short playable beats for performances and matches the tool', () => {
   expect(seen.size).toBe(Object.keys(shows).length)
   expect(performShow('headphones', () => 0)[0]).toMatchObject({ act: 'listen' })
   expect(performShow('rod', () => 0)[0]).toMatchObject({ act: 'sit' })
+})
+
+it('uses the same open edge to climb and slide and skips blocked sides', () => {
+  const card = { ...top, edges: [top.x0, top.x1] }
+  expect(edgeTrip(deck, card, 620)).toEqual([{ do: 'walk', x: top.x1 }, { do: 'climb', to: card }])
+  expect(edgeTrip(card, deck, 230)).toEqual([{ do: 'walk', x: top.x0 }, { do: 'slide', to: deck }])
+  expect(edgeTrip({ ...deck, x0: 300, x1: 600 }, card, 450)).toBeNull()
 })

@@ -38,7 +38,7 @@ export type Part = keyof Hub
 /** All that a paired device gets to see and do, in the words of the question on the computer and of Settings. Keep it in step with Hub and Verb. */
 export const MAY = {
   sees: 'It sees the buttons you share, which page of them goes with the app in front, your tasks, dates, reminders, notes and signals with their text, the timer, what is playing and the weather.',
-  does: 'It can press those buttons, tick tasks and dates, add tasks, notes and reminders, run the timer, put off and clear signals, control the music, and arrange the pages that phones show.',
+  does: 'It can press those buttons, tick tasks and dates, add tasks, notes and reminders, run the timer, put off and clear signals, control the music, and arrange the pages that phones show. If you turn on jobs from phones, it can request crew reviews on your computer.',
 }
 
 export const PAGES: PhonePage[] = [
@@ -144,7 +144,9 @@ export function editPages(pages: PhonePage[], e: PageEdit): PhonePage[] | null {
   return pages.map((p) => (p.id === e.id ? { ...p, cards: of(p.cards) } : p))
 }
 
+export const REVIEWS = { tasks: 'Review tasks', deadlines: 'Check deadlines', signals: 'Sum up signals' } as const
 export type Verb =
+  | { do: 'review'; job: keyof typeof REVIEWS }
   | { do: 'press'; id: string }
   | { do: 'slide'; id: string; value: number }
   | { do: 'task'; text: string }
@@ -165,6 +167,7 @@ export function cleanVerb(v: unknown): Verb | null {
   switch (r.do) {
     case 'press': case 'done': return i ? { do: r.do, id: i } : null
     case 'slide': return i && share(r.value) ? { do: 'slide', id: i, value: r.value } : null
+    case 'review': return r.job === 'tasks' || r.job === 'deadlines' || r.job === 'signals' ? { do: 'review', job: r.job } : null
     case 'task': return text && text.length <= 200 ? { do: 'task', text } : null
     case 'tick': return i && typeof r.done === 'boolean' ? { do: 'tick', id: i, done: r.done } : null
     case 'note': return text && text.length <= 4000 ? { do: 'note', text } : null

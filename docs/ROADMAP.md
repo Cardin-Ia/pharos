@@ -13,12 +13,12 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Up to 8 buddies at once (2 on a phone, 4 on a small window), one primary
 - [x] 16 characters in 3D, and a pixel mode
 - [x] Per buddy: nickname, look, job, own movement and chatter; own lines and own friendships
-- [~] Mood, energy recovery, favorite activities and last update per buddy. No private chat transcripts. More recall in conversation is open.
+- [x] Mood, recovering energy and favorite activities. Ask about the last activity and job. No chat transcripts.
 - [x] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Relationships change greetings and activity choices
 - [x] Scenes: teasing, chat, argument, helping up, prank, photobomb, catch, tag, race, play fight, trading, fishing, working, dancing, nap, party
 - [x] Movement: walk on widgets, jump, get picked up and dropped, follow or flee the cursor, umbrella, snowman, footprints
-- [~] Hanging from the top bar: built, never seen happening
-- [~] Climb and slide, ride the move handle and watch the sunset. Still open: hide behind the lighthouse and follow the exact widget edge.
+- [x] Hanging from the bar on request or spontaneously. Verified Pinch on screen with space under the bar.
+- [x] Climb and slide along a clear widget side, ride the move handle, watch the sunset and walk behind the lighthouse.
 - [x] Separate controls: movement, chatter, social, mischief, help, focus, roaming. Voice can read important signals only.
 
 ## 2 Workers
@@ -42,11 +42,11 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] 8 new themes, themes by day, night, focus and profile
 - [x] Clock sizes, multi-select, bulk styling, tidy up
 - [x] Command bar as the entry point; pinned and recent commands are available
-- [ ] Freeform placement, alignment guides, a header with greeting and what needs attention, simpler navigation, previews in the settings
+- [~] Day overview with greeting and shortcuts, alignment guides, optional empty rows on wide screens. Still open: placement between grid lines and more settings previews.
 
 ## 6 Worlds
 - [x] Bedroom, reef, space station, rainy city, Japanese garden, cabin, floating islands, aquarium, harbor
-- [~] Buddies living inside them, Lighthouse 2.0
+- [~] Optional lighthouse patrol in both styles. More life in other backgrounds and the wider Lighthouse update are open.
 - [x] The Harbor: ships for tasks, buildings from focus, mail boats, departures, buildings that open widgets
 
 ## 7 Widgets
@@ -59,24 +59,24 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 8 Desktop
 - [~] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Never run on a real computer
 - [~] Clipboard tools, screenshot to a task, meeting mode and routines
-- [ ] Sitting on windows of other apps, layouts that follow the app in front, summary of selected text, suggestions for files, routines at start and end of the day
+- [~] App layout rule template, local extraction from selected or copied text, daily routine prompts and Downloads category suggestions. Still open: sitting on other app windows and more file suggestions.
 - [x] Reviewed the Electron additions since 1583376. Decisions and limits in PLAN.md.
 
 ## 9 Web and phone
 - [x] Everybody aboard (crew drawer, also on the phone), swipe between pages, encrypted sync by file, browser extension
 - [~] Long press, one hand, a simpler phone home, offline assistant
-- [ ] Jobs for the desktop crew from the paired phone, a pop-out with the whole crew (only the main buddy has one)
+- [x] Crew pop-out with screen limits. Paired phones can request task, deadline and signal reviews after desktop opt-in. No remote approvals.
 
 ## 10 Everyday
 - [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
 - [x] Text size, pinned and recent, trying out a layout, tutorial by the buddy. Reviewed the tutorial, routines and larger text at 390 and 1360 pixels.
-- [ ] Drag between any widgets (some take it), presets of a widget, better empty states. Check: previews before an import
+- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. More drag targets and empty states are open.
 - [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
-- [ ] Which buddy hears which signals. Check: a sound per source
+- [x] Messenger per signal source, alongside the existing sound and mute settings.
 
 ## 11 Underneath
 - [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept
-- [~] Adaptive quality and pixel fallback for software rendering. Individual permissions still open
-- [ ] Battery saver as a switch, separate quality for scene and buddies, a permission per ability
+- [x] Adaptive quality and pixel fallback for software rendering.
+- [~] Battery saver, separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. More desktop permissions remain.
 - [!] Signed installers: need a paid certificate
 - [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person

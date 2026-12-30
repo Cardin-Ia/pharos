@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Ellipsis, Pause, Pencil, Play, Plus, SkipBack, SkipForward, Square, Trash2, X } from 'lucide-react'
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { connect, type Line, type Paired, type Said, type Status } from '../link/client'
-import { CARDS, type CardType, type Hub, MOST_PAGES, type PageEdit, type PhonePage, PAGES, type Verb } from '../link/words'
+import { REVIEWS, CARDS, type CardType, type Hub, MOST_PAGES, type PageEdit, type PhonePage, PAGES, type Verb } from '../link/words'
 import { Icon } from '../ui/Icon'
 import { atOf, dayOver, dayText, lateNow, OLD_WEATHER } from './dates'
 import { inkOn, KeyFace, leftText, useSecond } from '../ui/KeyFace'
@@ -95,6 +95,7 @@ export function Companion({ url, link, gone, extra, close }: { url: string; link
         {sheet === 'edit' && <Sheet title="Arrange" close={() => setSheet(null)}><Arrange pages={pages} /></Sheet>}
         {sheet === 'more' && <Sheet title="More" close={() => setSheet(null)}>
           <button type="button" className="pp-row" onClick={() => setSheet('edit')}><Pencil size={18} aria-hidden /><span><b>Arrange</b><small>Pages and cards on this phone</small></span></button>
+          <CrewReviews />
           {extra}
           <button type="button" className="pp-row" onClick={() => { if (confirm('Forget this computer? You can pair again any time. To take away its access for good, remove it in Settings on the computer too.')) gone() }}><Trash2 size={18} aria-hidden /><span><b>Forget this computer</b><small>{url.replace('http://', '')}</small></span></button>
           <p className="pp-fine">What goes over the Wi-Fi between this phone and your computer is encrypted. It only works while both are on the same network and Pharos is open there.</p>
@@ -159,6 +160,18 @@ function Tick({ id, title, done, sub }: { id: string; title: string; done: boole
   useEffect(() => setOwn(null), [done])
   const is = own ?? done
   return <li><button type="button" role="checkbox" aria-checked={is} className="pp-tick" disabled={!on} onClick={async () => { setOwn(!is); if (!(await say({ do: 'tick', id, done: !is }))) setOwn(null) }}><i aria-hidden>{is && <Check size={15} strokeWidth={3} />}</i><span><b>{title}</b>{sub}</span></button></li>
+}
+function CrewReviews() {
+  const { on, say } = useHere()
+  const [busy, setBusy] = useState(false)
+  return <details><summary className="pp-row">Ask the desktop crew</summary>
+    <p className="pp-fine">Turn on Jobs from paired phones in General settings under Permissions. Results stay on the computer.</p>
+    {(Object.keys(REVIEWS) as (keyof typeof REVIEWS)[]).map((job) => <button className="pp-row" type="button" key={job} disabled={!on || busy} onClick={async () => {
+      if (!confirm(REVIEWS[job] + ' on your computer?')) return
+      setBusy(true)
+      try { await say({ do: 'review', job }, 'Open Crew on your computer to review the result.') } finally { setBusy(false) }
+    }}>{REVIEWS[job]}</button>)}
+  </details>
 }
 function Tasks() {
   const { hub, ahead, on, say } = useHere()

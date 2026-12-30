@@ -11,6 +11,8 @@ import { settings, type BuddyId } from '../store/settings'
 import { BUDDIES } from '../buddies/list'
 import { describe, saveCapture } from '../ui/save'
 import { propose, splitTask, think } from './jobs'
+import { recall } from './rhythm'
+import { SCENES } from './scenes'
 import { playNow } from './live'
 import { crew, jobOf, note, type JobKind } from './state'
 
@@ -23,6 +25,13 @@ export function doJob(who: BuddyId, job: JobKind): Answer { const i = think(job,
 export async function answer(who: BuddyId, q: string, signal: AbortSignal): Promise<Answer> {
   const text = q.trim(), now = Date.now(), s = settings(), kept = useData.getState(), live = useLive.getState()
   if (/^(hi|hello|hey|yo|good (morning|evening|afternoon))\b/i.test(text) && text.length < 24) return { text: BUDDIES.find((b) => b.id === who)!.hello }
+  if (/^(how (are you|do you feel)|what (did (you|we) do( last)?|do you (remember|like))|what.s your favorite activity)[?!.]*$/i.test(text)) {
+    const state = crew(), memory = state.one[who]?.memory
+    const { mood, favorite, last } = recall(state, who, now)
+    const activity = memory ? 'Our last activity was “' + SCENES[memory.tone].name + '”.' : ''
+    const update = last ? (last.state === 'offer' ? 'Waiting for your decision. ' : 'Last update. ') + last.text : ''
+    return { text: [`I feel ${mood.toLowerCase()}. My favorite activity is “${SCENES[favorite].name}”.`, activity, update].filter(Boolean).join(' ') }
+  }
   const cut = /^(?:break|cut|split)\s+(?:down\s+|up\s+)?(.+?)(?:\s+(?:down|up|into (?:steps|parts|pieces)))?$/i.exec(text)
   if (cut) {
     const t = kept.tasks.find((x) => !x.done && x.title.toLowerCase().includes(cut[1]!.toLowerCase()))

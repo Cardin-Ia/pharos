@@ -1,9 +1,10 @@
+import { settings } from '../store/settings'
 import { TRANSFORMS } from '../core/transforms'
 import { platform } from '../platform'
 import { getPicture, putPicture } from '../store/pictures'
 import { useData } from '../store/data'
 import { uid } from '../store/persist'
-import { nameBox, toast } from '../store/ui'
+import { nameBox, toast, ui } from '../store/ui'
 
 /** In a browser this may bring up a question of its own. */
 const read = () => (platform.local ? platform.local.clipboard() : navigator.clipboard.readText())
@@ -11,6 +12,7 @@ const write = (t: string) => (platform.local ? platform.local.clipboard(t).then(
 
 /** Changes the text on the clipboard and says what came of it. For entries of the command bar. */
 export async function runTransform(id: string): Promise<void> {
+  if (settings().allow?.clipboardTools === false) { toast('Clipboard text tools are off in Permissions.'); return }
   jobs++
   try { await transform(id) } finally { jobs-- }
 }
@@ -22,6 +24,7 @@ async function transform(id: string): Promise<void> {
   if (!text) { toast('There is no text on the clipboard.'); return }
   const r = t.run(text)
   if ('error' in r) { toast(r.error, 'bad'); return }
+  if ('says' in r && id === 'summary') { ui({ output: { title: 'Key sentences', text: r.says || 'No text to show.' } }); return }
   if ('says' in r) { toast(r.says); return }
   try { await write(r.text) } catch { toast('The clipboard could not be changed.', 'bad'); return }
   const back = text
@@ -35,6 +38,7 @@ export const working = () => busy || jobs > 0
 /** Takes a picture of the screen, asks what it is about, and keeps both as a task. The picture stays on this device. */
 export async function shotTask(): Promise<void> {
   if (busy) return
+  if (settings().allow?.taskPictures === false) { toast('Screenshots for tasks are off in Permissions.'); return }
   if (!platform.local) { toast('Pictures of the screen need the desktop app.'); return }
   busy = true
   try {

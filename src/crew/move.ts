@@ -4,7 +4,7 @@ import type { BuddyId } from '../store/settings'
 
 /** How the crew gets about. Places are in pixels of the page, `y` is where the feet are. No page in here. */
 /** Something to stand on, from one side to the other. */
-export interface Ledge { id: string; x0: number; x1: number; y: number; hang?: boolean }
+export interface Ledge { id: string; x0: number; x1: number; y: number; hang?: boolean; edges?: number[] }
 export type Step =
   | { do: 'walk'; x: number; fast?: number }
   | { do: 'leap'; x: number; to: Ledge | null; high?: number }
@@ -111,4 +111,14 @@ function begin(m: Mate, s: Step, o: { meet: Meet }) {
   else if (s.do === 'act') { b.act = null; go(m, 'act', s.act); b.until = s.s; if (s.dir) b.dir = s.dir } else if (s.do === 'cheer') { go(m, 'celebrate'); b.age = 0 }
   else if (s.do === 'sleep') { go(m, 'sleep') }
   else if (s.do === 'say') { m.says = s.text; b.talk = Math.min(3, 0.4 + s.text.length * 0.05); if (b.mood === 'walk') idle(m) } else if (s.do === 'meet') { const all = o.meet.get(s.key) ?? new Set(); all.add(m.id); o.meet.set(s.key, all) }
+}
+
+/** Walk to the side of the higher card, then travel vertically. Only use an
+ * edge shared by two open landing areas. A gap calls for a jump instead. */
+export function edgeTrip(from: Ledge, to: Ledge, x: number): Step[] | null {
+  const upper = from.y > to.y ? to : from
+  const edge = upper.edges?.filter((v) => v >= from.x0 && v <= from.x1 && v >= to.x0 && v <= to.x1)
+    .sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0]
+  if (edge === undefined) return null
+  return [{ do: 'walk', x: edge }, { do: to.y < from.y ? 'climb' : 'slide', to }]
 }

@@ -1,3 +1,4 @@
+import { remindRoutines } from './routines'
 import { checkJobs } from '../crew/schedule'
 import { cheer, toast } from '../store/ui'
 import { bySource, repeatDue, heldBack, parseWebhook, quietNow, quietSummary } from '../core/notify'
@@ -209,6 +210,7 @@ function tick() {
   const now = Date.now()
   if (now >= last && now - last < 900) return
   last = now
+  remindRoutines(now)
   const s = settings()
   if (s.dnd && s.dndUntil && s.dndUntil <= now) useSettings.setState((x) => (x.dnd && x.dndUntil && x.dndUntil <= now ? { dnd: false, dndUntil: undefined } : {}))
   useNotifs.getState().wake(now)

@@ -8,6 +8,7 @@ import { changeSets, touch, type Own } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { COMMON } from '../widgets/options'
 import { Button, Dialog, Row, Segmented, Slider, Switch } from './kit'
+import { Presets } from './Presets'
 import { Dress, oneLoad } from './Dress'
 
 export function Field({ o, v, set }: { o: Option; v: Value; set: (v: Value | undefined) => void }) {
@@ -80,6 +81,7 @@ function Fields({ w, set, around, close }: { w: WidgetRef; set: (id: string, pat
   }
   return (
     <Dialog open onClose={close} title={infoOf(w.type)!.name} className="drawer" footer={<>{w.set && <Button onClick={() => { loading.drop(); set(w.id, Object.fromEntries(Object.keys(w.set!).map((k) => [k, undefined]))) }}>Start over</Button>}<span className="grow" /><Button tone="main" onClick={close}>Done</Button></>}>
+      <Presets w={w} options={{ ...(!isBlock(w.type) && COMMON), ...settingsOf(w.type) }} apply={(patch) => { loading.drop(); set(w.id, patch) }} />
       {fields(settingsOf(w.type))}
       {!isBlock(w.type) && <><Dress w={w} set={set} around={around} loading={loading} />{fields(PLAIN)}</>}
     </Dialog>

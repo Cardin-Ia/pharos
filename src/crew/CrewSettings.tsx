@@ -3,7 +3,7 @@ import { favorites } from './rhythm'
 import { Undo2 } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { BUDDIES } from '../buddies/list'
-import { useLook } from '../app/theme'
+import { useDetail } from '../app/theme'
 import { canDraw } from '../backgrounds/can'
 import { useSettings, type BuddyId } from '../store/settings'
 import { Button, cx, Row, Segmented, Switch } from '../ui/kit'
@@ -25,7 +25,7 @@ const opt = <T extends string>(o: Record<T, string>) => (Object.keys(o) as T[]).
 export function CrewSettings() {
   const s = useCrew(), main = useSettings((x) => x.buddy.id), on = useSettings((x) => x.buddy.on), ways: Ways = { ...WAYS, ...s.ways }
   const mates = matesOf(s, main), here = useNowCrew((x) => x.here), now = useNow(30_000)
-  const { depth, low } = useLook()
+  const { depth, low } = useDetail('buddyDetail')
   const [pick, setPick] = useState<BuddyId>(mates[0] ?? main)
   const who = BUDDIES.find((b) => b.id === pick)!, one = s.one[pick], wear = wearOf(s, pick), job = jobOf(s, pick), name = one?.nick || who.name
   const seen = new Set(s.seen)

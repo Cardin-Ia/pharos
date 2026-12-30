@@ -1,4 +1,5 @@
 import './crew.css'
+import { popKind, popOut } from '../popout/pops'
 import { BUDDIES } from '../buddies/list'
 import { useSettings } from '../store/settings'
 import { ui } from '../store/ui'
@@ -22,6 +23,7 @@ export function CrewSheet() {
         ) })}</ul>
         {here.length > 1 && <div className="mate-do">{PLAY.map(([t, name]) => <button key={t} type="button" onClick={() => { close(); playNow(t) }}>{name}</button>)}</div>}
         {s.log.length > 0 && <><h3>What they did</h3><CrewLog most={10} now={now} /></>}
+        {popKind() !== 'page' && <Button small onClick={() => { close(); void popOut('buddy') }}>Pop out the crew</Button>}
         <Button small onClick={set}>Clothes, jobs and habits</Button>
       </>}
     </Dialog>

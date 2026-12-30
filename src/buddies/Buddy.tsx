@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Arrival } from '../app/Arrivals'
-import { useLook } from '../app/theme'
+import { useDetail } from '../app/theme'
 import { canDraw } from '../backgrounds/can'
 import { Safe } from '../backgrounds/Backdrop'
 import { alone } from '../backgrounds/pace'
@@ -44,12 +44,14 @@ const TRIPS = { quiet: 12, normal: 4, chatty: 1.5 }
  * It only stands where nothing else is. When the floor is taken it waits, small, in the bar at the top.
  */
 export default function Buddy() {
-  const { id, size, x: home } = useSettings((s) => s.buddy)
-  const { calm, low, depth } = useLook()
+  const { id: main, size, x: home } = useSettings((s) => s.buddy)
+  const { calm, low, depth } = useDetail('buddyDetail')
   const cheers = useUi((s) => s.cheer)
   const unread = useNotifs((s) => s.list.filter((x) => !x.read && !x.dismissedAt && !x.snoozedUntil).length)
   const [list, close] = useArrivals(4)
-  const who = BUDDIES.find((b) => b.id === id)!
+  const assigned = useSettings((s) => list[0] && Object.hasOwn(s.sources, list[0].source) ? s.sources[list[0].source]?.buddy : undefined)
+  const who = BUDDIES.find((b) => b.id === assigned) ?? BUDDIES.find((b) => b.id === main)!
+  const id = who.id
   const box = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const own = platform.role === 'buddy' || platform.role === 'pop'
@@ -279,7 +281,7 @@ export default function Buddy() {
       const r = room.current
       const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
       Object.assign(r, { hush: focusing, night: dayPart(f.now) === 'night', music: !!f.media?.data?.playing, air: airOf(f) })
-      if (own || still || calm || low || away || r.rest || seat.current || !settings().talk.sit || performance.now() < nextTrip.current) return
+      if (own || still || calm || settings().batterySaver || settings().performance === "low" || away || r.rest || seat.current || !settings().talk.sit || performance.now() < nextTrip.current) return
       nextTrip.current = performance.now() + TRIPS[settings().talk.chat] * 60_000 * (0.7 + Math.random() * 0.6)
       const all = [...document.querySelectorAll<HTMLElement>('[data-item]')].sort(() => Math.random() - 0.5)
       // While somebody concentrates it only keeps the timer company. Music is best heard from close by.
@@ -410,8 +412,8 @@ export default function Buddy() {
   // The words for it come from what was ticked off, if there is something to say about that.
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; cheer(brain.current, CHEERS[Math.floor(Math.random() * CHEERS.length)]!) }, [cheers])
-  const known = useRef(id)
-  useEffect(() => { if (known.current === id) return; known.current = id; celebrate(brain.current); say(who.hello) }, [id, say, who])
+  const known = useRef(main)
+  useEffect(() => { if (known.current === main) return; known.current = main; if (!assigned) { celebrate(brain.current); say(who.hello) } }, [main, assigned, say, who])
 
   useEffect(() => () => { dark(); theSpeaker().stop() }, [dark])
 
@@ -461,7 +463,7 @@ export default function Buddy() {
   return (
     <>
     <div ref={arrow} className="buddy-arrow" data-flat={flat || undefined} hidden aria-hidden style={{ '--buddy': who.color } as React.CSSProperties} />
-    <div ref={box} className="buddy" data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
+    <div ref={box} className="buddy" data-carrier={id} data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
       <div ref={skin} className="buddy-skin">{flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={frame} least={least} still={calm} /></Suspense></Safe>}</div>
       <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
       <button type="button" className="buddy-touch" aria-label={`${who.name}, ${who.what}. Press to say hello, arrow keys to move.`} onPointerDown={(e) => { dragged.current = false; down(e) }} onPointerMove={(e) => { move(e); if (grab.current?.up) dragged.current = true }} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!dragged.current) hello(); dragged.current = false }} onKeyDown={key} {...solid} />

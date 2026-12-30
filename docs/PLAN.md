@@ -154,3 +154,19 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 - The crew uses the existing 19 actions, nine basic sprite clips and 26 short performances. A performance joins existing poses with different timing. It is not a new set of hand-drawn frames. Each buddy has its own step rate, lift, roll and shoulder turn. Accessories make related performances more likely.
 - The dressing room shows the actual pixel sprite in flat and low power modes. Pixel hats, glasses, neckwear, outfits and backpacks follow the face. Keep a small shared wardrobe and unlock the regatta shirt after three different scenes. The count never falls for missing a day.
+
+**Dashboard and access**
+
+- Keep the day overview off until requested. It counts unfinished tasks and deadlines through the end of the local day, including overdue items. Keep the existing phone layout and drag guides. Wider screens can preserve empty rows. Placement still snaps to the grid.
+- Keep widget presets local. Copy fixed choices, colors, numbers and switches. Leave free text, photos, connections and dynamic lists alone. Applying one uses the widget's existing undo step.
+- A source can choose a messenger for the duration of a signal. The messenger uses the safe space of the lead buddy, then returns. Reuse the buddy window for the whole crew. On a narrow screen keep the usual cap.
+- Offer separate detail settings and a battery saver that overrides both. Preserve the existing reduced motion and software rendering safeguards. Permissions disable individual Pharos tools, without granting system access or clearing existing data. Keep those choices on the device.
+- Send typed routine names through the same confirmation as other crew requests. The old form listener skipped the question.
+
+**A crew on the clock**
+
+- Daily routine reminders are local suggestions while the app is open. Review starts no steps. Use existing start and end of day templates and the existing foreground application rule for layout changes.
+- A paired phone can ask for three kinds of review. These are off by default. Only the job name travels to the computer. Results stay in Crew. Do not replace an outstanding offer or approve anything remotely.
+- A memory question draws on the last activity and job log already on this computer. Do not send the question to a model. Summarizing selected or copied text locally picks up to two source sentences. No clipboard replacement.
+- Keep a lighthouse keeper optional. Place the 3D body behind the balcony rails, and use a small portrait in pixel mode. Pause the patrol during focus and reduced motion. Let a crew member hang from the top bar on request only where there is room. Choose an unobstructed shared side when climbing, otherwise jump.
+- A slow trace showed automatic quality changes stopped widget visits. Preserve idle visits at the slower frame rate, except when someone explicitly chose Low, battery saver or reduced movement. Ignore gaps of ten seconds or more when estimating rendering cost.

@@ -65,11 +65,11 @@ function SourceMenu({ source, own }: { source: string; own: boolean }) {
     })),
   ]} />
 }
-export function setSource(source: string, patch: { mute?: boolean; sound?: string }) {
+export function setSource(source: string, patch: ReturnType<typeof settings>['sources'][string]) {
   const all = settings().sources
-  const { mute, sound } = { ...(Object.hasOwn(all, source) ? all[source] : {}), ...patch }
+  const { mute, sound, buddy } = { ...(Object.hasOwn(all, source) ? all[source] : {}), ...patch }
   const { [source]: _, ...rest } = all
-  settings().set({ sources: { ...rest, ...((mute || sound) && { [source]: { ...(mute && { mute }), ...(sound && { sound }) } }) } })
+  settings().set({ sources: { ...rest, ...((mute || sound || buddy) && { [source]: { ...(buddy && { buddy }), ...(mute && { mute }), ...(sound && { sound }) } }) } })
 }
 
 function Group({ g, now }: { g: NotifGroup; now: number }) {

@@ -32,3 +32,11 @@ test('a fast one is drawn at full speed and full sharpness', async () => {
   expect(fast.drawn).toBeGreaterThan(550)
   expect(fast.sharp).toBe(1)
 })
+
+test('a suspended tab does not lose quality when the clock jumps', async () => {
+  const { pace, sharp } = await import('../src/backgrounds/pace')
+  const stop = pace(() => {})
+  for (let i = 0; i < 20; i++) { now += 80000; next!(now) }
+  stop()
+  expect(sharp.now).toBe(1)
+})

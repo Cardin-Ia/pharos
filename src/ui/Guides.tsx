@@ -1,5 +1,4 @@
-import { useEffect } from 'react'
-import { endMeeting, findRoutine, runRoutine } from '../engine/routines'
+import { endMeeting } from '../engine/routines'
 import { setMode } from '../engine/run'
 import { useLayout } from '../store/layout'
 import { settings, useSettings } from '../store/settings'
@@ -23,20 +22,6 @@ export function Guides() {
   const { tour, sheet, palette, editing } = useUi()
   const { buddy, meeting } = useSettings()
   const trial = useLayout((s) => s.trial)
-  useEffect(() => {
-    // A saved routine takes precedence over sending a question to a model.
-    const submit = (e: SubmitEvent) => {
-      const form = e.target
-      if (!(form instanceof HTMLFormElement) || !form.closest('.mate-card')) return
-      const routine = findRoutine(form.querySelector('input')?.value ?? '')
-      if (!routine) return
-      e.preventDefault()
-      e.stopPropagation()
-      void runRoutine(routine.id)
-    }
-    document.addEventListener('submit', submit, true)
-    return () => document.removeEventListener('submit', submit, true)
-  }, [])
   const next = () => ui({ tour: tour + 1 < steps.length ? tour + 1 : -1 })
   const part = steps[tour]
   const finish = (keep: boolean) => { useLayout.getState().finishTrial(keep); ui({ editing: false }) }

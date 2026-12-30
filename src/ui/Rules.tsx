@@ -40,6 +40,7 @@ const useIdeas = (): Draft[] => {
   const profiles = useLayout((s) => s.profiles)
   const work = profiles.find((p) => /work/i.test(p.name)) ?? profiles[0]!
   return [
+    ...(caps.system ? [{ name: 'Layout for an app', on: true, when: { type: 'app' as const, what: 'front' as const, app: '' }, then: [{ type: 'profile' as const, profile: work.id }] }] : []),
     { name: 'Work hours', on: true, when: { type: 'time', at: 540, days: [1, 2, 3, 4, 5] }, then: [{ type: 'profile', profile: work.id }] },
     { name: 'Three hours left', on: true, when: { type: 'deadline', hours: 3 }, then: [{ type: 'say', text: '{title} {left}. Shall we start?' }, { type: 'notify', title: '{title} {left}', priority: 'high' }] },
     { name: 'Build failed', on: true, when: { type: 'signal', words: 'failed' }, then: [{ type: 'notify', title: 'Look at this: {title}', priority: 'urgent' }] },
