@@ -84,7 +84,7 @@ function checkNudges(now: number) {
     // The new one takes the place of the last, so they never pile up.
     useNotifs.getState().dismiss(useNotifs.getState().list.filter((x) => x.source === source && !x.dismissedAt).map((x) => x.id))
     const min = Math.round((now - due.since) / 60e3)
-    notify({ title, body: what === 'water' ? `${n} of ${o.goal} glasses today.` : due.had ? `${min} minutes since your last break.` : `You have been here for ${min} minutes.`, source, kind: 'info', priority: 'low' })
+    notify({ title, reason: what === 'water' ? 'Water reminders are on.' : 'Break reminders are on.', body: what === 'water' ? `${n} of ${o.goal} glasses today.` : due.had ? `${min} minutes since your last break.` : `You have been here for ${min} minutes.`, source, kind: 'info', priority: 'low' })
   }
 }
 

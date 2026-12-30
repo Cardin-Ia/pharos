@@ -173,6 +173,9 @@ describe('rules at work', () => {
     a.engine.lead()
     a.notify({ title: 'ping', source: 'Webhook' }); await tick(a); await tick(a)
     expect(titles(a)).toEqual(['ping again', 'ping']); expect(a.alerts.getState().list[0]).toMatchObject({ source: 'Deck', rule: true, held: 'dnd' })
+    expect(a.alerts.getState().list[0]!.reason).toContain('Ping')
+    const history = (await import('../src/store/activity')).useActivity.getState().entries
+    expect(history.map((x) => [x.what, x.result])).toEqual([['Rule · Ping', 'Completed'], ['Button · tell', 'Completed']])
     // Pressed by hand it is the person's own and comes through.
     a.rules.setState({ rules: [] }); await a.run.runAction('tell'); expect(a.alerts.getState().list[0]).toMatchObject({ own: true }); expect(a.alerts.getState().list[0]!.held).toBeUndefined()
   })
@@ -294,4 +297,40 @@ describe('taking it all along', () => {
     // Bringing in the same file again adds nothing.
     await a.io.applyImport(file); expect(a.rules.getState().rules).toHaveLength(1)
   })
+})
+
+it('sums up only unread signals held by this focus block', async () => {
+  const a = await app()
+  a.data.getState().startTimer(10, 'work')
+  const item = a.notify({ source: 'Inbox', title: 'Reply' })!
+  expect(item.held).toBe('focus')
+  const read = a.notify({ source: 'GitHub', title: 'Build' })!
+  a.alerts.getState().read([read.id])
+  expect(a.notify({ source: 'Reminders', title: 'Tea', own: true })!.held).toBeUndefined()
+  await a.persist.settled()
+  await a.engine.checkTimer(+at(11, 10))
+  const list = a.alerts.getState().list
+  expect(list[0]!.body).toContain('Held during focus: 1 from Inbox.')
+  expect(list.find((n) => n.id === item.id)?.told).toBe(true)
+})
+
+it('repeats only by choice, with increasing intervals and a hard stop', async () => {
+  const a = await app()
+  a.engine.lead()
+  const item = a.notify({ title: 'Due', source: 'Test', priority: 'urgent' })!
+  const count = () => a.alerts.getState().list.find((n) => n.id === item.id)?.repeats
+  vi.setSystemTime(at(11, 5)); await tick(a)
+  expect(count()).toBeUndefined()
+  a.settings.getState().set({ repeatUrgent: true })
+  await tick(a)
+  expect(count()).toBe(1)
+  vi.setSystemTime(at(11, 14)); await tick(a)
+  expect(count()).toBe(1)
+  vi.setSystemTime(at(11, 16)); await tick(a)
+  expect(count()).toBe(2)
+  vi.setSystemTime(at(11, 37)); await tick(a)
+  expect(count()).toBe(3)
+  vi.setSystemTime(at(11, 58)); await tick(a)
+  expect(count()).toBe(3)
+  expect(titles(a)).toEqual(['Due'])
 })

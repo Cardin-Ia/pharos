@@ -1,3 +1,4 @@
+import { recordActivity } from '../store/activity'
 import { findAction } from '../core/actions'
 import { closeTo, fill, fits, mayRun, onTime, type Happening } from '../core/rules'
 import { quietNow } from '../core/notify'
@@ -28,10 +29,10 @@ export function mayAct(id: string, now: number): boolean {
 }
 
 /** Something a rule should do that is no longer there. Said once, so it does not fail without a word. */
-const lost = (r: Rule, what: string, id: string) => notify({ title: `The rule "${r.name}" has lost its ${what}`, body: `It was deleted. Pick another one in Rules.`, source: 'Rules', kind: 'warning', rule: true, dedupeKey: `rule-lost:${r.id}:${what}:${id}` })
+const lost = (r: Rule, what: string, id: string) => notify({ title: `The rule "${r.name}" has lost its ${what}`, body: `It was deleted. Pick another one in Rules.`, source: 'Rules', kind: 'warning', rule: true, reason: `Rule “${r.name}”.`, dedupeKey: `rule-lost:${r.id}:${what}:${id}` })
 
 /** A device switched this rule on while it was allowed to press the button, and by now it is not. Said once for each button, until the rule is switched on again. */
-const held = (r: Rule, a: Action) => notify({ title: `The rule "${r.name}" did not press "${a.label}"`, body: 'The rule was switched on from a paired device, and that may not run this button by itself any more. Switch the rule off and on here to let it.', source: 'Rules', kind: 'warning', rule: true, dedupeKey: `rule-held:${r.id}:${a.id}:${useRules.getState().ran[`${r.id}:set`] ?? 0}` })
+const held = (r: Rule, a: Action) => notify({ title: `The rule "${r.name}" did not press "${a.label}"`, body: 'The rule was switched on from a paired device, and that may not run this button by itself any more. Switch the rule off and on here to let it.', source: 'Rules', kind: 'warning', rule: true, reason: `Rule “${r.name}”.`, dedupeKey: `rule-held:${r.id}:${a.id}:${useRules.getState().ran[`${r.id}:set`] ?? 0}` })
 
 const marked = (ran: Record<string, number>, id: string, now: number, key?: string) => ({ ...Object.fromEntries(Object.entries(ran).filter(([, t]) => now - t < 120 * 86400e3)), [id]: now, ...(key && { [key]: now }) })
 const isTime = (r: Rule, ran: Record<string, number>, now: number) => r.when.type === 'time' && onTime(r.when, now, Math.max(ran[r.id] ?? 0, ran[`${r.id}:set`] ?? 0))
@@ -61,17 +62,29 @@ export async function carryOut(r: Rule, said: Record<string, string>, now = Date
 export const tryOut = (r: Rule, said: Record<string, string>) => act(r, said, true, Date.now(), true)
 
 async function act(r: Rule, said: Record<string, string>, own: boolean, now: number, trying = false) {
+  const results: string[] = []
+  try {
+    await effects(r, said, own, now, trying, results)
+  } catch (e) {
+    results.push('Failed')
+    throw e
+  } finally {
+    if (!trying) recordActivity(`Rule · ${r.name}`, results.join(' · ') || 'Completed')
+  }
+}
+
+async function effects(r: Rule, said: Record<string, string>, own: boolean, now: number, trying: boolean, results: string[]) {
   // Somebody who is trying a rule out is looking, and wants to be told each time.
-  const gone = (what: string, id: string) => lost(r, what, trying ? `${id}:${now}` : id)
+  const gone = (what: string, id: string) => { results.push(`Missing ${what}`); lost(r, what, trying ? `${id}:${now}` : id) }
   for (const e of r.then) {
     // Nobody pressed this, so it is not part of what somebody is recording.
     const loud = e.type === 'button' ? () => {} : quietly()
     switch (e.type) {
-      case 'notify': notify({ title: fill(e.title, said) || r.name, body: e.body && fill(e.body, said), source: 'Rules', kind: 'info', priority: e.priority, own, rule: true, button: e.button }); break
-      case 'say': if (own || !quietNow(settings(), new Date(now))) speak(fill(e.text, said)); break
+      case 'notify': notify({ title: fill(e.title, said) || r.name, body: e.body && fill(e.body, said), source: 'Rules', kind: 'info', priority: e.priority, own, rule: true, reason: `Rule “${r.name}”.`, button: e.button }); break
+      case 'say': if (own || !quietNow(settings(), new Date(now))) speak(fill(e.text, said)); else results.push('Speech skipped during quiet time'); break
       case 'theme': if (findTheme(e.theme, settings().customThemes).id === e.theme) settings().set({ theme: e.theme, background: null }); else gone('look', e.theme); break
       case 'profile': { const l = useLayout.getState(); const p = l.profiles.find((x) => x.id === e.profile); if (!p) gone('layout', e.profile); else if (l.active !== p.id) { l.setProfile(p.id); toast(`${r.name}: ${p.name} layout`) } break }
-      case 'mode': if (e.mode !== 'tray' || caps.tray) setMode(e.mode); break
+      case 'mode': if (e.mode !== 'tray' || caps.tray) setMode(e.mode); else results.push('Tray unavailable'); break
       case 'dnd': if (settings().dnd !== (e.value === 'on')) toggleDnd(e.value); break
       case 'button': {
         const a = findAction(useDeck.getState(), e.id)
@@ -80,9 +93,15 @@ async function act(r: Rule, said: Record<string, string>, own: boolean, now: num
         const runs = mayRun(r.when, a) && isTrusted(a)
         // Somebody who tries it out here is not the device that switched it on.
         const away = !!r.away && !trying
-        if (runs && away && !freeForPhone(a)) held(r, a)
-        else if (runs) await runAction(a.id, 'rule', { byClock: own, away })
-        else notify({ title: isTrusted(a) ? `${r.name}: ready to press "${a.label}"` : `${r.name}: look at "${a.label}" before it can run`, body: said.title, source: 'Rules', kind: 'info', priority: 'high', rule: true, button: a.id })
+        if (runs && away && !freeForPhone(a)) { results.push('Button blocked'); held(r, a) }
+        else if (runs) {
+          const ok = await runAction(a.id, 'rule', { byClock: own, away, ruleName: r.name })
+          recordActivity(`Button · ${a.label}`, ok ? 'Completed' : 'Did not finish')
+          if (!ok) results.push('Button did not finish')
+        } else {
+          results.push('Waiting for approval')
+          notify({ title: isTrusted(a) ? `${r.name}: ready to press "${a.label}"` : `${r.name}: look at "${a.label}" before it can run`, body: said.title, source: 'Rules', kind: 'info', priority: 'high', rule: true, reason: `Rule “${r.name}”.`, button: a.id })
+        }
       }
     }
     loud()

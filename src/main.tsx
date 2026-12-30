@@ -1,3 +1,4 @@
+import { listenForExtension } from './platform/extension'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './theme/fonts'
@@ -18,6 +19,7 @@ document.documentElement.dataset.os = platform.os
 // Nothing is drawn or started before the saved state is in, so no default ever flashes by or gets acted on.
 void ready().then(() => {
   startEngine()
+  listenForExtension()
   lookAfter(usedPictures)
   followAddress()
   void startOffline()

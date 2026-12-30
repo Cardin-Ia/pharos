@@ -6,7 +6,8 @@ import { caps, platform } from '../platform'
 import type { MailItem } from '../platform/types'
 import { isDemo } from '../platform/storage'
 import { useSettings } from '../store/settings'
-import { ago, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
+import { openSettings } from '../store/ui'
+import { Button, Empty, ago, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
 import { LinkView } from './link'
 import { useOptions } from './options'
 import { FeedView } from './parts'
@@ -98,10 +99,11 @@ export function GitHub() {
   )
 }
 
-const Replies = ({ m, now }: { m: MailItem[]; now: number }) => (
+const Replies = ({ m, now }: { m: MailItem[]; now: number }) => !m.length
+  ? <Empty title="No matching replies" action={<Button small onClick={() => openSettings('connections')}>Inbox settings</Button>}>Replies that match your Gmail search will appear here.</Empty>
+  : (
   <ul className="rows mail">
           {m.map((x) => <li key={x.id} className={cx(x.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{x.from.replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{x.from}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button></li>)}
-          {!m.length && <li className="quiet">No mail matches your search yet.</li>}
         </ul>
 )
 export function Inbox() {

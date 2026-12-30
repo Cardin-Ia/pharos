@@ -1,6 +1,7 @@
 import { heldBy, HISTORY_LIMIT, safeUrl } from '../core/notify'
 import type { NewNotif, Notif } from '../core/types'
 import { saved, uid } from './persist'
+import { useData } from './data'
 import { settings } from './settings'
 
 interface NotifState {
@@ -28,11 +29,17 @@ const SENT_FOR = 120 * 86400e3
 const MANY = /^(gh|mail):/
 
 /** A signal as it goes on the list. */
-export const fresh = (n: NewNotif, now = Date.now()): Notif => ({
-  id: uid(), title: n.title, body: n.body, source: n.source, kind: n.kind, priority: n.priority,
-  url: safeUrl(n.url), dedupeKey: n.dedupeKey, ts: n.ts ?? now, read: false, held: heldBy(n, settings(), new Date(now)), ...(n.own && { own: true }),
-  ...(n.about && { about: n.about }), ...(n.button && { button: n.button }), ...(n.rule && { rule: true }), ...(n.held && { held: n.held }),
-})
+export const fresh = (n: NewNotif, now = Date.now()): Notif => {
+  const s = settings()
+  const t = useData.getState().timer
+  const held = n.held ?? heldBy(n, s, new Date(now))
+  const focus = !held && !n.own && !(n.priority === 'urgent' && s.urgentBreaksThrough) && t?.kind === 'work' && t.endsAt && t.endsAt > now
+  return {
+    id: uid(), title: n.title, body: n.body, source: n.source, kind: n.kind, priority: n.priority,
+    url: safeUrl(n.url), dedupeKey: n.dedupeKey, ts: n.ts ?? now, read: false, held: focus ? 'focus' : held, ...(focus && { focusId: t.id }), ...(n.reason && { reason: n.reason }), ...(n.own && { own: true }),
+    ...(n.about && { about: n.about }), ...(n.button && { button: n.button }), ...(n.rule && { rule: true }),
+  }
+}
 
 type Listed = Pick<NotifState, 'list' | 'sent'>
 /** Puts one on the list, or gives null when it already went out. */
@@ -70,7 +77,7 @@ export const useNotifs = saved<NotifState>('notifs', (set, get) => ({
     // The person picked the moment it comes back, so quiet hours do not hold it.
     set((s) => {
       const due = (n: Notif) => !!n.snoozedUntil && n.snoozedUntil <= now
-      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: undefined, own: true, woken: true })), ...s.list.filter((n) => !due(n))] }
+      return { list: [...s.list.filter(due).map((n) => ({ ...n, id: `${n.id}~${now.toString(36)}`, ts: now, snoozedUntil: undefined, read: false, held: undefined, own: true, woken: true, repeats: undefined, repeatedAt: undefined })), ...s.list.filter((n) => !due(n))] }
     })
   },
   read: (ids) => { if (ids.length) set((s) => ({ list: s.list.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n)) })) },

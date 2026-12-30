@@ -103,7 +103,7 @@ function named(a: Action): Action | null {
 }
 
 /** Steps the app can do by itself. */
-async function local(s: Step, how: { own?: true; rule?: true }, from: From, away: boolean): Promise<void> {
+async function local(s: Step, how: { own?: true; rule?: true; reason?: string }, from: From, away: boolean): Promise<void> {
   switch (s.type) {
     case 'url': platform.openUrl(s.url); return
     case 'app': {
@@ -151,6 +151,7 @@ async function local(s: Step, how: { own?: true; rule?: true }, from: From, away
 }
 
 interface How {
+  ruleName?: string
   /** For a rule: it goes by the clock, so it is like a reminder the person set. */
   byClock?: boolean
   /** A paired device is behind it: it pressed the button, or switched on the rule that does. */
@@ -193,7 +194,7 @@ export async function runAction(id: string, from: From = 'deck', how: How = {}):
   if (a.shows?.of === 'last') useKeys.getState().press(a.id, !was?.on)
   return true
 }
-async function go(a: Action, steps: Step[], half: 'off' | undefined, from: From, { byClock, away = from === 'phone', press }: How, mark: Mark): Promise<boolean> {
+async function go(a: Action, steps: Step[], half: 'off' | undefined, from: From, { byClock, ruleName, away = from === 'phone', press }: How, mark: Mark): Promise<boolean> {
   const native = caps.commands && steps.some(isPrivileged)
   if ((from === 'phone' ? asksPhone(a) : mustConfirm(a)) && !native) {
     // The question has to be in sight, also when the press came from a phone.
@@ -226,7 +227,8 @@ async function go(a: Action, steps: Step[], half: 'off' | undefined, from: From,
           if (stepNeedsDesktop(s) && !caps.commands) throw new Error('This step needs the desktop app.')
           // The question named the rule and what it does. If that is something else by now, nobody said yes to it.
           if (s.type === 'rule' && rules && (await rulesIn([s]))![s.rule] !== rules[s.rule]) throw new Error('That rule was changed just now. Press again.')
-          await local(s, from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true }, from, away)
+          const reason = ruleName ? `Rule “${ruleName}” ran “${a.label}”.` : `Button “${a.label}”.`
+          await local(s, { reason, ...(from === 'rule' ? { rule: true, ...(byClock && { own: true }) } : from === 'phone' ? {} : { own: true }) }, from, away)
         }
       } catch (e) {
         toast(`${a.label}, step ${i + 1}: ${(e as Error).message}`, 'bad')

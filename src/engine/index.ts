@@ -1,5 +1,5 @@
 import { cheer, toast } from '../store/ui'
-import { heldBack, parseWebhook, quietNow, quietSummary } from '../core/notify'
+import { bySource, repeatDue, heldBack, parseWebhook, quietNow, quietSummary } from '../core/notify'
 import { playSound } from '../core/sound'
 import { startCues } from '../sound/cues'
 import { localDay } from '../core/tokens/collector'
@@ -60,10 +60,12 @@ export async function checkTimer(now: number) {
     if (!t) return [[null, null], null]
     const minutes = Math.round(t.total / 60e3)
     const work = t.kind === 'work'
+    const held = work ? n.list.filter((x) => x.held === 'focus' && x.focusId === t.id && !x.told && !x.read && !x.dismissedAt && !x.snoozedUntil) : []
+    const summary = held.length ? ` Held during focus: ${bySource(held)}.` : ''
     const say: NewNotif = work
-      ? { title: 'Focus block done', body: `${minutes} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.`, source: 'Focus', kind: 'focus', priority: 'high', own: true }
+      ? { title: 'Focus block done', body: `${minutes} minutes${t.label ? ` on ${t.label}` : ''}. Stand up, look far away.${summary}`, source: 'Focus', kind: 'focus', priority: 'high', own: true }
       : { title: t.kind === 'break' ? 'Break is over' : (t.label ?? 'Timer finished'), body: t.kind === 'break' ? 'Ready when you are.' : undefined, source: 'Focus', kind: 'focus', priority: 'high', own: true }
-    return [[{ timer: null, ...(work && { focusLog: [...d.focusLog, { at: t.endsAt, minutes, label: t.label }].slice(-10_000) }) }, land(n, fresh(say, now), now)], t.kind]
+    return [[{ timer: null, ...(work && { focusLog: [...d.focusLog, { at: t.endsAt, minutes, label: t.label }].slice(-10_000) }) }, land({ sent: n.sent, list: n.list.map((x) => held.includes(x) ? { ...x, told: true } : x) }, fresh(say, now), now)], t.kind]
   })
   if (done === 'work') cheer()
 }
@@ -96,7 +98,7 @@ export async function checkReminders(now: number) {
       const x = r.before && of(r)
       const at = x && ('at' in x ? x.at : x.due)
       const late = missed.includes(r) ? `Was due ${dueWordsAt(r.at, now, { h24: settings().clock24 }).replace(/^today /, '')}, while Pharos was closed or asleep.` : undefined
-      const say = fresh({ title: x ? `${x.title} ${dueWords(at!, now)}` : r.title, body: late, source: 'Reminders', kind: 'info', priority: r.priority, own: true, about: r.before ? { kind: r.before.kind, id: r.before.id } : { kind: 'reminder', id: r.id }, ...(late && many && { held: 'away' as const }) }, now)
+      const say = fresh({ title: x ? `${x.title} ${dueWords(at!, now)}` : r.title, body: late, source: 'Reminders', reason: 'The reminder time you set arrived.', kind: 'info', priority: r.priority, own: true, about: r.before ? { kind: r.before.kind, id: r.before.id } : { kind: 'reminder', id: r.id }, ...(late && many && { held: 'away' as const }) }, now)
       next = land(next, say, now) ?? next
     }
     if (many) next = land(next, fresh({ title: `${missed.length} reminders came up while Pharos was closed or asleep`, body: listed(missed), source: 'Reminders', kind: 'info', priority: 'high', own: true }, now), now) ?? next
@@ -133,7 +135,7 @@ function checkEvents(now: number) {
   for (const e of allEvents()) {
     if (e.allDay || e.start - lead > now || e.start < now - 60e3) continue
     const mins = Math.round((e.start - now) / 60e3)
-    notify({ title: e.title, body: [mins > 0 ? `Starts in ${mins} min` : 'Starting now', e.location].filter(Boolean).join(' · '), source: e.calendar && !useLive.getState().calendar.data?.events.includes(e) ? e.calendar : 'Calendar', kind: 'event', priority: 'high', url: /^https?:/.test(e.url ?? '') ? e.url : undefined, dedupeKey: `ev:${e.uid}` })
+    notify({ title: e.title, reason: `Calendar alert set for ${settings().eventLead} minutes before the event.`, body: [mins > 0 ? `Starts in ${mins} min` : 'Starting now', e.location].filter(Boolean).join(' · '), source: e.calendar && !useLive.getState().calendar.data?.events.includes(e) ? e.calendar : 'Calendar', kind: 'event', priority: 'high', url: /^https?:/.test(e.url ?? '') ? e.url : undefined, dedupeKey: `ev:${e.uid}` })
   }
 }
 
@@ -213,6 +215,18 @@ function tick() {
   void checkReminders(now).catch(trouble)
   void checkTimers(now).catch(trouble)
   void checkHeld(now).catch(trouble)
+  if (s.repeatUrgent) {
+    const timer = useData.getState().timer
+    const list = useNotifs.getState().list
+    if (!list.some((n) => n.repeatedAt && now - n.repeatedAt < 60e3) && !(timer?.kind === 'work' && timer.endsAt) && !quietNow(s, new Date(now))) {
+      const item = list.find((n) => repeatDue(n, now, s))
+      if (item) {
+        const repeats = (item.repeats ?? 0) + 1
+        useNotifs.setState((state) => ({ list: state.list.map((n) => n.id === item.id ? { ...n, repeats, repeatedAt: now } : n) }))
+        announce({ ...item, title: `Reminder ${repeats} of 3: ${item.title}` }, repeats / 3)
+      }
+    }
+  }
   checkDue(now)
   checkEvents(now)
   checkEveryday(now)
@@ -252,7 +266,7 @@ export function lead() {
   setInterval(tick, 1000)
   setInterval(() => void slow().catch(trouble), 60e3)
   platform.on('tick', () => { tick(); void slow().catch(trouble) })
-  platform.on('incoming', (body) => { const n = parseWebhook(body); if (!('error' in n)) notify(n) })
+  platform.on('incoming', (body) => { const n = parseWebhook(body); if (!('error' in n)) notify({ ...n, reason: 'An incoming webhook sent this.' }) })
   servePhones()
   watchSystem()
   // Ids that start with @ belong to the window itself, like opening the palette.
@@ -271,11 +285,11 @@ export function lead() {
   useSettings.subscribe(again)
 }
 
-function announce(n: Notif) {
+function announce(n: Notif, volume = 1) {
   if (n.held) return
   const s = settings()
   const mine = Object.hasOwn(s.sources, n.source) ? s.sources[n.source]!.sound : undefined
-  if (mine !== 'none' && ((s.sound.on && s.sounds.signals) || (n.own && s.ring))) playSound(mine ? mine : n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'shore' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume)
+  if (mine !== 'none' && ((s.sound.on && s.sounds.signals) || (n.own && s.ring))) playSound(mine ? mine : n.own && n.priority !== 'urgent' && n.kind !== 'focus' ? 'bell' : n.priority === 'urgent' ? 'alarm' : n.kind === 'focus' ? 'shore' : n.kind === 'success' ? 'hooray' : n.priority === 'low' ? 'drop' : 'lamp', s.sound.volume * volume)
   platform.notify({ title: n.title, body: n.body, silent: true })
 }
 

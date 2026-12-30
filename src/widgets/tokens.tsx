@@ -1,3 +1,4 @@
+import { recordActivity } from '../store/activity'
 import { FolderSync, Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { localDay } from '../core/tokens/collector'
@@ -66,6 +67,7 @@ async function addLogs(say: (text: string | null) => void, stop: AbortSignal) {
       return
     }
     if (r.rejected.length && !(await confirmBox({ title: `${r.rejected.length} of ${files.length} files could not be read`, body: `The other ${r.files} hold ${r.replies.toLocaleString()} replies. ${useBulk.getState().imported ? 'Using them replaces what you added before.' : 'You can use those on their own.'}`, code: why, yes: 'Use those' }))) return
+    recordActivity('Log import', `${r.files} files read`)
     useBulk.setState({ imported: { buckets: r.buckets, files: r.files, at: Date.now(), looseGrok: r.unverifiedGrokSessions } })
     toast(`Read ${r.replies.toLocaleString()} ${r.replies === 1 ? 'reply' : 'replies'} from ${r.files} file${r.files === 1 ? '' : 's'}.${r.broken ? ` ${r.broken} row${r.broken === 1 ? ' was' : 's were'} damaged and left out.` : ''}`, 'good')
   } catch (e) { toast((e as Error).message, 'bad') } finally { say(null) }

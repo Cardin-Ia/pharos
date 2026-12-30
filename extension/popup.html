@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pharos</title>
+<style>
+body{width:285px;background:#142333;color:white;font:14px system-ui;padding:12px}
+textarea,input,button{font:inherit;border:0;border-radius:6px;padding:7px}
+textarea{width:100%;box-sizing:border-box;margin:8px 0}
+button{background:#91e5d0;cursor:pointer} input{width:58px}
+p{overflow-wrap:anywhere;color:#c0d5e0}
+</style>
+<strong>Save to Pharos</strong>
+<p id="address"></p>
+<textarea rows="4" maxlength="16000" aria-label="Page title or pasted selection" placeholder="Paste a selection"></textarea>
+<button data-kind="task">Task</button>
+<button data-kind="note">Note</button>
+<button data-kind="link">Shelf link</button>
+<p><input type="number" min="1" max="1440" value="25" aria-label="Focus minutes"> min <button data-kind="focus">Start focus</button></p>
+<output></output>
+<script src="popup.js"></script>
