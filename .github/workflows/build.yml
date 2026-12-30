@@ -73,6 +73,7 @@ jobs:
       - run: npx playwright install chromium
       # Starts the real app on the real system before packing it.
       - run: npm run test:desktop
+        timeout-minutes: 12
       - run: npm run ${{ matrix.script }}
       # Installs what was just built, the way a person would get it, and sees whether it starts and stays up.
       - if: runner.os == 'Windows'
