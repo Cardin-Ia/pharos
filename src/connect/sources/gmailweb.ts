@@ -1,5 +1,5 @@
 import { text } from '../../core/options'
-import type { MailItem } from '../../platform/types'
+import type { MailBox, MailItem } from '../../platform/types'
 import { refuse } from '../gate'
 import { bearer } from '../signin'
 import { odd, source, Trouble } from '../types'
@@ -9,12 +9,14 @@ const profile = 'https://gmail.googleapis.com/gmail/v1/users/me/profile'
 const scope = 'https://www.googleapis.com/auth/gmail.readonly'
 const plain = (s = '') => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
+/** The names of who it goes to, or the address of whoever has none. */
+export const people = (s: string) => (s.match(/(?:"[^"]*"|[^,"])+/g) ?? []).map((x) => x.trim().replace(/\s*<([^>]*)>$/, (_, a, at) => (at ? '' : a)).replace(/^"|"$/g, '')).filter(Boolean).slice(0, 3).join(', ').slice(0, 120)
 /** What the Inbox widget looks for, unless somebody writes a search of their own. */
 export const REPLIES = 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions'
 
 export default source<MailItem[]>({
   id: 'gmailweb', name: 'Gmail', group: 'Friends', icon: 'mail', web: true, many: true,
-  about: 'Unread and important messages in your inbox, and mail you are waiting for. Read only. Connect each account once, like personal and school.',
+  about: 'Your inbox, sent mail and drafts, and mail you are waiting for. Read only. Connect each account once, like personal and school.',
   steps: [
     { text: 'Create or select a project in Google Cloud. Search for Gmail API and click Enable.', url: 'https://console.cloud.google.com/apis/library/gmail.googleapis.com' },
     { text: 'In Google Auth platform, open Branding. Click Get Started if shown. Fill in App Information, choose External under Audience, complete Contact Information and Finish, then click Create.', url: 'https://console.cloud.google.com/auth/branding' },
@@ -35,6 +37,7 @@ export default source<MailItem[]>({
       if (a.status !== 200) throw refuse('Gmail', a, io.now)
       return JSON.parse(a.text)
     }
+    const had = new Map(((io.had as MailItem[] | null) ?? []).map((m) => [m.id, m]))
     const search = async (q: string): Promise<string[]> => {
       const list = await get(messages + '?' + new URLSearchParams({ q, maxResults: '10' }))
       if (!Array.isArray(list?.messages) && list?.resultSizeEstimate !== 0) throw odd('Gmail')
@@ -42,24 +45,31 @@ export default source<MailItem[]>({
     }
     const look = String(io.set.replies ?? '').trim()
     const inbox = await search('in:inbox {is:unread is:important}'), replies = look ? await search(look) : []
-    const ids = [...new Set([...inbox, ...replies])]
+    // What is only there to be looked at must not keep the mail that waits from coming in.
+    const peek = (name: string, box: MailBox) => io.part(name, () => search(`in:${box}`), [...had.values()].filter((m) => m.box === box).map((m) => m.id))
+    const recent = await peek('The rest of the inbox', 'inbox'), sent = await peek('Sent mail', 'sent'), drafts = await peek('Drafts', 'drafts')
+    const main = new Set([...inbox, ...replies]), ids = [...new Set([...main, ...recent, ...sent, ...drafts])]
     // Whose mailbox it is, so that a message opens in the right account. Without it everything else still works.
     const to: string = ids.length ? await get(profile).then((p) => (/^[^\s@]+@[^\s@]+$/.test(p?.emailAddress) ? p.emailAddress : ''), () => '') : ''
     const result: MailItem[] = []
     for (let i = 0; i < ids.length; i += 3) {
       result.push(...await Promise.all(ids.slice(i, i + 3).map(async (id) => {
-        const m = await get(messages + '/' + id + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject')
+        const box: MailBox | undefined = main.has(id) ? undefined : drafts.includes(id) ? 'drafts' : sent.includes(id) ? 'sent' : 'inbox'
+        // Mail that was sent never changes, so it is asked for once.
+        const old = had.get(id)
+        if (box === 'sent' && old?.box === 'sent') return old
+        const m = await get(messages + '/' + id + '?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject')
         if (!Number.isFinite(+m.internalDate) || !Array.isArray(m.payload?.headers)) throw odd('Gmail')
         const header = (name: string): string => m.payload.headers.find((h: any) => h.name.toLowerCase() === name)?.value ?? ''
         return {
           id, from: header('from').replace(/\s*<[^>]*>$/, '').replace(/^"|"$/g, ''), subject: header('subject') || '(no subject)',
-          snippet: plain(m.snippet), at: +m.internalDate, unread: !!m.labelIds?.includes('UNREAD'), url: 'https://mail.google.com/mail/' + (to && '?' + new URLSearchParams({ authuser: to })) + '#all/' + id, ...(to && { to }), ...(replies.includes(id) && { reply: true }), ...(!inbox.includes(id) && { inbox: false }),
+          snippet: plain(m.snippet), at: +m.internalDate, unread: !!m.labelIds?.includes('UNREAD'), url: 'https://mail.google.com/mail/' + (to && '?' + new URLSearchParams({ authuser: to })) + (box === 'drafts' ? '#drafts' : '#all/' + id), ...(to && { to }), ...(box && { box }), ...((box === 'sent' || box === 'drafts') && { who: people(header('to')) }), ...(replies.includes(id) && { reply: true }), ...(!inbox.includes(id) && { inbox: false }),
         }
       })))
     }
     return result.sort((a, b) => b.at - a.at)
   },
-  found: (d) => `Loaded ${d.length} message${d.length === 1 ? '' : 's'}, ${d.filter((m) => m.unread).length} unread`,
-  news: (d) => d.filter((m) => m.unread && m.inbox !== false).map((m) => ({ id: m.id, title: m.subject, body: m.from, url: m.url })),
+  found: (d) => { const n = d.filter((m) => m.box !== 'sent' && m.box !== 'drafts'); return `Loaded ${n.length} message${n.length === 1 ? '' : 's'}, ${n.filter((m) => m.unread).length} unread` },
+  news: (d) => d.filter((m) => m.unread && m.inbox !== false && !m.box).map((m) => ({ id: m.id, title: m.subject, body: m.from, url: m.url })),
   demo: (now) => [{ id: 'demo', from: 'Sailing club', subject: 'Saturday on the water', snippet: 'Meet at the pier.', at: now - 120_000, unread: true, url: 'https://mail.google.com/' }],
 })

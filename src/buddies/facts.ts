@@ -23,7 +23,7 @@ function loaded(): Live {
   const music = () => { const all = heard(); return { data: nowOn(), error: all.length > 0 && all.every((h) => h.error) ? all[0]!.error : null, okAt: Math.max(0, ...all.map((h) => h.okAt)) } }
   return {
     calendar: of(l.calendar), weather: of(l.weather), github: of(l.github),
-    ...((isDemo || caps.gmail) && { mail: { ...of(l.mail), data: l.mail.data?.map((m) => ({ unread: m.unread })) ?? null } }),
+    ...((isDemo || caps.gmail) && { mail: { ...of(l.mail), data: l.mail.data?.filter((m) => !m.box).map((m) => ({ unread: m.unread })) ?? null } }),
     ...(canHear() && { media: music() }),
     // The same things the briefing widget lists next to the calendar and the person's own lists.
     also: { events: alsoOn(l.calendar.data?.events ?? []), due: alsoDated().map((d) => ({ title: d.title, at: d.at, day: 'day' in d, widget: d.from === 'Applications' ? 'jobs' as const : 'assignments' as const })) },

@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react'
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
 import { keyFrom, pressed } from '../core/keys'
+import { cleanRoam } from '../core/roam'
 import { setMode, toggleDnd, toggleFocus } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
 import { Dock } from '../modes/Dock'
@@ -31,8 +32,12 @@ import { RecordBar } from '../ui/RecordBar'
 import { Strips } from '../ui/Strips'
 import { ConnectSheet } from '../ui/Connect'
 import { WidgetOptions } from '../ui/WidgetOptions'
+import { shotTask } from '../engine/clipboard'
+import { reveal } from '../ui/reveal'
 import { TokenSheet } from '../widgets/tokens'
 import { Arrivals } from './Arrivals'
+import { toggleCrew } from '../engine/crew'
+import { BarWindow } from './Bar'
 import { DemoLabel, EditBar, PhoneBar, TopBar, WayBack } from './Bars'
 import { LookNow, useThemeOnPage } from './theme'
 import { LampSpot } from '../world/Lamp'
@@ -129,7 +134,11 @@ function Main() {
   const mode = useSettings((s) => s.mode)
   const editing = useUi((s) => s.editing)
   const cheers = useUi((s) => s.cheer)
-  const buddy = useSettings((s) => s.buddy.on)
+  const buddyOn = useSettings((s) => s.buddy.on)
+  const saved = useSettings((s) => s.roam)
+  const roam = useMemo(() => cleanRoam(saved), [saved])
+  // One key hides all of them, in here and outside.
+  const buddy = buddyOn && !roam.hidden
   const mini = useSettings((s) => s.mini)
   useKeys()
   useTitle()
@@ -138,7 +147,7 @@ function Main() {
   const dock = useSettings((s) => s.dockSide)
   const buddyOut = usePopped('buddy')
   const crewOn = useCrew((s) => s.ways.on !== false)
-  useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock }), [buddy, buddyOut, dock])
+  useEffect(() => platform.floating({ buddy: buddy && !buddyOut, dock, roam }), [buddy, buddyOut, dock, roam])
   usePopWithMode(mode)
   useEffect(() => { void platform.setMode(settings().mode) }, [])
   useEffect(() => {
@@ -146,7 +155,7 @@ function Main() {
     sessionStorage.removeItem(OPEN_NEXT)
     if (tab && settings().welcomed) openSettings(tab)
   }, [])
-  useEffect(() => platform.on('hotkey', ({ id }) => { if (id === '@palette') ui({ palette: true }) }), [])
+  useEffect(() => platform.on('hotkey', ({ id }) => { if (id === '@palette') ui({ palette: true }); if (id === '@crew') toggleCrew(); if (id === '@shot') void shotTask() }), [])
   // The desktop app shows the island and the dock in windows of their own, so there this window keeps the dashboard.
   const view = caps.desktop && (mode === 'island' || mode === 'dock' || mode === 'tray') ? 'dashboard' : mode
   return (
@@ -183,18 +192,21 @@ function useSheetsInMain() {
     ? hearAsked((w) => {
       if ('sheet' in w && SHEETS.includes(w.sheet)) ui({ sheet: w.sheet as Sheet, ...(typeof w.tab === 'string' && { settingsTab: w.tab }) })
       if (!('open' in w)) return
-      const o = w.open as { palette?: unknown; slot?: { board?: unknown; id?: unknown }; connect?: { source?: unknown; link?: unknown } } | null
+      const o = w.open as { palette?: unknown; slot?: { board?: unknown; id?: unknown }; connect?: { source?: unknown; link?: unknown }; reveal?: unknown; edit?: unknown } | null
+      if (typeof o?.reveal === 'string') reveal(o.reveal)
+      if (o?.edit === true) ui({ editing: true })
       if (o?.palette === true) ui({ palette: true })
       if (typeof o?.slot?.board === 'string') ui({ editSlot: { board: o.slot.board, id: typeof o.slot.id === 'string' ? o.slot.id : null } })
       if (typeof o?.connect?.source === 'string' && Object.hasOwn(SOURCES, o.connect.source)) ui({ connect: { source: o.connect.source, ...(typeof o.connect.link === 'string' && { link: o.connect.link }) } })
     })
     : useUi.subscribe((s) => {
       // What a button there should do is never passed on, only which one was meant.
-      const open = s.palette ? { palette: true } : s.editSlot ? { slot: { board: s.editSlot.board, id: s.editSlot.id } } : s.connect ? { connect: s.connect } : null
+      const bar = platform.role === 'bar'
+      const open = s.palette && !bar ? { palette: true } : s.editing && bar ? { edit: true } : s.editSlot ? { slot: { board: s.editSlot.board, id: s.editSlot.id } } : s.connect ? { connect: s.connect } : null
       // What is in a mode is changed right where the mode is.
       if (!open && (s.sheet === 'none' || s.sheet === 'modes')) return
       const { sheet, settingsTab: tab } = s
-      ui({ sheet: 'none', palette: false, editSlot: null, connect: null })
+      ui({ sheet: 'none', palette: false, editing: false, editSlot: null, connect: null })
       if (askMain(open ? { open } : { sheet, tab })) platform.win('show')
       else toast('The Pharos tab this came from is closed. Open Pharos again to do that.', 'bad')
     })), [])
@@ -227,6 +239,7 @@ export function App() {
         {role === 'island' && <><Island /><Small /></>}
         {role === 'dock' && <><Dock /><Small /></>}
         {role === 'tray' && <><Tray /><Small /></>}
+        {role === 'bar' && <><BarWindow palette={Palette} /><Small /></>}
         {role === 'pop' && <><Suspense><PopWindow /></Suspense><Small /></>}
         {role === 'buddy' && <Suspense><Buddy /></Suspense>}
       </MotionConfig>

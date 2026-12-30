@@ -5,7 +5,7 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front']
+const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'ended', 'screens']
 const mac = process.platform === 'darwin'
 
 const bridge: Platform = {
@@ -19,6 +19,7 @@ const bridge: Platform = {
   erase: () => call('erase'),
   setMode: (mode) => call('setMode', mode),
   floating: (s) => tell('floating', s),
+  screens: () => call('screens'),
   secrets: { set: (n, v) => call('secrets.set', n, v), clear: (n) => call('secrets.clear', n), present: () => call('secrets.present') },
   deck: {
     approve: (a, rules) => call('deck.approve', a, rules), approvals: () => call('deck.approvals'), sync: (list) => tell('deck.sync', list),
@@ -35,13 +36,20 @@ const bridge: Platform = {
   request: async () => ({ ok: false, error: 'That request has to be a saved button.' }),
   calendar: (from, to) => call('calendar', from, to),
   github: (user) => call('github', user),
+  githubSignIn: { start: () => call('github.start'), finish: (link) => call('github.finish', link), cancel: () => tell('github.cancel') },
   mail: { connect: (id, secret) => call('mail.connect', id, secret), fetch: (q) => call('mail.fetch', q) },
   tokens: () => call('tokens'),
   officialUsage: (p, days, team) => call('officialUsage', p, days, team),
   stats: () => call('stats'), running: () => call('running'),
+  local: {
+    drives: () => call('drives'), gpu: () => call('gpu'), servers: () => call('servers'), blue: () => call('blue'),
+    clips: () => call('clips'), clip: (what, id) => call('clip', what, id), clipboard: (text) => call('clipboard', text), shot: () => call('shot'),
+    appTime: () => call('appTime'), clearAppTime: () => call('appTime.clear'),
+    downloads: () => call('downloads'), tidyDownloads: (names) => call('downloads.tidy', names), undoDownloads: () => call('downloads.undo'),
+  },
   media: { read: () => call('media.read'), send: (c, value) => call('media.send', c, value) },
   volume: (cmd) => call('volume', cmd),
-  watchFront: (on) => tell('watchFront', on),
+  watchFront: (on, ending) => tell('watchFront', on, ending),
   settings: { get: () => call('settings.get'), set: (p) => call('settings.set', p) },
   hotkeys: (list) => call('hotkeys', list),
   webhookToken: (rotate) => call('webhookToken', rotate),

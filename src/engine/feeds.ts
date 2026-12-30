@@ -51,7 +51,14 @@ const loaders: Record<FeedName, Loader> = {
     if (!settings().githubUser && !(await platform.secrets.present()).github) return { ok: false, error: '' }
     return platform.github(settings().githubUser)
   },
-  mail: async () => ((await platform.secrets.present()).gmail ? platform.mail.fetch(settings().mailQuery) : { ok: false, error: '' }),
+  mail: async () => {
+    if (!(await platform.secrets.present()).gmail) return { ok: false, error: '' }
+    const r = await platform.mail.fetch(settings().mailQuery)
+    if (!r.ok) return r
+    const seen = new Set(r.data.map((m) => m.id)), was = useLive.getState().mail.data ?? []
+    const more = await Promise.all((['drafts', 'sent', 'inbox'] as const).map(async (box) => { const x = await platform.mail.fetch(`in:${box}`); return x.ok ? x.data.map((m) => ({ ...m, box })) : was.filter((m) => m.box === box) }))
+    return { ok: true, data: [...r.data, ...more.flat().filter((m) => !seen.has(m.id) && seen.add(m.id))] }
+  },
   weather: async () => {
     const p = settings().place
     if (!p) return { ok: false, error: '' }

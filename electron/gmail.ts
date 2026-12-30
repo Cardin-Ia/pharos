@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { people } from '../src/connect/sources/gmailweb'
 import type { MailItem, Result } from '../src/platform/types'
 
 interface Dependencies {
@@ -81,10 +82,10 @@ export function createGmail({ fetch, open, load, save, patience = 180_000 }: Dep
     try {
       const list = await get(`/messages?${new URLSearchParams({ q: query, maxResults: '20' })}`)
       const items = await Promise.all((list.messages ?? []).map(async ({ id }: { id: string }): Promise<MailItem> => {
-        const m = await get(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)
+        const m = await get(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject`)
         const head = (n: string) => m.payload?.headers?.find((h: { name: string }) => h.name.toLowerCase() === n)?.value ?? ''
         const plain = (t = '') => t.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-        return { id, from: head('from').replace(/\s*<[^>]*>$/, '').replace(/^"|"$/g, ''), subject: head('subject') || '(no subject)', snippet: plain(m.snippet), at: +m.internalDate, unread: !!m.labelIds?.includes('UNREAD'), url: `https://mail.google.com/mail/#all/${id}` }
+        return { id, ...(head('to') && { who: people(head('to')) }), from: head('from').replace(/\s*<[^>]*>$/, '').replace(/^"|"$/g, ''), subject: head('subject') || '(no subject)', snippet: plain(m.snippet), at: +m.internalDate, unread: !!m.labelIds?.includes('UNREAD'), url: `https://mail.google.com/mail/#all/${id}` }
       }))
       return { ok: true, data: items }
     } catch (e) { return bad((e as Error).message) }

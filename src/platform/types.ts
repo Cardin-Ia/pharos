@@ -1,9 +1,10 @@
 import type { Answer, Ask } from '../connect/types'
 import type { ScanResult, UsageBucket } from '../core/tokens/types'
 import type { Action, CalEvent, Mode, Step } from '../core/types'
+import type { Roam, Screen } from '../core/roam'
 import type { Verb } from '../link/words'
 
-export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'pop' | 'remote'
+export type Role = 'main' | 'island' | 'buddy' | 'dock' | 'tray' | 'pop' | 'bar' | 'remote'
 /** `note` is something the person should know about data that did arrive. */
 export type Result<T> = { ok: true; data: T; note?: string } | { ok: false; error: string }
 export type Account = 'github' | 'ical' | 'anthropicAdmin' | 'openaiAdmin' | 'xaiManagement' | 'gmail'
@@ -30,6 +31,37 @@ export interface Caps {
 export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number }; /** Each part of the processor, 0 to 1. */ cores?: number[]; /** Bytes a second. Null while that is not known. */ net?: { down: number; up: number } | null }
 /** A program, with all its processes together. `cpu` is its part of the whole processor, 0 to 1. */
 export interface Running { name: string; cpu: number; mem: number; count: number }
+/** A drive or a card, in bytes. */
+export interface Drive { id: string; name: string; total: number; used: number }
+/** `busy` is 0 to 1, or null when the computer does not say. */
+export interface Gpu { name: string; busy: number | null; memUsed?: number; memTotal?: number; heat?: number }
+/** Something on this computer that waits for connections. `open` means that others on the network could reach it too. */
+export interface LocalServer { port: number; app: string; open: boolean }
+export interface BlueThing { name: string; parts: { part: '' | 'left' | 'right' | 'case'; level: number }[] }
+export interface Clip { id: string; text: string; at: number }
+export interface AppDay { day: string; spans: { app: string; from: number; to: number }[] }
+/** `to` is the folder it would go in, or null when Pharos does not know the kind. */
+export interface Download { name: string; size: number; at: number; to: string | null }
+/** Things only the desktop app can look up. None of them leaves the computer. */
+export interface Local {
+  drives(): Promise<Result<Drive[]>>
+  gpu(): Promise<Result<Gpu[]>>
+  servers(): Promise<Result<LocalServer[]>>
+  blue(): Promise<Result<BlueThing[]>>
+  clips(): Promise<{ on: boolean; list: Clip[]; /** How many looked like a secret and were left out. */ skipped: number }>
+  /** Puts one back on the clipboard, drops one, or drops all of them. */
+  clip(what: 'copy' | 'drop' | 'clear', id?: string): Promise<void>
+  appTime(): Promise<{ on: boolean; days: AppDay[] }>
+  clearAppTime(): Promise<void>
+  downloads(): Promise<Result<{ files: Download[]; undo: number }>>
+  /** Moves them after a question outside of the page. An empty error means that the answer was no. */
+  tidyDownloads(names: string[]): Promise<Result<number>>
+  undoDownloads(): Promise<Result<number>>
+  /** The text on the clipboard, for a command that was just chosen. */
+  clipboard(text?: string): Promise<string>
+  /** A picture of the screen, as a PNG. The window of Pharos steps aside for it. */
+  shot(): Promise<Result<Uint8Array>>
+}
 export interface Volume { value: number; muted: boolean }
 export type PlayerCommand = 'toggle' | 'next' | 'previous' | 'seek' | 'volume'
 export interface NowPlaying {
@@ -57,7 +89,8 @@ export interface NowPlaying {
 export interface GitHubItem { id: string; title: string; repo: string; type: string; at: number; url: string }
 export interface GitHubData { login: string; items: GitHubItem[]; /** Set when GitHub's own limit cut the list short, so counts are a minimum. */
   partial: boolean; days: { day: string; count: number }[]; unread: number | null; unreadMore: boolean; notices: { id: string; title: string; repo: string; reason: string; url: string }[] }
-export interface MailItem { id: string; from: string; subject: string; snippet: string; at: number; unread: boolean; url: string; /** The mailbox it came to. */ to?: string; /** The search for replies found it. */ reply?: boolean; /** False when it is not waiting in the inbox. */ inbox?: boolean }
+export interface MailItem { id: string; from: string; subject: string; snippet: string; at: number; unread: boolean; url: string; /** The mailbox it came to. */ to?: string; /** The search for replies found it. */ reply?: boolean; /** False when it is not waiting in the inbox. */ inbox?: boolean; /** Only here to be looked at: the newest of the inbox, and what was sent or is not sent yet. */ box?: MailBox; /** Who it goes to. */ who?: string }
+export type MailBox = 'inbox' | 'sent' | 'drafts'
 export type OfficialProvider = 'claude' | 'codex' | 'grok'
 export interface OfficialUsage { limitReached?: boolean; buckets: UsageBucket[]; cost: { day: string; usd: number }[]; refreshedAt: number | null }
 
@@ -69,6 +102,10 @@ export interface DesktopSettings {
   /** The Pharos website in a browser on this same computer. */
   site: { enabled: boolean; port: number }
   nativeNotifications: boolean
+  /** Remembers what was copied, until Pharos closes. */
+  clips: boolean
+  /** Counts which app was in front. */
+  appTime: boolean
 }
 export interface PhoneInfo {
   /** Where a phone finds this computer, and where a browser on it does. Empty when that is off. */
@@ -97,7 +134,9 @@ export interface Platform {
   erase(): Promise<void>
   setMode(mode: Mode): Promise<void>
   /** What the windows outside the page should look like: whether a buddy floats, and which edge the dock sits on. */
-  floating(state: { buddy: boolean; dock: 'left' | 'right' }): void
+  floating(state: { buddy: boolean; dock: 'left' | 'right'; /** Where buddies walk outside of the window. */ roam?: Roam }): void
+  /** The screens of this computer. */
+  screens?(): Promise<Screen[]>
   /** Secret values go in and never come back out. */
   secrets: {
     set(name: SecretName, value: string, remember?: boolean): Promise<Result<true>>
@@ -131,6 +170,8 @@ export interface Platform {
   request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
   calendar(from: number, to: number): Promise<Result<CalEvent[]>>
   github(user: string): Promise<Result<GitHubData>>
+  /** Signs in to GitHub with a short code. `start` opens the page for it, `finish` waits for the person. */
+  githubSignIn?: { start(): Promise<Result<{ code: string }>>; /** With the ID of a connection, that one gets the key as well. */ finish(link?: string): Promise<Result<true>>; cancel(): void }
   mail: {
     connect(clientId: string, clientSecret: string): Promise<Result<true>>
     fetch(query: string): Promise<Result<MailItem[]>>
@@ -141,11 +182,12 @@ export interface Platform {
   stats(): Promise<Result<Stats>>
   /** What is running, the ones that use the most. Only the desktop app can see that. */
   running?(): Promise<Result<Running[]>>
+  local?: Local
   media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: PlayerCommand, value?: number): Promise<void> }
   /** Reads the computer's volume, or changes it first. */
   volume(cmd?: { value: number } | { muted: boolean }): Promise<Result<Volume>>
   /** Whether anything here needs to know which app is in front. It is only looked at while this is on. */
-  watchFront(on: boolean): void
+  watchFront(on: boolean, /** Also whether the ones that were in front are closed. */ ending?: boolean): void
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }
   hotkeys(list: { id: string; keys: string }[]): Promise<string[]>
   webhookToken(rotate?: boolean): Promise<string | null>
@@ -169,6 +211,10 @@ export interface Platform {
   on(event: 'phones', cb: (n: number) => void): () => void
   /** The name of the app that came to the front. */
   on(event: 'front', cb: (app: string) => void): () => void
+  /** An app that had been in front was closed. */
+  on(event: 'ended', cb: (app: string) => void): () => void
+  /** A screen came, went or changed. */
+  on(event: 'screens', cb: () => void): () => void
   on(event: 'hotkey', cb: (pressed: { id: string; press?: number }) => void): () => void
   on(event: 'mode', cb: (mode: Mode) => void): () => void
 }

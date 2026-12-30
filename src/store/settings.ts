@@ -1,6 +1,7 @@
 import type { QuietHours } from '../core/notify'
 import type { KeyMap } from '../core/keys'
 import type { Price } from '../core/tokens/pricing'
+import { ROAM, type Roam } from '../core/roam'
 import type { Mode } from '../core/types'
 import { HABITS, VOICE, type Habits, type VoiceSetting } from '../buddies/habits'
 import { DEFAULT_THEME, type BackgroundId, type Theme } from '../theme/themes'
@@ -38,6 +39,8 @@ export interface Settings {
   xaiTeam: string
   mailQuery: string
   buddy: { on: boolean; id: BuddyId; size: number; x: number }
+  /** Where they walk on the desktop, outside of this window. Read it with cleanRoam. */
+  roam: Roam
   /** How the buddy behaves, and whether it speaks out loud. */
   talk: Habits
   voice: VoiceSetting
@@ -71,6 +74,8 @@ export interface Settings {
   keys: KeyMap
   paletteKey: string
   showKey: string
+  /** Takes a picture of the screen for a task. */
+  shotKey: string
   deckColumns: number
   dockSide: 'left' | 'right'
 }
@@ -80,11 +85,11 @@ export const defaults: Settings = {
   gradient: { from: '#0b3a40', to: '#ffcb70', angle: 160 },
   performance: 'auto', motion: 'system', depth: '3d', tilt: true, world: { lamp: true, weather: true, focus: true, day: true }, clock24: false, celsius: false, place: null, githubUser: '', xaiTeam: '',
   mailQuery: 'newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions',
-  buddy: { on: true, id: 'wick', size: 1, x: 0.86 }, talk: HABITS, voice: VOICE, lyrics: false, mini: false,
+  buddy: { on: true, id: 'wick', size: 1, x: 0.86 }, roam: ROAM, talk: HABITS, voice: VOICE, lyrics: false, mini: false,
   sound: { on: false, volume: 0.5 }, sounds: { signals: true, done: true, focus: true, deck: true, panels: true, sea: false }, ring: true,
   dnd: false, quiet: { enabled: true, from: 60, to: 420 }, urgentBreaksThrough: true, sources: {}, eventLead: 10, brief: true,
   budget: { on: false, amount: 100, period: 'month' }, prices: [], codexFast: false, focus: { work: 25, short: 5, long: 15 },
-  keys: {}, paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', deckColumns: 4, dockSide: 'right',
+  keys: {}, paletteKey: 'CommandOrControl+Shift+Space', showKey: 'CommandOrControl+Shift+P', shotKey: '', deckColumns: 4, dockSide: 'right',
 }
 
 interface Actions {

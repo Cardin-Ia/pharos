@@ -11,9 +11,11 @@ const text = (end) => made.outputFiles.find((f) => f.path.endsWith(end)).text.tr
 const js = text('.js').replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')
 const css = text('.css').replace(/<\/(style)/gi, '<\\/$1')
 
+/** The client IDs a build may bring, the same ones Vite puts in the page. */
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^VITE_\w+_CLIENT$/.test(k)))
 const entries = ['main', 'preload', 'logs-worker'].filter((n) => existsSync(`electron/${n}.ts`))
 await build({
   entryPoints: Object.fromEntries(entries.map((n) => [n, `electron/${n}.ts`])),
   outdir: 'dist-electron', outExtension: { '.js': '.cjs' },
-  bundle: true, platform: 'node', format: 'cjs', target: 'node22', define: { __PHONE__: JSON.stringify({ js, css }) }, external: ['electron'], legalComments: 'none', logLevel: 'info',
+  bundle: true, platform: 'node', format: 'cjs', target: 'node22', define: { __PHONE__: JSON.stringify({ js, css }), 'import.meta.env': JSON.stringify(env) }, external: ['electron'], legalComments: 'none', logLevel: 'info',
 })

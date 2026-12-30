@@ -389,7 +389,7 @@ try {
   await new Promise((ok) => canvas.listen(0, '127.0.0.1', ok)); const school = `http://127.0.0.1:${canvas.address().port}`
   await page.evaluate(() => window.pharos.win('show')); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Settings' }).first().click()
   await page.getByRole('tab', { name: /Connections/ }).or(page.getByRole('button', { name: 'Connections' })).first().click(); await page.locator('.sources button').filter({ has: page.getByText('Canvas', { exact: true }) }).click()
-  const setup = page.locator('dialog.connect'); await setup.getByLabel('Address of your Canvas').fill(school)
+  const setup = page.locator('dialog.connect'); await setup.getByLabel('Your school').fill(school); await setup.getByRole('button', { name: /As typed/ }).click()
   check('Canvas asks for no token', !(await setup.getByLabel('Access token').count())); await shot('canvas-signin')
   const gate = app.waitForEvent('window', { timeout: 15000 }); await setup.getByRole('button', { name: 'Sign in to Canvas' }).click()
   const door = await gate; check('the school page has no way into Pharos', await door.evaluate(() => typeof window.pharos === 'undefined' && typeof require === 'undefined'))

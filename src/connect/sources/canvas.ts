@@ -28,8 +28,8 @@ const DAY = 86400e3
 
 export default source<CanvasData>({
   id: 'canvas', name: 'Canvas', about: 'Assignments, grades and announcements from your courses.', group: 'School', icon: 'graduation-cap',
-  web: 'Canvas does not let other websites read it. In a browser, export your Canvas calendar instead: open Canvas, Calendar, Calendar Feed, save the file, and add it under Calendar link below. The desktop app reads everything.',
-  steps: [{ text: 'Sign in to Canvas in your browser and open Account, Settings.' }, { text: 'Under Approved Integrations, press "New Access Token". Some schools have turned this off, and then only the calendar file works.' }, { text: 'Name it Pharos, copy the token, and paste it here.' }],
+  web: 'Canvas lets no website read it. In the Pharos app for Windows or Mac you pick your school and sign in. Here your assignments and events can come in as a file.',
+  steps: [],
   fields: { host: text('Address of your Canvas', 120, 'canvas.school.edu'), grades: onOff('Signal when a grade changes', true) },
   needs: ['host'],
   keys: { token: { name: 'Access token', hint: 'It can do what you can do in Canvas. Pharos only ever reads.' } },

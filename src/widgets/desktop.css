@@ -1,0 +1,38 @@
+.desk { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
+.desk > :is(ul, .quiet) { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.desk-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.desk-foot small, .desk-pair small, .desk-meters small, .desk-text small, .desk-kinds small { color: var(--dim); }
+.desk-list { display: grid; align-content: start; gap: 2px; }
+.desk-list li { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 3px 4px; border-radius: 10px; }
+.desk-list li:hover { background: var(--well); }
+.desk-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.desk-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-port { min-width: 5ch; font-weight: 640; font-variant-numeric: var(--nums); }
+.desk-pair { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; }
+.desk-pair > span { display: inline-flex; align-items: baseline; gap: 6px; }
+.desk-pair b, .desk-big { font-family: var(--font-display); font-weight: var(--display-weight); font-size: 1.5rem; font-variant-numeric: var(--nums); }
+.desk-pair svg { align-self: center; }
+.desk-pair [data-n='0'] svg { color: var(--viz-1); }
+.desk-pair [data-n='1'] svg { color: var(--viz-3); }
+.desk-chart { flex: 1; width: 100%; min-height: 30px; }
+.desk-chart path { fill: none; stroke: var(--viz-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.desk-chart path[data-n='1'] { stroke: var(--viz-3); }
+.desk-meters { display: grid; align-content: start; gap: 14px; height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.desk-meters li { display: grid; gap: 6px; }
+.desk-meters p { display: flex; align-items: baseline; gap: 7px; }
+.desk-meters p svg { align-self: center; flex: none; }
+.desk-meters p > span { margin-left: auto; font-variant-numeric: var(--nums); }
+.desk-cell { display: flex; align-items: center; gap: 8px; }
+.desk-cell .meter { flex: 1; }
+.desk-line { position: relative; height: 22px; border-radius: 7px; background: var(--well); overflow: hidden; }
+.desk-line i { position: absolute; inset-block: 0; }
+.desk-rows { display: grid; align-content: start; gap: 4px; }
+.desk-rows li { display: flex; align-items: center; gap: 9px; min-height: 26px; }
+.desk-rows i { width: 9px; height: 9px; border-radius: 3px; }
+.desk-rows span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-rows b { font-weight: 600; font-variant-numeric: var(--nums); }
+.desk-kinds { display: grid; align-content: start; gap: 4px; }
+.desk-kinds li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.desk-kinds .check { min-width: 0; }
+.desk-kinds .check > span { display: grid; min-width: 0; }
+.desk-kinds small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

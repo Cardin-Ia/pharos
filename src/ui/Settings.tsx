@@ -1,4 +1,5 @@
 import { ModelSettings } from '../ask-model/ModelSettings'
+import { GITHUB } from '../connect/clients'
 import { Copy, ExternalLink, MapPin, RefreshCw, Search } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import qr from 'qrcode'
@@ -218,6 +219,37 @@ export function GitHubName() {
   return (<Row title="GitHub username" hint="Enough for public activity."><input value={s.githubUser} aria-label="GitHub username" spellCheck={false} onChange={(e) => s.set({ githubUser: e.target.value.trim() })} onBlur={() => void reload('github')} /></Row>)
 }
 
+/** One button where there is a sign-in for it. What a key adds is the same, so that is only the other way. */
+function GitHub() {
+  const [has, setHas] = useState<boolean | null>(null)
+  const [code, setCode] = useState('')
+  const [said, setSaid] = useState('')
+  const ways = platform.githubSignIn
+  const ready = !!GITHUB && !!ways
+  useEffect(() => { void platform.secrets.present().then((p) => setHas(p.github)); return () => ways?.cancel() }, [])
+  const go = async () => {
+    setSaid('')
+    const r = await ways!.start()
+    if (!r.ok) { setSaid(r.error); return }
+    setCode(r.data.code)
+    void navigator.clipboard.writeText(r.data.code).catch(() => {})
+    const done = await ways!.finish()
+    setCode('')
+    if (!done.ok) { setSaid(done.error); return }
+    setHas(true); toast('GitHub is connected.', 'good'); void reload('github')
+  }
+  return (
+    <>
+      <Row title="GitHub" hint={ready ? 'Your activity and unread notifications. Pharos only reads them.' : caps.desktop ? 'Your username is enough for public activity.' : 'Your username is enough for public activity.'} wide>
+        {has ? <span className="btn-line"><span className="ok">Connected</span>{ready && <Button small onClick={async () => { await platform.secrets.clear('github'); setHas(false); void reload('github') }}>Disconnect</Button>}</span>
+          : ready && (code ? <div className="btn-line" role="status"><span>Enter this code at GitHub. It is on your clipboard.</span><b className="device-code">{code}</b><Button small onClick={() => { ways!.cancel(); setCode('') }}>Cancel</Button></div> : <Button small tone="main" onClick={() => void go()}>Sign in with GitHub</Button>)}
+        {said && <p className="link-state bad" role="alert">{said}</p>}
+      </Row>
+      {!ready && <GitHubName />}
+    </>
+  )
+}
+
 function Connections() {
   const s = useSettings()
   const page = (
@@ -227,15 +259,18 @@ function Connections() {
       <Links />
       <h3>Accounts Pharos had from the start</h3>
       <CalendarLink />
-      <GitHubName />
-      <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
+      <GitHub />
       <Gmail />
+      <details className="advanced"><summary>Other ways to connect</summary>
+      {!!GITHUB && !!platform.githubSignIn && <GitHubName />}
+      <Secret name="github" feed="github" title="GitHub token" placeholder="ghp_… or github_pat_…" hint={<>Optional. Adds private activity and unread notifications. A classic token needs only the <code>notifications</code> and <code>read:user</code> scopes, plus <code>repo</code> if you want private activity.</>} />
       <Secret name="anthropicAdmin" feed="officialClaude" badge={!caps.usageApi} title="Anthropic admin key" placeholder="sk-ant-admin…" hint="Optional, for official usage and cost. Only organization admins can create one. Personal accounts cannot." />
       <Secret name="openaiAdmin" feed="officialCodex" title="OpenAI admin key" placeholder="sk-admin-…" hint="Optional, for official usage and cost. Only organization owners can create one." />
       <Secret name="xaiManagement" feed="officialGrok" badge={!caps.usageApi} title="xAI management key" placeholder="xai-token-…" hint="Optional, for the cost xAI reports. Made in the xAI console under management keys, not the key you use for requests.">
         {caps.usageApi && <input value={s.xaiTeam} placeholder="Team ID" aria-label="xAI team ID" maxLength={80} spellCheck={false} onChange={(e) => s.set({ xaiTeam: e.target.value.trim() })} onBlur={() => void reload('officialGrok')} />}
       </Secret>
       <p className="fine">Google has no such key for Gemini. What Gemini CLI logs on this computer is counted all the same.</p>
+      </details>
     </>
   )
   if (!isDemo) return page

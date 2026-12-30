@@ -15,7 +15,7 @@ it('brings the phone deck up later when it could not start', async () => {
   const other = createServer()
   await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
   const { port } = other.address() as { port: number }
-  const settings = { launchAtLogin: false, startHidden: false, nativeNotifications: true, webhook: { enabled: false, port: 4271 }, phone: { enabled: true, port }, site: { enabled: false, port: 4273 } }
+  const settings = { launchAtLogin: false, startHidden: false, nativeNotifications: true, clips: false, appTime: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: true, port }, site: { enabled: false, port: 4273 } }
   try {
     await expect(parts.serve(settings)).rejects.toThrow('used by another program')
     expect(await parts.phone.info(false)).toBeNull()
@@ -35,7 +35,7 @@ it('cuts the website off everywhere when its switch goes off, and phone pages wh
   })
   const free = async () => { const s = createServer(); await new Promise<void>((done) => s.listen(0, '127.0.0.1', done)); const { port } = s.address() as { port: number }; await new Promise((done) => s.close(done)); return port }
   const [phone, site] = [await free(), await free()]
-  const serve = (p: boolean, s: boolean) => parts.serve({ launchAtLogin: false, startHidden: false, nativeNotifications: true, webhook: { enabled: false, port: 4271 }, phone: { enabled: p, port: phone }, site: { enabled: s, port: site } })
+  const serve = (p: boolean, s: boolean) => parts.serve({ launchAtLogin: false, startHidden: false, nativeNotifications: true, clips: false, appTime: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: p, port: phone }, site: { enabled: s, port: site } })
   const post = (port: number, path: string, body: unknown, from?: string) => fetch(`http://127.0.0.1:${port}/link/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(from && { Origin: from }) }, body: JSON.stringify(body) })
   const pair = async (from?: string) => {
     const me = pairStart((await parts.phone.info(false))!.code, 'code')

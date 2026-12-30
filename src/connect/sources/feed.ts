@@ -8,7 +8,7 @@ export interface FeedData { title: string; entries: Entry[] }
 const HOUR = 3600e3
 export default source<FeedData>({
   id: 'feed', name: 'News and blogs', about: 'Any site with an RSS or Atom feed: news, blogs, podcasts, YouTube channels, releases on GitHub.', group: 'News', icon: 'rss', web: true, many: true,
-  steps: [{ text: 'Find the address of the feed. Many sites have it at the bottom of the page, or at /feed or /rss.' }],
+  steps: [],
   fields: {
     url: text('Address of the feed', 500, 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml'),
     reader: onOff('Read it through rss2json.com', false, 'Many sites do not let a browser read their feed. This free service fetches it instead, and sees which feed you read but not who you are. Not needed in the desktop app.'),

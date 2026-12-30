@@ -1,0 +1,11 @@
+.guide-line { position: absolute; z-index: 6; pointer-events: none; background: var(--accent); opacity: 0.85; border-radius: 2px; }
+.guide-line[data-along='x'] { width: 2px; translate: -1px 0; }
+.guide-line[data-along='y'] { height: 2px; translate: 0 -1px; }
+[data-item].picked > .card { outline: 3px solid var(--accent); outline-offset: 3px; }
+.pick-box { flex: none; }
+.pick-box[aria-pressed='true'] { background: var(--accent) !important; color: var(--accent-ink); }
+.bulk-bar { position: fixed; z-index: 46; inset: auto 0 calc(86px + env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: calc(100vw - 20px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 10px 8px 16px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 14px 40px rgb(0 0 0 / 0.28); }
+.bulk-bar .swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+.bulk-bar .swatches button { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
+@media (max-width: 760px) { .bulk-bar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (any-pointer: coarse) { .board:not(.editing) { touch-action: pan-y pinch-zoom; } .page:has(> .board) { overflow-x: clip; } .board:not(.editing) .card { -webkit-touch-callout: none; } }

@@ -9,10 +9,11 @@ export type Happening =
   | { type: 'focus'; what: 'start' | 'end' }
   | { type: 'task'; title: string }
   | { type: 'open' }
+  | { type: 'app'; what: 'front' | 'end'; app: string }
 
 /**
  * Only the clock and opening Pharos are sure to come from the person. A webhook can send a signal, a website can change
- * the song, dates and finished tasks can come from a file, and a phone or another rule can start the timer. A rule that
+ * the song, any program can call itself what it likes, dates and finished tasks can come from a file, and a phone or another rule can start the timer. A rule that
  * waits for one of those never runs a button that starts apps, files or commands. It offers the button on a signal
  * instead, and the person presses it. This goes by what is safe, so a new kind of trigger starts out as not.
  */
@@ -28,11 +29,16 @@ const has = (text: string, words?: string) => {
   return want.every((w) => t.includes(w))
 }
 
+/** Windows says Code and people write code.exe. */
+const appName = (n: string) => n.trim().toLowerCase().replace(/\.(exe|app)$/, '')
+
 /** Whether this rule is waiting for what just happened. Rules by the clock and by due dates are looked at apart. */
 export function fits(t: Trigger, h: Happening): boolean {
   if (t.type === 'signal') return h.type === 'signal' && !h.n.rule && (!t.source || h.n.source.toLowerCase() === t.source.toLowerCase()) && (!t.kind || h.n.kind === t.kind) && has(`${h.n.title} ${h.n.body ?? ''}`, t.words)
   if (t.type === 'song') return h.type === 'song' && has(`${h.title} ${h.artist}`, t.words)
   if (t.type === 'focus') return h.type === 'focus' && h.what === t.what
+  // Without a name it waits for nothing, or it would go off at every switch.
+  if (t.type === 'app') return h.type === 'app' && h.what === t.what && !!t.app && appName(h.app) === appName(t.app)
   return (t.type === 'task' || t.type === 'open') && t.type === h.type
 }
 
@@ -74,6 +80,7 @@ export function whenText(t: Trigger, h24 = false): string {
     case 'focus': return t.what === 'start' ? 'When a focus block starts' : 'When a focus block ends'
     case 'task': return 'When you finish a task'
     case 'open': return 'When Pharos opens'
+    case 'app': return t.what === 'front' ? `When ${t.app || 'an app'} comes to the front` : `When ${t.app || 'an app'} is closed`
   }
 }
 export function thenText(e: Effect, names: { profile: (id: string) => string | undefined; theme: (id: string) => string | undefined; button: (id: string) => string | undefined }): string {
@@ -104,6 +111,7 @@ export function cleanRule(o: any): Omit<Rule, 'id'> | null {
     : w.type === 'signal' ? { type: 'signal', ...(text(w.source, 40) && { source: text(w.source, 40) }), ...(KINDS.includes(w.kind) && { kind: w.kind }), ...(words && { words }) }
     : w.type === 'song' ? { type: 'song', ...(words && { words }) }
     : w.type === 'focus' && (w.what === 'start' || w.what === 'end') ? { type: 'focus', what: w.what }
+    : w.type === 'app' && (w.what === 'front' || w.what === 'end') && text(w.app, 80) ? { type: 'app', what: w.what, app: text(w.app, 80) }
     : w.type === 'task' || w.type === 'open' ? { type: w.type } : null
   const then = (o.then as any[]).slice(0, 8).flatMap((e): Effect[] => {
     switch (e?.type) {

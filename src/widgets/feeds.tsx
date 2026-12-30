@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { useCalendarDay } from '../engine/calendars'
 import { reachTo, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
+import { MailTabs } from './mailtabs'
 import type { MailItem } from '../platform/types'
 import { isDemo } from '../platform/storage'
 import { useSettings } from '../store/settings'
@@ -98,22 +99,16 @@ export function GitHub() {
   )
 }
 
-const Replies = ({ m, now }: { m: MailItem[]; now: number }) => (
-  <ul className="rows mail">
-          {m.map((x) => <li key={x.id} className={cx(x.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{x.from.replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{x.from}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button></li>)}
-          {!m.length && <li className="quiet">No mail matches your search yet.</li>}
-        </ul>
-)
 export function Inbox() {
   const feed = useFeed('mail')
   const now = useNow(60e3)
   // Somebody with a Google client of their own in the desktop app has a feed for this. Everyone else signs in with the Gmail connection.
   // Told by the feed itself, since only the main window may ask which keys there are.
   const own = caps.gmail && (!feed.at || feed.data !== null || !!feed.error)
-  if (!own && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Connect your inbox">{(all) => <Replies now={now} m={all.flatMap((x) => x.data.filter((m) => m.reply)).sort((a, b) => b.at - a.at)} />}</LinkView>
+  if (!own && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Connect your inbox">{(all) => <MailTabs now={now} m={all.flatMap((x) => x.data)} waiting={(m) => !!m.reply} />}</LinkView>
   return (
     <FeedView feed={feed} name="mail" tab="connections" connect={{ title: 'Connect your inbox', text: 'A read-only Gmail connection that looks for mail you are waiting for, like answers to applications.', button: 'Set up Gmail' }} desktopNote="Your inbox can be watched from the desktop app, with read-only access.">
-      {(m) => <Replies m={m} now={now} />}
+      {(m) => <MailTabs m={m} now={now} waiting={(x) => !x.box} />}
     </FeedView>
   )
 }

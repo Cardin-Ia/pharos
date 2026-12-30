@@ -1,16 +1,19 @@
 import { focusDays, streaks } from '../core/numbers'
-import { Check, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
+import { Camera, Check, Pause, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { parseWhen } from '../core/capture'
 import { describeWeather } from '../core/weather'
 import { daysTo, dueText } from '../core/when'
+import { shotTask } from '../engine/clipboard'
 import { useFeed } from '../engine/feeds'
+import { platform } from '../platform'
 import { useData, type DataState } from '../store/data'
+import { usePicture } from '../ui/picture'
 import { RemindMenu } from '../ui/remind'
 import { useSettings } from '../store/settings'
 import { cheer, toast } from '../store/ui'
-import { Button, chartKeys, cx, Digits, IconButton, localInput, timeOf, useNow } from '../ui/kit'
+import { Button, chartKeys, cx, Dialog, Digits, IconButton, localInput, timeOf, useNow } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { useOptions } from './options'
 import { FeedView } from './parts'
@@ -165,6 +168,14 @@ function Voyage({ from, to, now }: { from: number; to: number; now: number }) {
   )
 }
 
+/** A small copy that opens in full. A picture that is gone leaves nothing behind. */
+function TaskPicture({ id, title }: { id: string; title: string }) {
+  const url = usePicture(id)
+  const [big, setBig] = useState(false)
+  if (!url) return null
+  return <><button type="button" className="task-shot" aria-label={`Show the picture of ${title}`} onClick={() => setBig(true)}><img src={url} alt="" /></button><Dialog open={big} onClose={() => setBig(false)} title={title} className="shot-big"><img src={url} alt={`The screen when ${title} was written down`} /></Dialog></>
+}
+
 export function Tasks() {
   const o = useOptions('tasks')
   const { tasks, addTask, toggleTask, removeTask, clearDone, editTask } = useData()
@@ -189,6 +200,7 @@ export function Tasks() {
       {editing === t.id
         ? <input autoFocus defaultValue={t.title} aria-label="Edit task" onBlur={(e) => { const v = e.target.value.trim(); if (v) editTask(t.id, { title: v }); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
         : <button type="button" className="task-text" onClick={() => setEditing(t.id)}>{t.title}</button>}
+      {t.picture && <TaskPicture id={t.picture} title={t.title} />}
       {t.due && !t.done && <RemindMenu of={{ kind: 'task', id: t.id, title: t.title, at: t.due }} />}
       {t.due && !t.done && <small className={cx((t.dueDay ? daysTo(t.due, now) < 0 : t.due < now) && 'late')}>{dueText(t.due, now, { h24: clock24, allDay: t.dueDay })}</small>}
       <IconButton label={`Delete ${t.title}`} onClick={() => takeAway('tasks', t, removeTask)}><X size={14} /></IconButton>
@@ -196,7 +208,7 @@ export function Tasks() {
   )
   return (
     <div className="tasks">
-      {o.add && <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton></form>}
+      {o.add && <form onSubmit={(e) => { e.preventDefault(); add() }}><input placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton>{!!platform.local && <IconButton label="Take a picture of the screen for a task" onClick={() => void shotTask()}><Camera size={16} /></IconButton>}</form>}
       <ul><AnimatePresence initial={false}>{open.map(row)}{o.done && done.slice(0, 8).map(row)}</AnimatePresence></ul>
       {!tasks.length && <p className="quiet">A clear deck.{o.add && ' Add the first thing above.'}</p>}
       {o.done && done.length > 0 && <button type="button" className="link" onClick={clearDone}>Clear {done.length} done</button>}

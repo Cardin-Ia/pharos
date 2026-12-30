@@ -88,3 +88,8 @@
 /* Close to square whatever the screen, so a phone held upright gets keys and not planks. */
 .deck-mode .keys { align-content: start; grid-auto-rows: clamp(92px, calc((100vw - 28px) / var(--cols) * 1.06), min(34vh, 240px)); }
 @media (max-height: 430px) { .stage:has(.minimal) .way-back { inset: auto 16px 12px auto; flex-direction: row-reverse; } }
+
+/* The command bar in a window of its own: nothing but the bar itself. */
+[data-role='bar'] body { overflow: hidden; background: none; }
+[data-role='bar'] .dialog::backdrop { background: none; }
+[data-role='bar'] .dialog.palette { margin-block: 12px auto; }
