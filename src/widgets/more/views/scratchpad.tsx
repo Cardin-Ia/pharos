@@ -1,7 +1,7 @@
 import { Copy, Eraser } from 'lucide-react'
 import { drop, paper, useThings, write } from '../../../store/things'
 import { toast } from '../../../store/ui'
-import { cx, IconButton } from '../../../ui/kit'
+import { cx, Empty, IconButton } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../scratchpad'
 import { copy, LeftOver, useAllWidgets, useWidgetId, Writing } from './bits'
@@ -22,6 +22,7 @@ export default function Scratchpad() {
   return (
     <div className={cx('pad')} data-size={o.size}>
       <Writing of={id} text={text} label="Scratchpad" hint="Anything. It is saved as you type." mono={o.font === 'mono'} save={put} />
+      {!lost.length && <Empty title="Room to think">For whatever does not need a place yet: a phone number, a rough idea, a draft. Press anywhere here and type.{!o.own && ' Every scratchpad shows the same text.'}</Empty>}
       <LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'pad'); if (old) { put(old.text); drop('papers', [from]) } }} bin={(x) => drop('papers', [x])} />
       {text && <footer><small className="quiet">{words} word{words === 1 ? '' : 's'}<i>, {text.length} characters</i></small><span><IconButton label="Copy all of it" onClick={() => void copy(text)}><Copy size={14} /></IconButton><IconButton label="Clear the scratchpad" onClick={clear}><Eraser size={14} /></IconButton></span></footer>}
     </div>

@@ -161,6 +161,27 @@ async function empties3() {
   check('and brings the other boards out', await until(async () => await mat.locator('.l-card').count() === 1 && await week.locator('.l-card').count() === 1 && !await mat.locator('.empty').count(), 3000))
   await shot(d, 'empties3-after'); await d.context().close()
 }
+/** Paper to write on: the words are there until the first letter. */
+async function empties4() {
+  const d = await bare(['Journal', 'Scratchpad', 'Sticky note'])
+  const [jour, pad, note] = ['journal', 'scratchpad', 'sticky'].map((w) => last(d, w))
+  await tells(d, 'empties4', { Journal: jour, Scratchpad: pad, 'Sticky note': note })
+  for (const c of [jour, pad, note]) { await c.locator('.empty').click({ force: true }); await d.keyboard.type('H') }
+  check('a click on the words writes, and the first letter clears them', await until(async () => { for (const c of [jour, pad, note]) if (await c.locator('textarea').inputValue() !== 'H' || await c.locator('.empty').isVisible().catch(() => false)) return false; return true }, 3000))
+  await d.context().close()
+}
+/** Widgets about you, which fill up day by day. */
+async function empties5() {
+  const d = await bare(['Mood tracker', 'Sleep schedule', 'Water and meals', 'Focus garden'])
+  const [mood, bed, eat, grow] = ['mood', 'sleep', 'meals', 'garden'].map((w) => last(d, w))
+  await tells(d, 'empties5', { 'Mood tracker': mood, 'Sleep schedule': bed, 'Water and meals': eat })
+  await grow.evaluate((x) => x.scrollIntoView({ block: 'end' })); await d.waitForTimeout(300); await shot(d, 'empties5-garden')
+  check('the garden says how a plant gets there', /finish grows a plant/.test(await grow.innerText()) && await grow.locator('.gard-foot').evaluate((x) => x.scrollHeight <= x.clientHeight + 1 && x.offsetHeight < x.parentElement.offsetHeight / 2))
+  await mood.getByRole('radio', { name: 'Good' }).click(); await eat.getByRole('button', { name: 'Plan a meal' }).click(); await d.keyboard.type('Oats'); await d.keyboard.press('Enter')
+  check('a mood brings out the month, and a meal the week', await until(async () => await mood.locator('.mood-grid').isVisible() && !await mood.locator('.empty').count() && /Oats/.test(await eat.innerText()), 3000))
+  await bed.getByRole('button', { name: 'Add last night' }).click(); await d.locator('dialog[open]').getByRole('button', { name: 'Save' }).click()
+  check('and a night brings out the chart', await until(() => bed.locator('.slp-week').isVisible(), 3000)); await d.context().close()
+}
 /** Three widgets that take no drops, on an account with nothing in it. */
 async function empties() {
   const d = await bare(['Checklist', 'Time tracker', 'Focus streak'])
@@ -1766,7 +1787,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3 }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

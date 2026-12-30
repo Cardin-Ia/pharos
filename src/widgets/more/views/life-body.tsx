@@ -5,7 +5,7 @@ import { dayKey, hoursText, plusDays } from '../../../core/numbers'
 import { fresh, put, take, useLife, write } from '../../../store/life'
 import { useSettings } from '../../../store/settings'
 import { pour, useThings } from '../../../store/things'
-import { Button, cx, Digits, IconButton, Radios, timeOf, useNow } from '../../../ui/kit'
+import { Button, cx, Digits, Empty, IconButton, Radios, timeOf, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options as mealOptions } from '../meals'
 import { options as sleepOptions } from '../sleep'
@@ -32,8 +32,9 @@ export function MoodBoard() {
       <h3>{at === today ? 'How is today?' : `How was ${name(at)}?`}</h3>
       <Radios className="mood-pick" label={`Mood ${name(at)}`} manual>{MOODS.map((w, i) => <button key={w} type="button" role="radio" aria-checked={m?.n === i + 1} data-mood={i + 1} onClick={() => write('moods', at, m?.n === i + 1 ? undefined : { ...m, n: i + 1 })}><Face n={i + 1} /><small>{w}</small></button>)}</Radios>
       {m && <input className="mood-note" key={at} aria-label="What made it so" placeholder="What made it so?" maxLength={300} defaultValue={m.note ?? ''} onBlur={(e) => { const note = e.target.value.trim(); if (note !== (m.note ?? '')) write('moods', at, { n: m.n, ...(note && { note }) }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />}
+      {!Object.keys(moods).length ? <Empty title="See how your days go">Press the face that fits today, and add a word on why if you like. Do it once a day and the month fills with color, so you can see what kind of days you have.</Empty> : <>
       <header className="l-sub"><h3>{first.toLocaleDateString(undefined, { month: 'long', ...(first.getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' }) })}</h3>{mean > 0 && <small className="quiet">Mostly {MOODS[Math.round(mean) - 1]!.toLowerCase()}</small>}<IconButton label="Month before" onClick={() => setOff(off - 1)}><ChevronLeft size={15} /></IconButton><IconButton label="Month after" disabled={off >= 0} onClick={() => setOff(off + 1)}><ChevronRight size={15} /></IconButton></header>
-      <div className="mood-grid">{cells.map((d, i) => <button key={d} type="button" style={i ? undefined : { gridColumnStart: ((first.getDay() + 6) % 7) + 1 }} disabled={d > today} data-mood={moods[d]?.n} aria-pressed={at === d} aria-label={`${name(d)}: ${moods[d] ? MOODS[moods[d]!.n - 1] : 'nothing yet'}`} title={moods[d]?.note} onClick={() => setDay(d === today ? null : d)}>{+d.slice(8)}</button>)}</div>
+      <div className="mood-grid">{cells.map((d, i) => <button key={d} type="button" style={i ? undefined : { gridColumnStart: ((first.getDay() + 6) % 7) + 1 }} disabled={d > today} data-mood={moods[d]?.n} aria-pressed={at === d} aria-label={`${name(d)}: ${moods[d] ? MOODS[moods[d]!.n - 1] : 'nothing yet'}`} title={moods[d]?.note} onClick={() => setDay(d === today ? null : d)}>{+d.slice(8)}</button>)}</div></>}
     </div>
   )
 }
@@ -69,9 +70,9 @@ export function Nights() {
         </button>
         <div><h3>{asleep ? 'Time to rest' : until <= 180 ? `Bed in ${hoursText(until)}` : `Bed at ${at(bed.from)}`}</h3><p className="quiet">Up at {at(bed.to)}{mean ? `. You sleep ${hoursText(Math.round(mean))} on average.` : '.'}</p><Button small tone={last ? 'plain' : 'main'} onClick={() => setForm(today)}>{last ? `Last night: ${hoursText(nightLong(last))}` : 'Add last night'}</Button></div>
       </div>
-      <div className="slp-week" role="group" aria-label="The last seven nights">
+      {!Object.keys(sleeps).length ? <Empty title="How well do you sleep?">Add when you fell asleep and when you woke up, and your week shows up here. Press the clock to set when you want to be in bed.</Empty> : <div className="slp-week" role="group" aria-label="The last seven nights">
         {days.map((d) => { const s = sleeps[d]; const top = s ? y(s.from) : 0; const word = new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: 'short' }); return <button key={d} type="button" aria-label={`Night to ${word}: ${s ? `${hoursText(nightLong(s))}, ${at(s.from)} to ${at(s.to)}` : 'nothing yet. Add it'}`} onClick={() => setForm(d)}><span>{s ? <i className={cx(nightLong(s) < goal - 60 && 'short')} style={{ top: `${top}%`, height: `${Math.max(4, Math.min(100 - top, (nightLong(s) / 1080) * 100))}%` }}><em>{Math.floor(nightLong(s) / 60)}{nightLong(s) % 60 >= 30 ? '½' : ''}</em></i> : <Plus size={12} aria-hidden />}</span><small>{word}</small></button> })}
-      </div>
+      </div>}
       {form && <NightForm day={form} first={sleeps[form] ?? { ...bed }} old={!!sleeps[form]} close={() => setForm(null)} />}
       {plan && <PlanForm first={bed} close={() => setPlan(false)} />}
     </div>
@@ -96,6 +97,7 @@ export function Meals() {
   const [day, setDay] = useState<string | null>(null)
   const at = day ?? today
   const had = cups[today]?.water ?? 0
+  const [open, setOpen] = useState(false)
   const part = Math.min(1, had / o.glasses)
   const add = (when: MealTime, title: string) => put('meals', fresh({ title: title.slice(0, 200), day: at, at: when }), true)
   const known = [...new Set(meals.map((m) => m.title))].slice(0, 40)
@@ -107,10 +109,11 @@ export function Meals() {
         <div className="grow"><b className="l-big"><Digits>{String(had)}</Digits> <small>of {o.glasses} glasses</small></b><p className="quiet">{had >= o.glasses ? 'That is plenty for today.' : had ? 'Tap the glass for one more.' : 'Tap the glass when you drink one.'}</p></div>
         <IconButton label="One glass less" disabled={!had} onClick={() => pour('water', -1)}><Minus size={15} /></IconButton><IconButton label="One glass more" onClick={() => pour('water', 1)}><Plus size={15} /></IconButton>
       </div>
+      {!meals.length && !open ? <Empty title="What are you eating?" action={<Button small onClick={() => setOpen(true)}><Plus size={14} /> Plan a meal</Button>}>Plan breakfast, lunch, dinner and a snack for each day of the week. The glass above counts the water you drink.</Empty> : <>
       <Radios className="eat-days" label="Day" manual>{Array.from({ length: 7 }, (_, i) => { const d = dayKey(plusDays(from, i)); return <button key={d} type="button" role="radio" aria-checked={d === at} className={cx(d === today && 'today', meals.some((m) => m.day === d) && 'has')} aria-label={new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: 'long' })} onClick={() => setDay(d)}>{new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</button> })}</Radios>
       <datalist id="meal-names">{known.map((k) => <option key={k} value={k} />)}</datalist>
       <dl className="eat-list">{(Object.keys(MEALS) as MealTime[]).map((k) => <div key={k}><dt>{MEALS[k]}</dt><dd>{meals.filter((m) => m.day === at && m.at === k).map((m) => <span key={m.id} className="chip">{m.title}<button type="button" aria-label={`Take ${m.title} away`} onClick={() => take('meals', m.id)}><X size={11} /></button></span>)}
-        <form onSubmit={(e) => { e.preventDefault(); const i = e.currentTarget.elements[0] as HTMLInputElement; if (i.value.trim()) { add(k, i.value.trim()); i.value = '' } }}><input list="meal-names" aria-label={`Add to ${MEALS[k].toLowerCase()}`} placeholder="Add" maxLength={200} /></form></dd></div>)}</dl>
+        <form onSubmit={(e) => { e.preventDefault(); const i = e.currentTarget.elements[0] as HTMLInputElement; if (i.value.trim()) { add(k, i.value.trim()); i.value = '' } }}><input list="meal-names" aria-label={`Add to ${MEALS[k].toLowerCase()}`} placeholder="Add" maxLength={200} autoFocus={open && !meals.length && k === 'breakfast'} /></form></dd></div>)}</dl></>}
     </div>
   )
 }

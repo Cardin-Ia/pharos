@@ -5,7 +5,15 @@
 /* On the deck the place is one key. */
 .key-wrap > .landing { gap: 4px; padding: 4px; border-radius: min(var(--r), 18px); font-size: 0.72rem; line-height: 1.15; }
 @keyframes landing { from { opacity: 0; } }
-:is(.deck, .tasks, .track, .clips, .qlinks, .blank-frame, .timers, .zone-add, .td-mini > div) > .empty { height: auto; min-height: 0; padding: 10px 0; }
+:is(.deck, .tasks, .track, .clips, .qlinks, .blank-frame, .mood, .slp, .eat, .timers, .zone-add, .td-mini > div) > .empty { height: auto; min-height: 0; padding: 10px 0; }
 .tasks > .empty .btn { white-space: normal; text-align: start; }
 /* Nothing can be dragged in with a finger. */
 @media (hover: none) { .by-mouse { display: none; } }
+/* The words lie on the paper, under the first line, and are gone with the first letter. */
+:is(.pad, .sticky, .jour-page) { position: relative; }
+:is(.pad, .sticky, .jour-page) > .empty { position: absolute; inset: auto 0 0; height: auto; min-height: 0; pointer-events: none; }
+.pad > .empty { inset: 34px 0 auto; }
+.sticky > .empty { inset: calc(var(--pad) + 30px) var(--pad) auto; }
+.jour-page > .empty { inset: auto 14px 8px; }
+.writing:not(:placeholder-shown) ~ .empty { display: none; }
+@container card (max-width: 200px) { :is(.pad, .sticky, .jour-page) > .empty { display: none; } }
