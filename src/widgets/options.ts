@@ -27,7 +27,7 @@ export const COMMON = {
  * The dialog, the saving and the undo come with it.
  */
 export const OPTIONS = {
-  clock: { hello: onOff('Say hello', true), date: onOff('Date', true), seconds: onOff('Seconds', false) },
+  clock: { size: pick('Size', 'standard', [{ id: 'compact', name: 'Compact' }, { id: 'standard', name: 'Standard' }, { id: 'cinematic', name: 'Cinematic' }], 'Compact goes on one line. Cinematic fills all the room it has.'), hello: onOff('Say hello', true), date: onOff('Date', true), seconds: onOff('Seconds', false) },
   weather: { hours: amount('Hours ahead', 24, 6, 24, 6, HOURS), days: amount('Days ahead', 5, 0, 5, 1, DAYS) },
   deadlines: { boat: onOff('Boat', true, 'Sails toward the date as it comes closer.'), rest: amount('Others below it', 20, 0, 20) },
   calendar: { week: onOff('Week above the day', true), past: onOff('What is over', true), allDay: onOff('All day events', true) },

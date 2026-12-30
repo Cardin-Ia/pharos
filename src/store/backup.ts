@@ -5,6 +5,8 @@ import { isDemo } from '../platform/storage'
 import { useData } from './data'
 import { restoredTrust, useDeck } from './deck'
 import { useLayout } from './layout'
+// Only stores that are there when the app starts are read and backed up.
+import './life'
 import { BACKUPS, onFull, readSaved, replaceSaved, uid, type Docs } from './persist'
 
 /** Made by itself once a day, by hand, or just before a file or an older backup takes the place of what is there. */

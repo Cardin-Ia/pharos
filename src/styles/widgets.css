@@ -7,6 +7,15 @@
 .clock-time > small { align-self: flex-start; margin: 0.3em 0 0 0.6em; font-size: 0.17em; letter-spacing: 0; opacity: 0.72; font-variant-numeric: var(--nums); }
 .clock-date { font-size: clamp(0.95rem, 3.6cqw, 1.4rem); font-weight: 560; letter-spacing: -0.01em; }
 .clock-date em { opacity: 0.86; font-weight: 440; }
+/* Compact is one quiet line. Cinematic takes the whole width and lets the words step back. */
+.clock[data-size='compact'] { flex-flow: row wrap; align-items: center; justify-content: flex-start; align-content: center; gap: 4px 16px; }
+.clock[data-size='compact'] .clock-time { font-size: clamp(1.7rem, min(15cqw, 46cqh), 3.4rem); }
+.clock[data-size='compact'] .clock-date { font-size: clamp(0.82rem, 2.6cqw, 1rem); }
+.clock[data-size='cinematic'] { align-items: center; text-align: center; gap: min(3cqh, 18px); }
+.clock[data-size='cinematic'] .clock-time { font-size: min(36cqw, 88cqh); letter-spacing: -0.06em; }
+.clock[data-size='cinematic'] .clock-time:has(> i ~ i) { font-size: min(24cqw, 88cqh); }
+.clock[data-size='cinematic'] .clock-time > small { font-size: 0.11em; margin-left: 0.4em; }
+.clock[data-size='cinematic'] .clock-date { font-size: clamp(0.85rem, 2.5cqw, 1.3rem); letter-spacing: 0.02em; }
 .roll { position: relative; display: inline-block; }
 .roll b { display: inline-block; font-weight: inherit; }
 

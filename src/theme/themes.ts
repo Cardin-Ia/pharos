@@ -110,6 +110,46 @@ export const THEMES: Theme[] = [
     colors: { bg: '#bfa26d', bg2: '#e4d2a8', surface: '#fbf2dc', ink: '#1c2947', dim: '#525a72', line: '#c9b486', accent: '#b02a1c', accentInk: '#ffffff', support: '#235a86' },
     opacity: 1, fonts: f('Barlow Condensed', 'Barlow', 600, '100%', true), blur: 0, glow: 0, radius: 7, border: 0, density: 1, motion: 0.7, background: 'contours', look: 'ticket',
   },
+  {
+    id: 'midnight', name: 'Midnight OLED', blurb: 'True black, one thin line of light', dark: true,
+    colors: { bg: '#000000', bg2: '#0b0d16', surface: '#040507', ink: '#f3f5fa', dim: '#98a1b3', line: '#262b38', accent: '#a9bcff', accentInk: '#0a1030', support: '#ffb38a' },
+    opacity: 1, fonts: f('Hanken Grotesk', 'Hanken Grotesk', 300), blur: 0, glow: 0.35, radius: 20, border: 1, density: 1.05, motion: 0.8, background: 'none', look: 'lamp',
+  },
+  {
+    id: 'coastal-glass', name: 'Coastal Glass', blurb: 'Shallow water, sun and sea glass', dark: false,
+    colors: { bg: '#8fdbe2', bg2: '#fff0d3', surface: '#ffffff', ink: '#0b323d', dim: '#40616c', line: '#b9dde0', accent: '#0a6a78', accentInk: '#ffffff', support: '#c2562f' },
+    opacity: 0.66, fonts: f('Outfit', 'Outfit', 480), blur: 24, glow: 0.4, radius: 28, border: 1, density: 1.08, motion: 1, background: 'mesh', look: 'glass',
+  },
+  {
+    id: 'cozy-cabin', name: 'Cozy Cabin', blurb: 'Pine boards and a low fire', dark: true,
+    colors: { bg: '#1c0f09', bg2: '#6b3518', surface: '#2b1a11', ink: '#fdf0dd', dim: '#d0b598', line: '#644430', accent: '#ffb163', accentInk: '#2d1500', support: '#b4cc8f' },
+    opacity: 0.93, fonts: f('Young Serif', 'Nunito', 400), blur: 6, glow: 0.8, radius: 14, border: 1, density: 1.06, motion: 0.8, background: 'godrays', look: 'lamp',
+  },
+  {
+    id: 'cyber-harbor', name: 'Cyber Harbor', blurb: 'Neon cranes over black water', dark: true,
+    colors: { bg: '#0a0519', bg2: '#4a0f63', surface: '#130a29', ink: '#f6edff', dim: '#b9a6e2', line: '#6a35b0', accent: '#21f1df', accentInk: '#00231f', support: '#ff5bb0' },
+    opacity: 0.86, fonts: f('Archivo', 'Barlow', 800, '125%', true), blur: 8, glow: 1, radius: 4, border: 1, density: 0.96, motion: 1.15, background: 'aurora', look: 'lamp',
+  },
+  {
+    id: 'japanese-rain', name: 'Japanese Rain', blurb: 'Wet slate, moss and a red seal', dark: true,
+    colors: { bg: '#18242b', bg2: '#5a6f73', surface: '#17222a', ink: '#f0f3ec', dim: '#a9babb', line: '#3c505a', accent: '#ff8672', accentInk: '#2f0800', support: '#a5cfae' },
+    opacity: 0.8, fonts: f('Marcellus', 'Hanken Grotesk', 400), blur: 14, glow: 0.2, radius: 3, border: 0, density: 1.14, motion: 0.6, background: 'contours', look: 'lamp',
+  },
+  {
+    id: 'retro-terminal', name: 'Retro Terminal', blurb: 'Amber letters on warm glass', dark: true,
+    colors: { bg: '#0e0700', bg2: '#2f1a00', surface: '#150c02', ink: '#ffd596', dim: '#cc9c57', line: '#66410d', accent: '#ffb22e', accentInk: '#251500', support: '#ff8b4a' },
+    opacity: 1, fonts: f('Martian Mono', 'Martian Mono', 600, '100%', true), blur: 0, glow: 0.8, radius: 0, border: 1, density: 0.86, motion: 0.6, background: 'gradient', look: 'tube',
+  },
+  {
+    id: 'paper-studio', name: 'Paper Studio', blurb: 'Cream sheets, ink and one red pencil', dark: false,
+    colors: { bg: '#e6dece', bg2: '#f6f1e6', surface: '#fffdf8', ink: '#24211c', dim: '#625b4f', line: '#dcd2bf', accent: '#b13c26', accentInk: '#ffffff', support: '#2b625c' },
+    opacity: 1, fonts: f('Young Serif', 'Figtree', 400), blur: 0, glow: 0, radius: 5, border: 0, density: 1.1, motion: 0.7, background: 'gradient', look: 'mist',
+  },
+  {
+    id: 'deep-space', name: 'Deep Space', blurb: 'Violet dust and very far stars', dark: true,
+    colors: { bg: '#05060f', bg2: '#32206b', surface: '#0d1024', ink: '#eff1ff', dim: '#a9b1d6', line: '#3a4280', accent: '#bda4ff', accentInk: '#180b38', support: '#74dfff' },
+    opacity: 0.6, fonts: f('Outfit', 'Figtree', 300), blur: 22, glow: 0.8, radius: 24, border: 1, density: 1.06, motion: 0.8, background: 'mesh', look: 'glass',
+  },
 ]
 
 export const DEFAULT_THEME = 'night-watch'

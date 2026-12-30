@@ -5,6 +5,7 @@ import { platform } from '../platform'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { applyTheme, DEFAULT_THEME, findTheme, type BackgroundId, type Theme } from '../theme/themes'
+import { useThemeId } from '../theme/useThemeId'
 import { useCalm } from '../ui/calm'
 
 export interface Look { theme: Theme; background: BackgroundId; calm: boolean; low: boolean; depth: '3d' | '2d' }
@@ -31,7 +32,7 @@ export const useLow = () => {
  * with the browser's own view transitions. Edits to the same theme, reduced motion and small windows change at once.
  */
 export function useThemeOnPage(): Look {
-  const id = useSettings((s) => s.theme)
+  const id = useThemeId()
   const custom = useSettings((s) => s.customThemes)
   const override = useSettings((s) => s.background)
   const depth = useSettings((s) => s.depth)
