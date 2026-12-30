@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T05:55:14Z
+Heartbeat: 2026-12-30T06:06:28Z
 Status: IN PROGRESS
 
 ## Exact next step
-watch main run and the v2.0.1 tag rerun, then move tag v2.0.1 to the fixed commit
+watch main run, then move tag v2.0.1 to the green commit
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -63,6 +63,7 @@ watch main run and the v2.0.1 tag rerun, then move tag v2.0.1 to the fixed commi
 - talk check fixed
 - 2.0.1 live
 - bubble, grid and flaky checks fixed
+- checks hardened
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
