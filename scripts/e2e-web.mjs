@@ -1356,7 +1356,49 @@ async function cloud() {
   await p.context().close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
+/** The natural voices, with a made-up worker in place of the 120 MB. */
+async function voice() {
+  const c = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await c.route((u) => u.hostname !== 'localhost', (r) => r.abort())
+  await c.addInitScript(() => {
+    localStorage.setItem('pharos:demo', '1'); window.voiceAsked = []
+    const Real = window.Worker
+    window.Worker = function (url, o) {
+      if (!String(url).includes('voice-worker')) return new Real(url, o)
+      const w = { onmessage: null, terminate() { clearInterval(w.t) }, postMessage(m) {
+        window.voiceAsked.push(m)
+        const tell = (d) => w.onmessage?.({ data: d })
+        let at = 0
+        if (m.do === 'get') w.t = setInterval(() => { at += 6e6; if (at < 118e6) tell({ is: 'progress', bytes: at }); else { clearInterval(w.t); tell({ is: 'got' }) } }, 100)
+        if (m.do === 'make') setTimeout(() => { tell({ is: 'sound', n: m.n, data: new Float32Array(12000), ms: 50 }); tell({ is: 'end', n: m.n }) }, 50)
+      } }
+      return w
+    }
+  })
+  const p = await c.newPage(); p.on('pageerror', (e) => problems.push(e.message))
+  await p.goto(`http://localhost:${PORT}/`); await p.waitForSelector('.stage')
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('buddy voice'); await p.waitForTimeout(250); await p.keyboard.press('Enter')
+  const box = p.locator('dialog.settings'), asked = () => p.evaluate(() => window.voiceAsked)
+  await box.getByRole('switch', { name: 'Speak out loud' }).click()
+  const get = box.getByRole('button', { name: /^Download \d+ MB/ })
+  check('the natural voices are offered with their size, and nothing is fetched by itself', await get.waitFor({ timeout: 4000 }).then(() => true, () => false) && !(await asked()).length)
+  await get.scrollIntoViewIfNeeded(); await shot(p, 'voice-offer')
+  await get.click(); check('the download shows how far it is', await box.getByRole('progressbar').waitFor({ timeout: 2000 }).then(() => true, () => false)); await shot(p, 'voice-coming')
+  await box.getByRole('button', { name: 'Cancel' }).click(); check('and can be cancelled', await get.isVisible())
+  await get.click()
+  const pick = box.getByRole('combobox', { name: /'s voice$/ }); await pick.waitFor({ timeout: 6000 })
+  await box.getByRole('button', { name: 'Listen' }).click()
+  check('Listen speaks with the voice of this buddy', await until(async () => (await asked()).some((m) => m.do === 'make' && m.voice === 'af_heart'), 3000))
+  await pick.selectOption('am_puck')
+  check('another voice can be picked and is heard at once', await until(async () => (await asked()).some((m) => m.do === 'make' && m.voice === 'am_puck'), 3000) && await box.getByText('Puck speaks for').isVisible()); await shot(p, 'voice-here')
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(500); await pick.scrollIntoViewIfNeeded().catch(() => {}); await shot(p, 'voice-phone')
+  check('and it fits a phone', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await p.setViewportSize({ width: 1360, height: 900 })
+  await box.getByRole('button', { name: 'Remove the download' }).click(); check('the download can be removed', await get.waitFor({ timeout: 3000 }).then(() => true, () => false))
+  await c.close()
+}
+
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice }
 const asked = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 // This one moves a 3D scene at the sharpness of a phone. Without a graphics card that leaves nothing for a part next to it, so it goes last and alone.
 const alone = asked.filter((n) => n === 'pocket')

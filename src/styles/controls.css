@@ -25,6 +25,7 @@ select { appearance: none; padding-right: 30px; background-image: linear-gradien
 select option { background: var(--surface); color: var(--ink); }
 input[type='number'] { font-variant-numeric: var(--nums); }
 input[type='checkbox'] { width: 17px; height: 17px; flex: none; accent-color: var(--accent); }
+progress { width: 120px; height: 6px; accent-color: var(--accent); }
 input[type='color'] { width: 40px; height: 32px; padding: 0; border: 1px solid var(--hair); border-radius: var(--r-ctl); background: none; cursor: pointer; overflow: hidden; }
 input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
 input[type='color']::-webkit-color-swatch { border: 0; }

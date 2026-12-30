@@ -87,7 +87,3 @@ export function createVoice(world: VoiceWorld = here(), now: () => number = () =
     dispose: () => { stop(); heard.clear(); synth.removeEventListener?.('voiceschanged', changed); page?.removeEventListener('visibilitychange', hidden) },
   }
 }
-
-let one: Voice | null = null
-/** The voice of this page. There is one, so that a line never talks over another. */
-export const theVoice = () => (one ??= createVoice())
