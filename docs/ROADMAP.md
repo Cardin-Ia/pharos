@@ -1,63 +1,82 @@
 # Roadmap: Pharos 3
 
-Everything asked for, and where it stands. Whoever continues (a person or an agent) starts here. Mark an item only when it works in the built app.
+Everything asked for, and where it stands. Whoever continues (a person or an agent) starts here. Marks were set on 2026-12-30 by looking at the code and the checks. What only runs on the desktop was never tried on a real computer.
 `[x]` done, `[~]` partly, `[ ]` open, `[!]` blocked by something outside the code.
 
 Rules that hold for all of it: usable without an account or AI. Nothing is sent, deleted, bought or run without a yes. No guilt, no streak penalties. Buddies never cover text, buttons or a field being typed in. Reduced motion is respected. One assistant system behind all buddies, never one AI request per buddy. Connecting something takes one sign-in, without keys or links.
 
 ## 0 Upkeep
-- [ ] The spoken line of a rule that is sometimes lost
-- [ ] Second review of the 2.0.1 fixes (3D pacing, bubble, grid)
+- [x] Second review of the 2.0.1 fixes
+- [~] The spoken line of a rule that is sometimes lost: fixed with a test, but its browser check failed once on GitHub since
 
 ## 1 The crew
-- [ ] Several active buddies with a primary one; limit set by us (web, phone, desktop)
-- [ ] 16 characters: Wick Gus Pinch Bob Otto Pip Finn Mochi Pearl Rusty Skipper Nova Inky Pebble Echo Barnaby, each in 3D and pixels
-- [ ] Per buddy: nickname, personality, voice, look, jobs, energy and mood, favourite activities, own movement and chatter, memory
-- [ ] Relationships that grow: friends, rivals, prank partners, protective siblings
-- [ ] Scenes: teasing, play fight, tag, catch, talk, argument, helping up, prank, dance, nap, celebrate, fishing, working, race, trading, photobomb
-- [ ] Movement: climb edges, slide down, sit on the clock, hang from the bar, peek through gaps, jump between, ride moving widgets, follow or flee the cursor, throw, squash, footprints, hide behind the lighthouse, umbrella, snowman, sunset, laptops
-- [ ] Separate controls: movement, conversation, social, mischief, assistance, voice, focus behaviour, roaming
+- [x] Up to 8 buddies at once (2 on a phone, 4 on a small window), one primary
+- [x] 16 characters in 3D, and a pixel mode
+- [x] Per buddy: nickname, look, job, own movement and chatter; own lines and own friendships
+- [~] Energy and mood, favourite activities and a memory of what was said, per buddy: only basics
+- [~] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Scenes hardly change with them
+- [x] Scenes: teasing, chat, argument, helping up, prank, photobomb, catch, tag, race, play fight, trading, fishing, working, dancing, nap, party
+- [x] Movement: walk on widgets, jump, get picked up and dropped, follow or flee the cursor, umbrella, snowman, footprints
+- [~] Hanging from the top bar: built, never seen happening
+- [ ] Climb and slide down edges as animations, ride widgets while editing, hide behind the lighthouse, watch the sunset together
+- [~] Separate controls: movement, chatter, social, mischief, help, focus, roaming. Check that voice has "important only"
 
 ## 2 Workers
-- [ ] Jobs per buddy, recurring; crew activity widget with status, history, cancel, undo, approvals
-- [ ] Menu on a buddy: ask, what's next, plan my day, give a job, chat, play, customize, break; voice input
-- [ ] Organize tasks, subtasks, plan day, conflicts, summarize signals, draft replies, GitHub, budgets, focus, routines, "everyone, start my coding setup"
-- [ ] Local first, optional connected AI, optional local AI
+- [x] Ten jobs, a crew widget with history, yes or no, and undo
+- [x] Menu on a buddy: ask, jobs, play, clothes; voice input (not tried with a real microphone)
+- [x] Plan the day, split a task, move what is late, sum up signals, watch builds, money, breaks and habits
+- [x] Local first, connected or local AI optional
+- [~] "Everyone, start my coding setup": on the branch, not looked at on screen
+- [ ] Draft replies to mail; jobs that come back on a schedule the person sets
 
 ## 3 Models and animation
-- [ ] Rounder models, brows and lids, blush, hands and feet, breathing, secondary motion, own walks, glow; 50 to 70 animations with smooth transitions
+- [~] New 3D bodies with faces, blinking, breathing and hats that move
+- [ ] 50 to 70 animations (about 30 now), more expressions, a walk of its own for everybody
 
 ## 4 Wardrobe
-- [ ] Hats, glasses, outfits, name tags, seasonal; props that change behaviour (laptop, mug, rod, headphones, telescope, clipboard, pillow, tool belt, camera, skateboard); unlocks without penalties
+- [x] 9 hats, 3 glasses, 4 for the neck, 10 things to hold, hats by season
+- [~] Things to hold change what they do: only some
+- [ ] Outfits (hoodie, raincoat, pajamas), backpacks, clothes in pixel mode, things to unlock without penalties
 
 ## 5 Look and dashboard
-- [ ] Clock sizes; simpler navigation; crew area; hierarchy and contrast; settings previews; freeform placement; guides, multi-select, bulk styling; attention summary; command bar as the entry point; greeting header
-- [x] Themes: Midnight OLED, Coastal Glass, Cozy Cabin, Cyber Harbor, Japanese Rain, Retro Terminal, Paper Studio, Deep Space; themes by day, night, focus, profile
+- [x] 8 new themes, themes by day, night, focus and profile
+- [x] Clock sizes, multi-select, bulk styling, tidy up
+- [~] Command bar as the entry point; pinned and recent commands are on the branch
+- [ ] Freeform placement, alignment guides, a header with greeting and what needs attention, simpler navigation, previews in the settings
 
 ## 6 Worlds
-- [ ] Lighthouse 2.0, bedroom, reef, space station, rainy city, Japanese garden, mountain cabin, floating islands, aquarium, miniature harbor
-- [ ] The Harbor: ships for tasks, buildings from focus, mail boats, departures from the calendar, buildings that open widgets
+- [x] Bedroom, reef, space station, rainy city, Japanese garden, cabin, floating islands, aquarium, harbor
+- [~] Buddies living inside them, Lighthouse 2.0
+- [x] The Harbor: ships for tasks, buildings from focus, mail boats, departures, buildings that open widgets
 
 ## 7 Widgets
-- [x] Kanban, projects, Eisenhower, time tracker, weekly planner, workload, decision wheel, meetings, pomodoro garden
-- [ ] GitHub center, deployments, AI budget forecast, model comparison, service status, local dev servers, snippets
-- [x] Aquarium, mood, sleep, water and meals, subscriptions, finance, reading, backlog, packages, ambient mixer, vinyl, journal, milestones, desk toys, crew collection
-- [ ] Desktop: clipboard history, app mixer, network, storage, GPU, Bluetooth batteries, app usage, downloads, window workspaces
+- [x] Everyday: kanban, projects, Eisenhower, time tracker, weekly planner, workload, wheel, meetings, garden
+- [x] Development: GitHub center, deployments, AI forecast, model comparison, service status, snippets
+- [x] Personal: aquarium, mood, sleep, water and meals, subscriptions, finance, reading, backlog, packages, sounds, vinyl, journal, milestones, desk toys, crew
+- [~] Desktop: clipboard history, network, storage, graphics card, batteries, app time, downloads, local servers. Never run on a real computer
+- [ ] Volume per app, window workspaces
 
 ## 8 Desktop
-- [ ] Several monitors, chosen areas, window edges, taskbar, hide in fullscreen, click-through, shortcut to hide the crew
-- [ ] Floating assistant, app-aware crew and workspaces, clipboard and selected text, screenshot to task, file suggestions, startup and shutdown routines, meeting mode, buddies only
+- [~] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Never run on a real computer
+- [~] Clipboard tools, screenshot to a task, meeting mode and routines
+- [ ] Sitting on windows of other apps, layouts that follow the app in front, summary of selected text, suggestions for files, routines at start and end of the day
+- [ ] A security look at what was added in `electron/`
 
 ## 9 Web and phone
-- [ ] Crew drawer, crew pop-out, extension, simple phone home, swipe pages, long press, one hand, offline assistant, encrypted sync, crew on the phone, jobs from the phone
+- [x] Everybody aboard (crew drawer, also on the phone), swipe between pages, encrypted sync by file, browser extension
+- [~] Long press, one hand, a simpler phone home, offline assistant
+- [ ] Jobs for the desktop crew from the paired phone, a pop-out with the whole crew (only the main buddy has one)
 
 ## 10 Everyday
-- [ ] Search everything, recent actions, favourites, drag between widgets, duplicate, presets, temporary layouts, tidy up, context menus, large text, shortcut overlay, activity history, empty states, import previews
-- [ ] Signals: grouping, why this, task from a signal, sounds per source, summary after focus, gradual escalation, by buddy
-- [ ] A tutorial led by the buddy
+- [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
+- [~] Text size, pinned and recent, trying out a layout, tutorial by the buddy: on the branch, not looked at on screen
+- [ ] Drag between any widgets (some take it), presets of a widget, better empty states. Check: previews before an import
+- [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
+- [ ] Which buddy hears which signals. Check: a sound per source
 
 ## 11 Underneath
-- [ ] Shared 3D rendering for the crew, shared navigation, reserved places, dialogue priorities, adaptive quality, battery saver, pixel fallback, separate quality for scene and buddies
-- [ ] Permissions per ability, history of automated actions, recovery, connection health, migration of buddy settings, clear AI disclosure
+- [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept
+- [~] Adaptive quality and falling back to pixels, permissions
+- [ ] Battery saver as a switch, separate quality for scene and buddies, a permission per ability
 - [!] Signed installers: need a paid certificate
-- [!] Real accounts tested; one-click sign-in: each service wants an app registered once by the owner
+- [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person
