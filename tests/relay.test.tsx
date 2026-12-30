@@ -4,8 +4,13 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Notif } from '../src/core/types'
 import { useTalk } from '../src/buddies/useTalk'
+import { LINES } from '../src/buddies/lines'
+import { theSpeaker } from '../src/buddies/speaker'
+import { useData } from '../src/store/data'
+import { settings } from '../src/store/settings'
 
-const body = { chat() {}, show: () => false, done() {}, play() {}, live() {} }
+const guests: (string | null)[] = []
+const body = { chat() {}, show: () => false, done() {}, play() {}, live() {}, guest: (by: string | null) => { guests.push(by) } }
 const card = { current: null }
 const seen: string[] = []
 let talk: ReturnType<typeof useTalk>
@@ -48,4 +53,24 @@ it('gives the time to read once the words are there, however long the card befor
     expect(talk.words?.text).toBe('Slow machine')
     await wait(3000); expect(talk.words).toBe(null)
   } finally { card.current = null }
+})
+it('has a signal said out loud by the one who holds it, in words of its own', async () => {
+  const speak = vi.spyOn(theSpeaker(), 'speak').mockResolvedValue(undefined as never), { voice, quiet } = settings()
+  settings().set({ voice: { ...voice, on: true }, quiet: { ...quiet, enabled: false } })
+  try {
+    draw({ ...card1, title: 'Build failed on main', kind: 'code', source: 'CI', id: 'two' } as Notif); await wait(100)
+    expect(LINES.wick.buildFailed.map((l) => l.replaceAll('{title}', 'CI'))).toContain(talk.line?.text)
+    expect(speak.mock.calls.at(-1)!.slice(0, 2)).toEqual([`${talk.line!.text} Build failed on main`, 'wick'])
+  } finally { settings().set({ voice, quiet }); speak.mockRestore() }
+})
+it('leaves an alert without a signal to the buddy picked for it, and is itself again afterwards', async () => {
+  const { quiet } = settings()
+  settings().set({ welcomed: true, quiet: { ...quiet, enabled: false }, carriers: { deadlines: 'pinch' } }); guests.length = 0
+  useData.setState({ deadlines: [{ id: 'late', title: 'Essay', at: Date.now() - 3600e3 }] as never })
+  try {
+    await wait(12_000)
+    expect(guests).toContain('pinch')
+    expect(LINES.pinch.overdue.map((l) => l.replaceAll('{title}', 'Essay').replaceAll('{left}', '1 hour'))).toContain(seen.find((x) => x.includes('Essay')))
+    await wait(15_000); expect(guests.at(-1)).toBeNull()
+  } finally { useData.setState({ deadlines: [] }); settings().set({ welcomed: false, quiet, carriers: {} }) }
 })

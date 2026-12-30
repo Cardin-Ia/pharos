@@ -351,3 +351,11 @@ details[open] > summary { margin-bottom: 10px; }
 .wrong ul { display: grid; gap: 8px; padding-left: 18px; list-style: disc; }
 .cannot .btn-line { margin-top: 10px; }
 .source-choices { display: grid; gap: 5px; }
+/* Which buddy brings what. */
+.who-brings { display: grid; gap: 6px; padding: 14px 0; }
+.who-brings li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.who-brings img { width: 34px; height: 48px; object-fit: contain; }
+.who-brings li small { display: block; color: var(--dim); }
+.who-do { display: flex; align-items: center; gap: 8px; }
+.who-do select { width: 210px; }
+@media (max-width: 620px) { .who-brings li { grid-template-columns: 34px minmax(0, 1fr); } .who-do { grid-column: 2; } .who-do select { flex: 1; width: auto; min-width: 0; } }

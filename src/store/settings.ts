@@ -74,6 +74,8 @@ export interface Settings {
   quietSkip?: number
   /** Muted sources, and sounds of their own. */
   sources: Record<string, { mute?: boolean; sound?: string; buddy?: BuddyId }>
+  /** Which buddy brings which kind of alert, by the ids in buddies/who. Without one it is the main buddy. */
+  carriers?: Record<string, BuddyId>
   eventLead: number
   brief: boolean
   budget: { on: boolean; amount: number; period: 'week' | 'month' }

@@ -10,7 +10,7 @@ import { platform } from '../platform'
 import { useLayout, type WidgetType } from '../store/layout'
 import { useNotifs } from '../store/notifs'
 import { quality } from '../store/quality'
-import { settings, useSettings } from '../store/settings'
+import { settings, useSettings, type BuddyId } from '../store/settings'
 import { hushed } from './habits'
 import { touch } from './facts'
 import { theSpeaker } from './speaker'
@@ -27,6 +27,7 @@ import { barAbove, inTheWayOfWords, boxes, crosses, perchOn, slotBox, taken, wid
 import { placeBubble, type Bubble } from './bubble'
 import { BODY_IN, FEET, freeSpans, nearest } from './space'
 import { useTalk, type Body } from './useTalk'
+import { alertOf, carrierOf } from './who'
 import Sprite from './Sprite'
 
 // The 3D engine is only fetched when it is going to be used.
@@ -50,8 +51,11 @@ export default function Buddy() {
   const cheers = useUi((s) => s.cheer)
   const unread = useNotifs((s) => s.list.filter((x) => !x.read && !x.dismissedAt && !x.snoozedUntil).length)
   const [list, close] = useArrivals(4)
-  const assigned = useSettings((s) => list[0] && Object.hasOwn(s.sources, list[0].source) ? s.sources[list[0].source]?.buddy : undefined)
-  const who = BUDDIES.find((b) => b.id === assigned) ?? BUDDIES.find((b) => b.id === main)!
+  const usual = BUDDIES.find((b) => b.id === main) ?? BUDDIES[0]!
+  /** Whoever was picked for this alert takes the place of the main one for as long as it is up. */
+  const holder = useSettings((s) => (list[0] ? carrierOf(s, alertOf(list[0]), list[0].source) : null))
+  const [guest, setGuest] = useState<BuddyId | null>(null)
+  const who = BUDDIES.find((b) => b.id === (holder ?? guest)) ?? usual
   const id = who.id
   const box = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -247,6 +251,7 @@ export default function Buddy() {
   }, [])
   const where = (el: HTMLElement) => aim(el.getBoundingClientRect(), at.current.left, at.current.top, at.current.s, id).dir ?? 'up'
   const body: Body = {
+    guest: setGuest,
     chat: (text) => chat(brain.current, text),
     play: (how) => { const b = brain.current; if (how !== 'cheer') { if (how !== 'point') perform(b, how) } else if (b.mood !== 'celebrate' && !(CHEERS as readonly string[]).includes(b.act ?? '')) cheer(b, CHEERS[Math.floor(Math.random() * CHEERS.length)]!) },
     show: (type: WidgetType) => {
@@ -290,7 +295,7 @@ export default function Buddy() {
       for (const el of focusing ? (first ? [first] : []) : [...(first ? [first] : []), ...all]) if (climb(el, { peek: Math.random() < 0.3, seconds: focusing ? (f.timer!.endsAt! - f.now) / 1000 : 45 + Math.random() * 45 })) return
     },
   }
-  const { words, say, relay, close: quiet, react, first } = useTalk(id, card, top, body)
+  const { words, say, relay, close: quiet, react, first, line } = useTalk(holder ?? usual.id, card, top, body)
 
   const around = useRef(() => {})
   // Keeps clear of the page. Things move under it when somebody scrolls, so it is looked at then and a few times a second.
@@ -418,7 +423,7 @@ export default function Buddy() {
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; cheer(brain.current, CHEERS[Math.floor(Math.random() * CHEERS.length)]!) }, [cheers])
   const known = useRef(main)
-  useEffect(() => { if (known.current === main) return; known.current = main; if (!assigned) { celebrate(brain.current); say(who.hello) } }, [main, assigned, say, who])
+  useEffect(() => { if (known.current === main) return; known.current = main; if (!holder || holder === main) { celebrate(brain.current); say(usual.hello) } }, [main, holder, say, usual])
 
   useEffect(() => () => { dark(); theSpeaker().stop() }, [dark])
 
@@ -477,7 +482,7 @@ export default function Buddy() {
         <AnimatePresence mode="wait" initial={false}>
           {top ? (
             <motion.div key={top.id} className="brought" initial={{ opacity: 0, y: 34, scale: 0.5 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.86, transition: { duration: 0.13 } }} transition={{ type: 'spring', stiffness: 420, damping: 26, delay: 0.16 }}>
-              <Arrival n={top} done={() => close(top.id)} />
+              <Arrival n={top} says={line?.id === top.id ? line.text : undefined} done={() => close(top.id)} />
               {list.length > 1 && <button type="button" className="more-waiting" onClick={() => ui({ sheet: 'signals' })}>{list.length - 1} more</button>}
             </motion.div>
           ) : words && (

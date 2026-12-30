@@ -49,6 +49,16 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - A new option that changes a look needs a `peek`. The `peeks` part of `scripts/e2e-web.mjs` lists the ones that must have it.
 - They are drawings, not the real scenes. A 3D canvas for each would be too heavy for a phone.
 
+## Who brings what
+
+- Settings, Alerts, "Who brings what" has one picker for each kind of alert and "Everything else" as the default. "Try" sends an example. Saved as `carriers` in the settings, empty for everybody so far, and it goes along in an export.
+- `src/buddies/who.ts` is the only place that decides. `ALERTS` has the kinds, `alertOf` finds the one of a signal, and `carrierOf` goes from a pick for that single source (the older setting, still in the fold below) to the kind, to the default, to the main buddy.
+- The pickers read `BUDDIES` in `src/buddies/list.ts`. A new buddy is there by itself, once it has its lines in `src/buddies/lines` and `public/buddies/<id>.webp`. `tests/who.test.ts` goes through the whole list and fails when one of those is missing.
+- `wordsFor` gives the line in the buddy's own words above the title. It only uses what is known, so a signal it cannot place has just its title. "Quiet" and a hush leave the line out.
+- What a buddy says without a signal, like rain on its way or something overdue, also comes from the one picked for it (`alertIn`). It takes the main one's place while it speaks (`guest` in `Buddy.tsx`). Greetings and small talk stay with the main buddy.
+- Pharos has no weather signals of its own, only those remarks. A connection or webhook that sends the kind `weather` counts too.
+- Browser check `brings`. Not tried: real alerts from connected accounts, and how the voices sound.
+
 ## Custom board
 
 - `src/widgets/more/ownboard.ts` and its view. What it holds is a paper of the kind `board` in `src/core/things.ts`, by the id of the widget, so every board has its own columns and it is part of backups and copied layouts. An older version leaves such a paper out and counts it.

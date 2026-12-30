@@ -1,4 +1,5 @@
 import { BUDDIES } from '../buddies/list'
+import { ALERTS, REST } from '../buddies/who'
 import { recordActivity } from '../store/activity'
 import { allActions, cleanDeck, needsDesktop } from '../core/actions'
 import { SOURCES } from '../connect'
@@ -56,6 +57,7 @@ const CARRY = {
   budget: shape({ on: flag, amount: num(1, 100_000), period: one('week', 'month') }), focus: shape({ work: whole(1, 240), short: whole(1, 120), long: whole(1, 240) }),
   codexFast: flag, deckColumns: whole(2, 8), dockSide: one('left', 'right'), mailQuery: text(500),
   sources: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 100 && Object.entries<any>(v).every(([k, x]) => k.length <= 40 && !!x && typeof x === 'object' && Object.entries(x).every(([a, b]) => (a === 'buddy' ? BUDDIES.some((who) => who.id === b) : a === 'mute' ? b === true : a === 'sound' && typeof b === 'string' && (b as string).length <= 20))),
+  carriers: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, id]) => (k === REST || ALERTS.some((a) => a.id === k)) && BUDDIES.some((b) => b.id === id)),
   keys: (v) => !!v && typeof v === 'object' && Object.keys(cleanKeys(v)).length === Object.keys(v).length,
 } satisfies Partial<Record<keyof Settings, Check>>
 const KEYS = Object.keys(CARRY) as (keyof typeof CARRY)[]

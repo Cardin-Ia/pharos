@@ -183,6 +183,31 @@ async function empties5() {
   check('and a night brings out the chart', await until(() => bed.locator('.slp-week').isVisible(), 3000)); await d.context().close()
 }
 /** The board with columns and cards of its own. */
+/** Picking who brings which alert. The buddies come from the list, whoever is on it. */
+async function brings() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  const set = d.getByRole('dialog', { name: 'Settings' }), who = d.locator('.buddy'), pick = (n) => set.getByRole('combobox', { name: `Who brings ${n}`, exact: true })
+  const to = async () => { await d.keyboard.press(','); await set.waitFor(); await set.getByRole('tab', { name: 'Alerts' }).or(set.getByRole('button', { name: 'Alerts', exact: true })).first().click(); await pick('builds').waitFor() }
+  const attempt = async (n, words) => { await set.getByRole('button', { name: `Try ${n}`, exact: true }).click(); const card = who.locator('.brought', { hasText: words }); await card.waitFor({ timeout: 8000 }); return card }
+  await who.waitFor({ timeout: 20_000 }); const main = await who.getAttribute('data-carrier')
+  await to()
+  const ids = await pick('builds').locator('option').evaluateAll((o) => o.map((x) => x.value).filter(Boolean)), [a, b] = ids.filter((x) => x !== main)
+  check('every buddy can be picked', ids.length >= 16 && ids.includes(main) && new Set(ids).size === ids.length, `${ids.length}`)
+  await pick('builds').selectOption(a); await pick('everything else').selectOption(b)
+  check('the rest say who the default is now', await until(async () => (await pick('mail').locator('option').first().innerText()).startsWith('Default ('), 3000) && await pick('mail').inputValue() === '')
+  await set.locator('.who-brings').scrollIntoViewIfNeeded(); await d.waitForTimeout(400); await shot(d, 'brings')
+  await d.setViewportSize({ width: 390, height: 844 }); await d.waitForTimeout(400); await set.locator('.who-brings').evaluate((x) => x.scrollIntoView()); check('it fits on a phone', await set.locator('.who-brings').evaluate((x) => x.scrollWidth <= x.clientWidth + 1)); await shot(d, 'brings-phone'); await d.setViewportSize({ width: 1360, height: 900 })
+  const build = await attempt('builds', 'Build failed on main')
+  check('a build comes with the buddy picked for builds', await until(async () => await who.getAttribute('data-carrier') === a, 3000), `${await who.getAttribute('data-carrier')} for ${a}`)
+  check('in words of its own', (await build.locator('q').innerText()).length > 5); await d.waitForTimeout(500); await shot(d, 'brings-build')
+  await build.getByRole('button', { name: 'Dismiss' }).click()
+  check('the main one is back afterwards', await until(async () => await who.getAttribute('data-carrier') === main, 6000))
+  await to(); const mail = await attempt('mail', 'A letter from the harbor')
+  check('anything else comes with the default', await until(async () => await who.getAttribute('data-carrier') === b, 3000)); await mail.getByRole('button', { name: 'Dismiss' }).click()
+  await d.waitForTimeout(500); await d.reload(); await who.waitFor({ timeout: 20_000 }); await to(); check('and it is kept', await pick('builds').inputValue() === a && await pick('everything else').inputValue() === b)
+  await d.context().close()
+}
 async function ownboard() {
   const d = await bare(['Custom board'])
   const b = last(d, 'ownboard'), col = (n) => b.locator('.kan-col').nth(n), holds = (n, t) => until(async () => (await col(n).locator('.l-open b').allInnerTexts()).join() === t, 3000)
@@ -1830,7 +1855,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

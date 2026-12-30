@@ -21,9 +21,10 @@ import { anything, briefing, dayPart, PLAY, think, told, worthReading, wrapUp, t
 import { taken, widgetInSight } from './page'
 import { theSpeaker } from './speaker'
 import { TOTAL } from './natural'
+import { alertIn, carrierOf, wordsFor } from './who'
 
 export interface Choice { id: string; label: string; run: () => void }
-export interface Words { n: number; text: string; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number]; /** The person asked for these words, so they are not lost to a signal. */ keep?: true }
+export interface Words { n: number; text: string; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number]; /** The person asked for these words, so they are not lost to a signal. */ keep?: true; /** Somebody else than usual says it. */ by?: BuddyId }
 /** What the rest of the buddy does along with the words. */
 export interface Body {
   /** Moves its mouth. */
@@ -35,6 +36,8 @@ export interface Body {
   play: (how: NonNullable<(typeof PLAY)[Situation]>) => void
   /** Called a few times a minute with what is going on, for everything it does without words. */
   live: (f: Facts, still: boolean) => void
+  /** Somebody else takes its place while it speaks, and nobody does when this is null. */
+  guest: (by: BuddyId | null) => void
 }
 
 const EVERY = 20_000
@@ -51,22 +54,22 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   const [words, setWords] = useState<Words | null>(null)
   /** The words of this very moment. What was drawn last can be one step behind, and a line that a rule wants said got lost in that step. */
   const cur = useRef<Words | null>(null)
-  const put = useCallback((w: Words | null) => { cur.current = w; setWords(w) }, [])
+  const put = useCallback((w: Words | null) => { cur.current = w; setWords(w); now.current.body.guest(w?.by ?? null) }, [])
   const since = useRef(0)
   const now = useRef({ words, top, id, body })
   now.current = { words, top, id, body }
   /** What is still to come of a briefing. */
   const script = useRef<{ lines: Line[]; at: number } | null>(null)
 
-  const aloud = useCallback((text: string, important = false) => { const s = settings(); if (s.voice.on && (!s.voice.importantOnly || important) && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, now.current.id, s.voice, () => now.current.body.chat(text)) }, [])
-  const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true } = {}) => {
+  const aloud = useCallback((text: string, important = false, by = now.current.id) => { const s = settings(); if (s.voice.on && (!s.voice.importantOnly || important) && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, by, s.voice, () => now.current.body.chat(text)) }, [])
+  const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true; by?: BuddyId } = {}) => {
     // Cut off before anybody could read it: it comes round again.
     if (cur.current?.keep && Date.now() - since.current < 1500) later.unshift(cur.current.text)
     // Not there to be read yet.
     since.current = Infinity
     now.current.body.chat(text)
-    aloud(text)
-    put({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }) })
+    aloud(text, false, o.by)
+    put({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }), ...(o.by && { by: o.by }) })
   }, [aloud, put])
   /** For a rule the person made. */
   const relay = useCallback((text: string) => { if (now.current.top || cur.current?.keep || later.length) later.push(text); else say(text, { keep: true }) }, [say])
@@ -106,10 +109,13 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     document.addEventListener('visibilitychange', start)
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start) }
   }, [words, card, next, close, onKeys])
+  /** The signal it holds, in its own words. */
+  const [line, setLine] = useState<{ id: string; text: string } | null>(null)
+  const own = (n: Notif) => { const s = settings(), w = s.talk.chat === 'quiet' || hushed(s, Date.now()) ? null : wordsFor(n, useData.getState().deadlines, Date.now(), s.clock24); return w && phrase(w.situation, w.values) }
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
     // The line it broke into is said again afterwards.
-    if (top) { if (cur.current?.step && script.current) script.current.at--; if (cur.current?.keep) later.unshift(cur.current.text); put(null); now.current.body.done(); theSpeaker().stop(); aloud(top.title, top.priority === 'high' || top.priority === 'urgent') } else if (later.length) say(later.shift()!, { keep: true }); else if (script.current) next()
+    if (top) { if (cur.current?.step && script.current) script.current.at--; if (cur.current?.keep) later.unshift(cur.current.text); put(null); now.current.body.done(); theSpeaker().stop(); const said = own(top); setLine(said ? { id: top.id, text: said } : null); aloud(!said ? top.title : said.includes(top.title) ? said : `${said} ${top.title}`, top.priority === 'high' || top.priority === 'urgent') } else if (later.length) say(later.shift()!, { keep: true }); else if (script.current) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.id])
   // One after the other, once nothing else is being said.
@@ -119,16 +125,18 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   /** A line for something that needs no remembering, apart from the words themselves. */
   const phrase = useCallback((s: Situation, v: Values = {}) => { const p = pick(now.current.id, s, v, useBuddy.getState().said); if (p) useBuddy.setState({ said: p.said }); return p?.text ?? null }, [])
   /** Keeps what is said and hands back the words, or null when another window was first or there is no way to put it. */
-  const claim = useCallback((t: Pick<Thought, 'key' | 'situation' | 'values'>, again = false) => transact([useBuddy], (b) => {
+  const claim = useCallback((t: Pick<Thought, 'key' | 'situation' | 'values'>, again = false, by = now.current.id) => transact([useBuddy], (b) => {
     const at = Date.now()
     if (!again && Object.hasOwn(b.memory.at, t.key)) return [[null], null]
-    const p = pick(now.current.id, t.situation, t.values, b.said)
+    const p = pick(by, t.situation, t.values, b.said)
     return [[{ memory: told(b.memory, t, at), ...(p && { said: p.said }) }], p?.text ?? null]
   }).catch(() => null), [])
 
   const tell = useCallback(async (t: Thought, asked = false) => {
-    const { body } = now.current
-    const text = await claim(t, asked)
+    const { body, id } = now.current
+    // An alert is for whoever was picked for it. With a signal up, the one that holds it is there already.
+    const alert = asked || now.current.top ? null : alertIn(t.situation, t.about), who = alert ? carrierOf(settings(), alert) : id, by = who === id ? undefined : who
+    const text = await claim(t, asked, by)
     if (!text) return
     // Something a rule or a person asked for may have begun while this was being saved. That is said to the end first.
     if (!asked) while (cur.current?.keep || later.length) await new Promise((r) => setTimeout(r, 300))
@@ -142,7 +150,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const w = t.widget
     const near = !!w && !!widgetInSight(w)
     if (POINTS.has(t.situation)) can.push(...lead(w))
-    say(text, { do: can })
+    say(text, { do: can, by })
     const goes = near && settings().talk.point && POINTS.has(t.situation) && body.show(w!)
     if (how && !(goes && (how === 'point' || how === 'worry'))) body.play(how)
   }, [claim, read, say, close, lead])
@@ -240,5 +248,5 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   /** For the first button of a line. */
   const first = useCallback((el: HTMLButtonElement | null) => { if (el && held.current) { held.current = false; el.focus({ preventScroll: true }) } }, [])
 
-  return { words, say, relay, close, react, first }
+  return { words, say, relay, close, react, first, line }
 }
