@@ -3,7 +3,7 @@ import { readTimer, span, timeLeft } from '../../../core/timers'
 import { useSettings } from '../../../store/settings'
 import { keep, longer, pauseTimer, resetTimer, startTimer, takeOut, uid, useThings } from '../../../store/things'
 import { toast } from '../../../store/ui'
-import { Button, cx, Digits, IconButton, timeOf, useNow } from '../../../ui/kit'
+import { Button, cx, Digits, Empty, IconButton, timeOf, useNow } from '../../../ui/kit'
 import { AddLine, Bar, useBox } from './bits'
 
 export default function Timers() {
@@ -18,6 +18,7 @@ export default function Timers() {
     <div className="timers" ref={ref}>
       <AddLine hint="tea 4 min" label="Start a timer" add={add} />
       {(!timers.length || box.h > 300) && <div className="chips">{[1, 5, 10, 30].map((m) => <Button key={m} small onClick={() => start(m * 60e3, '')} aria-label={`Start a ${m} minute timer`}>{m} min</Button>)}</div>}
+      {!timers.length && <Empty title="What are you waiting for?">Press a time to start counting down. Or type what it is for and how long, like tea 4 min. Several can run at once.</Empty>}
       <ul>{timers.map((t) => {
         const left = timeLeft(t, now)
         const over = !!t.rang || (!!t.endsAt && left <= 0)

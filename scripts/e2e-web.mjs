@@ -123,13 +123,37 @@ async function peeks() {
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
   await m.context().close()
 }
-/** Three widgets that take no drops, on an account with nothing in it. */
-async function empties() {
+/** An account with nothing in it, with these widgets put on its board. */
+async function bare(names) {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
   await d.getByRole('button', { name: 'Edit layout' }).click(); await d.getByRole('button', { name: 'Add a widget' }).click()
-  for (const w of ['Checklist', 'Time tracker', 'Focus streak']) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').first().click(); await d.waitForTimeout(150) }
+  for (const w of names) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').filter({ has: d.locator('b', { hasText: new RegExp(`^${w}$`) }) }).first().click({ timeout: 4000 }); await d.waitForTimeout(150) }
   await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Done', exact: true }).click()
+  return d
+}
+/** The words of an empty widget are there, whole, and inside its card. */
+async function tells(d, name, cards) {
+  for (const c of Object.values(cards)) await c.locator('.empty').waitFor({ timeout: 8000 })
+  await Object.values(cards).at(-1).evaluate((x) => x.scrollIntoView({ block: 'end' })); await d.waitForTimeout(400); await shot(d, name)
+  const cut = []; for (const [n, c] of Object.entries(cards)) { const [a, b] = [await c.boundingBox(), await c.locator('.empty').boundingBox()]; const more = await c.locator('.empty').evaluate((x) => x.scrollHeight - x.clientHeight); if (b.y + b.height > a.y + a.height + 1 || b.y < a.y || more > 1) cut.push(n) }
+  check(`${Object.keys(cards).join(', ')} say what they do while empty`, !cut.length, cut.join(', '))
+}
+const last = (d, w) => d.locator(`.board .card.w-${w}`).last()
+/** Small widgets with one line to type in, and what they turn into after the first step. */
+async function empties2() {
+  const d = await bare(['Reminders', 'Timers', 'World clock', 'Your day', 'Signals'])
+  const [rem, tim, zone, day, sig] = ['reminders', 'timers', 'worldclock', 'today', 'signals'].map((w) => last(d, w))
+  await tells(d, 'empties2', { Reminders: rem, Timers: tim, 'World clock': zone, Today: day, Signals: sig })
+  await rem.getByRole('button', { name: /^Try/ }).click(); await d.keyboard.press('Enter')
+  check('the example becomes a first reminder', await until(async () => await rem.locator('li').count() === 1 && !await rem.locator('.empty').count(), 3000))
+  await tim.getByRole('button', { name: 'Start a 5 minute timer' }).click(); await zone.getByRole('button', { name: 'Tokyo' }).click()
+  check('a timer and a city take the place of the words', await until(async () => !await tim.locator('.empty').count() && !await zone.locator('.empty').count(), 3000))
+  await d.context().close()
+}
+/** Three widgets that take no drops, on an account with nothing in it. */
+async function empties() {
+  const d = await bare(['Checklist', 'Time tracker', 'Focus streak'])
   const [list, track, streak] = ['checklist', 'timetracker', 'streak'].map((w) => d.locator(`.board .card.w-${w}`).last())
   for (const c of [list, track, streak]) await c.locator('.empty').waitFor({ timeout: 8000 })
   await streak.evaluate((x) => x.scrollIntoView({ block: 'center' })); await d.waitForTimeout(400); await shot(d, 'empties')
@@ -167,7 +191,7 @@ async function landing2() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   await d.evaluate(() => [...document.querySelectorAll('.top button')].find((x) => x.textContent.trim() === 'Build').click())
   await d.getByRole('button', { name: 'Edit layout' }).click(); await d.getByRole('button', { name: 'Add a widget' }).click()
-  for (const w of ['Photo', 'Quick links', 'Shelf']) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').first().click(); await d.waitForTimeout(150) }
+  for (const w of ['Photo', 'Quick links', 'Shelf']) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').first().click({ timeout: 4000 }); await d.waitForTimeout(150) }
   await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Done', exact: true }).click()
   const hand = (what) => d.evaluateHandle(async (w) => {
     const t = new DataTransfer(); for (const [k, v] of Object.entries(w.data ?? {})) t.setData(k, v)
@@ -1732,7 +1756,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

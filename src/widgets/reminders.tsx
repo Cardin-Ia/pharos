@@ -8,7 +8,7 @@ import { useData } from '../store/data'
 import { useSettings } from '../store/settings'
 import type { Reminder } from '../core/types'
 import { toast } from '../store/ui'
-import { cx, IconButton, Menu, useNow } from '../ui/kit'
+import { Button, cx, Empty, IconButton, Menu, useNow } from '../ui/kit'
 import { leadText, remindBefore } from '../ui/remind'
 import { datedLike, saveCapture } from '../ui/save'
 
@@ -49,7 +49,7 @@ export function Reminders() {
           <IconButton label={`Delete ${r.title}`} onClick={() => remove(r)}><X size={14} /></IconButton>
         </li>
       ))}</ul>
-      {!list.length && <p className="quiet">Nothing is set to ring. Type what and when.</p>}
+      {!list.length && <Empty title="What should ring?" action={<Button small onClick={(e) => { setText('Stretch every 2 hours'); e.currentTarget.closest('.reminders')?.querySelector('input')?.focus() }}>Try stretch every 2 hours</Button>}>Type what and when, like "call mum friday 6pm", and it rings then. Say "every 2 hours" and it keeps coming back.</Empty>}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { aheadText, findZones, there } from '../../../core/zones'
 import { useSettings } from '../../../store/settings'
 import { keep, reorder, takeOut, uid, useThings } from '../../../store/things'
-import { Button, cx, IconButton, Slider, useNow } from '../../../ui/kit'
+import { Button, cx, Empty, IconButton, Slider, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options } from '../worldclock'
 import { Grip, useBox, useCarry } from './bits'
@@ -31,7 +31,7 @@ export default function WorldClock() {
     <div className={cx('zones', o.look === 'big' && 'big-zones')} ref={ref}>
       {!open && <header className="thing-top"><span>Here <b>{clock()}</b>{off !== 0 && ` on ${new Date(now).toLocaleDateString(undefined, { weekday: 'long' })}`}</span><IconButton label="Add a city" onClick={() => setAdding(true)}><Plus size={16} /></IconButton></header>}
       {open && <div className="zone-add">
-        {!zones.length && <b>What time is it in</b>}
+        {!zones.length && !text.trim() && <Empty title="What time is it there?">See the time where your family, friends or team live, next to yours. Type a city, or press one below.</Empty>}
         <span className="field"><input autoFocus={adding} placeholder="A city" aria-label="Find a city" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) { e.preventDefault(); add(found[0].name, found[0].zone) } if (e.key === 'Escape') { e.stopPropagation(); setAdding(false); setText('') } }} />{zones.length > 0 && <IconButton label="Close" onClick={() => { setAdding(false); setText('') }}><X size={15} /></IconButton>}</span>
         {text.trim() ? <ul className="lines">{found.map((z) => <li key={z.name + z.zone}><button type="button" onClick={() => add(z.name, z.zone)}><span><b>{z.name}</b></span><small>{clock(z.zone)}</small></button></li>)}{!found.length && <li className="quiet none">No city by that name. Try the next big one.</li>}</ul>
           : !zones.length && <span className="btn-line">{SOME.map(([name, zone]) => <Button key={zone} small onClick={() => add(name, zone)}>{name}</Button>)}</span>}
