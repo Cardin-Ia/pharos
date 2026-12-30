@@ -2,7 +2,6 @@ import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy
 import { motion } from 'motion/react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { setMode } from '../engine/run'
-import { useSmall } from '../phone/small'
 import { buzz } from '../phone/buzz'
 import { useSimple, useSmall } from '../phone/small'
 import { MenuAt, useMenuAt } from '../ui/MenuAt'

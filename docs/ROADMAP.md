@@ -43,11 +43,11 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] 8 new themes, themes by day, night, focus and profile
 - [x] Clock sizes, multi-select, bulk styling, tidy up
 - [x] Command bar as the entry point; pinned and recent commands are available
-- [~] Day overview with greeting and shortcuts, alignment guides, optional empty rows on wide screens. The guides also cover the middle of widgets and of the page, and draw the card gently. Settings that change how something looks show it where the option is. Still open: placement between grid lines.
+- [x] Day overview with greeting and shortcuts, alignment guides, optional empty rows on wide screens. The guides also cover the middle of widgets and of the page, and draw the card gently. Settings that change how something looks show it where the option is. Optional free placement between grid lines on wide screens keeps the grid intact.
 
 ## 6 Worlds
 - [x] Bedroom, reef, space station, rainy city, Japanese garden, cabin, floating islands, aquarium, harbor
-- [~] Optional lighthouse patrol in both styles. More life in other backgrounds and the wider Lighthouse update are open.
+- [~] Optional lighthouse patrol in both styles. Buddy visits and the Lighthouse update are on worlds pending merge.
 - [x] The Harbor: ships for tasks, buildings from focus, mail boats, departures, buildings that open widgets
 
 ## 7 Widgets
@@ -64,6 +64,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Reviewed the Electron additions since 1583376. Decisions and limits in PLAN.md.
 
 ## 9 Web and phone
+- [x] Privacy and terms pages. Inbox setup explains Google test users, the verification warning and how to grant read access. Real account check pending.
 - [x] Everybody aboard (crew drawer, also on the phone), swipe between pages, encrypted sync by file, browser extension
 - [x] Simple phone home (on for a new phone, a switch for everybody else), long press on tasks, page names and the bar, one hand left or right, an assistant that answers without a connection. Not tried on a real phone.
 - [x] Long press on rows inside widgets (also the right mouse button), and the Deck laid out for one hand. Not tried on a real phone.
@@ -81,6 +82,6 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept
 - [x] Adaptive quality and pixel fallback for software rendering.
 - [x] Battery saver, by one quality setting (`src/store/quality.ts`) that every animation and 3D scene follows. The switch was not tried in the desktop app on a real computer.
-- [~] Separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. More desktop permissions remain.
+- [~] Separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. Four more permissions and file suggestions are on desktop-features pending merge.
 - [!] Signed installers: need a paid certificate
 - [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person

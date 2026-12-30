@@ -187,7 +187,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   /** Where there is a plain way in, the one with something to paste is folded away. */
   const folds = !!app || !!way || hub
   const [more, setMore] = useState(!!old && !!login && mine)
-  const guide = guideFor(s.id, caps.desktop, redirect)
+  const guide = s.id === 'gmailweb' && !easy ? undefined : guideFor(s.id, caps.desktop, redirect)
   const [code, setCode] = useState('')
   const school = s.id === 'canvas' && caps.desktop && !!platform.school && !token
   const typed: Record<string, string> = school ? { token: SCHOOL } : Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v))
@@ -317,6 +317,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
       {code && <div className="cannot" role="status"><b>Enter this code at GitHub</b><p className="device-code">{code}</p><p>It is on your clipboard already. This goes on by itself once GitHub has it.</p></div>}
       {s.id === 'ics' && !old && !isDemo && <Row title="Have a file instead?" hint={caps.desktop ? 'Works with any calendar. It does not update by itself.' : 'Use this for Google Calendar, which does not let a website read its link. It does not update by itself.'} wide><IcsFile added={close} /></Row>}
       {works && !isDemo && <form onSubmit={(e) => { e.preventDefault(); submit() }}>
+        {easy && s.id === 'gmailweb' && guide && <Guide brief guide={guide} />}
         {way && <Finder way={way} as={trial(id)} value={String(set[way.field] ?? '')} disabled={busy} set={(v) => { setSaid(null); setSet((x) => ({ ...x, [way.field]: fit(s.fields[way.field]!, v) })) }} />}
         {!folds && <>{guide && <Guide guide={guide} />}{login && clientBox}</>}
         {Object.entries(s.fields).filter(([k]) => (s.id !== 'gcal' || k !== 'calendars') && !(login && k === 'client') && k !== way?.field).map(([k, o]) => <Field key={k} o={o} v={set[k]!} set={(v) => { if (login && busy) return; setSaid(null); setSet((x) => ({ ...x, [k]: v === undefined ? o.first : fit(o, v) })) }} />)}

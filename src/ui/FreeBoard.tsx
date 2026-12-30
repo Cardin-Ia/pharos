@@ -28,12 +28,13 @@ interface Drag { pointer: number; handle: Handle; start: Cell; x: number; y: num
 /** All measurements here are relative to the board, including after a scroll.
  * A gesture only writes to the layout once, on release. */
 export function FreeBoard({ page, items, bp, width, row, gap, loose, editing, classFor, card }: Props) {
-  const base = useMemo(() => {
+  const { cells, order, base } = useMemo(() => {
     const visible = new Map(items.map(item => [item.id, item.free?.[bp]]))
     const grid = (page.layouts[bp] ?? []).filter(c => visible.has(c.i))
     const positions = loose ? grid : verticalCompactor.compact(grid, COLS[bp])
     const cells = positions.map(c => pixels(c, visible.get(c.i), width, COLS[bp], row, gap))
-    return makeRoom(cells, undefined, new Set(items.filter(item => item.free?.[bp]).map(item => item.id)))
+    const order = new Map(items.map(item => [item.id, item.free?.[bp]?.order ?? (item.free?.[bp] ? 1 : 0)]))
+    return { cells, order, base: makeRoom(cells, undefined, order) }
   }, [page.layouts, items, bp, width, row, gap, loose])
   const drag = useRef<Drag | null>(null)
   const [preview, show] = useState<Cell | null>(null)
@@ -50,13 +51,13 @@ export function FreeBoard({ page, items, bp, width, row, gap, loose, editing, cl
     window.addEventListener('blur', cancel)
     return () => { window.removeEventListener('keydown', escape, true); window.removeEventListener('blur', cancel) }
   }, [base, editing])
-  const layout = preview ? makeRoom<Cell>(base, preview) : base
+  const layout = preview ? makeRoom<Cell>(cells, preview, order) : base
   const lines = preview ? guidesFor(layout, preview.i, width) : []
   const save = (start: Cell, next: Cell, resize: boolean) => {
     if (next.x === start.x && next.y === start.y && next.w === start.w && next.h === start.h) return
     const state = useLayout.getState()
     if (activePage(state) !== page) return
-    change(resize ? 'Resize' : 'Move', () => state.placeFreely(page.id, bp, makeRoom<Cell>(base, next), width))
+    change(resize ? 'Resize' : 'Move', () => state.placeFreely(page.id, bp, next, width, row + gap))
   }
   const nudge: FreeMove = (id, dx, dy, resize) => {
     const start = base.find(c => c.i === id)

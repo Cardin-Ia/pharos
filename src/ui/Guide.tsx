@@ -10,7 +10,8 @@ function CopyValue({ name, value }: { name: string; value: string }) {
   return <span className="guide-copy"><small>{name}</small><code>{value}</code><Button small aria-label={`Copy ${name}`} onClick={copy}>{done ? <Check size={13} /> : <Copy size={13} />} {done ? 'Copied' : 'Copy'}</Button></span>
 }
 /** Numbered, one thing at a time, with what has to be typed there ready to copy. */
-export function Guide({ guide }: { guide: Way }) {
+export function Guide({ guide, brief }: { guide: Way; brief?: boolean }) {
+  if (brief) return <div className="fine"><p>{guide.time}</p>{guide.steps.map(step => <p key={step.text}>{step.text}</p>)}</div>
   return (
     <>
       <p className="fine">{guide.time}</p>

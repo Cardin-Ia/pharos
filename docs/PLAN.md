@@ -177,3 +177,9 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - Windows App volume uses a short-lived Core Audio query only on Show, Refresh or Apply. Target a playing process on the default output by its ID and start time. Take an integer percent only. Skip inaccessible sessions and system sounds. The app names are for display only. No window titles or executable paths are needed. Keep both new desktop calls in the main window. No Mac per-app control is claimed.
 - The sign-in check found three indistinguishable 2D radio buttons. Use separate labeled selects for background and buddy detail. Keep the original look control and all tests.
 - One quality setting answers how much may move and how sharp it is. The battery saver, Performance and dropped frames feed it, and nothing else reads those. A test keeps new drawing loops from going around it.
+
+**Free placement and Inbox**
+
+- Keep the grid as the source for untouched cards. Store the most recent edit order and row spacing with each edited card. Calculate temporary displacement from scratch for both preview and drop. Scale the height including its trailing gap so whole rows still line up at larger text sizes.
+- Show the testing warning in the existing Gmail guide only for the shared registration. Google handles consent. The app registration form stays available.
+- Limit the packaged desktop test step to 12 minutes so a stalled Windows or Mac test reports a failure. Keep every test.

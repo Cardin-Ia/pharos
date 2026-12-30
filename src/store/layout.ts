@@ -115,7 +115,7 @@ interface LayoutState {
   lineUp: (bp: Bp, ids: string[], sizes?: Record<string, { w: number; h: number }>) => void
   /** Keeps a widget off the phone, or off the wide screen, without taking it away. */
   showOn: (item: string, on: Item['on']) => void
-  placeFreely: (page: string, bp: Exclude<Bp, 'xs'>, cells: readonly LayoutItem[], width: number) => void
+  placeFreely: (page: string, bp: Exclude<Bp, 'xs'>, cell: LayoutItem, width: number, pitch: number) => void
   /** Close grid gaps or reset the free positions for this screen size. */
   tidy: (bp: Bp, free?: boolean) => void
   /** Takes these kinds of widgets off every page and closes the gaps. A page keeps at least one. */
@@ -323,12 +323,11 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       return { ...p, layouts: { ...p.layouts, [bp]: rise(next) } }
     }),
     showOn: (item, on) => editPage((p) => ({ ...p, items: p.items.map((x) => { if (x.id !== item) return x; const { on: _, ...rest } = x; return on ? { ...rest, on } : rest }) })),
-    placeFreely: (id, bp, cells, width) => editPage(p => {
-      const boxes = new Map(cells.map(c => [c.i, remember(c, width)]))
-      return { ...p, items: p.items.map(item => {
-        const box = boxes.get(item.id)
-        return box ? { ...item, free: { ...item.free, [bp]: box } } : item
-      }) }
+    placeFreely: (id, bp, cell, width, pitch) => editPage(p => {
+      const order = 1 + p.items.reduce((max, it) => Math.max(max, it.free?.[bp]?.order ?? 0), 0)
+      const box = remember(cell, width, pitch, order)
+      return { ...p, items: p.items.map(item => item.id === cell.i
+        ? { ...item, free: { ...item.free, [bp]: box } } : item) }
     }, id),
     tidy: (bp, free) => editPage(p => {
       if (!free || bp === 'xs') return { ...p, layouts: { ...p.layouts, [bp]: tidy(p.layouts[bp] ?? [], COLS[bp]) } }

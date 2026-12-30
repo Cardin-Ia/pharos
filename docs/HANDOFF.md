@@ -4,8 +4,8 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## Where it stands
 
-- Work happens on the branch `claude/inspiring-goldberg-cm98cc`. `main` is the live site: a push there runs every check and then puts the site online.
-- Done and on the branch: the crew (17 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
+- `main` is the live site: a push there runs every check and then puts the site online.
+- On main: the crew (17 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
 - `docs/ROADMAP.md` is the full list, `docs/PLAN.md` has the decisions.
 
 ## Wisp the harbor ghost
@@ -46,7 +46,9 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Only the picture of the card is moved, by a position strategy in `src/ui/Grid.tsx`. How far it was dragged stays as it is, so it never gets stuck, and where it lands is still the preview.
 - Nothing is animated, so reduced motion needs no case of its own. It works with a finger as well.
 - The lines used to be drawn off by the padding of the page. `.board` is now what they are measured from.
-- Cards still land on the grid. Placement between grid lines is not built.
+- The grid is still the default. Settings > General > Free placement allows movement between lines on wider screens. See docs/free-placement.md. Only edited cards get positions, by breakpoint. FreeBoard resolves collisions from current grid and saved positions on each change. The freePlacement browser part covers gaps, edits, undo, larger text and phone fallback. Store tests cover adding, stacking and removal.
+- Inbox > Connect opens Gmail in Connect.tsx. The shared guide explains test users and the Google warning for the built-in sign-in. The personal registration steps stay separate. The signin check uses a simulated account at 390 px.
+- Privacy and terms pages are on main and excluded from offline caching. Desktop test steps on Windows and Mac have a 12 minute limit. Check the Pages job separately.
 
 ## Settings previews
 

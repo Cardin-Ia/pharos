@@ -12,6 +12,14 @@ const NAME = { name: 'Name', value: 'Pharos' }
 /** How to get what has to be pasted, step by step. Checked against the pages of each service on December 30, 2026, except for Discord and Finnhub, whose help could not be read. */
 export function guideFor(source: string, desktop: boolean, redirect = ''): Guide | undefined {
   switch (source) {
+    case 'gmailweb': return {
+      time: 'Pharos is still in testing. Only Google accounts added as test users can sign in.',
+      steps: [
+        { text: 'Click Sign in with Google and choose the account you want to connect to Pharos.' },
+        { text: 'Google may warn that the app is not verified. To continue, click Advanced, then Go to cardin-ia.github.io.' },
+        { text: 'Review the request to read your mail. If you agree, allow access and return to Pharos.' },
+      ],
+    }
     case 'spotify': return {
       time: 'About 5 minutes, once. It is free, but Spotify only allows it with a Premium account.',
       steps: [
