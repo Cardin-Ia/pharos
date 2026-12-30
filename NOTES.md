@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T01:32:20Z
+Heartbeat: 2026-12-30T01:36:51Z
 Status: IN PROGRESS
 
 ## Exact next step
-desktop check, join helpers, 2.0.1
+final round, then push main 2.0.1
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -54,6 +54,7 @@ desktop check, join helpers, 2.0.1
 - release v2.0.0 has all five installers
 - island steps aside
 - gallery, deck and dock defaults, Gmail on the web, pop-out fix
+- voices, drag gaps, buddy, Windows covers and volume
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
