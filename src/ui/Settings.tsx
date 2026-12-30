@@ -261,7 +261,7 @@ function Gmail() {
     setHas(true); setId(''); setSecret(''); toast('Gmail connected, read only', 'good'); void reload('mail')
   }
   return (
-    <Row title="Gmail replies" hint="Read-only. Pharos can list matching messages and cannot send, change or delete anything." wide>
+    <Row title="Gmail inbox" hint="Read-only. Pharos can list matching messages and cannot send, change or delete anything." wide>
       {!caps.gmail && <><Button small onClick={() => ui({ connect: { source: 'gmailweb' } })}>Sign in with Google</Button><p className="fine">In a browser Google keeps the sign-in for about an hour, because a lasting one needs a server and Pharos has none. The desktop app stays signed in.</p></>}
       {caps.gmail && (has ? <><span className="btn-line"><span className="ok">Connected, read only</span><Button small onClick={async () => { await platform.secrets.clear('gmail'); setHas(false); void reload('mail') }}>Disconnect</Button></span>
         <label className="f"><span>What to look for</span><input value={s.mailQuery} onChange={(e) => s.set({ mailQuery: e.target.value })} onBlur={() => void refresh('mail', true)} /></label></> : (

@@ -101,16 +101,16 @@ export function GitHub() {
 const Replies = ({ m, now }: { m: MailItem[]; now: number }) => (
   <ul className="rows mail">
           {m.map((x) => <li key={x.id} className={cx(x.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{x.from.replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{x.from}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button></li>)}
-          {!m.length && <li className="quiet">No replies match your search yet.</li>}
+          {!m.length && <li className="quiet">No mail matches your search yet.</li>}
         </ul>
 )
 export function Inbox() {
   const feed = useFeed('mail')
   const now = useNow(60e3)
   // The desktop app stays signed in by itself. A browser reads the same through the Gmail connection.
-  if (!caps.gmail && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Watch for replies">{(all) => <Replies now={now} m={all.flatMap((x) => x.data.filter((m) => m.reply)).sort((a, b) => b.at - a.at)} />}</LinkView>
+  if (!caps.gmail && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Connect your inbox">{(all) => <Replies now={now} m={all.flatMap((x) => x.data.filter((m) => m.reply)).sort((a, b) => b.at - a.at)} />}</LinkView>
   return (
-    <FeedView feed={feed} name="mail" tab="connections" connect={{ title: 'Watch for replies', text: 'A read-only Gmail connection that looks for internship and application replies.', button: 'Set up Gmail' }} desktopNote="Gmail replies can be watched from the desktop app, with read-only access.">
+    <FeedView feed={feed} name="mail" tab="connections" connect={{ title: 'Connect your inbox', text: 'A read-only Gmail connection that looks for mail you are waiting for, like answers to applications.', button: 'Set up Gmail' }} desktopNote="Your inbox can be watched from the desktop app, with read-only access.">
       {(m) => <Replies m={m} now={now} />}
     </FeedView>
   )
