@@ -67,6 +67,14 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Pharos has no weather signals of its own, only those remarks. A connection or webhook that sends the kind `weather` counts too.
 - Browser check `brings`. Not tried: real alerts from connected accounts, and how the voices sound.
 
+## The bar at the top
+
+- On the right stand the command bar, Edit, Signals and Menu, with names. Settings, Looks, Statistics, Rules, All keys and the modes are in Menu, each with its key as it is set now. On a phone only Menu is there, since the bar at the bottom has the rest.
+- With many pages there is less room. First the words of the command bar go, then the names of the buttons, never the tips. That goes by the room it has (`container` in `shell.css`) and not by the screen.
+- `src/app/bar-items.tsx` has what the menus of a layout and a page hold. `Palette.tsx` reads the same lists, so something added there is in both. Something added to `BarMenu` needs a line in the command bar, and the `topbar` check fails without it.
+- The bar is as high as before (64 pixels, two rows on a phone) and the buddy's place in it is still 44 wide. Browser checks `topbar`, and `hanging`, where one of the crew hangs from the bar at 1360 and 390 pixels.
+- The other modes keep their own button for changing the mode (`ModeMenu`). The desktop checks were changed to go through Menu and only run on GitHub.
+
 ## The phone
 
 - Everything here is for screens up to 760px (`useSmall`). `src/phone/Home.tsx` is the simple home. It stands in place of the widget board, not on top of it, so layouts are never touched. `phoneHome` turns it on, `ui.home` says whether it or a page shows right now, `useSimple` puts both together. Only the setup on a new phone turns it on by itself. `reveal` and arranging leave it.

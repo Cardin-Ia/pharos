@@ -43,6 +43,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] 8 new themes, themes by day, night, focus and profile
 - [x] Clock sizes, multi-select, bulk styling, tidy up
 - [x] Command bar as the entry point; pinned and recent commands are available
+- [x] A simpler bar at the top: command bar, Edit, Signals and one Menu, each with its name. Everything in the menus, also of layouts and pages, is in the command bar, and the keys are the same.
 - [x] Day overview with greeting and shortcuts, alignment guides, optional empty rows on wide screens. The guides also cover the middle of widgets and of the page, and draw the card gently. Settings that change how something looks show it where the option is. Optional free placement between grid lines on wide screens keeps the grid intact.
 
 ## 6 Worlds

@@ -171,3 +171,8 @@ body:has(.edit-bar) .toasts { bottom: calc(88px + env(safe-area-inset-bottom)); 
 .strip small { display: block; margin-top: 2px; color: var(--dim); }
 body:has(.edit-bar) .strips { display: none; }
 @media (max-width: 760px) { .strips { left: 14px; bottom: calc(88px + env(safe-area-inset-bottom)); } }
+
+.menu-head { padding: 6px 11px 4px; color: var(--dim); font-size: 0.78rem; font-weight: 600; }
+.menu[aria-label='Menu'] { min-width: 270px; max-height: min(calc(100dvh - 84px), 720px); }
+@media (max-width: 760px) { .menu[aria-label='Menu'] button { min-height: 44px; } }
+@media (hover: none) { .menu .mn { display: none; } }

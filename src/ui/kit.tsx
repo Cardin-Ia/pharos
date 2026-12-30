@@ -121,7 +121,7 @@ export function Dialog({ open, onClose, title, children, className, footer }: { 
   )
 }
 
-export interface MenuItem { label: ReactNode; icon?: ReactNode; run?: () => void; danger?: boolean; disabled?: boolean; note?: ReactNode; checked?: boolean; key?: string }
+export interface MenuItem { label: ReactNode; icon?: ReactNode; run?: () => void; danger?: boolean; disabled?: boolean; note?: ReactNode; checked?: boolean; key?: string; /** Only words, to say what the ones below are. */ head?: boolean }
 /** A button with a dropdown. Arrow keys move, Escape closes, and it stays on screen. */
 export function Menu({ trigger, items, label, className, align = 'end' }: { trigger: ReactNode; items: (MenuItem | 'line')[]; label: string; className?: string; align?: 'start' | 'end' }) {
   const [open, setOpen] = useState(false)
@@ -156,7 +156,7 @@ export function Menu({ trigger, items, label, className, align = 'end' }: { trig
           if (e.key === 'ArrowUp') { e.preventDefault(); all[(i - 1 + all.length) % all.length]?.focus() }
           if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); close() }
         }}>
-          {items.map((it, i) => it === 'line' ? <hr key={i} /> : (
+          {items.map((it, i) => it === 'line' ? <hr key={i} /> : it.head ? <p key={it.key ?? i} className="menu-head">{it.label}</p> : (
             <button key={it.key ?? i} type="button" role={it.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={it.checked} className={cx(it.danger && 'danger', it.checked && 'on')} disabled={it.disabled} onClick={() => { close(); it.run?.() }}>
               <span className="mi">{it.icon}</span><span className="ml">{it.label}</span>{it.note && <span className="mn">{it.note}</span>}
             </button>

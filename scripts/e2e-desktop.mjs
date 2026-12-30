@@ -13,6 +13,8 @@ const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
+/** What stands in the menu of the top bar. */
+const fromMenu = async (p, name) => { await p.getByRole('button', { name: 'Menu', exact: true }).first().click(); await p.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click() }
 const until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => null); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 200)) } }
 
 // Made-up logs with a total worked out by hand in docs/token-check.md. Real logs on this computer are never read here.
@@ -111,7 +113,7 @@ try {
 
   // A macro, made and pressed in the real editor.
   await page.getByRole('button', { name: 'Skip setup' }).click()
-  await page.getByRole('button', { name: 'Change mode' }).first().click()
+  await page.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click()
   await page.getByRole('menuitemradio', { name: /^Deck/ }).click()
   const deck = page.locator('.deck-mode')
   await deck.getByRole('button', { name: 'Edit' }).click()
@@ -249,8 +251,8 @@ try {
     site.on('console', (m) => { if (m.type() === 'error') loud.push(m.text()) })
     if (shots) {
       await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: true, port: 42727 } }))
-      await page.getByRole('button', { name: 'Change mode' }).click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
-      await page.getByRole('button', { name: 'Settings' }).first().click()
+      await page.getByRole('button', { name: /^(Menu|Change mode)$/ }).click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+      await fromMenu(page, 'Settings')
       await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click(); await page.waitForTimeout(1500); await shot('settings-phone')
       await page.keyboard.press('Escape')
       await page.evaluate(() => window.pharos.settings.set({ phone: { enabled: false, port: 42727 } }))
@@ -259,7 +261,7 @@ try {
       await site.goto(`${at}/pharos/`)
       const skip = site.getByRole('button', { name: /skip|start with|empty/i }).first()
       if (await skip.waitFor({ timeout: 6000 }).then(() => true, () => false)) await skip.click()
-      await site.getByRole('button', { name: 'Settings' }).first().click()
+      await fromMenu(site, 'Settings')
       await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
       await site.getByRole('button', { name: 'Pair', exact: true }).first().click()
       await site.getByLabel('Code').fill((await page.evaluate(() => window.pharos.phone.info())).code)
@@ -279,7 +281,7 @@ try {
     check('and says all it gets, notes and music too', await app.evaluate(() => ['notes', 'reminders', 'signals with their text', 'music', 'clear signals'].every((w) => globalThis.shown.at(-1).detail.includes(w))))
     if (shots) await site.screenshot({ path: join(shots, 'site-paired.png') })
     await site.keyboard.press('Escape')
-    await site.getByRole('button', { name: 'Change mode' }).click()
+    await site.getByRole('button', { name: /^(Menu|Change mode)$/ }).click()
     await site.getByRole('menuitemradio', { name: /^Deck/ }).click()
     await site.getByRole('button', { name: 'Your computer' }).click()
     const sw = site.getByRole('button', { name: 'Quiet' })
@@ -290,8 +292,8 @@ try {
     await sw.click()
     await until(async () => await sw.getAttribute('aria-pressed') === 'false')
     // The whole phone view on top of the page, and back.
-    await site.getByRole('button', { name: 'Change mode' }).click(); await site.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
-    await site.getByRole('button', { name: 'Settings' }).first().click()
+    await site.getByRole('button', { name: /^(Menu|Change mode)$/ }).click(); await site.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+    await fromMenu(site, 'Settings')
     await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
     await site.getByText(/^Connected to 127/).waitFor({ timeout: 8000 })
     await site.getByRole('button', { name: 'Open', exact: true }).click()
@@ -303,7 +305,7 @@ try {
     // Switched off and on again on the computer. It stays paired.
     const link = (on) => page.evaluate((on) => window.pharos.settings.set({ site: { enabled: on, port: 4273 } }), on)
     await link(false)
-    await site.getByRole('button', { name: 'Settings' }).first().click()
+    await fromMenu(site, 'Settings')
     await site.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click()
     check('switched off here, the website is cut off at once', await site.getByText('It does not answer right now.').waitFor({ timeout: 8000 }).then(() => true, () => false))
     await link(true)
@@ -366,7 +368,7 @@ try {
   await page.evaluate(() => window.pharos.pop.open('javascript:alert(1)', {})); await page.waitForTimeout(500); check('and only shows what Pharos has', (await roles()).length === 1)
   // Figures only the main window may read reach a widget in a window of its own.
   const command = async (q) => { await page.keyboard.press('Control+k'); await page.locator('.palette input').fill(q); await page.waitForTimeout(400); await page.keyboard.press('Enter') }
-  await page.getByRole('button', { name: 'Change mode' }).first().click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
+  await page.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); await page.getByRole('menuitemradio', { name: /^Full dashboard/ }).click()
   await page.getByRole('button', { name: 'Edit layout' }).click(); await page.getByRole('button', { name: 'Add a widget' }).click(); await page.getByLabel('Find a widget').fill('memory'); await page.locator('.picker button').first().click(); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.locator('.w-stats').first().waitFor()
   await command('pop out: mini'); check('the mini player is a small window on top', await until(async () => { const w = await popWindow('x:player'); return w?.shown && w.top && w.box.height < 170 && w.box.width < 420 }), JSON.stringify(await popWindow('x:player')))
   const mini = await until(async () => app.windows().find((x) => x.url().includes('x%3Aplayer'))); check('that says when nothing is on, and is not cut off', await mini.locator('.mini .p-words b').innerText().then((t) => t.length > 3) && await mini.evaluate(() => { const m = document.querySelector('.mini'); return m.scrollHeight <= m.clientHeight + 1 })); await shot('mini', mini)
@@ -387,7 +389,7 @@ try {
     return says(r, path.endsWith('/self') ? { id: 1 } : path.endsWith('/courses') ? [{ id: 5, name: 'Rowing', course_code: 'ROW 1' }] : [])
   })
   await new Promise((ok) => canvas.listen(0, '127.0.0.1', ok)); const school = `http://127.0.0.1:${canvas.address().port}`
-  await page.evaluate(() => window.pharos.win('show')); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Settings' }).first().click()
+  await page.evaluate(() => window.pharos.win('show')); await page.keyboard.press('Escape'); await fromMenu(page, 'Settings')
   await page.getByRole('tab', { name: /Connections/ }).or(page.getByRole('button', { name: 'Connections' })).first().click(); await page.locator('.sources button').filter({ has: page.getByText('Canvas', { exact: true }) }).click()
   const setup = page.locator('dialog.connect'); await setup.getByLabel('Your school').fill(school); await setup.getByRole('button', { name: /As typed/ }).click()
   check('Canvas asks for no token', !(await setup.getByLabel('Access token').count())); await shot('canvas-signin')

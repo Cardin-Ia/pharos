@@ -45,16 +45,27 @@
 .ask-bar:hover { background: var(--well-2); color: var(--ink); }
 .ask-bar kbd { border-radius: 14px; }
 .top .icon-btn { width: 38px; height: 38px; border-radius: 50%; }
-.wide-only { display: inline-grid; }
+.bar-btn { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 11px; border-radius: 20px; font-size: 0.84rem; font-weight: 600; white-space: nowrap; transition: background var(--t), color var(--t); }
+.bar-btn:hover, .bar-btn[aria-expanded='true'] { background: var(--well-2); }
+.bar-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+/* Many page names leave less room here. First the command bar gets short, then the buttons lose their names and keep their tips. */
+.top-do { container: do / inline-size; }
+@container do (max-width: 490px) { .ask-bar > span { display: none; } .ask-bar { gap: 7px; } }
+@container do (max-width: 385px) { .bar-btn > span { display: none; } .bar-btn { width: 38px; padding: 0; justify-content: center; } }
+@container do (max-width: 240px) { .ask-bar > kbd { display: none; } .ask-bar { width: 38px; height: 38px; padding: 0; margin: 0; justify-content: center; background: none; color: var(--ink); } }
+.wide-only { display: inline-flex; }
 .bell .count { position: absolute; top: 1px; right: -1px; }
 .bell.lit { color: var(--accent); }
 .bell.lit > svg { animation: ring calc(700ms * var(--motion)) var(--out) 1; transform-origin: 50% 10%; }
 @keyframes ring { 0%, 100% { rotate: 0deg; } 20% { rotate: 16deg; } 45% { rotate: -12deg; } 70% { rotate: 6deg; } }
 
 .phone-bar { display: none; }
-@media (max-width: 1080px) { .ask-bar span, .ask-bar kbd { display: none; } .ask-bar { padding: 0 11px; margin: 0; background: none; color: var(--ink); } }
+/* The name of the layout says more than the name of the app. */
+@media (max-width: 1080px) { .top .brand b { display: none; } }
 @media (max-width: 760px) {
   .wide-only, .ask-bar { display: none; }
+  .top-do { container: none; }
+  .top-do .bar-btn { width: 44px; height: 44px; padding: 0; justify-content: center; } .top-do .bar-btn > span { display: none; }
   .top { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; gap: 0 8px; padding: 8px 12px var(--says); }
   .top-left, .top-do { height: 44px; }
   .brand b { display: none; }

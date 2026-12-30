@@ -39,6 +39,7 @@ import { THEMES } from '../theme/themes'
 import { Icon } from './Icon'
 import { DesktopBadge, Dialog } from './kit'
 import { MODES } from './modes-list'
+import { addPage, layoutItems, pageItems } from '../app/bar-items'
 import { leadText, remindBefore } from './remind'
 import { reveal } from './reveal'
 import { datedLike, describe, saveCapture, when } from './save'
@@ -153,6 +154,7 @@ export function Palette() {
       ...buddyOn && crewOn ? ([['dance', 'Crew: dance'], ['race', 'Crew: race'], ['party', 'Crew: throw a party'], ['nap', 'Crew: take a nap']] as const).map(([t, name]) => item('crew/' + t, `${name} buddies crew play`, () => playNow(t), <><Icon name="users" size={16} />{name}</>)) : [],
       !!platform.local && item('screenshot', "picture of the screen to task screenshot", () => void shotTask(), <><Icon name="image" size={16} />Picture of the screen to a task</>),
       item('edit', 'Edit this layout', () => ui({ editing: true }), <><Icon name="layout-grid" size={16} />Edit this layout</>),
+      item('looks', 'looks themes colors background buddy appearance', () => ui({ sheet: 'themes' }), <><Icon name="palette" size={16} />Looks</>),
       item('add', 'Add a widget', () => ui({ sheet: 'widgets', editing: true }), <><Icon name="sparkles" size={16} />Add a widget</>),
       item('dnd', 'Toggle do not disturb', () => toggleDnd('toggle'), <><Icon name="bell-off" size={16} />Toggle do not disturb</>),
       item('depth', depth === '2d' ? 'switch to 3d look' : 'switch to 2d look pixel sprites flat', () => useSettings.getState().set({ depth: depth === '2d' ? '3d' : '2d' }), <><Icon name="sparkles" size={16} />Switch to {depth === '2d' ? '3D' : '2D'}</>),
@@ -168,6 +170,10 @@ export function Palette() {
       item('backup', "back up now backup", () => void backupNow('hand').then((b) => toast(b ? 'Backup made. It is in Settings, Your data.' : 'Nothing has been saved yet.', 'good'), () => toast('There is no room for a backup here.', 'bad')), <><Icon name="archive" size={16} />Back up now</>),
       item('test', 'Send a test signal', () => testSignal(), <><Icon name="send" size={16} />Send a test signal</>),
       item('settings', 'Settings', () => openSettings('general'), <><Icon name="settings" size={16} />Settings</>),
+    ]],
+    ['This layout and page', [
+      item('page/add', 'add a page new page', () => void addPage(), <><Icon name="sparkles" size={16} />Add a page</>),
+      ...[...layoutItems(), ...pageItems(activePage(layout).id)].flatMap((x) => (x === 'line' || x.disabled ? [] : [item(`layout/do/${x.key}`, `${String(x.label)} layout page`, () => x.run?.(), <>{x.icon}{x.label}</>)])),
     ]],
     ['Pop out', [
       ...activePage(layout).items.flatMap((i) => i.widgets).flatMap((w) => {

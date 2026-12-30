@@ -25,6 +25,8 @@ if (process.env.SLOW) {
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more ? `  ${more}` : ''}`) }
 const problems = []
+/** What stands in the menu of the top bar. */
+const fromMenu = async (p, name) => { await p.getByRole('button', { name: 'Menu', exact: true }).first().click(); await p.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click() }
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) if (await f()) return true; return false }
 async function open(options, demo) {
   const c = await browser.newContext(options)
@@ -94,7 +96,7 @@ async function start() {
 /** What changes how something looks shows it where the option is. */
 async function peeks() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
-  await d.getByRole('button', { name: 'Settings', exact: true }).click()
+  await fromMenu(d, 'Settings')
   const box = d.getByRole('dialog', { name: 'Settings' }); await box.waitFor({ timeout: 8000 })
   const row = (t) => box.locator('.row').filter({ has: d.locator('.row-text > b', { hasText: new RegExp(`^${t}\\s*$`) }) }), says = (t) => row(t).locator('.peek > small').innerText()
   const names = ['Lighthouse keeper', 'Day overview', 'Free placement', 'Leave space between widgets', 'Text size', 'Battery saver', 'Background detail', 'Buddy detail', 'Performance', 'Movement', 'Draw everything in', 'Mini player', 'Deck buttons across']
@@ -110,7 +112,7 @@ async function peeks() {
   check('and it changes as the setting does', !same.length, same.join(', '))
   check('nothing in them moves with reduced motion', await box.evaluate((x) => x.getAnimations({ subtree: true }).filter((a) => /^peek-/.test(a.animationName ?? '')).length) === 0 && /still/.test(await says('Movement')))
   await d.keyboard.press('Escape'); await box.waitFor({ state: 'detached' })
-  await d.getByRole('button', { name: 'Looks', exact: true }).click(); const looks = d.getByRole('dialog', { name: 'Looks' })
+  await fromMenu(d, 'Looks'); const looks = d.getByRole('dialog', { name: 'Looks' })
   await looks.getByRole('radio', { name: 'Background', exact: true }).click(); await looks.locator('.peek-dim').waitFor({ timeout: 5000 }); await shot(d, 'peek-background')
   const dim = () => looks.locator('.peek-dim').evaluate((x) => x.style.opacity), dimmed = await dim(); await looks.getByLabel('Dim the background').fill('0.6')
   check('the dimming shows next to its slider', dimmed !== '0.6' && await until(async () => await dim() === '0.6', 2000), `${dimmed} to ${await dim()}`); await looks.locator('.world-set').scrollIntoViewIfNeeded(); await shot(d, 'peek-world')
@@ -119,7 +121,7 @@ async function peeks() {
   await looks.getByRole('radio', { name: 'Editor', exact: true }).click(); await looks.locator('.theme-peek .card').waitFor(); await shot(d, 'peek-editor')
   await d.context().close()
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
-  await m.getByRole('button', { name: 'Settings', exact: true }).click(); await m.locator('.settings .peek').first().waitFor(); await m.locator('.settings .peek').nth(3).scrollIntoViewIfNeeded(); await shot(m, 'peek-phone')
+  await fromMenu(m, 'Settings'); await m.locator('.settings .peek').first().waitFor(); await m.locator('.settings .peek').nth(3).scrollIntoViewIfNeeded(); await shot(m, 'peek-phone')
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
   await m.context().close()
 }
@@ -450,7 +452,7 @@ async function freePlacement() {
     return [a.x - b.x, a.y - b.y, a.width, a.height].map(Math.round).join()
   })
   const toggle = async on => {
-    await d.getByRole('button', { name: 'Settings', exact: true }).click()
+    await fromMenu(d, 'Settings')
     const control = d.getByRole('switch', { name: 'Free placement', exact: true })
     check('free placement starts ' + (on ? 'off' : 'on'), await control.getAttribute('aria-checked') === String(!on))
     await control.click()
@@ -469,7 +471,7 @@ async function freePlacement() {
     await d.mouse.up()
   }
   await card.waitFor()
-  await d.getByRole('button', { name: 'Settings', exact: true }).click()
+  await fromMenu(d, 'Settings')
   await d.getByRole('switch', { name: 'Leave space between widgets', exact: true }).click()
   await d.keyboard.press('Escape')
   await d.locator('dialog[open]').waitFor({ state: 'detached' })
@@ -504,7 +506,7 @@ async function freePlacement() {
   check('turning off restores the original grid', await at() === original)
   await toggle(true)
   check('turning on restores the free arrangement', await at() === edited)
-  await d.getByRole('button', { name: 'Settings', exact: true }).click()
+  await fromMenu(d, 'Settings')
   await d.locator('.row').filter({ has: d.locator('.row-text > b', { hasText: /^Text size/ }) }).locator('select').selectOption('larger')
   await d.keyboard.press('Escape')
   await d.locator('dialog[open]').waitFor({ state: 'detached' })
@@ -521,7 +523,7 @@ async function edit() {
   check('demo data is labeled', await d.locator('.demo-label').isVisible())
   await d.waitForTimeout(1500); await shot(d, 'dashboard')
   for (const [name, find] of [['Settings', 'Settings'], ['Looks', 'Looks']]) {
-    await d.getByRole('button', { name, exact: true }).click()
+    await fromMenu(d, name)
     check(`${name} opens`, await d.getByRole('dialog', { name: find }).waitFor({ timeout: 8000 }).then(() => true, () => false))
     await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' })
   }
@@ -624,7 +626,7 @@ async function looks() {
   // Every look and every mode.
   const paint = () => d.evaluate(() => JSON.stringify([getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color, getComputedStyle(document.body).fontFamily]))
   const looks = new Set([await paint()])
-  await d.getByRole('button', { name: 'Looks', exact: true }).click()
+  await fromMenu(d, 'Looks')
   const themes = d.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')
   await themes.first().waitFor({ timeout: 20_000 })
   const n = await themes.count()
@@ -639,7 +641,7 @@ async function looks() {
   const before = await fresh(), on = await saver(), during = await fresh(), off = await saver(), after = await fresh()
   check('the battery saver ends endless animations it never heard of', on === 'true' && during === 'saver 1' && off === 'false' && !before.startsWith('saver') && before.endsWith('infinite') && after === before, [before, on, during, off, after].join(' > '))
   for (const [name, sel] of [['Minimal', '.minimal'], ['Island', '.island'], ['Side dock', '.dock'], ['Deck', '.deck-mode']]) {
-    await d.getByRole('button', { name: 'Change mode' }).first().click()
+    await d.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click()
     await d.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).click()
     check(`${name} mode`, await d.locator(sel).first().waitFor({ timeout: 8000 }).then(() => true, () => false))
     await d.waitForTimeout(900); await shot(d, `mode-${name.toLowerCase().replace(' ', '-')}`)
@@ -660,7 +662,7 @@ async function looks() {
 async function dress() {
   const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true); p.setDefaultTimeout(9000)
   const css = (sel, prop) => p.locator(sel).first().evaluate((e, k) => getComputedStyle(e).getPropertyValue(k).trim(), prop)
-  const themes = async (name) => { await p.getByRole('button', { name: 'Looks', exact: true }).click(); await p.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: new RegExp(name) }).click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
+  const themes = async (name) => { await fromMenu(p, 'Looks'); await p.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: new RegExp(name) }).click(); await p.keyboard.press('Escape'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
   for (const [name, look] of [['Harbor Arcade', 'pixel'], ['Ferry Ticket', 'ticket'], ['Aesthetic', 'pastel']]) { await themes(name); check(`${name} is put on`, await until(() => p.evaluate((l) => document.documentElement.dataset.look === l, look))); await p.waitForTimeout(400); await shot(p, `theme-${look}`) }
   check('every widget gets a pastel of its own', new Set(await p.locator('.board .card').evaluateAll((l) => l.map((e) => e.style.getPropertyValue('--surface')))).size > 3)
   const tasks = '.board .card.w-tasks', before = await css(tasks, '--surface')
@@ -734,7 +736,7 @@ async function buddy() {
     const b = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: w < 900 }, true)
     await b.locator('.buddy').waitFor({ timeout: 20000 })
     if (w === 1360) {
-      await b.getByRole('button', { name: 'Looks', exact: true }).click()
+      await fromMenu(b, 'Looks')
       const looks = b.getByRole('dialog', { name: 'Looks' })
       await looks.getByRole('radio', { name: 'Buddy', exact: true }).first().click()
       const ghost = looks.getByRole('radio', { name: /^Wisp/ })
@@ -970,7 +972,7 @@ async function pocket() {
   check('and then it is there', await w.getByText('Added 2.').waitFor({ timeout: 4000 }).then(() => true, () => false))
   await w.waitForTimeout(600); await w.goto('about:blank'); await w.goto(`http://localhost:${PORT}/#copy=${hash}`)
   check('scanned again it says that nothing is new', await w.getByText('All 2 things in that copy are already here.').waitFor({ timeout: 8000 }).then(() => true, () => false))
-  await w.getByRole('button', { name: 'Settings' }).first().click()
+  await fromMenu(w, 'Settings')
   await w.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Phone' }).click(); await w.waitForTimeout(500); await shot(w, 'settings-phone')
   await w.getByRole('button', { name: 'Show the code' }).click()
   await w.getByRole('img', { name: /QR code with a copy/ }).waitFor(); await w.waitForTimeout(300); await shot(w, 'copy-code')
@@ -1052,7 +1054,7 @@ async function talk() {
   check('hush shows on the buddy', await mark.waitFor({ timeout: 3000 }).then(() => true, () => false)); await shot(t, 'talk-hush')
   await mark.click(); check('and one press ends it', await until(async () => !(await mark.count()), 3000))
   // Each habit has a switch of its own.
-  await t.keyboard.press('Control+,').catch(() => {}); if (!(await t.locator('dialog[open]').count())) await t.getByRole('button', { name: 'Settings' }).first().click()
+  await t.keyboard.press('Control+,').catch(() => {}); if (!(await t.locator('dialog[open]').count())) await fromMenu(t, 'Settings')
   const d = t.locator('dialog[open]'); await d.getByRole('tab', { name: 'Buddy' }).or(d.getByRole('button', { name: 'Buddy', exact: true })).first().click()
   await d.getByRole('switch', { name: 'Points at widgets' }).click(); await t.waitForTimeout(400); await shot(t, 'talk-settings')
   await t.keyboard.press('Escape'); await t.waitForTimeout(400); await bar(t, 'give me the briefing'); await spoken(t)
@@ -1152,10 +1154,10 @@ async function signin() {
       return r.abort()
     })
     await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
-    await p.getByRole('button', { name: 'Looks', exact: true }).click()
+    await fromMenu(p, 'Looks')
     await p.getByRole('radio', { name: /Alexandria/ }).click()
     await p.keyboard.press('Escape')
-    await p.getByRole('button', { name: 'Settings' }).first().click()
+    await fromMenu(p, 'Settings')
     await p.getByRole('radio', { name: '2D', exact: true }).click()
     await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click()
     const sheet = p.locator('dialog.connect')
@@ -1194,7 +1196,7 @@ async function signin() {
     const other = await c.newPage()
     other.setDefaultTimeout(12000)
     await other.goto(origin + '/')
-    await other.getByRole('button', { name: 'Settings' }).first().click()
+    await fromMenu(other, 'Settings')
     await other.getByRole('tab', { name: /Connections/ }).or(other.getByRole('button', { name: 'Connections' })).first().click()
     await other.getByRole('button', { name: 'Open Spotify', exact: true }).click()
     await other.getByRole('button', { name: 'Sign in again' }).click()
@@ -1311,7 +1313,7 @@ async function connect() {
   await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
   const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(400); await p.keyboard.press('Enter') }
   const sheet = p.locator('dialog.connect'); const fields = async (key) => { await sheet.getByLabel('Key', { exact: true }).fill(key) }
-  const settings = async () => { await p.getByRole('button', { name: 'Settings' }).first().click(); await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click() }
+  const settings = async () => { await fromMenu(p, 'Settings'); await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click() }
   await settings(); await p.getByRole('button', { name: /^Any web service/ }).click()
   await sheet.getByLabel('Address', { exact: true }).fill('https://api.example.com/wind'); await sheet.getByLabel('Name of the header').fill('X-Key'); await sheet.getByLabel('What goes before the key').fill('')
   await fields('a-wrong-key'); await sheet.getByRole('button', { name: 'Test and connect' }).click()
@@ -1332,7 +1334,7 @@ async function connect() {
   await p.close(); asked = []; knots = 22; const [a, b] = await Promise.all([tab(), tab()])
   check('two tabs both show it', (await Promise.all([a, b].map(async (x) => { await x.bringToFront(); return widget(x).waitFor().then(() => true, () => false) }))).every(Boolean)); check('and ask once between them', asked.length === 1, `${asked.length} times`)
   // Cut off in one, gone in the other.
-  await a.bringToFront(); await a.getByRole('button', { name: 'Settings' }).first().click(); await a.getByRole('tab', { name: /Connections/ }).or(a.getByRole('button', { name: 'Connections' })).first().click(); await a.locator('.link-open').click(); await a.locator('dialog.connect').getByRole('button', { name: 'Disconnect' }).click(); await a.getByRole('button', { name: 'Disconnect' }).last().click()
+  await a.bringToFront(); await fromMenu(a, 'Settings'); await a.getByRole('tab', { name: /Connections/ }).or(a.getByRole('button', { name: 'Connections' })).first().click(); await a.locator('.link-open').click(); await a.locator('dialog.connect').getByRole('button', { name: 'Disconnect' }).click(); await a.getByRole('button', { name: 'Disconnect' }).last().click()
   check('disconnecting empties the other tab as well, and deletes the key', await until(async () => !(await b.locator('body').innerText()).includes('Gull Point')) && !(await b.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('the-right-key'))))
   await c.close()
 }
@@ -1345,12 +1347,12 @@ async function modes() {
   const outShot = async (n) => { const w = c.pages().find((x) => x !== p); if (w) { await w.setViewportSize({ width: 460, height: 600 }).catch(() => {}); await w.waitForTimeout(500); await shot(w, n) } }
   const none = () => until(async () => c.pages().length === 1)
   const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(350); await p.keyboard.press('Enter') }
-  const mode = async (name) => { await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).click() }
+  const mode = async (name) => { await p.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); await p.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).click() }
   const drawer = p.locator('dialog.contents')
   const rows = () => drawer.locator('.part-rows li[data-part] b').allInnerTexts()
 
   // The island and the dock are as they were until somebody changes them.
-  await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitem', { name: /What is in each mode/ }).click(); await drawer.waitFor()
+  await p.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); await p.getByRole('menuitem', { name: /What is in each mode/ }).click(); await drawer.waitFor()
   check('the island starts with what it always had', (await rows()).join() === 'Focus timer,Quiet button,Commands,Dashboard,What is next,Deck buttons,Signals', (await rows()).join())
   await drawer.getByLabel('Find something to add').fill('world clock'); await drawer.locator('.gallery .see-in .card').first().waitFor()
   check('what can be added is shown as it looks, and cannot be pressed there', await drawer.locator('.gallery .see').first().evaluate((e) => e.inert && e.querySelector('.card').getBoundingClientRect().width <= e.getBoundingClientRect().width + 1))
@@ -1422,7 +1424,7 @@ async function modes() {
   for (const [how, answer] of [['stays empty', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' })], ['cannot load', (r) => r.abort()]]) {
     const e = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
     await e.route((u) => u.hostname !== 'localhost', (r) => r.abort()); await e.route(/role=pop/, answer); await e.addInitScript(() => { try { localStorage.setItem('pharos:demo', '1') } catch { /* A frame without storage. */ } })
-    const q = await e.newPage(); await q.goto(`http://localhost:${PORT}/`); await q.getByRole('button', { name: 'Change mode' }).first().click(); await q.getByRole('menuitem', { name: /Pop out this page/ }).click()
+    const q = await e.newPage(); await q.goto(`http://localhost:${PORT}/`); await q.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); await q.getByRole('menuitem', { name: /Pop out this page/ }).click()
     check(`a floating window that ${how} closes, and an ordinary one is offered`, await q.getByRole('button', { name: 'Use an ordinary window' }).waitFor({ timeout: 25_000 }).then(() => true, () => false) && await until(async () => e.pages().length === 1)); await e.close()
   }
 
@@ -1430,7 +1432,7 @@ async function modes() {
   const old = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await old.route((u) => u.hostname !== 'localhost', (r) => r.abort()); await old.addInitScript(() => { localStorage.setItem('pharos:demo', '1'); delete window.documentPictureInPicture })
   const q = await old.newPage(); q.on('pageerror', (e) => problems.push(e.message)); await q.goto(`http://localhost:${PORT}/`); await q.waitForSelector('.stage')
-  await q.getByRole('button', { name: 'Change mode' }).first().click(); const [w] = await Promise.all([old.waitForEvent('page'), q.getByRole('menuitem', { name: /Pop out this page/ }).click()])
+  await q.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); const [w] = await Promise.all([old.waitForEvent('page'), q.getByRole('menuitem', { name: /Pop out this page/ }).click()])
   check('elsewhere it is a normal window that says it cannot stay in front', await w.getByText('cannot keep a window in front').waitFor({ timeout: 8000 }).then(() => true, () => false)); await w.setViewportSize({ width: 460, height: 600 }); await w.waitForTimeout(500); await shot(w, 'pop-window')
   await w.getByRole('button', { name: 'Got it' }).click(); await w.reload(); await w.locator('.part-grid').waitFor(); check('and only says it once', !(await w.locator('.pop-note').count()))
   // Something with no room there opens in the tab it came from.
@@ -1439,7 +1441,7 @@ async function modes() {
   // A phone: the same contents, on the page itself.
   const ph = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
   await ph.evaluate(() => { delete window.documentPictureInPicture })
-  await ph.getByRole('button', { name: 'Change mode' }).first().click(); await ph.getByRole('menuitemradio', { name: /^Island/ }).click(); await ph.locator('.pop-offer').waitFor(); await ph.waitForTimeout(400); await shot(ph, 'phone-island')
+  await ph.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); await ph.getByRole('menuitemradio', { name: /^Island/ }).click(); await ph.locator('.pop-offer').waitFor(); await ph.waitForTimeout(400); await shot(ph, 'phone-island')
   check('on a phone nothing sticks out in island mode', await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await ph.getByRole('button', { name: 'Open it' }).click(); check('on a phone it opens on the page', await ph.locator('dialog.pop-here .island-do').waitFor({ timeout: 8000 }).then(() => true, () => false)); await ph.waitForTimeout(400); await shot(ph, 'phone-pop'); await ph.keyboard.press('Escape')
   await ph.locator('.island-rest').click(); await ph.waitForTimeout(400); check('and the open island fits the phone', await ph.evaluate(() => { const d = document.querySelector('.island .island-panel'); return d.scrollWidth <= d.clientWidth + 1 })); await shot(ph, 'phone-island-open'); await ph.keyboard.press('Escape')
@@ -1539,7 +1541,7 @@ async function follow() {
   check('and its figure shows', await log.getByText('$12.50').waitFor({ timeout: 8000 }).then(() => true, () => false)); await shot(p, 'official'); await p.keyboard.press('Escape')
 
   // A button for an app with a link of its own works here.
-  await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitemradio', { name: /^Deck/ }).click()
+  await p.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click(); await p.getByRole('menuitemradio', { name: /^Deck/ }).click()
   const deck = p.locator('.deck-mode'); await deck.getByRole('button', { name: 'Edit' }).click(); await deck.getByText('Add button').first().click()
   const edit = p.locator('dialog[open]'); await edit.getByLabel('Label', { exact: true }).fill('Music'); await edit.getByRole('button', { name: 'Remove step' }).click(); await edit.getByRole('button', { name: 'Add a step' }).click(); await p.getByRole('menuitem', { name: /^Open an app/ }).click()
   const app = edit.locator('.steps input').first(); await app.fill('notepad'); check('a program still needs the desktop app', await edit.getByText('runs in the desktop app only').isVisible())
@@ -1599,10 +1601,10 @@ async function calendars() {
       return route.abort()
     })
     await p.getByRole('button', { name: /^(Skip|Start fresh)/ }).first().click()
-    await p.getByRole('button', { name: 'Looks', exact: true }).click()
+    await fromMenu(p, 'Looks')
     await p.getByRole('radio', { name: /Alexandria/ }).click()
     await p.keyboard.press('Escape')
-    await p.getByRole('button', { name: 'Settings' }).first().click()
+    await fromMenu(p, 'Settings')
     await p.getByRole('radio', { name: '2D', exact: true }).click()
     await p.getByRole('tab', { name: /Connections/ }).or(p.getByRole('button', { name: 'Connections' })).first().click()
     const sheet = p.locator('dialog.connect')
@@ -1710,7 +1712,7 @@ async function world() {
   await p.keyboard.press('Escape'); await signals.waitFor({ state: 'detached' }).catch(() => {})
 
   // The switches, and what they say.
-  await p.getByRole('button', { name: 'Looks', exact: true }).click()
+  await fromMenu(p, 'Looks')
   await p.getByRole('radiogroup', { name: 'Section' }).getByRole('radio', { name: 'Background' }).click()
   const set = p.locator('.world-set')
   await set.scrollIntoViewIfNeeded()
@@ -1741,7 +1743,7 @@ async function world() {
 
   // Going from one theme to the next never holds anybody up.
   await from({ settings: { ...base, theme: 'radar' } })
-  await p.getByRole('button', { name: 'Looks', exact: true }).click()
+  await fromMenu(p, 'Looks')
   await p.evaluate(() => { const real = document.startViewTransition.bind(document); document.startViewTransition = (f) => { const t = real(f); t.ready.then(() => { const a = document.getAnimations().find((x) => x.animationName === 'sweep'); a?.pause(); window.swept = a?.effect.getComputedTiming().duration }, () => {}); t.finished.then(() => { window.over = true }, () => {}); return t } })
   await p.locator('dialog[open]').getByRole('radio', { name: /Aurora/ }).first().click()
   check('a theme sweeps in within 400 ms', await until(() => p.evaluate(() => window.swept > 0 && window.swept < 400)), `${await p.evaluate(() => window.swept)} ms`)
@@ -2038,7 +2040,80 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement }
+/** The bar at the top: few buttons with names, everything else in one menu, and all of it by keyboard and in the command bar. */
+async function topbar() {
+  const plain = (t) => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim()
+  const lines = (p) => p.locator('.menu > button:not(:disabled)').evaluateAll((l) => l.map((x) => (x.querySelector('b') ?? x.querySelector('.ml')).textContent))
+  /** What a buddy's body covers of the bar, and what in the bar sticks out or lies over something else. */
+  const bar = (p) => p.evaluate(() => {
+    const top = document.querySelector('.top'), all = [...top.querySelectorAll('button')].filter((x) => x.getBoundingClientRect().width), slot = top.querySelector('.buddy-slot').getBoundingClientRect(), bad = []
+    const cut = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+    const loose = all.filter((x) => !x.closest('.pages'))
+    for (const x of loose) { const r = x.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth) bad.push(`${x.textContent} is off the screen`); if (cut(r, slot)) bad.push(`${x.textContent} stands where the buddy does`); for (const y of loose) if (x !== y && cut(r, y.getBoundingClientRect())) bad.push(`${x.textContent} on ${y.textContent}`) }
+    const pages = top.querySelector('.pages')?.getBoundingClientRect(); if (pages) for (const x of loose) if (cut(x.getBoundingClientRect(), pages)) bad.push(`${x.textContent} on the page names`)
+    return { bad, slot: Math.round(slot.width), high: Math.round(top.getBoundingClientRect().height - (parseFloat(top.style.getPropertyValue('--says')) || 0)), do: [...top.querySelectorAll('.top-do button')].filter((x) => x.getBoundingClientRect().width).map((x) => [x.getAttribute('aria-label'), x.title, x.querySelector(':scope > span')?.getBoundingClientRect().width > 8]) }
+  })
+  const d = await open({ viewport: { width: 1360, height: 900 } }, true); await d.waitForTimeout(1500); await shot(d, 'topbar')
+  let now = await bar(d)
+  check('four things to press are left on the right, each with its name', now.do.length === 4 && now.do.every(([, , named]) => named), JSON.stringify(now.do))
+  check('and their tips say the key', now.do.filter(([, t]) => /\((Ctrl K|Cmd K|E|N)\)$/.test(t)).length === 3, now.do.map((x) => x[1]).join(', '))
+  check('nothing lies over anything in the bar, and the buddy has its place', !now.bad.length && now.slot >= 44 && now.high === 64, `${now.bad.join(', ')} ${now.slot} ${now.high}`)
+  const menu = d.getByRole('button', { name: 'Menu', exact: true }); await menu.click(); await shot(d, 'topbar-menu')
+  check('the menu is all in sight', await d.locator('.menu').evaluate((m) => m.scrollHeight <= m.clientHeight + 1 && m.getBoundingClientRect().bottom <= innerHeight))
+  const names = await lines(d); check('and has what stood in the bar', ['Settings', 'Looks', 'Statistics', 'Rules', 'All keys', 'Minimal', 'Island', 'What is in each mode', 'Pop out this page'].every((n) => names.includes(n)), names.join(', '))
+  await d.keyboard.press('ArrowDown'); check('the arrows move in it', await d.evaluate(() => document.activeElement.textContent.startsWith('Looks')))
+  await d.keyboard.press('Escape'); check('Escape closes it and goes back to its button', !(await d.locator('.menu').count()) && await menu.evaluate((x) => x === document.activeElement))
+  await d.getByRole('button', { name: /^Layout:/ }).click(); names.push(...(await lines(d))); await d.keyboard.press('Escape')
+  await d.locator('.pages > button').first().click({ button: 'right' }); await d.locator('.menu').waitFor(); names.push(...(await lines(d)).filter((n) => n !== 'Arrange this page')); await d.keyboard.press('Escape')
+  const missing = []
+  for (const n of [...new Set([...names, 'Edit this layout', 'Your day', 'Open signals', 'Add a page', 'Add a widget'])]) {
+    await d.keyboard.press('Control+k'); await d.locator('.palette input').fill(n)
+    if (!(await until(async () => (await d.locator('.palette [cmdk-item]').allInnerTexts()).some((t) => plain(t).includes(plain(n))), 1500))) missing.push(n)
+    await d.keyboard.press('Escape'); await d.locator('.palette').waitFor({ state: 'detached' })
+  }
+  check('the command bar has every one of them', !missing.length, missing.length ? `not: ${missing.join(', ')}` : `${new Set(names).size} from the menus`)
+  const wrong = []
+  for (const [k, title] of [['n', /Signals/], ['t', /Looks/], ['s', /Statistics|numbers/i], ['r', /Rules/], [',', /Settings/], ['a', /./], ['?', /keys/i]]) { await d.keyboard.press(k); if (!(await until(() => d.locator('dialog[open]').filter({ hasText: title }).count(), 3000))) wrong.push(k); await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {}) }
+  await d.keyboard.press('e'); if (!(await until(() => d.locator('.board.editing').count(), 2000))) wrong.push('e'); await shot(d, 'topbar-edit'); now = await bar(d); if (now.bad.length) wrong.push(...now.bad); await d.keyboard.press('e')
+  await d.keyboard.press('2'); if (!(await until(async () => (await d.locator('.pages > button').nth(1).getAttribute('aria-current')) === 'page', 2000))) wrong.push('2')
+  check('the keys still do what they did', !wrong.length, wrong.join(', '))
+  const tight = []
+  for (const w of [1280, 1100, 1000, 900, 780]) { await d.setViewportSize({ width: w, height: 800 }); await d.waitForTimeout(350); const x = await bar(d); if (x.bad.length || x.do.length !== 4 || x.slot < 44) tight.push(`${w}: ${x.bad.join(', ')} ${x.do.length}`); if (w === 900) await shot(d, 'topbar-900') }
+  await d.setViewportSize({ width: 1360, height: 900 }); await d.getByRole('button', { name: 'Add a page' }).click(); await d.getByRole('textbox', { name: 'Name the new page' }).fill('Third'); await d.keyboard.press('Enter'); await d.waitForTimeout(500); await d.keyboard.press('Escape'); await d.waitForTimeout(400); await shot(d, 'topbar-three')
+  now = await bar(d); check('with a third page the names of the buttons stay', now.do.slice(1).every(([, , named]) => named) && !now.bad.length, JSON.stringify(now))
+  check('and it fits on every width between', !tight.length, tight.join(' | ')); await d.context().close()
+
+  const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, true); await m.waitForTimeout(1500); await shot(m, 'topbar-phone')
+  now = await bar(m); check('on a phone one menu button is left there, as big as a finger', now.do.length === 1 && !now.bad.length && now.slot >= 44 && await m.locator('.top-do button:visible').evaluate((x) => { const r = x.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 }), `${now.bad.join(', ')} ${JSON.stringify(now.do)}`)
+  await m.getByRole('button', { name: 'Menu', exact: true }).tap(); await m.waitForTimeout(250); await shot(m, 'topbar-phone-menu')
+  const on = await m.locator('.menu').evaluate((x) => { const r = x.getBoundingClientRect(); return { in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, low: Math.min(...[...x.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height)) } })
+  check('its lines are big enough and on the screen', on.in && on.low >= 44, JSON.stringify(on)); await m.getByRole('menuitem', { name: 'Looks' }).tap(); check('and Looks opens from it', await until(() => m.getByRole('dialog', { name: 'Looks' }).count()))
+  await m.context().close()
+}
+
+/** Room below the bar, so that somebody of the crew can hang there, on a wide screen and on a narrow one. */
+async function hanging() {
+  const p = await open({ viewport: { width: 1360, height: 900 } }); await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  await p.getByRole('button', { name: 'Add a page' }).click(); await p.getByRole('textbox', { name: 'Name the new page' }).fill('Empty'); await p.keyboard.press('Enter'); await p.locator('.board.editing, .blank').first().waitFor(); await p.keyboard.press('Escape')
+  for (const [w, h, name] of [[1360, 900, 'wide'], [390, 844, 'phone']]) {
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(1200)
+    await until(async () => !(await p.locator('.mate[data-hang="1"]').count()), 12000)
+    const touch = p.locator('.mate:not([data-gone="1"]) .mate-touch').first(), hangs = p.locator('.mate[data-hang="1"]'), there = await until(() => touch.count(), 9000)
+    let hung = false, said = ''
+    for (let i = 0; there && i < 4 && !hung; i++) {
+      await touch.evaluate((x) => x.click()); const ask = p.getByRole('button', { name: 'Hang from the bar' })
+      if (await ask.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await ask.evaluate((x) => x.click()); hung = await until(() => hangs.count(), 5000) }
+      if (!hung) { said = (await p.locator('.mate-card').innerText().catch(() => '')).slice(0, 160); await p.keyboard.press('Escape') }
+    }
+    await p.waitForTimeout(250); await shot(p, `topbar-hang-${name}`); check(`somebody can hang from the bar (${name})`, hung, hung ? '' : there ? said : 'nobody is there')
+    if (!hung) continue
+    const over = await hangs.first().evaluate((m) => { const r = m.getBoundingClientRect(), b = { l: r.left + r.width * 0.24, r: r.right - r.width * 0.24, t: r.top + r.height * 0.2, b: r.bottom - r.height * 0.05 }; return [...document.querySelectorAll('.top button, .card, .blank button, .blank h2, .blank p, .phone-bar')].filter((x) => { const q = x.getBoundingClientRect(); return q.width && q.left < b.r && q.right > b.l && q.top < b.b && q.bottom > b.t }).map((x) => x.textContent.slice(0, 20)) })
+    check(`and covers nothing there (${name})`, !over.length, over.join(', '))
+  }
+  await p.context().close()
+}
+
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

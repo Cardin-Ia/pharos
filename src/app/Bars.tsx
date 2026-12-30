@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy, Ellipsis, Grid3x3, House, LayoutGrid, MessageCircle, Timer, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, Share2, SlidersHorizontal, Trash2, Undo2, WandSparkles as Wand } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, Check, ChevronDown, Command, Ellipsis, Grid3x3, House, Keyboard, LayoutGrid, Menu as MenuIcon, MessageCircle, Timer, Palette, Pencil, PictureInPicture2, Plus, Redo2, Settings, SlidersHorizontal, Undo2, WandSparkles as Wand } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { setMode } from '../engine/run'
@@ -10,11 +10,11 @@ import { isDemo, setDemo } from '../platform/storage'
 import { getBreakpointFromWidth } from 'react-grid-layout'
 import { activePage, activeProfile, BREAKPOINTS, useLayout, type Bp } from '../store/layout'
 import { change, redo, undo, useUndo } from '../store/undo'
-import { popKind, popOut } from '../popout/pops'
+import { popOut } from '../popout/pops'
 import type { Place } from '../store/contents'
 import { useNotifs } from '../store/notifs'
 import { useSettings } from '../store/settings'
-import { confirmBox, nameBox, openSettings, ui, useUi } from '../store/ui'
+import { openSettings, ui, useUi } from '../store/ui'
 import { Guard, part } from '../ui/Guard'
 import { Icon } from '../ui/Icon'
 import { Button, cx, IconButton, Menu, type MenuItem } from '../ui/kit'
@@ -24,6 +24,8 @@ import { focusOn } from '../today/do'
 import { DayButton } from '../today/DayButton'
 import { QuietBadge } from '../ui/Quiet'
 import { MODES } from '../ui/modes-list'
+import { keyFor, keyText, type KeyId } from '../core/keys'
+import { addPage, layoutItems, pageItems } from './bar-items'
 
 const isMac = platform.os === 'darwin' || /Mac|iPhone|iPad/.test(navigator.platform)
 export const useUnread = () => useNotifs((s) => s.list.filter((n) => !n.read && !n.dismissedAt && !n.snoozedUntil).length)
@@ -33,28 +35,11 @@ function ProfileMenu() {
   const p = activeProfile(s)
   const items: (MenuItem | 'line')[] = [
     ...s.profiles.map((x) => ({ key: x.id, label: x.name, icon: <Icon name={x.icon} size={15} />, checked: x.id === p.id, run: () => s.setProfile(x.id) })),
-    'line',
-    { label: 'Try things out', disabled: !!s.trial, run: () => { s.tryLayout(); ui({ editing: true }) } },
-    { label: 'New layout', icon: <Plus size={15} />, run: async () => { const n = await nameBox('Name the new layout', '', 'Create'); if (n) s.addProfile(n, false) } },
-    { label: `Copy ${p.name}`, icon: <Copy size={14} />, run: async () => { const n = await nameBox('Name the copy', `${p.name} 2`, 'Copy'); if (n) s.addProfile(n, true) } },
-    { label: `Rename ${p.name}`, icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this layout', p.name); if (n) s.renameProfile(p.id, n) } },
-    { label: `Share ${p.name}`, icon: <Share2 size={14} />, run: () => ui({ sheet: 'share', settingsTab: 'layout', shared: '' }) },
-    { label: `Delete ${p.name}`, icon: <Trash2 size={14} />, danger: true, disabled: s.trial?.original.id === p.id || s.profiles.length < 2, run: async () => { if (await confirmBox({ title: `Delete the ${p.name} layout?`, body: 'Its pages and widget places go. Your tasks, notes and dates stay.', yes: 'Delete', danger: true })) s.removeProfile(p.id) } },
+    'line', ...layoutItems(),
   ]
   return <Menu className="profile" align="start" label={`Layout: ${p.name}`} trigger={<><Icon name={p.icon} size={16} /><span>{p.name}</span><ChevronDown size={13} aria-hidden /></>} items={items} />
 }
 
-/** What can be done with a page, from the editor and by holding its name. */
-function pageItems(id: string): (MenuItem | 'line')[] {
-  const s = useLayout.getState(), p = activeProfile(s), i = p.pages.findIndex((x) => x.id === id), page = p.pages[i]
-  return !page ? [] : [
-    { label: 'Rename page', icon: <Pencil size={14} />, run: async () => { const n = await nameBox('Name this page', page.name); if (n) s.renamePage(page.id, n) } },
-    { label: 'Move page left', icon: <ArrowLeft size={14} />, disabled: i === 0, run: () => s.movePage(page.id, -1) },
-    { label: 'Move page right', icon: <ArrowRight size={14} />, disabled: i === p.pages.length - 1, run: () => s.movePage(page.id, 1) },
-    'line',
-    { label: 'Delete page', icon: <Trash2 size={14} />, danger: true, disabled: p.pages.length < 2, run: async () => { if (!page.items.length || await confirmBox({ title: `Delete the page ${page.name}?`, body: 'The widgets on it go. What is in them stays.', yes: 'Delete', danger: true })) s.removePage(page.id) } },
-  ]
-}
 function PageTab({ id, name, on }: { id: string; name: string; on: boolean }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const ask = useMenuAt(setAt, true)
@@ -77,31 +62,47 @@ function Pages() {
   return (
     <nav className="pages" aria-label="Pages" ref={box}>
       {p.pages.map((x) => <PageTab key={x.id} id={x.id} name={x.name} on={x.id === now.id} />)}
-      <IconButton label="Add a page" className="page-add" onClick={async () => { const n = await nameBox('Name the new page', '', 'Add page'); if (n) { s.addPage(n); ui({ editing: true }) } }}><Plus size={15} /></IconButton>
+      <IconButton label="Add a page" className="page-add" onClick={() => void addPage()}><Plus size={15} /></IconButton>
     </nav>
   )
 }
 
-export function ModeMenu({ className }: { className?: string }) {
-  const mode = useSettings((s) => s.mode)
-  return <Menu className={className} label="Change mode" trigger={<LayoutGrid size={18} />} items={[...MODES.map((m) => ({
+/** The modes, and what goes with them. */
+const modeItems = (mode: string): (MenuItem | 'line')[] => [...MODES.map((m) => ({
     key: m.id, label: <span className="two-line"><b>{m.name}</b><small>{m.about}</small></span>, icon: <Icon name={m.icon} size={16} />, checked: m.id === mode, disabled: m.id === 'tray' && !caps.tray,
     note: m.id === 'tray' && !caps.tray ? 'Desktop app' : undefined, run: () => setMode(m.id),
-  })), 'line' as const,
-  { key: 'contents', label: <span className="two-line"><b>What is in each mode</b><small>Your own widgets in the island, dock and deck</small></span>, icon: <SlidersHorizontal size={16} />, run: () => ui({ sheet: 'modes', settingsTab: mode === 'dashboard' ? 'island' : mode }) },
-  { key: 'pop', label: <span className="two-line"><b>Pop out this page</b><small>{popKind() === 'top' ? 'A small window that stays on top' : 'A small window with its widgets'}</small></span>, icon: <PictureInPicture2 size={16} />, run: () => void popOut(`p:${activePage(useLayout.getState()).id}`) },
-  { key: 'numbers', label: <span className="two-line"><b>Statistics</b><small>Your year, and each week in review</small></span>, icon: <Icon name="chart-column" size={16} />, run: () => ui({ sheet: 'numbers' }) },
-  { key: 'rules', label: <span className="two-line"><b>Rules</b><small>When this happens, do that</small></span>, icon: <Icon name="zap" size={16} />, run: () => ui({ sheet: 'rules' }) }]} />
+  })), 'line',
+  { key: 'contents', label: 'What is in each mode', icon: <SlidersHorizontal size={16} />, run: () => ui({ sheet: 'modes', settingsTab: mode === 'dashboard' ? 'island' : mode }) },
+  { key: 'pop', label: 'Pop out this page', icon: <PictureInPicture2 size={16} />, run: () => void popOut(`p:${activePage(useLayout.getState()).id}`) }]
+export function ModeMenu({ className }: { className?: string }) {
+  const mode = useSettings((s) => s.mode)
+  return <Menu className={className} label="Change mode" trigger={<LayoutGrid size={18} />} items={modeItems(mode)} />
+}
+/** The key for something as it is set now, for a tip or the end of a line. */
+const useKey = () => { const keys = useSettings((s) => s.keys); return (id: KeyId) => { const k = keyFor(id, keys ?? {}); return k && keyText(k, isMac) } }
+const tip = (name: string, key: string) => (key ? `${name} (${key})` : name)
+
+/** Everything that is not needed all day long, by name and with its key. */
+function BarMenu() {
+  const mode = useSettings((s) => s.mode), key = useKey()
+  return <Menu className="bar-btn" label="Menu" trigger={<><MenuIcon size={18} aria-hidden /><span>Menu</span></>} items={[
+    { key: 'settings', label: 'Settings', icon: <Settings size={16} />, note: key('settings'), run: () => openSettings('general') },
+    { key: 'looks', label: 'Looks', icon: <Palette size={16} />, note: key('looks'), run: () => ui({ sheet: 'themes' }) },
+    { key: 'numbers', label: 'Statistics', icon: <Icon name="chart-column" size={16} />, note: key('numbers'), run: () => ui({ sheet: 'numbers' }) },
+    { key: 'rules', label: 'Rules', icon: <Icon name="zap" size={16} />, note: key('rules'), run: () => ui({ sheet: 'rules' }) },
+    { key: 'keys', label: 'All keys', icon: <Keyboard size={16} />, note: key('shortcuts'), run: () => ui({ sheet: 'shortcuts' }) },
+    'line', { key: 'head', head: true, label: 'Show Pharos as' }, ...modeItems(mode)]} />
 }
 
 function SignalButton({ words, hold }: { words?: boolean; hold?: ReturnType<typeof useMenuAt> }) {
   const n = useUnread()
-  const dnd = useSettings((s) => s.dnd)
+  const dnd = useSettings((s) => s.dnd), key = useKey()
   if (words) return <button {...hold} type="button" aria-label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx(n > 0 && 'lit')} onClick={() => { buzz(); ui({ sheet: 'signals' }) }}><span>{dnd ? <BellOff size={20} /> : <Bell size={20} />}{n > 0 && <b className="count" aria-hidden>{n > 99 ? '99+' : n}</b>}</span><small>Signals</small></button>
+  const label = `Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`
   return (
-    <IconButton label={`Signals${n ? `, ${n} unread` : ''}${dnd ? ', do not disturb is on' : ''}`} className={cx('bell', n > 0 && 'lit')} onClick={() => ui({ sheet: 'signals' })}>
-      {dnd ? <BellOff size={18} /> : <Bell size={18} />}{n > 0 && <span className="count" aria-hidden>{n > 99 ? '99+' : n}</span>}
-    </IconButton>
+    <button type="button" aria-label={label} title={tip(label, key('signals'))} className={cx('bar-btn bell', n > 0 && 'lit')} onClick={() => ui({ sheet: 'signals' })}>
+      {dnd ? <BellOff size={18} /> : <Bell size={18} />}<span>Signals</span>{n > 0 && <b className="count" aria-hidden>{n > 99 ? '99+' : n}</b>}
+    </button>
   )
 }
 
@@ -111,18 +112,16 @@ const useLow = () => { const small = useSmall(), on = useSettings((s) => !!s.han
 export function TopBar() {
   const buddy = useSettings((s) => s.buddy.on)
   const editing = useUi((s) => s.editing)
-  const simple = useSimple(), low = useLow()
+  const simple = useSimple(), low = useLow(), key = useKey()
   return (
     <header className="top">
       <div className="top-left"><LampMark /><ProfileMenu /><DayButton />{buddy && <BuddySlot />}</div>
       {!simple && !low && <Pages />}
       <div className="top-do">
-        <button type="button" className="ask-bar" onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd></button>
-        <IconButton label={editing ? 'Done editing' : 'Edit layout'} aria-pressed={editing} className="wide-only" onClick={() => ui({ editing: !editing })}>{editing ? <Check size={18} /> : <Pencil size={17} />}</IconButton>
-        <IconButton label="Looks" className="wide-only" onClick={() => ui({ sheet: 'themes' })}><Palette size={18} /></IconButton>
-        <ModeMenu />
+        <button type="button" className="ask-bar" aria-label="Type a command" title={tip('Type a command', key('palette'))} onClick={() => ui({ palette: true })}><Command size={14} aria-hidden /><span>Type a command</span>{key('palette') && <kbd>{key('palette')}</kbd>}</button>
+        <button type="button" aria-label={editing ? 'Done editing' : 'Edit layout'} title={tip(editing ? 'Done editing' : 'Edit layout', key('edit'))} aria-pressed={editing} className="bar-btn wide-only" onClick={() => ui({ editing: !editing })}>{editing ? <Check size={18} /> : <Pencil size={17} />}<span>{editing ? 'Done' : 'Edit'}</span></button>
         <span className="wide-only"><SignalButton /></span>
-        <IconButton label="Settings" onClick={() => openSettings('general')}><Settings size={18} /></IconButton>
+        <BarMenu />
       </div>
       <QuietBadge />
     </header>
