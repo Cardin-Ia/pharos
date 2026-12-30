@@ -90,7 +90,7 @@ function close(all: Cell[], id: string, to: { x: number; y: number }, slack: num
     for (let k = x; k < end; k++) if (tops[k]! > y) y = tops[k]!
     for (let k = x; k < end; k++) { n += (y - tops[k]!) * hole; tops[k] = y + c.h }
     // Being pushed down, away from the pointer, is a little worse than rising, which every card does. While it is resized its corner stays.
-    if (c.i === id) return n + Math.abs(x - to.x) * 0.9 + (y > to.y ? (y - to.y) * (slack ? 2 : 50) : (to.y - y) * 1.6)
+    if (c.i === id) return n + Math.abs(x - to.x) * 0.9 + Math.abs(y - to.y) * (!slack ? 50 : y > to.y ? 2 : 1.6)
     const d = Math.abs(x - from.x) + Math.abs(y - from.y)
     return d ? n + 0.6 + d * 0.22 : n
   }
