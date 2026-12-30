@@ -366,14 +366,17 @@ export default function Buddy() {
       // With a row open the page is further down than it will be without it.
       const by = placeBubble({ at: { left, top, s }, w, h, view: { width: innerWidth, height: innerHeight }, under: docked ? low : null, ceiling: low + 4, was: spot.current.by, things: open ? things.map((o) => (o.top >= low + open - 1 ? { left: o.left, right: o.right, top: o.top - open, bottom: o.bottom - open } : o)) : things })
       // Nothing moves away from under a finger. The words wait a moment, or stay where they are.
-      // `by` and an open row both, or neither, means the row still has to close or open.
-      if (pressing() && sky && !by === !open) { c.style.visibility = open ? '' : 'hidden'; return }
+      // The row as it was last set. What is measured can be halfway there.
+      const need = by || !sky ? 0 : h + 16, now = sky ? parseFloat(sky.style.getPropertyValue('--says')) || 0 : 0
+      const wait = pressing() && !!sky && Math.abs(need - now) > 1
+      // A row that is high enough already takes the words, and gets its new height later.
+      if (wait && !(need && need < now)) { c.style.visibility = need ? 'hidden' : ''; return }
       c.style.visibility = ''
       // The page moves down for a row, and a widget with it, right to where the buddy may be standing. So it goes to its place in the bar first.
       const slot = by || !sky || docked || seat.current || m === 'leap' || m === 'fall' ? null : slotBox()
       if (slot) { dock.current = slot; setDocked(true); return }
       spot.current = by || !sky ? { by, apart: null } : { by: null, apart: low + 8 }
-      const row = by || !sky ? 0 : h + 16
+      const row = wait ? now : need
       if (bar && bar !== sky) bar.style.removeProperty('--says')
       bar = sky
       // The browser would scroll along to keep the page where it was, and that is just what has to move.
