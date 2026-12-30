@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-29T23:58:37Z
+Heartbeat: 2026-12-30T00:00:57Z
 Status: IN PROGRESS
 
 ## Exact next step
-full test round on phase-6, then push main, live check, proofs, release v2.0.0
+test round on phase-6 is running (bkst4hlp1); when green push main (owner asked: push to live when done), check live, then release
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -44,6 +44,7 @@ full test round on phase-6, then push main, live check, proofs, release v2.0.0
 - main afe1f93 pushed (new README, tap fix, buddy check fix)
 - own review of the review-51 fixes so far: electron, engine, link, phone, undo, photos, logs, Today: no findings. Brief phases 0 to 6 compared with the code: nothing missing
 - fix-phone2 and fix-rest merged, version 2.0.0 set
+- Windows check on afe1f93 failed only on the program list in a pop-out (12 s wait), wait made as long as the app's own
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
