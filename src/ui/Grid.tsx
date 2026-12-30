@@ -1,19 +1,23 @@
-import { ChevronLeft, ChevronRight, Ellipsis, GripVertical, Layers, PictureInPicture2, Plus, SlidersHorizontal, X } from 'lucide-react'
+import './grid-tools.css'
+import { Check, ChevronLeft, ChevronRight, CopyPlus, Ellipsis, GripVertical, Layers, PictureInPicture2, Plus, SlidersHorizontal, SquareDashed, Wand, X } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getBreakpointFromWidth, Responsive, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
 import { reflow } from '../core/grid'
+import { guidesFor, type Guide } from '../core/guides'
 import { shownOn, useSmall } from '../phone/small'
 import { useSwipe } from '../phone/swipe'
 import { popOut } from '../popout/pops'
 import { activePage, activeProfile, BREAKPOINTS, COLS, useLayout, type Bp, type Item, type Page, type WidgetType } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { toast, ui, useUi } from '../store/ui'
-import { change } from '../store/undo'
+import { change, undo } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { ThisWidget } from '../widgets/options'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
+import { BulkBar } from './Bulk'
 import { useCalm } from './calm'
+import { MenuAt, useMenuAt } from './MenuAt'
 import { useSkin } from './useSkin'
 import { Icon } from './Icon'
 import { Guard } from './Guard'
@@ -58,6 +62,8 @@ const PASS: Variants = {
 }
 const HELD: Variants = { from: { opacity: 1 }, here: { opacity: 1 }, gone: { opacity: 1, transition: { duration: 0 } } }
 
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches
+
 export function Dashboard() {
   const page = useLayout(activePage)
   const place = useLayout((s) => activeProfile(s).pages.findIndex((p) => p.id === page.id))
@@ -77,7 +83,33 @@ export function Dashboard() {
   const small = useSmall()
   const items = useMemo(() => page.items.filter((i) => shownOn(i, small)), [page.items, small])
   const pages = useLayout((s) => activeProfile(s).pages)
-  const x = useSwipe(wrap, { on: small && !editing, calm, at: pages.findIndex((p) => p.id === page.id), count: pages.length, go: (i) => useLayout.getState().setPage(pages[i]!.id) })
+  const x = useSwipe(wrap, { on: (small || TOUCH) && !editing, calm, at: pages.findIndex((p) => p.id === page.id), count: pages.length, go: (i) => useLayout.getState().setPage(pages[i]!.id) })
+  /** Chosen together, for as long as the page is being arranged. */
+  const [ids, setIds] = useState<string[]>([])
+  useEffect(() => { setIds([]) }, [editing, page.id])
+  const picked = useMemo(() => (editing ? page.items.filter((i) => ids.includes(i.id)) : []), [editing, page.items, ids])
+  const toggle = useCallback((id: string) => setIds((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id])), [])
+  useEffect(() => {
+    if (!picked.length) return
+    const key = (e: KeyboardEvent) => {
+      if (held.current || document.querySelector('dialog[open], .menu') || (e.target as Element).closest?.('input, textarea, select')) return
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); setIds([]) }
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); change(`Remove ${picked.length} widget${picked.length === 1 ? '' : 's'}`, () => useLayout.getState().removeItems(picked.map((i) => i.id))); setIds([]) }
+    }
+    addEventListener('keydown', key, true)
+    return () => removeEventListener('keydown', key, true)
+  }, [picked])
+  /** Edges in line with those of other cards, while one is in the hand. */
+  const [guides, setGuides] = useState<Guide[]>([])
+  const guide = (l: Layout, _: LayoutItem | null, it: LayoutItem | null) => { const next = it ? guidesFor(l, it.i) : []; setGuides((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)) }
+  const gap = bp === 'xs' ? 12 : 16, tall = bp === 'xs' ? 60 : 62
+  const wide = (width - gap * (COLS[bp] - 1)) / COLS[bp]
+  const line = (g: Guide): React.CSSProperties => {
+    const [a, b] = g.along === 'x' ? [wide, tall] : [tall, wide]
+    const at = g.at * (a + gap) - (g.end ? gap : 0)
+    const [from, long] = [g.from * (b + gap), (g.to - g.from) * (b + gap) - gap]
+    return g.along === 'x' ? { left: at, top: from, height: long } : { top: at, left: from, width: long }
+  }
   const save = useCallback((_l: Layout, all: Partial<Record<string, Layout>>) => {
     // In the middle of a drag this is only a preview. It is kept once the card is let go.
     if (!useUi.getState().editing || held.current) return
@@ -113,6 +145,7 @@ export function Dashboard() {
   const letGo = (what: string) => (l: Layout) => {
     const h = held.current
     held.current = null
+    setGuides([])
     // The grid keeps its own copy of where things are. Without a last move of the pointer that is still the drag, so it starts over.
     if (h?.off) { setLayouts(page.id, h.page.layouts); setAnew((n) => n + 1); return }
     // As it is now, not as it was when the card was picked up: what another window did meanwhile is no part of this.
@@ -125,30 +158,35 @@ export function Dashboard() {
         <AnimatePresence mode="wait" initial={false} custom={way}>
           {mounted && (
             <motion.div key={page.id} custom={way} variants={calm ? HELD : PASS} initial="from" animate="here" exit="gone">
+              {guides.map((g) => <i key={`${g.along}${g.end}`} className="guide-line" data-along={g.along} style={line(g)} aria-hidden />)}
               {items.length ? (
                 <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={bp === 'xs' ? 60 : 62} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
-                  onDragStart={pick} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
-                  {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target')}><Card item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}
+                  onDragStart={pick} onDrag={guide} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
+                  {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target', picked.some((p) => p.id === it.id) && 'picked')}><Card picking={picked.length > 0} picked={picked.some((p) => p.id === it.id)} toggle={toggle} item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}
                 </Responsive>
               ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>{page.items.length ? 'The widgets of this page are set to show only on the other size of screen. Arrange this page, under More, brings them back.' : 'This page has no widgets yet.'}</Empty></div>}
             </motion.div>
           )}
         </AnimatePresence>
       </motion.div>
+      {picked.length > 0 && <BulkBar page={page} picked={picked} pick={setIds} />}
     </div>
   )
 }
 
-function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; editing: boolean; setStackOn: (id: string | null) => void; others: Item[] }) {
-  const { removeWidget, stack, unstack, flip, nudge } = useLayout()
+function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others }: { picking: boolean; picked: boolean; toggle: (id: string) => void; item: Item; bp: Bp; editing: boolean; setStackOn: (id: string | null) => void; others: Item[] }) {
+  const { duplicate, tidy, removeWidget, stack, unstack, flip, nudge } = useLayout()
   const w = item.widgets[item.active] ?? item.widgets[0]!
   const def = WIDGETS[w.type as WidgetType]
   const many = item.widgets.length > 1
   const flat = useSettings((s) => s.depth === '2d')
   const [told, setTold] = useState('')
   const skin = useSkin(w)
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const ask = useMenuAt(setAt)
+  const shut = useCallback(() => setAt(null), [])
   if (!def) return null
   const View = def.view
   const { title } = skin
@@ -182,15 +220,18 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
     btn.addEventListener('pointerup', up)
     btn.addEventListener('pointercancel', up)
   }
+  const copy: MenuItem = { label: `Duplicate ${label}`, icon: <CopyPlus size={14} />, run: () => change('Duplicate', () => { duplicate(item.id) }) }
   const menu: (MenuItem | 'line')[] = [
     { label: 'Change this widget', icon: <SlidersHorizontal size={14} />, run: () => ui({ editWidget: { page: activePage(useLayout.getState()).id, id: w.id } }) },
-    { label: `Pop out ${label}`, icon: <PictureInPicture2 size={14} />, run: () => void popOut(`w:${w.id}`) }, 'line',
+    { label: `Pop out ${label}`, icon: <PictureInPicture2 size={14} />, run: () => void popOut(`w:${w.id}`) }, copy, { label: picked ? 'Take out of the selection' : 'Select', icon: <SquareDashed size={14} />, run: () => toggle(item.id) }, 'line',
     ...others.filter((o) => o.id !== item.id).map((o) => ({ label: `Stack onto ${name(o)}`, icon: <Layers size={14} />, run: () => change('Stack', () => stack(item.id, o.id)) })),
     ...(many ? (['line', { label: `Take ${def.name} out of the stack`, run: () => change('Take out of the stack', () => unstack(item.id, w.id)) }] as const) : []),
     'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },
   ]
+  /** Away from the editor there is less to do, and the rest is one step further. */
+  const short: (MenuItem | 'line')[] = [menu[0]!, menu[1]!, copy, 'line', { label: 'Arrange this page', icon: <GripVertical size={14} />, run: () => ui({ editing: true }) }, { label: 'Tidy up this page', icon: <Wand size={14} />, run: () => { change('Tidy up', () => tidy(bp)); toast('Tidied up.', 'good', { label: 'Undo', run: undo }) } }, 'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => { change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)); toast(`${label} is off this page.`, 'info', { label: 'Undo', run: undo }) } }]
   return (
-    <section className={cx('card', skin.bare && 'bare', skin.loose && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} {...skin.attrs}>
+    <section {...ask} className={cx('card', skin.bare && 'bare', skin.loose && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} {...skin.attrs}>
       <div className="card-in" inert={editing}>
         {title && <h2 className="card-title">{title}</h2>}
         <AnimatePresence mode="popLayout" initial={false}>
@@ -204,7 +245,8 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
         {item.widgets.map((x, i) => <button key={x.id} type="button" aria-label={WIDGETS[x.type as WidgetType]?.name} aria-pressed={i === item.active} onClick={() => flip(item.id, i)} />)}
         <IconButton label="Next in stack" onClick={() => flip(item.id, item.active + 1)}><ChevronRight size={13} /></IconButton>
       </nav>}
-      {editing && <div className="card-edit">
+      {at && <MenuAt at={at} close={shut} label={`Options for ${label}`} items={editing ? menu : short} />}
+      {editing && <div className="card-edit" onClick={(e) => { if (e.target === e.currentTarget && (picking || e.shiftKey || e.ctrlKey || e.metaKey)) toggle(item.id) }}>
         <button type="button" className="card-move" aria-label={`Move ${label}. Arrow keys move, Shift and arrow keys resize.`} onKeyDown={(e) => {
           const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
           if (!d) return
@@ -215,6 +257,7 @@ function Card({ item, bp, editing, setStackOn, others }: { item: Item; bp: Bp; e
         }}><GripVertical size={15} /><Icon name={def.icon} size={14} /> {label}</button>
         <span className="sr" aria-live="polite">{told}</span>
         <span className="grow" />
+        <button type="button" className="icon-btn pick-box" aria-pressed={picked} aria-label={`Select ${label}`} title="Select several, then change them together" onClick={() => toggle(item.id)}>{picked ? <Check size={15} /> : <SquareDashed size={15} />}</button>
         <button type="button" className="icon-btn stack-handle" aria-label={`Drag onto another widget to stack ${label}`} title="Drag onto another widget to stack them" onPointerDown={startStack}><Layers size={15} /></button>
         <Menu label={`Options for ${label}`} trigger={<Ellipsis size={16} />} items={menu} />
       </div>}

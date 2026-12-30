@@ -98,6 +98,9 @@ interface LayoutState {
   setLayouts: (page: string, layouts: Layouts) => void
   addWidget: (type: string, size: { w: number; h: number }) => string
   removeWidget: (item: string, widget: string) => void
+  /** Another one of the same, with its settings and what is in it. Its id, or nothing when it is gone. */
+  duplicate: (item: string) => string | undefined
+  removeItems: (items: string[]) => void
   /** Settings of one widget. An empty value for one takes it back to how it was at first. */
   setWidget: (widget: string, patch: Record<string, Value | undefined>, /** The page it is on. Older copies of a layout have widgets with the same ids. */ page?: string) => void
   stack: (from: string, onto: string) => void
@@ -236,6 +239,25 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       if (it.widgets.length < 2) return drop(p, item)
       return { ...p, items: p.items.map((x) => (x.id === item ? { ...x, active: 0, widgets: x.widgets.filter((w) => w.id !== widget) } : x)) }
     }),
+    duplicate: (item) => {
+      const p = activePage(get())
+      const it = p.items.find((x) => x.id === item)
+      if (!it) return undefined
+      const id = uid()
+      const from: [string, string][] = []
+      const copy: Item = { ...structuredClone(it), id, widgets: it.widgets.map((w) => { const n = uid(); from.push([w.id, n]); return { ...structuredClone(w), id: n } }) }
+      useThings.setState((t) => heldToo(t, from))
+      editPage((q) => {
+        const layouts = Object.fromEntries((Object.keys(COLS) as Bp[]).map((bp) => {
+          const l = q.layouts[bp] ?? []
+          const c = l.find((x) => x.i === item)
+          return [bp, c ? [...l, { ...c, i: id, ...firstFit(l, c.w, c.h, COLS[bp]) }] : l]
+        }))
+        return { ...q, items: [...q.items, copy], layouts }
+      })
+      return id
+    },
+    removeItems: (ids) => editPage((p) => ids.reduce(drop, p)),
     stack: (from, onto) => {
       if (from === onto) return
       editPage((p) => {
