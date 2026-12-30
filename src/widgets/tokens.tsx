@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { localDay } from '../core/tokens/collector'
 import { cleanPrice, DEFAULT_PRICES, indexPrices, mergePrices, priceKey, PRICE_SOURCES, PRICES_CHECKED, withoutPrice, type ModelId, type Price, type Rates } from '../core/tokens/pricing'
 import { budgetStart, budgetStep, filterBuckets, futureTokens, groupBy, rangeStart, series, totals, unknownModels, worth, type Range, type SeriesPoint, type Totals } from '../core/tokens/report'
+import { withCloud } from '../core/tokens/cloud'
 import type { Provider, UsageBucket } from '../core/tokens/types'
 import { refresh, reports, useFeed } from '../engine/feeds'
 import { addFolder, canFollow, forgetFolders, readFolders, readLogs, useFolders } from '../engine/logs'
@@ -18,6 +19,7 @@ export const PROVIDERS: { id: Provider; name: string; company: string; swatch: s
   { id: 'claude', name: 'Claude', company: 'Claude', swatch: 's1' }, { id: 'codex', name: 'Codex', company: 'OpenAI', swatch: 's2' },
   { id: 'gemini', name: 'Gemini', company: 'Gemini', swatch: 's3' }, { id: 'grok', name: 'Grok', company: 'Grok', swatch: 's4' },
 ]
+import { CloudSessions, takeCloud } from './cloud'
 import { useOptions } from './options'
 
 const modelLabel = (m: ModelId) => `${PROVIDERS.find((p) => p.id === m.provider)!.name} · ${m.id}`
@@ -28,13 +30,16 @@ const seen = (buckets: UsageBucket[]) => PROVIDERS.filter((p) => buckets.some((b
 export function useUsage() {
   const feed = useFeed('tokens')
   const imported = useBulk((s) => s.imported)
+  const cloud = useBulk((s) => s.cloud)
   const custom = useSettings((s) => s.prices)
   const codexFast = useSettings((s) => s.codexFast)
   const prices = useMemo(() => indexPrices(mergePrices(custom), codexFast), [custom, codexFast])
   const local = caps.logs || isDemo
   // Every total depends on which day it is, so a new one starts at midnight on its own.
   const today = localDay(useNow(30e3))
-  return { buckets: local ? (feed.data?.buckets ?? null) : (imported?.buckets ?? null), feed, imported, prices, local, today }
+  const own = local ? feed.data?.buckets : imported?.buckets
+  const buckets = useMemo(() => withCloud(own, isDemo ? undefined : cloud), [own, cloud])
+  return { buckets, feed, imported, prices, local, today }
 }
 
 /** Dollars, or the words that are true when a dollar figure would not be. */
@@ -48,7 +53,9 @@ const costWords = (t: Totals) => ({ none: 'no use', unknown: 'no price', partial
 
 /** Reads log files picked by hand. They are parsed on this device and only the daily totals are kept. */
 async function addLogs(say: (text: string | null) => void, stop: AbortSignal) {
-  const files = await pickFile('.jsonl,.zst,.json', true)
+  const picked = await pickFile('.jsonl,.zst,.json', true)
+  // The file of a cloud session comes on top. It never takes the place of the logs that are there.
+  const files = await takeCloud(picked)
   if (!files.length) return
   try {
     const r = await readLogs(files, (done, name) => say(`Reading ${name}, ${done + 1} of ${files.length}`), stop)
@@ -185,7 +192,7 @@ function TokenLog() {
   const [who, setWho] = useState<'all' | Provider>('all')
   const [every, setEvery] = useState(false)
   const [unit, setUnit] = useState<'day' | 'week' | 'month'>('day')
-  const [tab, setTab] = useState<'use' | 'prices' | 'official'>('use')
+  const [tab, setTab] = useState<'use' | 'cloud' | 'prices' | 'official'>('use')
   const view = useMemo(() => (buckets ?? []).filter((b) => who === 'all' || b.provider === who), [buckets, who])
   const inRange = useMemo(() => filterBuckets(view, rangeStart(range, new Date(`${today}T12:00`)), today), [view, range, today])
   const t = totals(inRange, prices)
@@ -198,7 +205,7 @@ function TokenLog() {
   const codex = tools.some((p) => p.id === 'codex')
   return (
     <div className="toklog" data-tab={tab}>
-      <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'use', name: 'Usage' }, { id: 'prices', name: 'Prices' }, { id: 'official', name: 'Official figures' }]} />
+      <Segmented label="Section" value={tab} set={setTab} options={[{ id: 'use', name: 'Usage' }, { id: 'cloud', name: 'Cloud' }, { id: 'prices', name: 'Prices' }, { id: 'official', name: 'Official figures' }]} />
       {tab === 'use' && (!buckets ? <NoData /> : (
         <>
           <div className="ledger-top">
@@ -261,6 +268,7 @@ function TokenLog() {
         </>
       ))}
       {tab === 'prices' && <Prices missing={missing} />}
+      {tab === 'cloud' && (isDemo ? <p className="quiet">The demo shows made-up data. Leave it to add your own sessions.</p> : <CloudSessions />)}
       {tab === 'official' && <Official />}
     </div>
   )

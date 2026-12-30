@@ -11,6 +11,7 @@ import { caps, platform } from '../platform'
 import { isDemo, PREFIX } from '../platform/storage'
 import { dueWordsAt } from '../core/when'
 import { keepBackups } from '../store/backup'
+import { withCloud } from '../core/tokens/cloud'
 import { useBulk, useData, type Timer, type DataState } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { onSaveFailed, transact } from '../store/persist'
@@ -138,7 +139,7 @@ function checkEvents(now: number) {
 
 export function budgetState() {
   const { budget, prices, codexFast } = settings()
-  const buckets = caps.logs || isDemo ? useLive.getState().tokens.data?.buckets : useBulk.getState().imported?.buckets
+  const buckets = withCloud(caps.logs || isDemo ? useLive.getState().tokens.data?.buckets : useBulk.getState().imported?.buckets, isDemo ? undefined : useBulk.getState().cloud)
   if (!buckets) return null
   const from = budgetStart(budget.period)
   const t = totals(filterBuckets(buckets, from), indexPrices(mergePrices(prices), codexFast))

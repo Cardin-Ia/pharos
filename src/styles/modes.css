@@ -45,6 +45,9 @@
 .island-signals { max-height: min(46dvh, 330px); overflow-y: auto; scrollbar-width: none; }
 .island-signals .empty { min-height: 60px; }
 [data-role='island'] body { overflow: hidden; }
+/* Steps aside for what is behind it. As far as DOWN in core/makes-room.ts. */
+[data-role='island'] .island { transition: translate 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); }
+[data-role='island'] .island.down { translate: 0 50px; }
 [data-role='island'] #root { display: grid; justify-items: center; align-content: start; padding-top: 8px; }
 
 /* Dock */

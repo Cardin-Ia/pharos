@@ -1,3 +1,4 @@
+import type { CloudUse } from '../core/tokens/cloud'
 import type { Deadline, DoneEntry, Note, Reminder, Task } from '../core/types'
 import type { UsageBucket } from '../core/tokens/types'
 import { saved, uid } from './persist'
@@ -50,6 +51,8 @@ export interface Bulk {
   icsFile: { name: string; text: string } | null
   /** Usage read from log files added by hand, for the browser version. */
   imported: { buckets: UsageBucket[]; files: number; at: number; /** Grok files without their session's summary. */ looseGrok?: number } | null
+  /** Use of cloud sessions, one entry each. Counted on top of the rest. */
+  cloud?: CloudUse[]
 }
 /** Big things that rarely change, saved apart so that ticking off a task does not write megabytes. */
 export const useBulk = saved<Bulk>('bulk', () => ({ icsFile: null, imported: null }))

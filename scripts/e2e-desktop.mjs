@@ -326,6 +326,16 @@ try {
     check(`${mode} may not touch settings or approvals`, await w.evaluate(async () => { const no = (p) => p.then(() => false, () => true); return await no(window.pharos.settings.get()) && await no(window.pharos.deck.approve({})) && await no(window.pharos.secrets.present()) }))
     await w.waitForTimeout(1200)
     await shot(mode, w)
+    if (mode === 'island') {
+      const top = async () => (await w.locator('.island').boundingBox()).y
+      const { x, width } = await w.locator('.island').boundingBox(), was = await top(), middle = x + width / 2
+      await w.mouse.move(middle, was + 200); await w.mouse.move(middle, 2)
+      check('a pointer above the island sends it down', await until(async () => await top() >= was + 49)); await shot('island-down', w)
+      await w.mouse.move(middle + 10, 30); await w.waitForTimeout(800)
+      check('it stays down while something behind it is used, and clicks go through there', await top() >= was + 49 && !(await w.evaluate(([a, b]) => !!document.elementFromPoint(a, b)?.closest('.island'), [middle + 10, 30])))
+      await w.mouse.move(middle, was + 300)
+      check('and it comes back up afterwards', await until(async () => await top() <= was + 1))
+    }
     check(`the buddy floats while ${mode} is up`, await until(() => has('buddy')))
   }
   const buddy = app.windows().find((x) => x.url().includes('role=buddy'))

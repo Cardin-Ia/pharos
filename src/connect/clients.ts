@@ -3,7 +3,7 @@
  * With one, connecting is a single button. Without one, the setup asks for the person's own, step by step.
  * A client secret never goes in here.
  */
-export const CLIENTS: Record<'google' | 'googleDesktop' | 'microsoft' | 'spotify', string> = { google: '', googleDesktop: '', microsoft: '', spotify: '' }
+export const CLIENTS: Record<'google' | 'googleDesktop' | 'microsoft' | 'spotify', string> = { google: '1047197056210-oiu2d8ic0s0id53a6heor736i7099plh.apps.googleusercontent.com', googleDesktop: '', microsoft: '', spotify: '' }
 
 const WHO: Record<string, { name: string; web: keyof typeof CLIENTS; desktop: keyof typeof CLIENTS }> = {
   gmailweb: { name: 'Google', web: 'google', desktop: 'googleDesktop' },

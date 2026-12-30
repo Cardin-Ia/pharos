@@ -4,6 +4,7 @@ import { quietNow } from '../core/notify'
 import { alsoDated, alsoOn } from '../engine/everyday'
 import { caps } from '../platform'
 import { isDemo } from '../platform/storage'
+import { withCloud } from '../core/tokens/cloud'
 import { useBulk, useData } from '../store/data'
 import { useLive } from '../store/live'
 import { useNotifs } from '../store/notifs'
@@ -47,7 +48,7 @@ export function look(now = Date.now()): World {
     focus: s.world.focus && focusing(d.timer, now),
     echoes: day ? echoes(ahead(), now) : [],
     rays: day ? raysOf(d, now) : [],
-    tide: day ? tideOf(caps.logs || isDemo ? live.tokens.data?.buckets : useBulk.getState().imported?.buckets, now) : null,
+    tide: day ? tideOf(withCloud(caps.logs || isDemo ? live.tokens.data?.buckets : useBulk.getState().imported?.buckets, isDemo ? undefined : useBulk.getState().cloud) ?? undefined, now) : null,
   }
 }
 

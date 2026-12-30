@@ -7,6 +7,7 @@ import { useArrivals } from '../ui/Beam'
 import { useCalm } from '../ui/calm'
 import { cx, Digits, timeOf } from '../ui/kit'
 import { Mark } from '../ui/Mark'
+import { useDuck } from './duck'
 import { useNext } from './next'
 import { Panel } from './Parts'
 
@@ -23,6 +24,7 @@ export function Island() {
   const n = arrivals[0]
   const box = useRef<HTMLDivElement>(null)
   const view = open ? 'open' : n ? 'signal' : 'rest'
+  const down = useDuck(box, !open)
   useEffect(() => {
     if (!open) return
     const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.menu, dialog, .toasts')) setOpen(false) }
@@ -32,7 +34,7 @@ export function Island() {
     return () => { removeEventListener('pointerdown', off, true); removeEventListener('keydown', esc, true) }
   }, [open])
   return (
-    <Morph boxRef={box} className={cx('island', view, n?.priority)} id={view === 'signal' ? n!.id : view}
+    <Morph boxRef={box} className={cx('island', view, n?.priority, down && 'down')} id={view === 'signal' ? n!.id : view}
       drag={view === 'open'} onFlick={() => setOpen(false)}>
       {view === 'rest' && <Rest open={() => setOpen(true)} />}
       {view === 'signal' && <Arrival n={n!} done={() => drop(n!.id)} />}

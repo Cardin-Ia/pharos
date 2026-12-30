@@ -7,6 +7,7 @@ import { useFeed } from '../engine/feeds'
 import { counted } from '../engine/links'
 import { caps } from '../platform'
 import { isDemo } from '../platform/storage'
+import { withCloud } from '../core/tokens/cloud'
 import { useBulk, useData } from '../store/data'
 import { useBrought } from '../store/links'
 import { useSettings } from '../store/settings'
@@ -20,7 +21,8 @@ function useTokenDays(): { cost: Days; count: Days; /** Tokens nobody knows the 
   const feed = useFeed('tokens').data?.buckets
   const imported = useBulk((s) => s.imported?.buckets)
   const { prices, codexFast } = useSettings()
-  const buckets = caps.logs || isDemo ? feed : imported
+  const cloud = useBulk((s) => s.cloud)
+  const buckets = useMemo(() => withCloud(caps.logs || isDemo ? feed : imported, isDemo ? undefined : cloud), [feed, imported, cloud])
   return useMemo(() => {
     if (!buckets?.length) return null
     const index = indexPrices(mergePrices(prices), codexFast)

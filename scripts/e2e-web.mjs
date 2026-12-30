@@ -493,7 +493,7 @@ async function signin() {
   const c = p.context()
   p.setDefaultTimeout(9000)
   try {
-    let proof, access, gmail, refuse = false, school = ''
+    let proof, access, gmail, refuse = false, school = '', asked = ''
     const origin = `http://localhost:${PORT}`
     await c.route((u) => u.hostname === '127.0.0.1' && u.port === String(PORT) && /^\/signin\.(html|js)$/.test(u.pathname), (r) => r.continue())
     await c.route((u) => ['accounts.spotify.com', 'accounts.google.com', 'api.spotify.com', 'gmail.googleapis.com'].includes(u.hostname), async (r) => {
@@ -505,6 +505,7 @@ async function signin() {
         const google = u.hostname === 'accounts.google.com'
         const back = q.get('redirect_uri')
         check('the redirect matches the setup screen', back === (google ? origin : `http://127.0.0.1:${PORT}`) + '/signin.html')
+        if (google) asked = q.get('client_id')
         if (google) check('Google asks only to read mail', q.get('response_type') === 'token' && q.get('scope') === 'https://www.googleapis.com/auth/gmail.readonly')
         else proof = q.get('code_challenge_method') === 'S256' && q.get('code_challenge')
         const answer = refuse ? 'error=access_denied' : google ? `access_token=web-test-mail${school}&expires_in=3600` : 'code=allowed'
@@ -596,6 +597,8 @@ async function signin() {
     check('disconnect forgets the tokens', !(await stored()).join('').includes('web-test-'))
     check('the service worker is active', await until(() => p.evaluate(() => !!navigator.serviceWorker.controller)))
     await p.locator('.sources button').filter({ hasText: 'Gmail' }).click()
+    check('Google needs nothing but the sign-in', !(await sheet.getByLabel('Client ID').count()) && await sheet.getByRole('button', { name: 'Sign in with Google' }).isEnabled()); await shot(p, 'signin-easy')
+    await sheet.getByRole('button', { name: 'Use an app registration of my own' }).click()
     await sheet.getByLabel('Client ID').fill('sample.apps.googleusercontent.com')
     await sheet.getByRole('checkbox').check()
     await p.setViewportSize({ width: 390, height: 844 })
@@ -608,17 +611,17 @@ async function signin() {
     school = '-school'
     await p.setViewportSize({ width: 1360, height: 900 })
     await p.locator('.sources button').filter({ hasText: 'Gmail' }).click()
-    check('a second account starts with the same Client ID', await sheet.getByLabel('Client ID').inputValue() === 'sample.apps.googleusercontent.com')
     await sheet.getByLabel('Name', { exact: true }).fill('School'); await sheet.getByRole('checkbox').check()
     const more = await popup(); await more.getByText('Continue').click(); await sheet.waitFor({ state: 'detached' })
+    check('the simple sign-in goes out as Pharos', /^\d+-\w+\.apps\.googleusercontent\.com$/.test(asked))
     check('both accounts are connected, each with its own sign-in', await p.locator('.link-row').count() === 2 && /web-test-mail"/.test((await stored())[0].replaceAll('\\', '')) && (await stored())[0].includes('web-test-mail-school'))
     await p.keyboard.press('Escape')
     const put = async () => { await p.getByRole('button', { name: 'Edit layout' }).click(); await p.getByRole('button', { name: 'Add a widget' }).click(); await p.getByLabel('Find a widget').fill('mail'); await p.locator('.picker button').filter({ hasText: 'Unread and important mail' }).first().click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click() }
     await put(); const cards = p.locator('.card.w-mail'); await cards.first().scrollIntoViewIfNeeded()
     check('one Mail widget is split by account', await until(async () => (await cards.first().locator('section').count()) === 2) && /See you soon/.test(await cards.first().getByRole('region', { name: 'sam@home.example' }).innerText()) && /grade is in/.test(await cards.first().getByRole('region', { name: 'School' }).innerText()))
     await shot(p, 'mail-split')
-    await put(); await cards.nth(1).scrollIntoViewIfNeeded(); await cards.nth(1).hover(); await p.waitForTimeout(300); await p.getByRole('button', { name: /^Options for Mail/ }).last().click(); await p.getByRole('menuitem', { name: 'Change this widget' }).click()
-    await p.locator('dialog[open]').getByLabel('From').selectOption({ label: 'School' }); await p.keyboard.press('Escape')
+    await put(); await p.getByRole('button', { name: 'Edit layout' }).click(); await cards.nth(1).getByRole('button', { name: /^Options for/ }).click(); await p.getByRole('menuitem', { name: 'Change this widget' }).click()
+    await p.locator('dialog[open]').getByRole('radiogroup', { name: 'From' }).getByRole('radio', { name: 'School' }).or(p.locator('dialog[open] select[aria-label="From"]')).first().waitFor(); const from = p.locator('dialog[open] select[aria-label="From"]'); if (await from.count()) await from.selectOption({ label: 'School' }); else await p.locator('dialog[open]').getByRole('radio', { name: 'School' }).click(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Done', exact: true }).click()
     check('and another one shows a single account', await until(async () => { const s = await cards.nth(1).innerText(); return /grade is in/.test(s) && !/See you soon/.test(s) })); await shot(p, 'mail-one')
     check('tokens stay out of the interface', !(await p.locator('body').innerText()).includes('web-test-'))
   } finally { await c.close() }
@@ -1336,7 +1339,24 @@ async function file() {
   await p.context().close()
 }
 
-const parts = { file, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
+async function cloud() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] }); p.setDefaultTimeout(9000)
+  await p.getByRole('button', { name: 'Skip setup' }).click()
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('token log'); await p.locator('.palette').getByRole('option', { name: /Token log/ }).first().click()
+  const d = p.locator('dialog[open]').last(); await d.getByRole('radio', { name: 'Cloud', exact: true }).or(d.getByRole('button', { name: 'Cloud', exact: true })).first().click()
+  await d.getByRole('button', { name: 'Copy the request' }).click()
+  check('the request for a cloud session is copied', /pharos-usage-/.test(await p.evaluate(() => navigator.clipboard.readText())))
+  const day = new Date().toISOString(), row = (id, n) => JSON.stringify({ type: 'assistant', timestamp: day, cwd: 'Cloud session', message: { id, model: 'claude-opus-5-6', usage: { input_tokens: n, output_tokens: 0 } } })
+  const give = async (...rows) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), d.getByRole('button', { name: 'Add usage files' }).click()]); await c.setFiles({ name: 'pharos-usage-abc.jsonl', mimeType: 'text/plain', buffer: Buffer.from([JSON.stringify({ pharos: 'usage', session: 'abc-1' }), ...rows].join('\n')) }) }
+  await give(row('a', 1000)); await d.getByText(/tokens over 1 reply/).waitFor()
+  await give(row('a', 1000), row('b', 4000)); await d.getByText(/tokens over 2 replies/).waitFor()
+  check('a newer file of the same session takes its place', await d.locator('.cloud-use li').count() === 1 && /5(\.0)?K tokens/i.test(await d.locator('.cloud-use li').innerText()), await d.locator('.cloud-use li').innerText()); await shot(p, 'cloud-use')
+  await d.getByRole('radio', { name: 'Usage', exact: true }).or(d.getByRole('button', { name: 'Usage', exact: true })).first().click()
+  check('it counts in the totals', await until(async () => /5(\.0)?K tokens over 2 replies/i.test((await d.locator('.ledger-top').innerText()).replace(/\s+/g, ' '))))
+  await p.context().close()
+}
+
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
 const asked = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 // This one moves a 3D scene at the sharpness of a phone. Without a graphics card that leaves nothing for a part next to it, so it goes last and alone.
 const alone = asked.filter((n) => n === 'pocket')
