@@ -723,6 +723,8 @@ async function modes() {
   // The island and the dock are as they were until somebody changes them.
   await p.getByRole('button', { name: 'Change mode' }).first().click(); await p.getByRole('menuitem', { name: /What is in each mode/ }).click(); await drawer.waitFor()
   check('the island starts with what it always had', (await rows()).join() === 'Focus timer,Quiet button,Commands,Dashboard,What is next,Deck buttons,Signals', (await rows()).join())
+  await drawer.getByLabel('Find something to add').fill('world clock'); await drawer.locator('.gallery .see-in .card').first().waitFor()
+  check('what can be added is shown as it looks, and cannot be pressed there', await drawer.locator('.gallery .see').first().evaluate((e) => e.inert && e.querySelector('.card').getBoundingClientRect().width <= e.getBoundingClientRect().width + 1))
   await drawer.getByLabel('Find something to add').fill('scratch'); await drawer.locator('.picker button').first().click()
   await drawer.getByLabel('Find something to add').fill('tasks'); await drawer.locator('.picker button', { hasText: 'A list that' }).click()
   await drawer.getByLabel('Find something to add').fill('')

@@ -1,4 +1,4 @@
-import { PictureInPicture2, Plus, Redo2, Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
+import { PictureInPicture2, Redo2, Search, SlidersHorizontal, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import { caps } from '../platform'
 import { LIMITS } from '../popout/Offer'
@@ -7,9 +7,10 @@ import { BLOCKS, isBlock, isPlace, fitsIn, MOST, partsOf, PLACES, single, useCon
 import { uid } from '../store/persist'
 import { ui, useUi } from '../store/ui'
 import { changeMode, redo, undo, useUndo } from '../store/undo'
+import { Shelf } from '../ui/Gallery'
 import { Icon } from '../ui/Icon'
-import { Button, cx, DesktopBadge, Dialog, IconButton, Segmented } from '../ui/kit'
-import { onlyDesktop, WIDGETS } from '../widgets'
+import { Button, cx, Dialog, IconButton, Segmented } from '../ui/kit'
+import { WIDGETS } from '../widgets'
 import { Grip, useCarry } from '../widgets/more/views/bits'
 import { firstSize, infoOf, PLACE_INFO, settingsOf } from './blocks'
 
@@ -37,10 +38,10 @@ export function ContentsSheet() {
   const nameOf = (id: string) => { const p = list.find((x) => x.id === id); return p ? infoOf(p.type)?.name ?? '' : '' }
   const shift = (id: string, onto: string) => { changeMode(`Move ${nameOf(id)}`, place, () => move(place, id, onto)); tell(`${nameOf(id)} is number ${ids.indexOf(onto) + 1} of ${ids.length}`) }
   const { held, start } = useCarry('data-part', (id, onto) => shift(id, onto))
-  const put1 = (type: string) => {
+  const put1 = (type: string, size?: Size) => {
     const d = infoOf(type)!
     const id = uid()
-    changeMode(`Add ${d.name}`, place, () => add(place, { id, type, size: 'size' in d ? firstSize(d.size) : 'm' }))
+    changeMode(`Add ${d.name}`, place, () => add(place, { id, type, size: size ?? ('size' in d ? firstSize(d.size) : 'm') }))
     // Another window may have taken the last place in the meantime.
     tell(partsOf(useContents.getState(), place).some((x) => x.id === id) ? `${d.name} added to ${PLACE_INFO[place].it}` : `${d.name} was not added.`)
   }
@@ -48,7 +49,7 @@ export function ContentsSheet() {
   const blocks = Object.keys(BLOCKS).filter((t) => fitsIn(t, place) && !(single(t) && list.some((p) => p.type === t)) && has(infoOf(t)!))
   const widgets = Object.entries(WIDGETS).filter(([, w]) => has(w))
   const close = () => ui({ sheet: 'none' })
-  const row = (t: string) => { const d = infoOf(t)!; return <li key={t}><button type="button" disabled={full} onClick={() => put1(t)}><span className="glyph" aria-hidden><Icon name={d.icon} size={20} /></span><span><b>{d.name}{!isBlock(t) && onlyDesktop(t) && <DesktopBadge />}</b><small>{full ? 'No room. Take something out first.' : d.about}</small></span><Plus size={16} aria-hidden /></button></li> }
+  const thing = (type: string) => { const { name, icon, about } = infoOf(type)!; return { type, name, icon, about } }
   return (
     <Dialog open onClose={close} title="What is in each mode" className="drawer contents" footer={<>
       <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} aria-disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
@@ -79,8 +80,8 @@ export function ContentsSheet() {
       <p className="fine">Pop out opens it as a small dashboard of its own. {LIMITS[popKind()]}</p>
       <label className="find wide"><Search size={15} aria-hidden /><input aria-label="Find something to add" placeholder="Find something to add" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       {full && <p className="warn" role="status">This mode is full. It holds {MOST} parts and widgets, so take one out before you add another.</p>}
-      {blocks.length > 0 && <section className="shelf"><h3>Parts</h3><ul className="picker">{blocks.map(row)}</ul></section>}
-      {widgets.length > 0 && <section className="shelf"><h3>Widgets</h3><ul className="picker">{widgets.map(([t]) => row(t))}</ul></section>}
+      <Shelf name="Parts" things={blocks.map(thing)} add={put1} full={full} sizes={false} />
+      <Shelf name="Widgets" things={widgets.map(([t]) => thing(t))} add={put1} full={full} />
       {!blocks.length && !widgets.length && <p className="quiet">Nothing like that.</p>}
     </Dialog>
   )

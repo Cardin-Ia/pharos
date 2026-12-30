@@ -1,14 +1,14 @@
 import { spot } from './reveal'
-import { Plus, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLayout } from '../store/layout'
 import { toast, ui, useUi } from '../store/ui'
 import { change } from '../store/undo'
-import { onlyDesktop, WIDGETS } from '../widgets'
+import { WIDGETS } from '../widgets'
 import type { Shelf } from '../widgets/extra'
-import { Icon } from './Icon'
-import { cx, Button, DesktopBadge, Dialog } from './kit'
+import { cellsOf, Shelf as GalleryShelf, type Big } from './Gallery'
+import { cx, Button, Dialog } from './kit'
 
 const SHELVES: Shelf[] = ['Day', 'Get things done', 'School and work', 'Code', 'Music and video', 'News and money', 'Going out', 'Handy', 'Pharos']
 export function WidgetSheet() {
@@ -19,10 +19,10 @@ function Picker() {
   const add = useLayout((s) => s.addWidget)
   const [q, setQ] = useState('')
   const all = Object.entries(WIDGETS).filter(([, w]) => q.toLowerCase().split(/\s+/).every((x) => `${w.name} ${w.about} ${w.shelf} ${w.words ?? ''}`.toLowerCase().includes(x)))
-  const put = (t: string) => {
+  const put = (t: string, size: Big = 'm') => {
     const w = WIDGETS[t]!
     let id = ''
-    change(`Add ${w.name}`, () => { id = add(t, w.size) })
+    change(`Add ${w.name}`, () => { id = add(t, cellsOf(t, size)) })
     toast(`${w.name} added`, 'good')
     spot(id)
   }
@@ -30,12 +30,7 @@ function Picker() {
     <Dialog open onClose={() => ui({ sheet: 'none' })} title="Add a widget" className="drawer">
       <label className="find wide"><Search size={15} aria-hidden /><input data-first aria-label="Find a widget" placeholder={`Find one of ${Object.keys(WIDGETS).length}`} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       {!all.length && <p className="quiet">No widget like that. The widget builder can make one from any web service.</p>}
-      {SHELVES.map((shelf) => {
-        const here = all.filter(([, w]) => w.shelf === shelf)
-        return here.length > 0 && <section key={shelf} className="shelf"><h3>{shelf}</h3><ul className="picker">{here.map(([t, w]) => (
-          <li key={t}><button type="button" onClick={() => put(t)}><span className="glyph" aria-hidden><Icon name={w.icon} size={20} /></span><span><b>{w.name}{onlyDesktop(t) && <DesktopBadge />}</b><small>{w.about}</small></span><Plus size={16} aria-hidden /></button></li>
-        ))}</ul></section>
-      })}
+      {SHELVES.map((shelf) => <GalleryShelf key={shelf} name={shelf} add={put} things={all.filter(([, w]) => w.shelf === shelf).map(([type, w]) => ({ ...w, type }))} />)}
     </Dialog>
   )
 }

@@ -335,6 +335,11 @@ try {
       check('it stays down while something behind it is used, and clicks go through there', await top() >= was + 49 && !(await w.evaluate(([a, b]) => !!document.elementFromPoint(a, b)?.closest('.island'), [middle + 10, 30])))
       await w.mouse.move(middle, was + 300)
       check('and it comes back up afterwards', await until(async () => await top() <= was + 1))
+      await w.locator('.island-rest').click(); await w.getByRole('button', { name: 'Choose what is in here' }).click()
+      const pick = w.locator('dialog.contents'); await pick.getByLabel('Find something to add').fill('notes'); await pick.locator('.gallery-see').first().click()
+      await w.locator('dialog.look').getByRole('button', { name: /^Add / }).click()
+      check('the island is filled in its own window, with a preview first', await until(async () => (await pick.locator('.part-rows').innerText()).includes('Notes')) && !(await has('main')).shown); await shot('island-edit', w)
+      await pick.getByRole('button', { name: 'Done' }).click()
     }
     check(`the buddy floats while ${mode} is up`, await until(() => has('buddy')))
   }
