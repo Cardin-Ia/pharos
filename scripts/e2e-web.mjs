@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
-import { under } from './check-buddy.mjs'
+import { infront, under } from './check-buddy.mjs'
 
 // Always around noon for the app, whatever the hour is: quiet hours and the end of the day would change what there is to see.
 process.env.TZ = `Etc/GMT${((h) => (h > 0 ? `-${h}` : `+${-h}`))(12 - new Date().getUTCHours())}`
@@ -238,6 +238,45 @@ async function buddy() {
   const [bar, card] = await Promise.all(['.top', '.brought'].map((q) => f.locator(q).boundingBox()))
   check('a signal on a phone leaves the page tabs free', card.y >= bar.y + bar.height, `${Math.round(card.y)} under ${Math.round(bar.y + bar.height)}`)
   await shot(f, 'phone-signal'); await f.context().close()
+}
+async function aside() {
+  // Its body is never in front of a widget, whatever happens to the page. Looked at all the time, not only once it stands still.
+  for (const [w, h] of [[1360, 900], [390, 844]]) {
+    const phone = w < 700
+    const fresh = async () => { const p = await open({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone }, true); await p.locator('.buddy').waitFor({ timeout: 20000 }); return p }
+    let p = await fresh()
+    const bar = async (t) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(t); await p.waitForTimeout(250); await p.keyboard.press('Enter') }
+    await bar('switch to 2d'); await p.waitForTimeout(600); await p.clock.install({ time: new Date().setHours(15, 10, 0, 0) }); await p.reload(); await p.locator('.buddy').waitFor({ timeout: 20000 })
+    const bad = {}
+    // One look at a page that is just changing may be a picture too early. Two in a row are not.
+    const look = async (what, ms) => { for (let n = 0, end = Date.now() + ms; Date.now() < end; await p.waitForTimeout(60)) { const on = await infront(p); n = on.length ? n + 1 : 0; if (n > 1) { if (!bad[what]) await shot(p, `aside-${w}-${what.replaceAll(' ', '-')}`); bad[what] = on.join(', ') } } }
+    await look('after loading', 4000)
+    // With a timer going it wants to keep that company. Then the other widgets have their turn.
+    await bar('focus 25'); check(`a timer runs, ${w} wide`, await until(() => p.evaluate(() => /2[45]:\d\d/.test(document.querySelector('.w-focus')?.innerText ?? '')), 4000))
+    for (let i = 0; i < 3; i++) { await p.mouse.move(100 + i, 300); await p.clock.fastForward(80_000); await look('next to a running timer', 3000) }
+    // Pages do not slide in under a made-up clock, so the rest is on a real one.
+    await p.context().close(); p = await fresh(); await bar('switch to 2d'); await look('at the start', 2500)
+    const max = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    for (const part of [0.4, 1, 0.6, 0]) { await p.evaluate((y) => scrollTo(0, y), max * part); await look('while scrolling', 1300) }
+    await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(1600)
+    const roam = !(await p.locator('.buddy[data-docked]').count())
+    check(`it still stands on the floor where there is room, ${w} wide`, roam)
+    await p.evaluate(() => [...document.querySelectorAll('.top button')].find((x) => x.textContent.trim() === 'Build').click()); await p.locator('.w-notes').first().waitFor(); await look('on another page', 2000)
+    await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await look('at its end', 1600)
+    if (!phone) {
+      await p.setViewportSize({ width: 1000, height: 700 }); await look('in a smaller window', 1600); await p.setViewportSize({ width: w, height: h })
+      await p.evaluate(() => scrollTo(0, 0)); await p.getByRole('button', { name: 'Edit layout' }).click(); await p.waitForTimeout(500)
+      const grip = await p.locator('.w-notes .card-move').first().boundingBox()
+      await p.mouse.move(grip.x + 20, grip.y + 10); await p.mouse.down(); for (let i = 1; i <= 10; i++) await p.mouse.move(grip.x + 20 - 80 * i, grip.y + 10 - 30 * i)
+      await look('during a drag', 900); await p.mouse.up(); await look('after a drag', 900)
+      await p.getByRole('button', { name: 'Done editing' }).click(); await look('after editing', 1500)
+      // Dropped by hand onto a widget.
+      const me = await p.locator('.buddy-touch').boundingBox()
+      await p.mouse.move(me.x + me.width / 2, me.y + me.height / 2); await p.mouse.down(); await p.mouse.move(600, 400, { steps: 6 }); await p.mouse.up(); await look('dropped on a widget', 2500)
+    }
+    check(`the buddy is never in front of a widget, ${w} wide`, !Object.keys(bad).length, JSON.stringify(bad)); await shot(p, `aside-${w}`)
+    await p.context().close()
+  }
 }
 async function scroll() {
   // The page scrolls with the pointer over any widget, and a widget with more to show scrolls first.
@@ -1400,7 +1439,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice }
 const asked = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
 // This one moves a 3D scene at the sharpness of a phone. Without a graphics card that leaves nothing for a part next to it, so it goes last and alone.
 const alone = asked.filter((n) => n === 'pocket')
