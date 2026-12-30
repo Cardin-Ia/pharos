@@ -69,7 +69,7 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 - *What a buddy says* comes only from what is saved or loaded, and it says each thing once. What is not connected is named, never guessed at. It says less when it was sent away and nothing in quiet hours.
 - *Pointing.* It walks to the widget it talks about and lights it up, but never scrolls by itself. It offers "Show me" when the widget is further down.
-- *Voices* are the ones on the device, off until switched on. A voice that sends words over the internet is only used when it is picked by hand, and a copied file can never switch speaking on.
+- *Voices* are the ones on the device, off until switched on. A voice that sends words over the internet is only used when it is picked by hand, and a copied file can never switch speaking on. Natural voices (Kokoro 82M) are downloaded on request and run in a worker, in one window at a time. A robotic voice only speaks when it was asked for.
 - *Asking for a pause.* A water or break nudge can come after a while without a mouse move in Pharos, because most work happens in other windows. It then stays quiet until there is a sign of somebody.
 
 **Phase 3, decided along the way**

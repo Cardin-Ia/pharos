@@ -228,7 +228,7 @@ async function slow() {
   if (live.github.data) await deliver('github', live.github.data.notices, (n) => ({ title: n.title, body: `${n.repo} · ${n.reason}`, source: 'GitHub', kind: 'code', url: n.url, dedupeKey: `gh:${n.id}`, priority: /review|mention|assign/.test(n.reason) ? 'high' : 'normal' }),
     (more) => ({ title: `${more.length} more on GitHub`, body: listed(more), source: 'GitHub', kind: 'code', priority: 'normal', url: 'https://github.com/notifications' }))
   if (live.mail.data) await deliver('mail', live.mail.data.filter((x) => x.unread).map((m) => ({ ...m, title: m.subject })), (m) => ({ title: m.subject, body: m.from, source: 'Inbox', kind: 'mail', priority: 'high', url: m.url, dedupeKey: `mail:${m.id}` }),
-    (more) => ({ title: `${more.length} more replies`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
+    (more) => ({ title: `${more.length} more messages`, body: listed(more), source: 'Inbox', kind: 'mail', priority: 'high', url: 'https://mail.google.com/' }))
   for (const { link, name, items } of gather('news') as Told<News>[]) {
     await deliver(`link:${link.id}`, items, (n) => ({ title: n.title, body: n.body, source: name, kind: n.kind ?? 'info', priority: n.priority ?? 'normal', url: n.url, ...(!n.of && { dedupeKey: `ln:${link.id}:${n.id}` }) }),
       (more) => ({ title: `${more.length} more from ${name}`, body: listed(more), source: name, kind: 'info', priority: 'normal' }))

@@ -12,7 +12,7 @@ import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { hushed } from './habits'
 import { touch } from './facts'
-import { theVoice } from './voice'
+import { theSpeaker } from './speaker'
 import { ui, useUi } from '../store/ui'
 import { useArrivals } from '../ui/Beam'
 import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, walkTo, type Brain, type Room } from './brain'
@@ -343,7 +343,7 @@ export default function Buddy() {
   const known = useRef(id)
   useEffect(() => { if (known.current === id) return; known.current = id; celebrate(brain.current); say(who.hello) }, [id, say, who])
 
-  useEffect(() => () => { dark(); theVoice().stop() }, [dark])
+  useEffect(() => () => { dark(); theSpeaker().stop() }, [dark])
 
   const save = () => useSettings.getState().set({ buddy: { ...settings().buddy, x: brain.current.home } })
   const grab = useRef<{ x: number; y: number; dx: number; dy: number; up: boolean } | null>(null)

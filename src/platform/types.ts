@@ -57,7 +57,7 @@ export interface NowPlaying {
 export interface GitHubItem { id: string; title: string; repo: string; type: string; at: number; url: string }
 export interface GitHubData { login: string; items: GitHubItem[]; /** Set when GitHub's own limit cut the list short, so counts are a minimum. */
   partial: boolean; days: { day: string; count: number }[]; unread: number | null; unreadMore: boolean; notices: { id: string; title: string; repo: string; reason: string; url: string }[] }
-export interface MailItem { id: string; from: string; subject: string; snippet: string; at: number; unread: boolean; url: string; /** The mailbox it came to. */ to?: string }
+export interface MailItem { id: string; from: string; subject: string; snippet: string; at: number; unread: boolean; url: string; /** The mailbox it came to. */ to?: string; /** The search for replies found it. */ reply?: boolean; /** False when it is not waiting in the inbox. */ inbox?: boolean }
 export type OfficialProvider = 'claude' | 'codex' | 'grok'
 export interface OfficialUsage { limitReached?: boolean; buckets: UsageBucket[]; cost: { day: string; usd: number }[]; refreshedAt: number | null }
 
@@ -123,6 +123,8 @@ export interface Platform {
   /** Keeps the sign-in tried under trial(link) after the connection test succeeds. */
   finishSignIn?(link: string, remember: boolean): Promise<Result<true>>
   signOut?(link: string): Promise<void>
+  /** Opens the school's own Canvas sign-in in a window and waits until it is through. Null signs out. */
+  school?(address: string | null): Promise<Result<true>>
   /** One of the few fixed things a connection may do besides reading, like pausing the music. What is sent for each is written in the app, never in the call. */
   control?(link: string, source: string, command: PlayerCommand, value?: number): Promise<Result<true>>
   /** Sends one saved web request from the browser. The desktop app sends its own through runStep. */

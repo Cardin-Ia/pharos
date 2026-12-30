@@ -7,16 +7,16 @@ export interface Assignment { id: string; title: string; course: string; at?: nu
 export interface Course { id: string; name: string; code: string; /** As Canvas has it, in percent. Null when the course does not show one. */ score: number | null; grade: string | null; url: string }
 export interface CanvasData { courses: Course[]; assignments: Assignment[]; notices: { id: string; title: string; course: string; at: number; url?: string }[] }
 
-const base = (v: unknown) => { const u = safeUrl(/^https?:/i.test(String(v).trim()) ? String(v).trim() : `https://${String(v).trim()}`); if (!u || !String(v).trim()) throw new Trouble('Type the address of your school\'s Canvas, like canvas.school.edu.'); return new URL(u).origin }
+export const base = (v: unknown) => { const u = safeUrl(/^https?:/i.test(String(v).trim()) ? String(v).trim() : `https://${String(v).trim()}`); if (!u || !String(v).trim()) throw new Trouble('Type the address of your school\'s Canvas, like canvas.school.edu.'); return new URL(u).origin }
 /** Canvas answers in pages and says in a header where the next one is. */
 async function pages(io: Io, name: string, url: string): Promise<any[]> {
   const out: any[] = []
   for (let next: string | undefined = url, i = 0; next && i < 8; i++) {
     const a = await io.ask({ url: next, headers: { Authorization: 'Bearer {{token}}', Accept: 'application/json' } })
-    if (a.status === 401) throw new Trouble('Canvas did not accept the token. It may have expired, or your school does not allow them.')
+    if (a.status === 401) throw new Trouble('Canvas did not let Pharos in. Open the connection and sign in again.')
     if (a.status > 299) throw new Trouble(`Canvas answered ${a.status} for your ${name}.`)
     let got: unknown
-    try { got = JSON.parse(a.text) } catch { throw new Trouble('That address answers, but not like Canvas. Check it in your browser.') }
+    try { got = JSON.parse(a.text.replace(/^while\(1\);/, '')) } catch { throw new Trouble('That address answers, but not like Canvas. Check it in your browser.') }
     if (!Array.isArray(got)) throw new Trouble('That address answers, but not like Canvas. Check it in your browser.')
     out.push(...got)
     next = /<([^>]+)>;\s*rel="next"/.exec(a.headers.link ?? '')?.[1]

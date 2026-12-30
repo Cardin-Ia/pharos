@@ -142,6 +142,7 @@ export async function disconnect(id: string) {
   const l = useLinks.getState().links.find((x) => x.id === id)
   if (!l) return
   if (SOURCES[l.source]?.signIn) await platform.signOut?.(id)
+  if (l.source === 'canvas') await platform.school?.(null)
   useLinks.getState().remove(id)
   drop(id)
   await dropKeys(id, Object.keys(SOURCES[l.source]?.keys ?? {}))

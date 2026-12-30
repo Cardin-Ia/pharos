@@ -11,6 +11,7 @@ import type { DesktopSettings, Platform, Result, Role } from '../src/platform/ty
 import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
 import { createAsk } from './ask'
+import { createSchool, PARTITION } from './school'
 import { createGmail } from './gmail'
 import { createParts } from './parts'
 import { createErrands } from './phone'
@@ -20,8 +21,11 @@ import { createWindows } from './windows'
 const mac = process.platform === 'darwin'
 const pages = join(__dirname, '../dist-desktop')
 const iconFile = (name: string) => join(__dirname, '../build', name)
-const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', json: 'application/json', webmanifest: 'application/manifest+json', glb: 'model/gltf-binary', webp: 'image/webp', jpg: 'image/jpeg' }
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', json: 'application/json', webmanifest: 'application/manifest+json', wasm: 'application/wasm', glb: 'model/gltf-binary', webp: 'image/webp', jpg: 'image/jpeg' }
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self' blob:; frame-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// The worker that makes the natural voices is the only file that may run WebAssembly and reach the hosts they are downloaded from.
+const VOICE_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net"
 
 // A separate folder can be given for tests, so they never touch real data.
 const testing = !app.isPackaged && !!process.env.PHAROS_DATA
@@ -94,7 +98,8 @@ function start() {
     },
   })
 
-  const links = createAsk({ open: (url) => shell.openExternal(url), vault: parts.secrets.own, fetch: get, get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
+  const school = createSchool({ vault: parts.secrets.own })
+  const links = createAsk({ open: (url) => shell.openExternal(url), vault: parts.secrets.own, fetch: school.through(get), get: parts.secrets.get, set: (n, v) => parts.secrets.set(n as `link.${string}`, v) })
   const gmail = createGmail({ fetch: get, open: openUrl, load: () => parts.secrets.get('gmail') ?? null, save: (v) => parts.secrets.set('gmail', v) })
 
   let list: Action[] = []
@@ -174,12 +179,13 @@ function start() {
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left' }),
-    erase: async () => { links.stop(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); await school.leave(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
     signIn: (_, link, source, client, secret) => links.signIn(link, source, client, secret),
     finishSignIn: (_, link, remember) => links.finishSignIn(link, remember),
     signOut: (_, link) => links.signOut(link),
+    school: (_, host) => (host === null ? school.leave().then(() => ({ ok: true, data: true })) : school.signIn(host)),
     control: (_, link, source, command, value) => links.control(link, source, command, value),
     ask: (_, link, ask) => links.ask(link, ask),
     keep: (_, name, value, hosts) => links.keep(name, value, hosts),
@@ -274,7 +280,7 @@ function serve() {
     if (url.host !== 'pharos' || !file.startsWith(pages + sep)) return new Response('Not found', { status: 404 })
     try {
       const type = TYPES[file.slice(file.lastIndexOf('.') + 1)] ?? 'application/octet-stream'
-      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': type, 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } })
+      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': type, 'content-security-policy': /^\/assets\/voice-worker-[\w-]+\.js$/.test(url.pathname) ? VOICE_CSP : CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } })
     } catch { return new Response('Not found', { status: 404 }) }
   })
 }
@@ -287,6 +293,8 @@ function guard() {
   session.defaultSession.setPermissionRequestHandler((_, p, answer, d) => answer(may(p, d.isMainFrame && d.requestingUrl.startsWith('app://pharos/'))))
   session.defaultSession.setPermissionCheckHandler((_, p, _origin, d) => may(p, d.isMainFrame && !!d.requestingUrl?.startsWith('app://pharos/')))
   app.on('web-contents-created', (_, c) => {
+    // The window for a school's sign-in has rules of its own, and no way into Pharos.
+    if (c.session === session.fromPartition(PARTITION)) return c.on('will-attach-webview', (e) => e.preventDefault())
     c.on('will-navigate', (e, url) => { if (!url.startsWith('app://pharos/')) e.preventDefault() })
     c.on('will-attach-webview', (e) => e.preventDefault())
     c.setWindowOpenHandler(({ url }) => { const u = safeUrl(url); if (u) void shell.openExternal(u); return { action: 'deny' } })

@@ -40,7 +40,7 @@ const FIRST: Record<BuiltIn, WidgetDef> = {
   notes: { shelf: 'Get things done', name: 'Notes', icon: 'sticky-note', about: 'Quick colored notes', size: { w: 4, h: 4 }, view: Notes },
   focus: { shelf: 'Get things done', name: 'Focus timer', icon: 'timer', about: 'Work and break blocks', size: { w: 3, h: 4 }, view: Focus },
   github: { shelf: 'Code', name: 'GitHub', icon: 'git-branch', about: 'Your activity and unread count', size: { w: 4, h: 6 }, view: GitHub },
-  inbox: { shelf: 'School and work', name: 'Replies', icon: 'mail', about: 'Internship and application replies from Gmail', size: { w: 5, h: 4 }, desktop: true, view: Inbox },
+  inbox: { shelf: 'School and work', name: 'Inbox', icon: 'mail', about: 'The Gmail messages you are waiting for, like answers to applications', words: 'replies gmail mail', size: { w: 5, h: 4 }, view: Inbox },
   tokens: { shelf: 'Code', name: 'Token tracker', icon: 'chart-column', about: 'Claude, Codex, Gemini and Grok use, with estimated value', size: { w: 7, h: 4 }, view: Tokens },
   stats: { shelf: 'Handy', name: 'System', icon: 'cpu', about: 'Processor, memory, network, disk and battery, and what is using them', size: { w: 4, h: 4 }, desktop: true, view: lazy(() => import('./system')) },
   media: { shelf: 'Music and video', name: 'Now playing', icon: 'music', about: 'What is on, with its cover, controls and lyrics', size: { w: 4, h: 3 }, view: lazy(() => import('./player')) },

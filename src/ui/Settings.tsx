@@ -261,10 +261,11 @@ function Gmail() {
     setHas(true); setId(''); setSecret(''); toast('Gmail connected, read only', 'good'); void reload('mail')
   }
   return (
-    <Row title="Gmail replies" badge={!caps.gmail} hint="Read-only. Pharos can list matching messages and cannot send, change or delete anything." wide>
+    <Row title="Gmail inbox" hint="Read-only. Pharos can list matching messages and cannot send, change or delete anything." wide>
+      {!caps.gmail && <><Button small onClick={() => ui({ connect: { source: 'gmailweb' } })}>Sign in with Google</Button><p className="fine">In a browser Google keeps the sign-in for about an hour, because a lasting one needs a server and Pharos has none.</p></>}
       {caps.gmail && (has ? <><span className="btn-line"><span className="ok">Connected, read only</span><Button small onClick={async () => { await platform.secrets.clear('gmail'); setHas(false); void reload('mail') }}>Disconnect</Button></span>
         <label className="f"><span>What to look for</span><input value={s.mailQuery} onChange={(e) => s.set({ mailQuery: e.target.value })} onBlur={() => void refresh('mail', true)} /></label></> : (
-        <details><summary>Set it up, about five minutes</summary>
+        <><Button small onClick={() => ui({ connect: { source: 'gmailweb' } })}>Sign in with Google</Button><p className="fine">Google keeps this sign-in for about an hour. The way below lasts.</p><details><summary>Stay signed in, about five minutes to set up</summary>
           <ol className="guide">
             <li>Open the <button type="button" className="link" onClick={() => platform.openUrl('https://console.cloud.google.com/projectcreate')}>Google Cloud console</button> and make a project. Any name works.</li>
             <li>Search for <b>Gmail API</b> and press <b>Enable</b>.</li>
@@ -273,7 +274,7 @@ function Gmail() {
           </ol>
           <div className="secret"><input placeholder="Client ID" aria-label="Client ID" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} /><input type="password" placeholder="Client secret" aria-label="Client secret" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /><Button small tone="main" disabled={!id.trim() || !secret.trim() || busy} onClick={() => void connect()}>{busy ? 'Waiting for Google' : 'Connect'}</Button></div>
           <p className="fine">Google will warn that the app is not verified, because it is your own private one. While it is in testing, Google signs you out every 7 days. Publishing the app in the console stops that.</p>
-        </details>
+        </details></>
       ))}
     </Row>
   )

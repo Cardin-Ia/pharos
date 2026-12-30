@@ -1,5 +1,6 @@
 import type { NowPlaying, PlayerCommand, Result } from '../platform/types'
 import { keyName, mayAsk, packKey, ready, refuse, send, trial, waitOf } from './gate'
+import { BRIDGE, CLIENTS } from './clients'
 import { Trouble, type Answer, type Ask, type SignIn, type Source } from './types'
 
 export interface Visit {
@@ -7,6 +8,8 @@ export interface Visit {
   state: string
   signal: AbortSignal
   address(redirect: string): Promise<string>
+  /** The address for a sign-in that comes back by way of the website, to this port. */
+  bridge?(port: number): Promise<string>
 }
 export type Browser = (visit: Visit, source: string) => Promise<URLSearchParams>
 interface Dependencies {
@@ -115,8 +118,9 @@ export function createSignIns(d: Dependencies) {
           if (old.source === source && old.client === client) secret = old.secret
         } catch { /* First sign-in. */ }
       }
-      const mode = d.desktop ? 'code' : s.web!
-      const state = random()
+      const bridged = d.desktop && s.web === 'token' && client === CLIENTS.google
+      const mode = d.desktop && !bridged ? 'code' : s.web!
+      let state = random()
       const verifier = random()
       let back = ''
       const address = async (redirect: string) => {
@@ -128,7 +132,7 @@ export function createSignIns(d: Dependencies) {
         }
         return s.authorize + '?' + q
       }
-      const answer = await d.visit({ link, state, signal, address }, source)
+      const answer = await d.visit({ link, get state() { return state }, signal, address, ...(bridged && { bridge: (port: number) => { state += '.' + port; return address(BRIDGE) } }) }, source)
       if (answer.getAll('state').length !== 1 || answer.get('state') !== state) throw new Trouble('This answer belongs to another sign-in. Try again.')
       if (answer.has('error')) throw new Trouble(answer.get('error') === 'access_denied' ? 'Access was refused. Sign in again to allow it.' : wrong)
       const code = answer.get('code')

@@ -20,7 +20,7 @@ const button = (id: string, steps: Step[], x: Partial<Action> = {}): Action => (
 const put = (a: Action) => { app.deck.useDeck.getState().putSlot('home', { kind: 'action', id: a.id, action: a }); app.deck.useDeck.getState().trust(a) }
 const said = () => app.ui.getState().toasts.at(-1)?.text ?? ''
 
-beforeEach(async () => { vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('BroadcastChannel', undefined); vi.stubGlobal('open', vi.fn()); app = await load() })
+beforeEach(async () => { vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('BroadcastChannel', undefined); vi.stubGlobal('open', vi.fn()); app = await load(); app.deck.useDeck.setState({ pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } }, trusted: {} }) })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('a rule that is switched on from elsewhere', () => {
@@ -175,7 +175,7 @@ describe('a rule in a button from a file', () => {
     expect(JSON.stringify(file)).not.toContain('aaaa')
 
     // On another computer, where nothing of it exists yet.
-    vi.stubGlobal('indexedDB', new IDBFactory()); app = await load()
+    vi.stubGlobal('indexedDB', new IDBFactory()); app = await load(); app.deck.useDeck.setState({ pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } }, trusted: {} })
     app.rules.setState({ rules: [rule('r2', 'Something else', { then: [{ type: 'theme', theme: 'radar' }] })] as Rule[] })
     const p = await app.io.applyImport(file)
     const late = p.rules.find((r) => r.name === 'Late')!.id, link = app.links.getState().links[0]!.id

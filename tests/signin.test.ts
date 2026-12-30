@@ -1,3 +1,4 @@
+import { BRIDGE, CLIENTS } from '../src/connect/clients'
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { createAsk } from '../electron/ask'
@@ -76,6 +77,23 @@ describe('browser sign-in', () => {
     expect(back).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/signin$/)
     await expect(fetch(back)).rejects.toThrow()
     expect(statuses).toEqual([400, 400, 400, 200])
+  })
+  it('signs in to Google on the desktop by way of the website, which hands the answer to this computer alone', async () => {
+    let asked: URLSearchParams | undefined, stored = ''
+    const statuses: number[] = []
+    const auth = createSignIns({
+      sources: { gmailweb: { name: 'Gmail', signIn: { authorize: 'https://accounts.example/auth', token: 'https://oauth2.googleapis.com/token', scopes: ['mail'], web: 'token', hosts: ['gmail.example'], client: 'client' } } },
+      desktop: true, fetch: (async () => { throw new Error('no exchange is needed') }) as unknown as typeof fetch, read: () => null, save: (_id, v) => { stored = v }, clear() {},
+      visit: loopback(async (url) => {
+        asked = new URL(url).searchParams
+        const state = asked.get('state')!, at = `http://127.0.0.1:${state.split('.')[1]}/`, form = (s: string) => new URLSearchParams({ state: s, access_token: 'hour', expires_in: '3600' })
+        statuses.push((await fetch(at + '?' + form(state))).status)
+        for (const s of ['x' + state, state]) statuses.push((await fetch(at, { method: 'POST', body: form(s) })).status)
+      }),
+    })
+    expect(await auth.signIn('id', 'gmailweb', CLIENTS.google)).toEqual({ ok: true, data: true })
+    expect(asked!.get('redirect_uri')).toBe(BRIDGE); expect(asked!.get('response_type')).toBe('token'); expect(asked!.has('code_challenge')).toBe(false)
+    await vi.waitFor(() => expect(statuses).toEqual([400, 400, 200])); expect(JSON.parse(stored)).toMatchObject({ access: 'hour' })
   })
   it('allows only one at a time and ends on cancellation or timeout', async () => {
     const wait: Browser = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))

@@ -1,6 +1,7 @@
 // Starts the built desktop app and checks it the way a person would meet it. On Linux run it with xvfb-run.
 import { execFile } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -335,6 +336,11 @@ try {
       check('it stays down while something behind it is used, and clicks go through there', await top() >= was + 49 && !(await w.evaluate(([a, b]) => !!document.elementFromPoint(a, b)?.closest('.island'), [middle + 10, 30])))
       await w.mouse.move(middle, was + 300)
       check('and it comes back up afterwards', await until(async () => await top() <= was + 1))
+      await w.locator('.island-rest').click(); await w.getByRole('button', { name: 'Choose what is in here' }).click()
+      const pick = w.locator('dialog.contents'); await pick.getByLabel('Find something to add').fill('notes'); await pick.locator('.gallery-see').first().click()
+      await w.locator('dialog.look').getByRole('button', { name: /^Add / }).click()
+      check('the island is filled in its own window, with a preview first', await until(async () => (await pick.locator('.part-rows').innerText()).includes('Notes')) && !(await has('main')).shown); await shot('island-edit', w)
+      await pick.getByRole('button', { name: 'Done' }).click()
     }
     check(`the buddy floats while ${mode} is up`, await until(() => has('buddy')))
   }
@@ -369,6 +375,26 @@ try {
   check('a widget in a pop-out gets its figures from the main window', !!sys && await sys.locator('.w-stats .sys-head b', { hasText: /\d%/ }).waitFor({ timeout: 12000 }).then(() => true, () => false)); if (sys) { await sys.getByRole('button', { name: 'What is using it?' }).click(); { /* As long as the app waits itself: the system is asked twice, for up to 25 seconds each. */ const seen = await sys.locator('.sys-list li').first().waitFor({ timeout: 55000 }).then(() => true, () => false); check('and can say what is using the computer', seen, seen ? '' : await sys.locator('.w-stats').innerText()) } }; if (sys) { await shot('pop-stats', sys); await sys.getByRole('button', { name: 'Close this window' }).click() }
   await until(async () => (await roles()).length === 1)
 
+  await page.evaluate(() => window.pharos.win('close'))
+  // A school with a sign-in page of its own, which knows nothing of tokens.
+  const says = (r, body, more = {}) => { r.writeHead(200, { 'content-type': 'application/json', ...more }); r.end('while(1);' + JSON.stringify(body)) }
+  const canvas = createServer((q, r) => {
+    const inside = /school=in/.test(q.headers.cookie ?? ''), path = q.url.split('?')[0]
+    if (path === '/login') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<form action="/enter"><button>Let me in</button></form>') }
+    if (path === '/enter') { r.writeHead(302, { location: '/', 'set-cookie': 'school=in; Path=/; HttpOnly' }); return r.end() }
+    if (path === '/') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('Dashboard') }
+    if (!inside || q.headers.authorization) { r.writeHead(401); return r.end() }
+    return says(r, path.endsWith('/self') ? { id: 1 } : path.endsWith('/courses') ? [{ id: 5, name: 'Rowing', course_code: 'ROW 1' }] : [])
+  })
+  await new Promise((ok) => canvas.listen(0, '127.0.0.1', ok)); const school = `http://127.0.0.1:${canvas.address().port}`
+  await page.evaluate(() => window.pharos.win('show')); await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.locator('.palette input').fill('connect canvas'); await page.waitForTimeout(500); await page.keyboard.press('Enter')
+  const setup = page.locator('dialog.connect'); await setup.getByLabel('Address of your Canvas').fill(school)
+  check('Canvas asks for no token', !(await setup.getByLabel('Access token').count())); await shot('canvas-signin')
+  const opened = app.waitForEvent('window', { timeout: 15000 }); await setup.getByRole('button', { name: 'Sign in to Canvas' }).click()
+  const door = await opened; check('the school page has no way into Pharos', await door.evaluate(() => typeof window.pharos === 'undefined' && typeof require === 'undefined'))
+  await door.getByRole('button', { name: 'Let me in' }).click()
+  check('signing in at the school connects Canvas and closes the window', await setup.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false) && door.isClosed(), await setup.innerText().catch(() => ''))
+  canvas.close(); problems.splice(0, problems.length, ...problems.filter((x) => !/401/.test(x)))
   await page.evaluate(() => window.pharos.win('close'))
   check('closing hides to the tray instead of quitting', await until(async () => !(await has('main')).shown))
   // Hidden in the tray, it should be close to asleep. The first reading only starts the count.

@@ -127,6 +127,7 @@ describe('two windows at the same layout, deck and timer', () => {
   })
   it('a button goes next to the one it was dropped on, whatever the other window did', async () => {
     const { a, b, da, db } = await both()
+    da.setState({ pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } }, trusted: {} })
     const board = da.getState().pages[0]!
     const mk = (id: string) => ({ kind: 'action' as const, id, action: { id, label: id, icon: 'zap', color: 0, steps: [] } as any })
     for (const id of ['a', 'b', 'c', 'd']) da.getState().putSlot(board, mk(id))

@@ -19,7 +19,8 @@ import { pick, type Situation, type Values } from './lines'
 import { dayKey } from '../core/numbers'
 import { anything, briefing, dayPart, PLAY, think, told, worthReading, wrapUp, type Facts, type Line, type Thought } from './mind'
 import { taken, widgetInSight } from './page'
-import { theVoice } from './voice'
+import { theSpeaker } from './speaker'
+import { TOTAL } from './natural'
 
 export interface Choice { id: string; label: string; run: () => void }
 export interface Words { n: number; text: string; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number]; /** The person asked for these words, so they are not lost to a signal. */ keep?: true }
@@ -51,7 +52,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   /** What is still to come of a briefing. */
   const script = useRef<{ lines: Line[]; at: number } | null>(null)
 
-  const aloud = useCallback((text: string) => { const s = settings(); if (s.voice.on && !hushed(s, Date.now()) && !quietNow(s, new Date())) theVoice().speak(text, now.current.id, s.voice) }, [])
+  const aloud = useCallback((text: string) => { const s = settings(); if (s.voice.on && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, now.current.id, s.voice, () => now.current.body.chat(text)) }, [])
   const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true } = {}) => {
     now.current.body.chat(text)
     aloud(text)
@@ -64,7 +65,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   /** The keyboard was on a button of the last line. It goes on to the next one, or back to the buddy. */
   const held = useRef(false)
   const onKeys = useCallback(() => !!card.current?.querySelector(':focus-visible'), [card])
-  const close = useCallback(() => { if (onKeys()) card.current!.parentElement?.querySelector<HTMLElement>('.buddy-touch')?.focus(); script.current = null; setWords(null); now.current.body.done(); theVoice().stop() }, [card, onKeys])
+  const close = useCallback(() => { if (onKeys()) card.current!.parentElement?.querySelector<HTMLElement>('.buddy-touch')?.focus(); script.current = null; setWords(null); now.current.body.done(); theSpeaker().stop() }, [card, onKeys])
 
   /** For a widget that is on another page or further down. It never scrolls there by itself. A buddy in a window of its own has no widgets around it. */
   const lead = useCallback((w?: WidgetType): Choice[] => (w && platform.role === 'main' && !widgetInSight(w) && onLayout(w) ? [{ id: 'show', label: 'Show me', run: () => { if (reveal(w)) setTimeout(() => now.current.body.show(w), 700) } }] : []), [])
@@ -86,7 +87,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   useEffect(() => {
     if (!words) return
     let t: ReturnType<typeof setTimeout>
-    const over = () => { if (card.current?.matches(':hover') || onKeys()) { t = setTimeout(over, 900); return } if (script.current) next(); else close() }
+    const over = () => { if (card.current?.matches(':hover') || onKeys() || theSpeaker().busy()) { t = setTimeout(over, 900); return } if (script.current) next(); else close() }
     // While nobody can see it, it waits, and starts its time over when they are back.
     const start = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0)) }
     start()
@@ -96,7 +97,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
     // The line it broke into is said again afterwards.
-    if (top) { if (now.current.words?.step && script.current) script.current.at--; if (now.current.words?.keep) later.current = now.current.words.text; setWords(null); now.current.body.done(); theVoice().stop(); aloud(top.title) } else if (later.current) { const text = later.current; later.current = null; say(text, { keep: true }) } else if (script.current) next()
+    if (top) { if (now.current.words?.step && script.current) script.current.at--; if (now.current.words?.keep) later.current = now.current.words.text; setWords(null); now.current.body.done(); theSpeaker().stop(); aloud(top.title) } else if (later.current) { const text = later.current; later.current = null; say(text, { keep: true }) } else if (script.current) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.id])
 
@@ -142,6 +143,15 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const { memory } = useBuddy.getState()
     const t = speaking ? null : think(f, remembered(memory, useNotifs.getState().sent, f.now), { ...s.talk, brief: s.talk.brief && worthReading(f), hushUntil: s.hushUntil })
     body.live(f, speaking || !!top || !!t)
+    // Somebody who had the voice on before there were natural ones hears of them once. Nothing is fetched without a yes.
+    if (!t && !speaking && !top && s.voice.on && !s.voice.kind && !s.voice.offered && !hushed(s, f.now) && !quietNow(s, new Date())) {
+      const put = (p: Partial<typeof s.voice>) => useSettings.setState((x) => ({ voice: { ...x.voice, ...p } }))
+      const natural = theSpeaker().natural
+      await theSpeaker().look()
+      put({ offered: true })
+      if (natural.state.getState().has === 'away') say(`I can have a natural voice now. It is a download of about ${Math.round(TOTAL / 1e6)} MB.`, { keep: true, do: [{ id: 'voice', label: 'Get it', run: () => { put({ kind: 'natural' }); natural.get(); close() } }, { id: 'no', label: 'No thanks', run: close }] })
+      return
+    }
     if (!t) return
     // While a signal is up it only says what belongs to that one.
     if (top && t.signal !== top.id) return
@@ -149,7 +159,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     if (alone() > 180_000 && !(t.own && t.urgency === 'urgent') && !focusing) return
     busy.current = true
     try { await tell(t) } finally { busy.current = false }
-  }, [tell])
+  }, [tell, say, close])
 
   const talk = useSettings((s) => s.talk), hushUntil = useSettings((s) => s.hushUntil)
   useEffect(() => {

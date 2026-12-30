@@ -187,7 +187,8 @@ function useSheetsInMain() {
     : useUi.subscribe((s) => {
       // What a button there should do is never passed on, only which one was meant.
       const open = s.palette ? { palette: true } : s.editSlot ? { slot: { board: s.editSlot.board, id: s.editSlot.id } } : s.connect ? { connect: s.connect } : null
-      if (s.sheet === 'none' && !open) return
+      // What is in a mode is changed right where the mode is.
+      if (!open && (s.sheet === 'none' || s.sheet === 'modes')) return
       const { sheet, settingsTab: tab } = s
       ui({ sheet: 'none', palette: false, editSlot: null, connect: null })
       if (askMain(open ? { open } : { sheet, tab })) platform.win('show')
@@ -206,8 +207,9 @@ const useSolid = () => useEffect(() => {
   document.documentElement.addEventListener('pointerleave', out)
   return () => { removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', out) }
 }, [])
+const Contents = () => useUi((s) => s.sheet === 'modes') && <Suspense><ContentsSheet /></Suspense>
 /** The questions and messages widgets have, in a window without sheets of its own. */
-const Small = () => <><WidgetOptions /><OutputBox /><TextBox /><AskBox /><Toasts /></>
+const Small = () => <><Contents /><WidgetOptions /><OutputBox /><TextBox /><AskBox /><Toasts /></>
 
 export function App() {
   useSheetsInMain()

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { BUDDIES } from '../buddies/list'
 import { hushed, type Habits } from '../buddies/habits'
 import { pick } from '../buddies/lines'
-import { choose, theVoice } from '../buddies/voice'
+import { NATURAL, OWN, TOTAL, voiceFor } from '../buddies/natural'
+import { best, grade, kindOf, theSpeaker, whoSpeaks } from '../buddies/speaker'
 import { clockText } from '../core/when'
 import { askBuddy, hush, unhush, useBuddy } from '../store/buddy'
 import { useSettings } from '../store/settings'
@@ -42,27 +43,46 @@ export function BuddySettings({ whole }: { whole?: boolean }) {
 
 function Speaking({ name }: { name: string }) {
   const { buddy, voice, set } = useSettings()
-  const [all, setAll] = useState(() => theVoice().voices())
-  useEffect(() => { const v = theVoice(); setAll(v.voices()); return v.onVoices(() => setAll(v.voices())) }, [])
+  const speaker = theSpeaker(), { natural } = speaker
+  const [all, setAll] = useState(() => speaker.voices())
+  const { has, part, wrong } = natural.state()
+  useEffect(() => { setAll(speaker.voices()); return speaker.onVoices(() => setAll(speaker.voices())) }, [speaker])
+  useEffect(() => { if (voice.on) void natural.look() }, [voice.on, natural])
   const put = (p: Partial<typeof voice>) => set({ voice: { ...voice, ...p } })
-  if (!theVoice().can) return <Row title="Speak out loud" hint="This browser has no voices to speak with." />
-  const now = choose(all, voice.uri, 'en')
-  const test = () => { const p = pick(buddy.id, 'poked', {}, useBuddy.getState().said); if (p) { useBuddy.setState({ said: p.said }); theVoice().speak(p.text, buddy.id, { ...voice, on: true }) } }
-  const names = (l: boolean) => all.filter((v) => v.localService === l).sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name)).map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)
+  if (!speaker.can) return <Row title="Speak out loud" hint="This browser has no voices to speak with." />
+  const kind = kindOf(voice), by = whoSpeaks(voice, has, all, buddy.id), now = best(all, voice.uri), mb = Math.round(TOTAL / 1e6)
+  const listen = (v = voice) => { const p = pick(buddy.id, 'poked', {}, useBuddy.getState().said); if (p) { useBuddy.setState({ said: p.said }); void theSpeaker().speak(p.text, buddy.id, { ...v, on: true }) } }
+  const names = (l: boolean) => all.filter((v) => v.localService === l).sort((a, b) => grade(b.name) - grade(a.name) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name)).map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)
+  const speaks = by.by === 'natural' ? `${by.name} speaks for ${name}, made on this device.` : by.by === 'system' ? `${kind === 'natural' ? 'Until the natural voices are here, ' : ''}${by.voice.name} speaks.` : by.why === 'poor' ? `${name} keeps to the speech bubble for now. The only voices on this device are robotic ones.` : `${name} keeps to the speech bubble for now. There is no voice on this device yet.`
   return (
     <>
-      <Row title="Speak out loud" hint={`${name} says its lines with a voice from this computer. Silent during do not disturb and quiet hours.`}><Switch label="Speak out loud" on={voice.on} set={(x) => { put({ on: x }); if (!x) theVoice().stop() }} /></Row>
+      <Row title="Speak out loud" hint={`${name} says its lines out loud. Silent during do not disturb and quiet hours.`}><Switch label="Speak out loud" on={voice.on} set={(x) => { put({ on: x, offered: true }); if (!x) speaker.stop() }} /></Row>
       {voice.on && <>
-        <Row title="Voice" hint={!all.length ? 'No voices have been found here yet.' : now && !now.localService ? 'This one needs the internet: what the buddy says is sent to whoever makes the voice.' : undefined}>
+        <Row title="Kind of voice" hint={speaks}><Segmented label="Kind of voice" value={kind} set={(k) => { speaker.stop(); put({ kind: k, offered: true }) }} options={[{ id: 'natural', name: 'Natural' }, { id: 'system', name: 'From this device' }]} /></Row>
+        {kind === 'natural' ? <>
+          {has === 'here' ? <Row title={`${name}'s voice`} hint="Each buddy has its own. A line can take a few seconds to start.">
+            <span className="btn-line">
+              <select aria-label={`${name}'s voice`} value={voiceFor(buddy.id, voice.own).id} onChange={(e) => { const own = { ...voice.own, [buddy.id]: e.target.value }; put({ own }); listen({ ...voice, own }) }}>
+                {NATURAL.map((v) => <option key={v.id} value={v.id}>{v.name}, {v.about}{v.id === OWN[buddy.id].voice ? ` (${name}'s own)` : ''}</option>)}
+              </select>
+              <Button small onClick={() => listen()}>Listen</Button>
+            </span>
+          </Row> : <Row title="Get the natural voices" hint={<span role={wrong ? 'alert' : undefined}>{has === 'coming' ? `${Math.floor(part * mb)} of ${mb} MB. Keep Pharos open until it is done.` : wrong ?? `One download of about ${mb} MB, kept on this device. No account, and what ${name} says is never sent anywhere.`}</span>}>
+            {has === 'coming' ? <span className="btn-line"><progress aria-label="Download of the natural voices" max={1} value={part} /><Button small onClick={natural.cancel}>Cancel</Button></span>
+              : has === 'cannot' ? !natural.weak && <Button small onClick={() => void natural.again()}>Try again</Button>
+                : <Button small tone="main" disabled={has === 'asking'} onClick={() => { put({ kind: 'natural', offered: true }); natural.get() }}>{wrong ? 'Try again' : `Download ${mb} MB`}</Button>}
+          </Row>}
+          {(has === 'here' || has === 'cannot') && <Row title="Room on this device" hint={`The natural voices take about ${mb} MB.`}><Button small onClick={() => void natural.drop().then(natural.look)}>Remove the download</Button></Row>}
+        </> : <Row title="Voice" hint={!all.length ? 'No voices have been found here yet.' : now && !now.localService ? 'This one needs the internet: what the buddy says is sent to whoever makes the voice.' : now && !grade(now.name) ? 'This one may sound robotic.' : undefined}>
           <span className="btn-line">
-            <select aria-label="Voice" value={now?.voiceURI ?? ''} onChange={(e) => put({ uri: e.target.value || null })} disabled={!all.length}>
+            <select aria-label="Voice" value={now?.voiceURI ?? ''} onChange={(e) => put({ uri: e.target.value || null, kind: 'system' })} disabled={!all.length}>
               {!now && <option value="">None that fits</option>}
-              <optgroup label="On this computer">{names(true)}</optgroup>
+              <optgroup label="On this device">{names(true)}</optgroup>
               {all.some((v) => !v.localService) && <optgroup label="Over the internet">{names(false)}</optgroup>}
             </select>
-            <Button small onClick={test} disabled={!now}>Try it</Button>
+            <Button small onClick={() => listen()} disabled={!now}>Listen</Button>
           </span>
-        </Row>
+        </Row>}
         <Row title="How loud"><Slider label="How loud the buddy speaks" min={0.1} max={1} step={0.1} value={voice.volume} show={(v) => `${Math.round(v * 100)}%`} set={(volume) => put({ volume })} /></Row>
       </>}
     </>

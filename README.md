@@ -21,7 +21,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 
 ## New in version 2
 
-- **Buddies that help.** They read you the day in the morning and in the evening, walk to the widget that matters and point at it, and bring up signals with buttons such as Done, Later and Start focus. You choose how much they talk. A voice is there too, off at first.
+- **Buddies that help.** They read you the day in the morning and in the evening, walk to the widget that matters and point at it, and bring up signals with buttons such as Done, Later and Start focus. You choose how much they talk. They can speak out loud too, with natural voices that are made on your own device after one download of about 120 MB. Off at first, and no account needed.
 - **Connections** to music, calendars, mail, school, markets, news, trains, matches and any service with an address, listed below.
 - **Pop-outs.** Any widget, a buddy, the island, a music player or a video in a small window of its own.
 - **Every mode is yours to fill.** The island, dock, deck and tray panel each hold the widgets you choose, on every device.
@@ -48,7 +48,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 | Music player | Spotify | Spotify, and whatever the system is playing |
 | Deck buttons: websites, web requests, timers, sounds, themes, rules, music | yes | yes |
 | Deck buttons: apps, files, commands, scripts | apps that have a link, like `spotify:`. The rest through the desktop app, when it runs on the same computer | yes |
-| Token use and cost for Claude, Codex, Gemini and Grok | from files you pick, or a folder it reads again (Chrome and Edge) | reads the logs by itself |
+| Token use and cost for Claude, Codex, Gemini and Grok | from files you pick, or a folder it reads again (Chrome and Edge). Cloud sessions from a small usage file | reads the logs by itself |
 | Official usage figures with your own admin key | OpenAI | OpenAI, Anthropic and xAI |
 | Reminders while Pharos is closed | no, a browser stops the page | in the tray |
 
@@ -61,10 +61,10 @@ Everything is optional and lives in Settings, under Connections. Each one shows 
 | | How | Web |
 | --- | --- | --- |
 | Weather | Type your town in Settings, General. No key is needed | yes |
-| Google Calendar, Gmail | Make your own free Google client. Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
+| Google Calendar, Gmail | Press Sign in with Google. It lasts about an hour. The desktop app stays signed in with a free Google client of your own, and Settings walks through it. Read only. Gmail takes several accounts, like personal and school | yes |
 | Outlook and Microsoft 365 calendar | Make your own free app registration. A school or workplace may have to allow it | yes |
 | Apple and other calendars | Paste the calendar link, or open an .ics file | many calendars refuse links in a browser, so use the file there |
-| Canvas | An access token from Account, Settings, if your school allows them | the calendar file only, since Canvas does not let other websites read it |
+| Canvas | In the desktop app, sign in on your school's own page, or use an access token | the calendar file only, since Canvas does not let other websites read it |
 | Spotify | Make your own free Spotify app and sign in. No secret is needed. Playback buttons need Premium, and Spotify limits such an app to a few people | yes |
 | GitHub | Type your user name. Builds and notifications have a connection of their own. Public builds need no token | yes |
 | Stocks and crypto | Coins need nothing. Stocks need a free Finnhub key | yes. The desktop app also works without a key |

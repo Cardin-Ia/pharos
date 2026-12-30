@@ -2,6 +2,8 @@ import { Bell, BellOff, LayoutDashboard, Moon, Pause, Play, Timer as TimerIcon }
 import { motion, useMotionValue, useSpring, useTransform, type MotionValue } from 'motion/react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useUnread } from '../app/Bars'
+import { describeWeather } from '../core/weather'
+import { useFeed } from '../engine/feeds'
 import { runAction, setMode } from '../engine/run'
 import { platform } from '../platform'
 import { isBlock, partsOf, useContents, type Part } from '../store/contents'
@@ -46,6 +48,19 @@ function Fly({ w, at, side, close }: { w: Part; at: number; side: 'left' | 'righ
   return <motion.div ref={box} tabIndex={-1} className={cx('dock-fly', `fly-${w.size}`)} data-side={side} role="dialog" aria-label={infoOf(w.type)?.name} initial={{ opacity: 0, x: side === 'right' ? 14 : -14 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}><WidgetCard w={w} /></motion.div>
 }
 
+/** What a widget says on its button, for the ones that fit in two words. */
+function Face({ type, icon }: { type: string; icon: string }) {
+  const weather = useFeed('weather').data
+  const celsius = useSettings((s) => s.celsius)
+  const { now, list } = useNext(1)
+  const open = useData((s) => s.tasks.filter((t) => !t.done).length)
+  const c = type === 'weather' && weather ? weather.now : null
+  const n = type === 'today' || type === 'calendar' ? list[0] : undefined
+  const min = n ? Math.round((n.at - now) / 60e3) : 0
+  const says = c ? `${Math.round(celsius ? c.temp : c.temp * 1.8 + 32)}°` : n ? (min <= 0 ? 'now' : min < 90 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} d`) : type === 'tasks' && open ? `${open}` : ''
+  return <><Icon name={c ? describeWeather(c.code).icon : icon} size={says ? 17 : 20} />{says && <small className="dock-says">{says}</small>}</>
+}
+
 export function Dock() {
   const y = useMotionValue(Infinity)
   const { dockSide, dnd, clock24, focus } = useSettings()
@@ -76,11 +91,11 @@ export function Dock() {
       )
     }
     if (p.type === '@dashboard') return <Near y={y} label="All widgets"><button type="button" className="dock-btn" aria-label="All widgets" onClick={buttons(p)[0]!.run}><LayoutDashboard size={19} /></button></Near>
-    if (p.type === '@keys') { const k = keys(p, 7); return k.length ? k.map((s) => <Near key={s.id} y={y} label={s.action.label} className="dock-key"><DeckKey slot={s} onPress={() => void runAction(s.action.id)} /></Near>) : null }
+    if (p.type === '@keys') { const k = keys(p, 5); return k.length ? k.map((s) => <Near key={s.id} y={y} label={s.action.label} className="dock-key"><DeckKey slot={s} onPress={() => void runAction(s.action.id)} /></Near>) : null }
     if (isBlock(p.type)) return buttons(p).map((b) => <Near key={b.key} y={y} label={b.text}><button type="button" className={cx('dock-btn', b.on && 'on')} aria-label={b.text} aria-pressed={b.pressed} onClick={b.run}>{b.icon}</button></Near>)
     const info = infoOf(p.type)
     const name = (typeof p.set?.title === 'string' && p.set.title.trim()) || info?.name || ''
-    return info && <Near y={y} label={name} className="dock-widget"><button type="button" className={cx('dock-btn', fly?.id === p.id && 'on')} aria-label={name} aria-expanded={fly?.id === p.id} onClick={(e) => { from.current = e.currentTarget; const r = e.currentTarget.getBoundingClientRect(); setFly(fly?.id === p.id ? null : { id: p.id, at: r.top + r.height / 2 }) }}><Icon name={info.icon} size={20} /></button></Near>
+    return info && <Near y={y} label={name} className="dock-widget"><button type="button" className={cx('dock-btn', fly?.id === p.id && 'on')} aria-label={name} aria-expanded={fly?.id === p.id} onClick={(e) => { from.current = e.currentTarget; const r = e.currentTarget.getBoundingClientRect(); setFly(fly?.id === p.id ? null : { id: p.id, at: r.top + r.height / 2 }) }}><Face type={p.type} icon={info.icon} /></button></Near>
   }
   // A line with nothing before or after it, or right after another one, is not drawn.
   const drawn = list.map((p) => ({ p, el: p.type === '@line' ? 'line' : draw(p) })).filter((x) => x.el)

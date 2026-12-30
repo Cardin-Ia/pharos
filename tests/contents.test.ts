@@ -13,7 +13,7 @@ beforeEach(() => { useContents.setState({ by: {} }); useUndo.setState({ past: []
 describe('what a mode holds', () => {
   it('is what it always was until somebody changes it, and each mode goes its own way', () => {
     expect(types('island')).toEqual(['@timer', '@sound', '@commands', '@dashboard', '@next', '@keys', '@signals'])
-    expect(firstParts('dock', true).map((x) => x.type)).toEqual(['@clock', '@signals', '@timer', '@line', '@keys'])
+    expect(firstParts('dock', true).map((x) => x.type)).toEqual(['@clock', '@signals', '@timer', '@line', 'weather', 'today', 'media', '@line', '@keys'])
     const s = useContents.getState()
     s.add('island', part('w1', 'weather'))
     expect(types('island').at(-1)).toBe('weather')

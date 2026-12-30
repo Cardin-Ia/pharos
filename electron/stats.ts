@@ -37,11 +37,49 @@ const amount = (c: string, v: unknown): number | null | undefined => {
   return c === 'seek' ? Math.round(v) : Math.round(v * 100) / 100
 }
 const COMMANDS: Command[] = ['read', 'toggle', 'next', 'previous', 'seek', 'volume']
-const NO_VOLUME = 'Windows lets Pharos press the buttons of a player, but not change its volume. The player itself and the volume mixer can.'
+const NO_VOLUME = 'This player is not in the volume mixer of Windows right now. It gets there once it makes a sound.'
+
+/** The volume of one app, as in the volume mixer of Windows. The media controls have none. */
+export const MIXER = `using System; using System.Diagnostics; using System.Runtime.InteropServices;
+[Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ILoud { int Set(float v, IntPtr x); int Get(out float v); int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, IntPtr x); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
+[Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IOne { int a(); int b(); int c(); int d(); int e(); int f(); int g(); int h(); int i(); int j(); int k(); int GetProcessId(out uint id); }
+[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IList { int GetCount(out int n); int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }
+[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMixer { int a(); int b(); int GetSessionEnumerator(out IList l); }
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDev { int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevs { int GetCount(out uint n); int Item(uint i, out IDev d); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IEnum { int EnumAudioEndpoints(int flow, int mask, out IDevs d); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
+public static class Mixer {
+  static bool Same(uint id, string app) { try { string p = Process.GetProcessById((int)id).ProcessName.ToLowerInvariant(); return p == app || app.StartsWith(p + "."); } catch { return false; } }
+  /* How loud the app is, after setting it when v is not below 0. -1 when it is not in the mixer. */
+  public static double Use(string app, double v) {
+    double said = -1; IDevs all; uint n; if (app.Length < 3) return said;
+    if (((IEnum)new Enumerator()).EnumAudioEndpoints(0, 1, out all) != 0 || all.GetCount(out n) != 0) return said;
+    for (uint i = 0; i < n; i++) try {
+      IDev d; object o; IList l; int m; Guid id = typeof(IMixer).GUID;
+      if (all.Item(i, out d) != 0 || d.Activate(ref id, 23, IntPtr.Zero, out o) != 0 || ((IMixer)o).GetSessionEnumerator(out l) != 0 || l.GetCount(out m) != 0) continue;
+      for (int j = 0; j < m; j++) try {
+        object s; uint pid; float now; bool quiet;
+        if (l.GetSession(j, out s) != 0 || ((IOne)s).GetProcessId(out pid) < 0 || !Same(pid, app)) continue;
+        ILoud loud = (ILoud)s;
+        if (v >= 0) { loud.Set((float)Math.Min(1, v), IntPtr.Zero); if (v > 0) loud.SetMute(false, IntPtr.Zero); }
+        if (loud.Get(out now) == 0 && loud.GetMute(out quiet) == 0) said = Math.Max(said, quiet ? 0 : Math.Round(now, 2));
+      } catch { }
+    } catch { }
+    return said;
+  }
+}`
 
 // The scripts are fixed. All that ever reaches them is one of the words above, one number, and on a Mac the name of a player we know.
 // The cover is sent the first few times only, because some players hand over the last one for a moment after a track has changed.
-const WINDOWS = `$ErrorActionPreference='Stop'
+export const WINDOWS = `$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $as=[WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1'}|select -First 1
@@ -49,13 +87,20 @@ function Wait-For($op,$type){$t=$as.MakeGenericMethod($type).Invoke($null,@($op)
 $M=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $P=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties,Windows.Media.Control,ContentType=WindowsRuntime]
 $Kind=[Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime]
+$Pic=[Windows.Storage.Streams.IRandomAccessStreamReference,Windows.Storage.Streams,ContentType=WindowsRuntime].GetMethod('OpenReadAsync')
+try{Add-Type -TypeDefinition @'
+${MIXER}
+'@
+$mix=$true}catch{$mix=$false}
 $open=[System.IO.WindowsRuntimeStreamExtensions].GetMethods()|?{$_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1}|select -First 1
 function Cover($ref){if($null -eq $ref){return ''}
-$r=Wait-For ($ref.OpenReadAsync()) $Kind
+# The picture comes as an object without a type, so its method is called through the interface, and what it is shows in its first bytes.
+$r=Wait-For ($Pic.Invoke($ref,@())) $Kind
 $f=$open.Invoke($null,@($r));$b=New-Object IO.MemoryStream
-try{$f.CopyTo($b);if($b.Length -eq 0 -or $b.Length -gt 1500000){return ''}
-return 'data:'+$r.ContentType+';base64,'+[Convert]::ToBase64String($b.ToArray())}finally{$f.Dispose();$b.Dispose()}}
-$old='';$n=0
+try{$f.CopyTo($b);if($b.Length -eq 0 -or $b.Length -gt 3000000){return ''}
+$a=$b.ToArray();$t=switch($a[0]){0x89{'png'}0xFF{'jpeg'}0x47{'gif'}0x42{'bmp'}0x52{'webp'}default{''}}
+if(-not $t){return ''};return 'data:image/'+$t+';base64,'+[Convert]::ToBase64String($a)}finally{$f.Dispose();$b.Dispose()}}
+$old='';$n=0;$got=$false
 $m=Wait-For ($M::RequestAsync()) $M
 while($null -ne ($c=[Console]::In.ReadLine())){try{
 $s=$m.GetCurrentSession()
@@ -64,14 +109,19 @@ $w=$c.Split(' ')
 switch($w[0]){'toggle'{$null=Wait-For ($s.TryTogglePlayPauseAsync()) ([bool])}'next'{$null=Wait-For ($s.TrySkipNextAsync()) ([bool])}'previous'{$null=Wait-For ($s.TrySkipPreviousAsync()) ([bool])}'seek'{$null=Wait-For ($s.TryChangePlaybackPositionAsync([long]$w[1]*10000)) ([bool])}}
 $i=Wait-For ($s.TryGetMediaPropertiesAsync()) $P
 $b=$s.GetPlaybackInfo();$k=$b.Controls;$l=$s.GetTimelineProperties()
-$o=@{title=[string]$i.Title;artist=[string]$i.Artist;album=[string]$i.AlbumTitle;app=[string]$s.SourceAppUserModelId;playing=([string]$b.PlaybackStatus -eq 'Playing');cannot='${NO_VOLUME}'}
+$o=@{title=[string]$i.Title;artist=[string]$i.Artist;album=[string]$i.AlbumTitle;app=[string]$s.SourceAppUserModelId;playing=([string]$b.PlaybackStatus -eq 'Playing')}
 $can=@();if($k.IsPlayPauseToggleEnabled -or $k.IsPlayEnabled -or $k.IsPauseEnabled){$can+='toggle'};if($k.IsNextEnabled){$can+='next'};if($k.IsPreviousEnabled){$can+='previous'}
 try{$end=($l.EndTime-$l.StartTime).TotalMilliseconds
 if($end -gt 0){$o.length=[long]$end;$o.position=[long]($l.Position-$l.StartTime).TotalMilliseconds;$o.positionAt=$l.LastUpdatedTime.ToUnixTimeMilliseconds();if($k.IsPlaybackPositionEnabled){$can+='seek'}}}catch{}
+$v=-1
+if($mix){$x=($o.app.Split('!')[-1].Split('\\')[-1] -replace '\\.exe$','').ToLowerInvariant()
+if($x -eq '308046b0af4a39cb'){$x='firefox'}elseif($x -eq 'microsoft.zunemusic'){$x='microsoft.media.player'}
+try{$v=[Mixer]::Use($x,$(if($w[0] -eq 'volume'){[double]$w[1]}else{-1}))}catch{}}
+if($v -ge 0){$o.volume=$v;$can+='volume'}else{$o.cannot='${NO_VOLUME}'}
 $o.can=$can
 $id=$o.title+'|'+$o.artist+'|'+$o.album+'|'+$o.app
-if($id -ne $old){$old=$id;$n=0}
-if($n -lt 3){$n++;try{$o.cover=[string](Cover $i.Thumbnail)}catch{$o.cover=''}}
+if($id -ne $old){$old=$id;$n=0;$got=$false}
+if($n -lt 3 -or ($n -lt 15 -and -not $got)){$n++;try{$o.cover=[string](Cover $i.Thumbnail)}catch{$o.cover=''};$got=$o.cover -ne ''}
 [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress))
 }catch{[Console]::Out.WriteLine('"error"')}}`
 
@@ -168,7 +218,7 @@ export function createMedia({ platform, patience = 8000, rest = 30_000, ...o }: 
     return { ok: true, data: { ...r.data, cover: cover.is || undefined } }
   }
   async function run(c: Command, value?: number): Promise<Result<NowPlaying | null>> {
-    if (platform === 'win32') return c === 'volume' ? { ok: false, error: NO_VOLUME } : framed(readMedia(await ask(value === undefined ? c : `${c} ${value}`)))
+    if (platform === 'win32') return framed(readMedia(await ask(value === undefined ? c : `${c} ${value}`)))
     if (platform !== 'darwin') return { ok: false, error: 'Now playing works on Windows and Mac.' }
     try {
       const r = readMedia(await script(c, last, value))

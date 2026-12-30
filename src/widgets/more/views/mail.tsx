@@ -12,7 +12,8 @@ export default function Mail() {
     <li key={key} className={cx(m.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(m.url)}><span className="avatar" aria-hidden>{m.from.trim()[0]?.toUpperCase()}</span><span><b>{m.from}</b><em>{m.subject}</em>{(of || o.snippet) && <small>{[of, o.snippet && m.snippet].filter(Boolean).join(' · ')}</small>}</span><time>{ago(m.at, now)}</time></button></li>
   )
   return (
-    <LinkView<MailItem[]> source="gmailweb" only={o.from} say="Your mail goes here">{(all) => {
+    <LinkView<MailItem[]> source="gmailweb" only={o.from} say="Your mail goes here">{(found) => {
+      const all = found.map((x) => ({ ...x, data: x.data.filter((m) => m.inbox !== false) }))
       // An account without a name of its own goes by its address.
       const boxes = all.map((x) => ({ id: x.link.id, name: x.link.name || x.data.find((m) => m.to)?.to || x.name, unread: x.data.filter((m) => m.unread).length, list: [...x.data].sort((a, b) => b.at - a.at).slice(0, o.most) }))
       if (boxes.length > 1 && o.split) return <div className="mailboxes">{boxes.map((b) => (
