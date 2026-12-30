@@ -97,12 +97,12 @@ async function peeks() {
   await d.getByRole('button', { name: 'Settings', exact: true }).click()
   const box = d.getByRole('dialog', { name: 'Settings' }); await box.waitFor({ timeout: 8000 })
   const row = (t) => box.locator('.row').filter({ has: d.locator('.row-text > b', { hasText: new RegExp(`^${t}\\s*$`) }) }), says = (t) => row(t).locator('.peek > small').innerText()
-  const names = ['Lighthouse keeper', 'Day overview', 'Leave space between widgets', 'Text size', 'Battery saver', 'Background detail', 'Buddy detail', 'Performance', 'Movement', 'Draw everything in', 'Mini player', 'Deck buttons across']
+  const names = ['Lighthouse keeper', 'Day overview', 'Free placement', 'Leave space between widgets', 'Text size', 'Battery saver', 'Background detail', 'Buddy detail', 'Performance', 'Movement', 'Draw everything in', 'Mini player', 'Deck buttons across']
   const none = []; for (const n of names) if (!await row(n).locator('.peek [role=img]').isVisible().catch(() => false)) none.push(n)
   check('every setting that changes how something looks has a picture', !none.length, none.join(', '))
   if (shots) for (const n of ['Lighthouse keeper', 'Performance', 'Mini player']) { await row(n).scrollIntoViewIfNeeded(); await shot(d, `peek-${n.split(' ')[0]}`) }
   const same = []
-  for (const n of ['Day overview', 'Leave space between widgets', 'Mini player']) { const was = await says(n); await row(n).getByRole('switch').click(); if (!await until(async () => await says(n) !== was, 2000)) same.push(n) }
+  for (const n of ['Day overview', 'Free placement', 'Leave space between widgets', 'Mini player']) { const was = await says(n); await row(n).getByRole('switch').click(); if (!await until(async () => await says(n) !== was, 2000)) same.push(n) }
   const text = await says('Text size'); await row('Text size').locator('select').selectOption('larger'); if (await says('Text size') === text) same.push('Text size')
   await row('Text size').locator('select').selectOption('normal')
   await row('Draw everything in').getByRole('radio', { name: '2D' }).click(); if (!/pixel/.test(await says('Draw everything in'))) same.push('Draw everything in')
@@ -206,6 +206,62 @@ async function landing() {
   t = await hand({ text: 'Rope\nTen meters' }); await over(notes, t); await notes.dispatchEvent('drop', { dataTransfer: t }); check('and take a drop right away', await until(async () => /Rope/.test(await notes.locator('.note').first().innerText()), 3000))
   await d.context().close()
 }
+async function freePlacement() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  const card = d.locator('.board [data-item]').filter({ has: d.locator('.w-tasks') }).first()
+  const at = () => card.evaluate(el => {
+    const a = el.getBoundingClientRect(), b = el.closest('.react-grid-layout').getBoundingClientRect()
+    return [a.x - b.x, a.y - b.y, a.width, a.height].map(Math.round).join()
+  })
+  const toggle = async on => {
+    await d.getByRole('button', { name: 'Settings', exact: true }).click()
+    const control = d.getByRole('switch', { name: 'Free placement', exact: true })
+    check('free placement starts ' + (on ? 'off' : 'on'), await control.getAttribute('aria-checked') === String(!on))
+    await control.click()
+    await d.keyboard.press('Escape')
+    await d.locator('dialog[open]').waitFor({ state: 'detached' })
+    await d.locator('.free-board').waitFor({ state: on ? 'visible' : 'detached' })
+  }
+  await card.waitFor()
+  const original = await at()
+  await toggle(true)
+  await d.getByRole('button', { name: 'Edit layout' }).click()
+  const move = card.locator('.card-move')
+  const drag = async (handle, dx, dy, cancel = false) => {
+    await handle.scrollIntoViewIfNeeded()
+    const b = await handle.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2
+    await d.mouse.move(x, y)
+    await d.mouse.down()
+    await d.mouse.move(x + dx, y + dy, { steps: 4 })
+    if (cancel) await d.keyboard.press('Escape')
+    await d.mouse.up()
+  }
+  const base = await at(), [x, y, w, h] = base.split(',').map(Number)
+  const dx = x > 10 ? -9 : 9
+  await drag(move, dx, 11)
+  check('free drop keeps both offsets', await at() === [x + dx, y + 11, w, h].join(), await at())
+  await drag(move, 3, 22, true)
+  check('Escape cancels the drag', await at() === [x + dx, y + 11, w, h].join())
+  await drag(card.locator('[data-resize=se]'), -7, 5)
+  await move.press('ArrowRight')
+  await move.press('Shift+ArrowDown')
+  const edited = await at()
+  check('resize and keyboard changes keep single pixels', edited === [x + dx + 1, y + 11, w - 7, h + 6].join(), edited)
+  await d.getByRole('button', { name: /Tidy up/ }).click()
+  check('tidy returns to the starting positions', await at() === base)
+  await d.getByRole('button', { name: /^Undo: Tidy up/ }).click()
+  check('undo restores free positions', await at() === edited)
+  await d.getByRole('button', { name: 'Done editing' }).click()
+  await toggle(false)
+  check('turning off restores the original grid', await at() === original)
+  await toggle(true)
+  check('turning on restores the free arrangement', await at() === edited)
+  await d.setViewportSize({ width: 390, height: 844 })
+  await d.locator('.free-board').waitFor({ state: 'detached' })
+  check('phone uses the grid', await d.locator('.board .react-grid-layout [data-item]').first().isVisible())
+  await d.context().close()
+}
+
 async function edit() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   check('demo data is labeled', await d.locator('.demo-label').isVisible())
@@ -1713,7 +1769,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3 }
+const parts = { freePlacement, file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)
