@@ -3,9 +3,11 @@ import { useState, type ReactNode } from 'react'
 import { useCalendarDay } from '../engine/calendars'
 import { reachTo, useFeed } from '../engine/feeds'
 import { caps, platform } from '../platform'
+import type { MailItem } from '../platform/types'
 import { isDemo } from '../platform/storage'
 import { useSettings } from '../store/settings'
 import { ago, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
+import { LinkView } from './link'
 import { useOptions } from './options'
 import { FeedView } from './parts'
 
@@ -96,17 +98,20 @@ export function GitHub() {
   )
 }
 
-export function Inbox() {
-  const feed = useFeed('mail')
-  const now = useNow(60e3)
-  return (
-    <FeedView feed={feed} name="mail" tab="connections" supported={caps.gmail || isDemo} connect={{ title: 'Watch for replies', text: 'A read-only Gmail connection that looks for internship and application replies.', button: 'Set up Gmail' }} desktopNote="Gmail replies can be watched from the desktop app, with read-only access.">
-      {(m) => (
-        <ul className="rows mail">
+const Replies = ({ m, now }: { m: MailItem[]; now: number }) => (
+  <ul className="rows mail">
           {m.map((x) => <li key={x.id} className={cx(x.unread && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{x.from.replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{x.from}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button></li>)}
           {!m.length && <li className="quiet">No replies match your search yet.</li>}
         </ul>
-      )}
+)
+export function Inbox() {
+  const feed = useFeed('mail')
+  const now = useNow(60e3)
+  // The desktop app stays signed in by itself. A browser reads the same through the Gmail connection.
+  if (!caps.gmail && !isDemo) return <LinkView<MailItem[]> source="gmailweb" say="Watch for replies">{(all) => <Replies now={now} m={all.flatMap((x) => x.data.filter((m) => m.reply)).sort((a, b) => b.at - a.at)} />}</LinkView>
+  return (
+    <FeedView feed={feed} name="mail" tab="connections" connect={{ title: 'Watch for replies', text: 'A read-only Gmail connection that looks for internship and application replies.', button: 'Set up Gmail' }} desktopNote="Gmail replies can be watched from the desktop app, with read-only access.">
+      {(m) => <Replies m={m} now={now} />}
     </FeedView>
   )
 }
