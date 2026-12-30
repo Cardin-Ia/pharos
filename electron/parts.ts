@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import type { DesktopSettings } from '../src/platform/types'
 import { jsonFile } from './files'
+import { createAppTime } from './apptime'
+import { createLocal } from './local'
 import { createLogs } from './logs'
 import { createPhone, lanAddress, type SavedDevice } from './phone'
 import { phonePage } from './phone-page'
@@ -24,6 +26,9 @@ interface Dependencies {
   front(app: string): void
   closed?(app: string): void
   full?(on: boolean): void
+  /** Seconds since somebody touched the computer, and whether Pharos itself is in front. */
+  idle?(): number
+  ourselves?(): boolean
   /** The picture a phone puts on its home screen. */
   icon: string
   /** Only for tests, on machines without a home network. */
@@ -34,11 +39,13 @@ interface Server { port: number; close(): Promise<void> }
 const picture = (path: string) => { try { return readFileSync(path) } catch { return undefined } }
 
 /** The modules behind the desktop features, put together in one place. */
-export function createParts({ data, vault, self, fetch, incoming, link, front, closed, full, icon, phoneHost }: Dependencies) {
+export function createParts({ data, vault, self, fetch, incoming, link, front, closed, full, idle, ourselves, icon, phoneHost }: Dependencies) {
   const secrets = createSecrets({ path: data('keys.json'), vault })
   const logs = createLogs()
   const media = createMedia({ platform: process.platform })
   const system = createSystem({ platform: process.platform, front, closed, full })
+  const appTime = createAppTime({ store: jsonFile(data('apptime.json'), { days: [] }), front: () => (ourselves?.() ? 'Pharos' : system.front()), idle: idle ?? (() => 0) })
+  const local = createLocal()
   const stats = createStats({ self, folder: data('.') })
   const running = createRunning(cpus().length)
   const devices = jsonFile<SavedDevice[]>(data('phones.json'), [])
@@ -86,7 +93,7 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
 
   return {
     secrets,
-    media, stats, running, system,
+    media, stats, running, system, local, appTime,
     phone: {
       ...phone,
       async info(fresh: boolean) {
@@ -111,7 +118,7 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
       busy = run.catch(() => {})
       return run
     },
-    erase: async () => { secrets.erase(); phone.erase() },
-    stop: () => { clearInterval(mending); media.stop(); system.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close(); void site?.close() },
+    erase: async () => { secrets.erase(); phone.erase(); appTime.clear() },
+    stop: () => { clearInterval(mending); media.stop(); appTime.stop(); system.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close(); void site?.close() },
   }
 }

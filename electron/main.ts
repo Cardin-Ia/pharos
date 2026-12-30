@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
-import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from 'electron'
+import { app, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, systemPreferences, Tray } from 'electron'
 import { fetchGitHub } from '../src/core/github'
 import { parseICal } from '../src/core/ical'
 import { safeUrl } from '../src/core/notify'
@@ -10,6 +10,9 @@ import { MAY } from '../src/link/words'
 import type { DesktopSettings, Platform, Result, Role } from '../src/platform/types'
 import { createDeckRegistry, createOrigins, type RuleWords } from './deck'
 import { jsonFile } from './files'
+import { createClips } from './clips'
+import { createDownloads } from './downloads'
+import { createGitHubSignIn } from './github'
 import { createAsk } from './ask'
 import { createSchool, TRIAL } from './school'
 import { createGmail } from './gmail'
@@ -41,7 +44,7 @@ function start() {
   if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
   const windows = createWindows(iconFile('icon.png'), jsonFile(data('pops.json'), {}))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
-  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, nativeNotifications: true }
+  const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, nativeNotifications: true, clips: false, appTime: false }
   let settings: DesktopSettings = { ...defaults, ...settingsFile.load() }
 
   serve()
@@ -54,6 +57,8 @@ function start() {
   const { from } = origins
   const errands = createErrands((x) => windows.send('main', 'verb', x))
 
+  /** Whether a page wants to know which app is in front. Counting the time of apps needs it too, and tells nobody. */
+  let asked = { front: false, ending: false }
   const parts = createParts({
     data, fetch: get, phoneHost: testing ? process.env.PHAROS_PHONE_HOST : undefined,
     self: () => app.getAppMetrics().reduce((a, m) => ({ cpu: a.cpu + m.cpu.percentCPUUsage / 100, mem: a.mem + m.memory.workingSetSize * 1024 }), { cpu: 0, mem: 0 }),
@@ -63,7 +68,8 @@ function start() {
       encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
     },
     incoming: (body) => windows.send('main', 'incoming', body),
-    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => windows.tell('front', name), closed: (name) => windows.tell('ended', name), full: (on) => windows.cover(on),
+    icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => { if (asked.front) windows.tell('front', name) }, closed: (name) => { if (asked.ending) windows.tell('ended', name) },
+    idle: () => powerMonitor.getSystemIdleTime(), ourselves: () => windows.focused(), full: (on) => windows.cover(on),
     link: {
       // Only the website itself. A test may bring its own address.
       sites: ['https://cardin-ia.github.io', ...(testing && process.env.PHAROS_SITE ? [process.env.PHAROS_SITE] : [])],
@@ -81,6 +87,29 @@ function start() {
       const r = await get(s.url, { method: s.method, headers: fillHeaders(s.headers, parts.secrets.get), body: s.method === 'GET' ? undefined : s.body, signal: AbortSignal.timeout(20_000) })
       return r.ok ? { ok: true, data: `Answered ${r.status}` } : { ok: false, error: `The server answered ${r.status}.` }
     } catch { return { ok: false, error: 'That address could not be reached.' } }
+  }
+
+  const follow = () => parts.system.watch(asked.front || settings.appTime, asked.ending)
+  const clips = createClips(clipboard)
+  const downloads = createDownloads({
+    folder: testing && process.env.PHAROS_DOWNLOADS ? process.env.PHAROS_DOWNLOADS : app.getPath('downloads'),
+    ask: async (detail, n) => {
+      const box: Electron.MessageBoxOptions = { type: 'question', title: 'Pharos', noLink: true, defaultId: 1, cancelId: 1, message: `Move ${n} file${n === 1 ? '' : 's'} into folders in Downloads?`, detail: `${detail}\n\nNothing is deleted or written over, and you can undo it.`, buttons: ['Move them', 'Cancel'] }
+      const over = windows.visible() ? windows.main() : null
+      return (await (over ? dialog.showMessageBox(over, box) : dialog.showMessageBox(box))).response === 0
+    },
+  })
+  const github = createGitHubSignIn({ fetch: get, open: openUrl, save: (token) => parts.secrets.set('github', token) })
+  async function shot(): Promise<Result<Uint8Array>> {
+    if (mac && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('screen'))) return { ok: false, error: 'macOS does not let Pharos see the screen. Allow it in System Settings, Privacy and Security, Screen Recording, and start Pharos again.' }
+    try {
+      return await windows.aside(async (): Promise<Result<Uint8Array>> => {
+        const at = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+        const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(at.size.width * at.scaleFactor), height: Math.round(at.size.height * at.scaleFactor) } })
+        const picture = (all.find((s) => s.display_id === String(at.id)) ?? all[0])?.thumbnail
+        return picture && !picture.isEmpty() ? { ok: true, data: new Uint8Array(picture.toPNG()) } : { ok: false, error: 'The screen could not be captured here.' }
+      })
+    } catch { return { ok: false, error: 'The screen could not be captured here.' } }
   }
 
   /** Whether something fills the screen is only looked at while buddies walk around on it. */
@@ -114,7 +143,8 @@ function start() {
       if (!known || !k.keys) continue
       const run = () => {
         if (k.id === '@show') windows.toggle()
-        else if (k.id === '@palette') { windows.show(); windows.send('main', 'hotkey', { id: k.id }) }
+        // In front it opens right there. From another app it comes to where the person is.
+        else if (k.id === '@palette') { if (windows.focused()) windows.send('main', 'hotkey', { id: k.id }); else windows.bar() }
         else windows.send('main', 'hotkey', { id: k.id, press: from({ kind: 'hotkey', id: k.id, keys: k.keys }) })
       }
       let ok = false
@@ -127,6 +157,9 @@ function start() {
   function apply(next: DesktopSettings) {
     // Only a packaged app has a stable path to start at login.
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: next.launchAtLogin, args: ['--at-login'] })
+    clips.set(next.clips)
+    parts.appTime.set(next.appTime)
+    follow()
   }
   async function change(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> {
     const port = (p: { enabled: boolean; port: number } | undefined, old: { enabled: boolean; port: number }) => {
@@ -138,12 +171,13 @@ function start() {
       const next: DesktopSettings = {
         launchAtLogin: patch.launchAtLogin ?? settings.launchAtLogin, startHidden: patch.startHidden ?? settings.startHidden,
         nativeNotifications: patch.nativeNotifications ?? settings.nativeNotifications,
+        clips: (patch.clips ?? settings.clips) === true, appTime: (patch.appTime ?? settings.appTime) === true,
         webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
       }
       await parts.serve(next)
-      apply(next)
       settingsFile.save(next)
       settings = next
+      apply(next)
       return { ok: true, data: settings }
     } catch (e) {
       await parts.serve(settings).catch(() => {})
@@ -179,10 +213,11 @@ function start() {
     volume: (_, cmd) => parts.system.volume(cmd && typeof cmd === 'object' ? cmd : undefined),
     // The names of programs and what they use, for the system widget in a window of its own.
     running: () => parts.running(),
+    drives: () => parts.local.drives(), gpu: () => parts.local.gpu(), servers: () => parts.local.servers(), blue: () => parts.local.blue(),
   }
   const mainOnly: Record<string, Handler> = {
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left', roam: s?.roam }),
-    erase: async () => { links.stop(); await school.leave(); gmail.forget(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); await school.leave(); gmail.forget(); github.cancel(); clips.drop(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
     signIn: (_, link, source, client, secret) => links.signIn(link, source, client, secret),
@@ -213,7 +248,15 @@ function start() {
     tokens: () => parts.tokens(),
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
-    watchFront: (_, on, ending) => { parts.system.watch(on === true, ending === true); if (on !== true) windows.tell('front', '') },
+    watchFront: (_, on, ending) => { asked = { front: on === true, ending: ending === true }; follow(); if (on !== true) windows.tell('front', '') },
+    clips: () => clips.read(),
+    clip: (_, what, id) => { if (what === 'copy') clips.copy(id); else if (what === 'drop') clips.drop(String(id)); else if (what === 'clear') clips.drop() },
+    clipboard: async (_, text) => { if (typeof text === 'string') await clipboard.writeText(text.slice(0, 2e6)); return (await clipboard.readText()).slice(0, 2e6) },
+    appTime: () => parts.appTime.read(),
+    'appTime.clear': () => parts.appTime.clear(),
+    downloads: () => downloads.list(), 'downloads.tidy': (_, names) => downloads.tidy(names), 'downloads.undo': () => downloads.undo(),
+    shot: () => shot(),
+    'github.start': () => github.start(), 'github.finish': () => github.finish(), 'github.cancel': () => github.cancel(),
     'media.read': () => parts.media.read(),
     'settings.get': () => settings,
     'settings.set': (_, patch) => change(patch ?? {}),
@@ -235,7 +278,9 @@ function start() {
     const page = e.senderFrame && e.senderFrame === e.sender.mainFrame && e.senderFrame.url.startsWith('app://pharos/')
     // Lyrics are open to everyone and need no key, so a pop-out may ask for them itself.
     const words = name === 'ask' && args[0] === 'lyrics' && String((args[1] as { url?: unknown })?.url).startsWith('https://lrclib.net/api/get?')
-    const run = words ? mainOnly.ask : Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
+    // The command bar in its own window may ask a question and change the text on the clipboard. It gets no further.
+    const bar = role === 'bar' && (['clipboard', 'shot', 'secrets.present', 'settings.get'].includes(name) || (name === 'ask' && args[0] === 'ask-model'))
+    const run = words ? mainOnly.ask : bar ? mainOnly[name] : Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
     if (name === 'solid' && role && page) return windows.solid(e.sender, args[0] === true)
     if (!role || !page || !run) throw new Error('Not allowed.')
     if (role === 'pop' && name === 'win' && args[0] === 'close') return windows.closeSelf(e.sender)
@@ -276,7 +321,7 @@ function start() {
   app.on('activate', () => windows.show())
   app.on('window-all-closed', () => {})
   app.on('before-quit', () => windows.quit())
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); links.stop(); parts.stop() })
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); links.stop(); clips.set(false); parts.stop() })
 }
 
 /** Serves the built pages, and nothing outside their folder. */

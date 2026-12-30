@@ -31,6 +31,37 @@ export interface Caps {
 export interface Stats { cpu: number; memUsed: number; memTotal: number; diskUsed: number; diskTotal: number; uptime: number; self: { cpu: number; mem: number }; /** Each part of the processor, 0 to 1. */ cores?: number[]; /** Bytes a second. Null while that is not known. */ net?: { down: number; up: number } | null }
 /** A program, with all its processes together. `cpu` is its part of the whole processor, 0 to 1. */
 export interface Running { name: string; cpu: number; mem: number; count: number }
+/** A drive or a card, in bytes. */
+export interface Drive { id: string; name: string; total: number; used: number }
+/** `busy` is 0 to 1, or null when the computer does not say. */
+export interface Gpu { name: string; busy: number | null; memUsed?: number; memTotal?: number; heat?: number }
+/** Something on this computer that waits for connections. `open` means that others on the network could reach it too. */
+export interface LocalServer { port: number; app: string; open: boolean }
+export interface BlueThing { name: string; parts: { part: '' | 'left' | 'right' | 'case'; level: number }[] }
+export interface Clip { id: string; text: string; at: number }
+export interface AppDay { day: string; spans: { app: string; from: number; to: number }[] }
+/** `to` is the folder it would go in, or null when Pharos does not know the kind. */
+export interface Download { name: string; size: number; at: number; to: string | null }
+/** Things only the desktop app can look up. None of them leaves the computer. */
+export interface Local {
+  drives(): Promise<Result<Drive[]>>
+  gpu(): Promise<Result<Gpu[]>>
+  servers(): Promise<Result<LocalServer[]>>
+  blue(): Promise<Result<BlueThing[]>>
+  clips(): Promise<{ on: boolean; list: Clip[]; /** How many looked like a secret and were left out. */ skipped: number }>
+  /** Puts one back on the clipboard, drops one, or drops all of them. */
+  clip(what: 'copy' | 'drop' | 'clear', id?: string): Promise<void>
+  appTime(): Promise<{ on: boolean; days: AppDay[] }>
+  clearAppTime(): Promise<void>
+  downloads(): Promise<Result<{ files: Download[]; undo: number }>>
+  /** Moves them after a question outside of the page. An empty error means that the answer was no. */
+  tidyDownloads(names: string[]): Promise<Result<number>>
+  undoDownloads(): Promise<Result<number>>
+  /** The text on the clipboard, for a command that was just chosen. */
+  clipboard(text?: string): Promise<string>
+  /** A picture of the screen, as a PNG. The window of Pharos steps aside for it. */
+  shot(): Promise<Result<Uint8Array>>
+}
 export interface Volume { value: number; muted: boolean }
 export type PlayerCommand = 'toggle' | 'next' | 'previous' | 'seek' | 'volume'
 export interface NowPlaying {
@@ -70,6 +101,10 @@ export interface DesktopSettings {
   /** The Pharos website in a browser on this same computer. */
   site: { enabled: boolean; port: number }
   nativeNotifications: boolean
+  /** Remembers what was copied, until Pharos closes. */
+  clips: boolean
+  /** Counts which app was in front. */
+  appTime: boolean
 }
 export interface PhoneInfo {
   /** Where a phone finds this computer, and where a browser on it does. Empty when that is off. */
@@ -134,6 +169,8 @@ export interface Platform {
   request(step: Extract<Step, { type: 'request' }>): Promise<Result<string>>
   calendar(from: number, to: number): Promise<Result<CalEvent[]>>
   github(user: string): Promise<Result<GitHubData>>
+  /** Signs in to GitHub with a short code. `start` opens the page for it, `finish` waits for the person. */
+  githubSignIn?: { start(): Promise<Result<{ code: string }>>; finish(): Promise<Result<true>>; cancel(): void }
   mail: {
     connect(clientId: string, clientSecret: string): Promise<Result<true>>
     fetch(query: string): Promise<Result<MailItem[]>>
@@ -144,6 +181,7 @@ export interface Platform {
   stats(): Promise<Result<Stats>>
   /** What is running, the ones that use the most. Only the desktop app can see that. */
   running?(): Promise<Result<Running[]>>
+  local?: Local
   media: { read(): Promise<Result<NowPlaying | null>>; send(cmd: PlayerCommand, value?: number): Promise<void> }
   /** Reads the computer's volume, or changes it first. */
   volume(cmd?: { value: number } | { muted: boolean }): Promise<Result<Volume>>

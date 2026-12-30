@@ -115,6 +115,28 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   /** Whether the buddies have a window of their own right now, or would have if nothing filled the screen. */
   const roams = () => look.buddy && look.roam.area !== 'off' && !look.roam.hidden && !visible()
 
+  /** The command bar in a window of its own, on the screen where the pointer is. */
+  function bar() {
+    const old = get('bar')
+    if (old) { old.close(); return }
+    const { workArea: a } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    const [width, height] = [Math.min(720, a.width), Math.min(620, a.height)]
+    const w = overlay('bar', { width, height, x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + Math.min((a.height - height) / 2, a.height * 0.14)) }, true)
+    w.once('ready-to-show', () => { w.show(); w.focus() })
+    w.on('blur', () => { if (!w.isDestroyed()) w.close() })
+  }
+  /** Out of sight for as long as `job` takes, so that it is not in its own picture. */
+  async function aside<T>(job: () => Promise<T>): Promise<T> {
+    const away = [...open.values(), ...[...crew.values()].map((c) => c.w), ...pops.values()].filter((w) => !w.isDestroyed() && w.isVisible())
+    const front = main()?.isFocused()
+    for (const w of away) w.setOpacity(0)
+    try {
+      // The system needs a moment to draw what was behind.
+      await new Promise((ok) => setTimeout(ok, 260))
+      return await job()
+    } finally { for (const w of away) if (!w.isDestroyed()) w.setOpacity(1); if (front) main()?.focus() }
+  }
+
   function show() {
     const w = main() ?? openMain(true)
     if (w.isMinimized()) w.restore()
@@ -183,6 +205,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
       arrange()
     },
     setLook(next: { buddy: boolean; dock: 'left' | 'right'; roam?: unknown }) { look = { ...next, roam: cleanRoam(next.roam) }; arrange() },
+    bar, aside,
     roams, makesWay: () => look.roam.makeWay,
     /** Something started or stopped filling the screen. */
     cover(on: boolean) { if (on !== covered) { covered = on; roam() } },

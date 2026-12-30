@@ -132,6 +132,8 @@ export interface Task {
   due?: number
   /** The date was given without a time. */
   dueDay?: boolean
+  /** A picture of the screen that goes with it, kept on this device. */
+  picture?: string
 }
 
 export interface Deadline {

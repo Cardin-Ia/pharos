@@ -1,11 +1,15 @@
 import { setMode } from '../engine/run'
 import { isSmall, shownOn } from '../phone/small'
+import { platform } from '../platform'
+import { askMain } from '../popout/pops'
 import { activeProfile, useLayout } from '../store/layout'
 import { settings } from '../store/settings'
 import { toast } from '../store/ui'
 
 /** Goes to a widget wherever it is, brings it to the front of its stack and lights it up for a moment. */
 export function reveal(type: string): boolean {
+  // The command bar in its own window has no widgets.
+  if (platform.role === 'bar') { askMain({ open: { reveal: type } }); platform.win('show'); return true }
   const s = useLayout.getState()
   const p = activeProfile(s)
   for (const pages of [p.pages.filter((x) => x.id === p.page), p.pages]) {
