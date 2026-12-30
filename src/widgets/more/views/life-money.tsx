@@ -6,7 +6,7 @@ import { daysTo, dueText } from '../../../core/when'
 import { fresh, put, take, useLife } from '../../../store/life'
 import { Button, cx, Empty, IconButton, money, Segmented, useNow } from '../../../ui/kit'
 import { DayInput, Edit, F, Tints } from './bits'
-import './life-bits'
+import { midline } from './life-bits'
 
 const noon = (d: string) => new Date(`${d}T12:00`).getTime()
 const PER: Record<Every, string> = { week: 'a week', month: 'a month', quarter: 'a quarter', year: 'a year' }
@@ -27,7 +27,7 @@ export function Subs() {
     <div className="life subs">
       <header className="l-head"><div className="grow"><b className="l-big">{money(month)}</b><small className="quiet">a month, {money(month * 12)} a year</small></div><IconButton label="Add a subscription" onClick={add}><Plus size={16} /></IconButton></header>
       <div className="l-split" aria-hidden>{[...subs].sort((a, b) => perMonth(b) - perMonth(a)).map((s) => <i key={s.id} data-tint={s.tint} style={{ flexGrow: Math.max(perMonth(s), month / 60) }} />)}</div>
-      {next && <p className="subs-next"><b>{next.s.title}</b> renews {dueText(noon(next.day), now, { allDay: true }).toLowerCase()}. {soon > 0 && `${money(soon)} this week.`}</p>}
+      {next && <p className="subs-next"><b>{next.s.title}</b> renews {midline(dueText(noon(next.day), now, { allDay: true }))}. {soon > 0 && `${money(soon)} this week.`}</p>}
       <ul className="l-list">{rows.map(({ s, day }) => { const n = daysTo(noon(day), now); return <li key={s.id} data-tint={s.tint}><button type="button" className="grow subs-row" onClick={() => setForm(s)}><span className="subs-mark" aria-hidden>{s.title[0]?.toUpperCase()}</span><span className="grow"><b>{s.title}</b><small className={cx(n <= 3 && 'late')}>{dueText(noon(day), now, { allDay: true })}</small></span><span className="subs-price"><b>{money(s.price)}</b><small>{PER[s.every]}</small></span></button></li> })}</ul>
       {sheet}
     </div>

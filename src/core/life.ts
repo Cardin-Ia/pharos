@@ -237,7 +237,9 @@ export function forecast(days: number[], left: number) {
 export const nightLong = (s: Pick<Sleep, 'from' | 'to'>) => (s.to - s.from + 1440) % 1440
 
 /* Garden */
+/** The same session always grows the same kind. */
+export const plantOf = (at: number) => (Math.imul(Math.floor(at / 1000) ^ 0x5bd1, 2654435761) >>> 16) % 5
 export interface Plant { kind: number; grown: number; at: number; minutes: number; label?: string }
 /** One plant for each focus session, the newest first. Longer sessions grow bigger ones. */
 export const garden = (log: { at: number; minutes: number; label?: string }[], from: number): Plant[] =>
-  log.filter((f) => f.at >= from && f.minutes >= 5).sort((a, b) => b.at - a.at).map((f) => ({ kind: Math.floor(f.at / 1000) % 5, grown: Math.min(1, 0.35 + f.minutes / 75), at: f.at, minutes: f.minutes, label: f.label }))
+  log.filter((f) => f.at >= from && f.minutes >= 5).sort((a, b) => b.at - a.at).map((f) => ({ kind: plantOf(f.at), grown: Math.min(1, 0.35 + f.minutes / 75), at: f.at, minutes: f.minutes, label: f.label }))

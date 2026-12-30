@@ -54,7 +54,7 @@ export function Wheel() {
         <div className="wheel-box">
           <button type="button" className="wheel-disc" disabled={spin} onClick={go} aria-label={`Spin the wheel with ${list.length} choices`}>
             <svg viewBox="0 0 200 200" aria-hidden style={{ transform: `rotate(${turn}deg)`, transition: spin && !calm ? 'transform 4.2s cubic-bezier(0.12, 0.72, 0.08, 1)' : 'none' }}>
-              {list.map((x, i) => <g key={x.id}><path className="slice" style={{ '--c': `var(--viz-${(i % 6) + 1})`, fillOpacity: i === list.length - 1 && list.length % 6 === 1 ? 0.6 : 1 } as React.CSSProperties} d={`M100 100 L${at(i * part, 94)} A94 94 0 ${part > 180 ? 1 : 0} 1 ${at((i + 1) * part, 94)} Z`} /><text transform={`rotate(${(i + 0.5) * part - 90} 100 100) translate(186 100)`} dy="0.35em" style={{ fontSize: list.length > 10 ? 7.5 : 9.5 }}>{x.title.length > 17 ? `${x.title.slice(0, 16)}…` : x.title}</text></g>)}
+              {list.map((x, i) => <g key={x.id}><path className="slice" style={{ '--c': `var(--viz-${(i % 6) + 1})`, fillOpacity: i === list.length - 1 && list.length % 6 === 1 ? 0.6 : 1 } as React.CSSProperties} d={`M100 100 L${at(i * part, 94)} A94 94 0 ${part > 180 ? 1 : 0} 1 ${at((i + 1) * part, 94)} Z`} /><text transform={`rotate(${(i + 0.5) * part - 90} 100 100) translate(186 100)`} dy="0.35em" style={{ fontSize: list.length > 10 ? 7 : 8.5 }}>{x.title.length > 14 ? `${x.title.slice(0, 13).trim()}…` : x.title}</text></g>)}
               <circle className="rim" cx="100" cy="100" r="94" />{list.map((x, i) => <circle key={x.id} className="peg" r="2" cx={at(i * part, 94).split(' ')[0]} cy={at(i * part, 94).split(' ')[1]} />)}
             </svg>
             <span className="wheel-hub">{spin ? '' : 'Spin'}</span><i className="wheel-pin" />

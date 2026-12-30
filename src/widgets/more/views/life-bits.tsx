@@ -49,4 +49,6 @@ export function useFrames(on: boolean, el: React.RefObject<Element | null>, draw
     return () => { cancelAnimationFrame(id); io.disconnect(); document.removeEventListener('visibilitychange', next) }
   }, [on, el])
 }
+/** Today, Tomorrow and Yesterday in the middle of a line. Names of days keep their capital. */
+export const midline = (s: string) => s.replace(/^(Today|Tomorrow|Yesterday|In|Over|Due)\b/, (x) => x.toLowerCase())
 export const colorOf = (el: Element, name: string) => getComputedStyle(el).getPropertyValue(name).trim()

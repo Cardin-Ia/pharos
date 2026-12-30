@@ -10,7 +10,7 @@ import { Button, cx, Empty, IconButton, Segmented, useNow } from '../../../ui/ki
 import { useMine } from '../../options'
 import { options as journalOptions } from '../journal'
 import { copy, DayInput, Edit, F, Tints, Writing } from './bits'
-import { Stars } from './life-bits'
+import { midline, Stars } from './life-bits'
 
 const noon = (d: string) => new Date(`${d}T12:00`).getTime()
 const states = Object.entries(SHELF) as [Shelf, string][]
@@ -96,7 +96,7 @@ export function Packages() {
       <header className="l-head"><h3 className="grow">{rows.filter((r) => r.state !== 'here').length || 'Nothing'} on the way</h3><IconButton label="Add a package" onClick={add}><Plus size={16} /></IconButton></header>
       <ul>{rows.map((p) => { const i = WAY.indexOf(p.state); return (
         <li key={p.id} className={cx(p.state === 'here' && 'here')}>
-          <div className="pack-row"><button type="button" className="grow" onClick={() => setForm(p)}><b>{p.title}</b><small>{CARRIERS[p.carrier].name}{p.eta && p.state !== 'here' && `, ${dueText(noon(p.eta), now, { allDay: true }).toLowerCase()}`}</small></button>{p.number && <><IconButton label={`Copy the number of ${p.title}`} onClick={() => void copy(p.number, 'Copied the number')}><Copy size={14} /></IconButton><IconButton label={`Track ${p.title} at ${CARRIERS[p.carrier].name}`} onClick={() => platform.openUrl(CARRIERS[p.carrier].url(p.number.replace(/\s/g, '')))}><ArrowUpRight size={15} /></IconButton></>}</div>
+          <div className="pack-row"><button type="button" className="grow" onClick={() => setForm(p)}><b>{p.title}</b><small>{CARRIERS[p.carrier].name}{p.eta && p.state !== 'here' && `, ${midline(dueText(noon(p.eta), now, { allDay: true }))}`}</small></button>{p.number && <><IconButton label={`Copy the number of ${p.title}`} onClick={() => void copy(p.number, 'Copied the number')}><Copy size={14} /></IconButton><IconButton label={`Track ${p.title} at ${CARRIERS[p.carrier].name}`} onClick={() => platform.openUrl(CARRIERS[p.carrier].url(p.number.replace(/\s/g, '')))}><ArrowUpRight size={15} /></IconButton></>}</div>
           <div className="pack-way" role="group" aria-label={`Where ${p.title} is`}>{WAY.map((w, n) => <button key={w} type="button" aria-pressed={n === i} className={cx(n <= i && 'on')} onClick={() => { alter('parcels', p.id, { state: w }); if (w === 'here') cheer() }}><i aria-hidden /><small>{PARCEL[w]}</small></button>)}</div>
         </li>) })}</ul>
       {sheet}
