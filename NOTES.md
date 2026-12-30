@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T02:12:36Z
+Heartbeat: 2026-12-30T04:01:33Z
 Status: IN PROGRESS
 
 ## Exact next step
-watch CI a190308, check live, release 2.0.1
+fix the last website check on CI, then live check and release 2.0.1
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -58,6 +58,7 @@ watch CI a190308, check live, release 2.0.1
 - one-button Google on desktop, Canvas school sign-in
 - buddy and grid joined
 - fixed what CI found: Windows cover, drag speed
+- Windows job green
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
