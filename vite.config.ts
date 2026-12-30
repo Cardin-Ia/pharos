@@ -25,8 +25,8 @@ const offline: Plugin = {
     handler({ dir }, bundle) {
       const code = readFileSync('src/offline/sw.js', 'utf8')
       const files = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(dir!.length + 1).split(sep).join('/')).filter((f) => f !== 'sw.js').sort()
-      // The pictures in the install window are only ever for the browser. The engine of the natural voices comes with their download.
-      const skip = (f: string) => f.startsWith('screens/') || f.startsWith('signin.') || f.endsWith('.wasm') || f === 'index.html'
+      // The pictures in the install window are only ever for the browser, and the legal pages are only for reading online. The engine of the natural voices comes with their download.
+      const skip = (f: string) => f.startsWith('screens/') || f.startsWith('signin.') || f === 'privacy.html' || f === 'terms.html' || f.endsWith('.wasm') || f === 'index.html'
       const hash = createHash('sha256').update(code)
       for (const f of files) hash.update(f).update(readFileSync(join(dir!, f)))
       // What the page asks for by itself: its script, everything that one cannot start without, and the styles.
