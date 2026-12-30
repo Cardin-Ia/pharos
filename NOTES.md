@@ -1,6 +1,6 @@
 # Work notes
 
-Heartbeat: 2026-12-30T04:13:17Z
+Heartbeat: 2026-12-30T04:27:46Z
 Status: IN PROGRESS
 
 ## Exact next step
@@ -60,6 +60,7 @@ watch CI, live check, release 2.0.1
 - fixed what CI found: Windows cover, drag speed
 - Windows job green
 - review 9 fixed
+- talk check fixed
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
