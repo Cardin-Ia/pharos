@@ -852,6 +852,14 @@ async function modes() {
   await web.getByRole('button', { name: 'Bring it back' }).click(); check('it plays in the tab again', await none() && await web.locator('iframe').waitFor().then(() => true, () => false))
   await c.close()
 
+  // A browser that draws nothing in it, and a page that does not load. Neither leaves an empty window behind. The copy kept for offline would step in, so it is off here.
+  for (const [how, answer] of [['stays empty', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' })], ['cannot load', (r) => r.abort()]]) {
+    const e = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
+    await e.route((u) => u.hostname !== 'localhost', (r) => r.abort()); await e.route(/role=pop/, answer); await e.addInitScript(() => { try { localStorage.setItem('pharos:demo', '1') } catch { /* A frame without storage. */ } })
+    const q = await e.newPage(); await q.goto(`http://localhost:${PORT}/`); await q.getByRole('button', { name: 'Change mode' }).first().click(); await q.getByRole('menuitem', { name: /Pop out this page/ }).click()
+    check(`a floating window that ${how} closes, and an ordinary one is offered`, await q.getByRole('button', { name: 'Use an ordinary window' }).waitFor({ timeout: 25_000 }).then(() => true, () => false) && await until(async () => e.pages().length === 1)); await e.close()
+  }
+
   // Without the floating window it is an ordinary one, and says so once.
   const old = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await old.route((u) => u.hostname !== 'localhost', (r) => r.abort()); await old.addInitScript(() => { localStorage.setItem('pharos:demo', '1'); delete window.documentPictureInPicture })

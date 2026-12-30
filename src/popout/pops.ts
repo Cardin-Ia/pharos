@@ -44,8 +44,8 @@ export function popPlain(show: Show) {
   if (mine?.show === show) mine.w.close()
   void popOut(show)
 }
-/** How long a floating window may take before it counts as empty. */
-const DRAWN = 4000
+/** How long a floating window may take before it counts as empty: once its page is there, and altogether. */
+const DRAWN = 4000, LOADED = 15_000
 /** What a pop-out can do here: stay on top, only be a window, or, on a phone, open on the page. */
 export const popKind = (): 'top' | 'window' | 'page' => (platform.pop || floating() ? 'top' : matchMedia('(pointer: coarse) and (hover: none)').matches ? 'page' : 'window')
 
@@ -110,11 +110,11 @@ export async function popOut(what: Show): Promise<boolean> {
         w.close()
         toast('The floating window stayed empty in this browser.', 'bad', { label: 'Use an ordinary window', run: () => popPlain(show) })
       }
-      const late = setTimeout(empty, DRAWN)
-      const drew = (e: MessageEvent) => { if (e.source === f.contentWindow && e.origin === location.origin && e.data?.popDrawn) { clearTimeout(late); wait.remove() } }
+      let late = setTimeout(empty, LOADED), drawn = false
+      const drew = (e: MessageEvent) => { if (e.source === f.contentWindow && e.origin === location.origin && e.data?.popDrawn) { drawn = true; clearTimeout(late); wait.remove() } }
       // A page that could not be loaded is the browser's own, which cannot be looked into.
       f.addEventListener('error', empty)
-      f.addEventListener('load', () => { let own = false; try { own = !!f.contentDocument } catch { /* Not ours. */ } if (!own) empty() })
+      f.addEventListener('load', () => { let own = false; try { own = !!f.contentDocument } catch { /* Not ours. */ } if (!own) empty(); else if (!drawn) { clearTimeout(late); late = setTimeout(empty, DRAWN) } })
       // The frame speaks to the window it is in.
       w.addEventListener('message', drew)
       w.addEventListener('pagehide', () => clearTimeout(late))
