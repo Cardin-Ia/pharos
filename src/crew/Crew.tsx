@@ -25,16 +25,18 @@ import { idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './m
 import { again, closest, ledgesOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
 import { bond, crew, jobOf, JOBS, lived, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
+import { useWorld } from '../world/now'
 import type { Live } from './Stage3d'
 import './crew.css'
 
 const Stage3d = lazy(() => import('./Stage3d'))
 const nameOf = (id: BuddyId) => crew().one[id]?.nick || BUDDIES.find((b) => b.id === id)!.name
 interface Prop { n: number; thing: Thing; at: { x: number; y: number }; to?: { x: number; y: number }; s: number }
-const FACE: Record<Exclude<Thing, 'dust' | 'confetti' | 'desk'>, string> = { ball: 'ball', snowman: 'snow', gift: 'gift', hat: 'hat', note: 'photo', fish: 'fish' }
+const FACE: Record<Exclude<Thing, 'dust' | 'confetti' | 'desk'>, string> = { ball: 'ball', snowman: 'snow', gift: 'gift', hat: 'hat', note: 'photo', fish: 'fish', steps: 'steps' }
 let count = 0
 
 /** Everybody besides the main buddy. They walk along the floor and the tops of the widgets, and now and then something happens between them. */
+const SHY: BuddyId[] = ['mochi', 'bob', 'pearl', 'barnaby', 'pebble']
 export function Crew() {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
@@ -45,6 +47,8 @@ export function Crew() {
   const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
   const size = Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
   const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
+  const crowded = useRef(new Map<BuddyId, number>())
+  const steps = useRef(new Map<BuddyId, number>())
   const dom = useRef(new Map<BuddyId, HTMLDivElement>())
   const said = useRef(new Map<BuddyId, HTMLParagraphElement>())
   const [props, setProps] = useState<Prop[]>([])
@@ -61,9 +65,9 @@ export function Crew() {
   useEffect(() => () => useNowCrew.setState({ here: [], menu: null }), [])
 
   const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
-  const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })
-  useEffect(() => { const f = (e: PointerEvent) => { pointer.current = { x: e.clientX, y: e.clientY } }; addEventListener('pointermove', f, { passive: true }); return () => removeEventListener('pointermove', f) }, [])
-  const put = useCallback((thing: Thing, at: Prop['at'], s: number, to?: Prop['at']) => { const n = ++count; setProps((l) => [...l.slice(-7), { n, thing, at, to, s }]); setTimeout(() => setProps((l) => l.filter((p) => p.n !== n)), s * 1000) }, [])
+  const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2, at: 0, fast: 0 })
+  useEffect(() => { const f = (e: PointerEvent) => { const p = pointer.current, now = performance.now(), v = Math.hypot(e.clientX - p.x, e.clientY - p.y) / Math.max(8, now - p.at); pointer.current = { x: e.clientX, y: e.clientY, at: now, fast: p.fast * 0.7 + v * 0.3 } }; addEventListener('pointermove', f, { passive: true }); return () => removeEventListener('pointermove', f) }, [])
+  const put = useCallback((thing: Thing, at: Prop['at'], s: number, to?: Prop['at']) => { const n = ++count; setProps((l) => [...l.slice(-15), { n, thing, at, to, s }]); setTimeout(() => setProps((l) => l.filter((p) => p.n !== n)), s * 1000) }, [])
   const floor = () => { const bar = document.querySelector('.phone-bar, .edit-bar')?.getBoundingClientRect(); return (bar?.height ? bar.top : innerHeight) - 5 }
 
   const begin = useCallback((tone: Tone, cast: Mate[]): boolean => {
@@ -111,7 +115,9 @@ export function Crew() {
       const r = document.querySelector('.buddy')?.getBoundingClientRect()
       if (r?.width) for (const m of list) {
         const near = size * 0.3, from = r.left + r.width * 0.16 - near, to = r.right - r.width * 0.16 + near
-        if (m.x < from || m.x > to || m.y - size * 0.7 > r.bottom || m.y < r.top + r.height * 0.1 || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap') continue
+        if (m.x < from || m.x > to || m.y - size * 0.7 > r.bottom || m.y < r.top + r.height * 0.1 || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap') { crowded.current.delete(m.id); continue }
+        // Whoever cannot get away in time is out of sight until it has.
+        crowded.current.set(m.id, (crowded.current.get(m.id) ?? 0) + 0.2)
         const out = (l: Ledge, x: number) => x >= l.x0 && x <= l.x1, a = from - 6, b = to + 6, l = m.on
         const x = l ? [a, b].filter((q) => out(l, q)).sort((p, q) => Math.abs(p - m.x) - Math.abs(q - m.x))[0] : undefined
         const going = m.todo[0]?.do === 'walk' && (m.todo[0].x <= from || m.todo[0].x >= to)
@@ -121,7 +127,11 @@ export function Crew() {
         else { const q = ledges.current.filter((n) => n !== l && (n.x0 < from || n.x1 > to || Math.abs(n.y - r.bottom) > r.height)).sort((p, n) => Math.abs(p.y - m.y) - Math.abs(n.y - m.y))[0]; if (q) m.todo = [{ do: 'leap', x: q.x0 < from ? Math.min(from, q.x1) : Math.max(to, q.x0), to: q }] }
       }
     }
-    const lost = (m: Mate) => c.off || (!m.on && !m.v && m.b.mood !== 'dragged' && !m.todo.length)
+    // A pointer that rushes past gives the shy ones a fright.
+    const p = pointer.current, rush = !calm && p.fast > 1.6 && performance.now() - p.at < 80
+    if (rush && !c.off) for (const m of list) if (SHY.includes(m.id) && m.on && !m.on.hang && !m.scene && !m.todo.length && m.b.mood !== 'sleep' && Math.hypot(p.x - m.x, p.y - (m.y - size / 2)) < size) m.todo = [{ do: 'act', act: 'startle', s: 0.6 }, { do: 'walk', x: Math.min(m.on.x1, Math.max(m.on.x0, m.x + (Math.sign(m.x - p.x) || 1) * size * 2.2)), fast: 3.2 }]
+    const sky = useWorld.getState().sky
+    const lost = (m: Mate) => c.off || (crowded.current.get(m.id) ?? 0) > 0.7 || (!m.on && !m.v && m.b.mood !== 'dragged' && !m.todo.length)
     const speed = { still: 40, relaxed: 48, active: 66, energetic: 92 }
     const down = floor()
     if (!c.off) for (const m of list) {
@@ -131,16 +141,21 @@ export function Crew() {
         m.next = (5 + Math.random() * 11) / Math.max(0.5, much)
         if (!l) continue
         const crowd = list.find((o) => o !== m && o.on?.id === l.id && Math.abs(o.x - m.x) < size * 0.55)
+        if (l.hang) { const n = closest(ledges.current.filter((q) => !q.hang), m.x, m.y); if (n) m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }]; continue }
         if (c.busy && w.focus === 'sleep') { m.b.mood = 'sleep'; m.b.age = 0; m.next = 30; continue }
         if (crowd) m.todo = [{ do: 'walk', x: Math.min(l.x1, Math.max(l.x0, m.x + (m.x >= crowd.x ? 1 : -1) * size)) }]
         else if (c.busy) m.todo = [{ do: 'act', act: 'read', s: 14 }]
+        else if (sky && sky.snow > 0.05 && !calm && r < 0.12) { const side = m.x > (l.x0 + l.x1) / 2 ? -1 : 1, x = m.x + side * size * 0.62; if (x > l.x0 && x < l.x1) m.todo = [{ do: 'face', to: side }, { do: 'act', act: 'stretch', s: 2.4, dir: side > 0 ? 'right' : 'left' }, { do: 'call', run: () => put('snowman', { x, y: l.y }, 45) }, { do: 'cheer', s: 1.4 }] }
+        else if (sky && sky.rain > 0.05 && r < 0.3) m.todo = [{ do: 'act', act: 'umbrella', s: 9 }]
+        else if (!SHY.includes(m.id) && !calm && r < 0.12 * much && performance.now() - p.at < 4000 && Math.abs(p.x - m.x) < 620 && Math.abs(p.y - m.y) < 320) m.todo = [{ do: 'walk', x: Math.min(l.x1, Math.max(l.x0, p.x)), fast: 1.5 }, { do: 'act', act: 'look', s: 2.4, dir: 'up' }]
         else if (m.energy < 0.25 || (c.night && r < 0.3)) { m.b.mood = 'sleep'; m.b.age = 0; m.next = 25; m.energy = Math.min(1, m.energy + 0.6) }
         else if (r < 0.42 * much) { m.todo = [{ do: 'walk', x: l.x0 + Math.random() * (l.x1 - l.x0), fast: 0.8 + Math.random() * 0.8 }]; m.energy -= 0.05 }
         else if (r < 0.66 * much) {
-          const to = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && Math.abs(n.y - l.y) < 560 && !list.some((o) => o !== m && o.on?.id === n.id && n.x1 - n.x0 < size))
-          const n = to[Math.floor(Math.random() * to.length)]
-          if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [n.y < l.y - 120 && Math.random() < 0.3 && m.x > n.x0 && m.x < n.x1 ? { do: 'climb', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
-        } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'look' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
+          const to = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !list.some((o) => o !== m && o.on?.id === n.id && n.x1 - n.x0 < size))
+          const bar = to.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : to[Math.floor(Math.random() * to.length)]
+          if (n?.hang) { m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }, { do: 'act', act: 'stretch', s: 5 + Math.random() * 3 }]; m.next = 0.1 }
+          else if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [n.y < l.y - 120 && Math.random() < 0.3 && m.x > n.x0 && m.x < n.x1 ? { do: 'climb', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
+        } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'sit' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
       }
       step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
     }
@@ -168,6 +183,9 @@ export function Crew() {
       const left = m.x - size / 2, top = m.y - size * FEET
       feel(m.pose, m.b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - m.x) / 420)), y: Math.max(-1, Math.min(1, (top + size * 0.45 - pointer.current.y) / 420)) })
       el.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+      const hang = m.on?.hang && m.b.mood === 'act' ? '1' : ''
+      if ((el.dataset.hang ?? '') !== hang) el.dataset.hang = hang
+      if (sky && sky.snow > 0.05 && !calm && m.b.mood === 'walk' && Math.abs(m.x - (steps.current.get(m.id) ?? -99)) > size * 0.3) { steps.current.set(m.id, m.x); put('steps', { x: m.x, y: m.y }, 5) }
       const gone = lost(m) ? '1' : ''
       if ((el.dataset.gone ?? '') !== gone) el.dataset.gone = gone
       if (el.dataset.mood !== m.b.mood) el.dataset.mood = m.b.mood
@@ -177,7 +195,7 @@ export function Crew() {
         if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, m.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, m.x - at))}px`) }
       }
     }
-  }, [size, calm, begin])
+  }, [size, calm, begin, put])
 
   // Somebody asked for a scene, or finished something worth a party.
   const wish = useNowCrew((s) => s.ask), cheers = useUi((s) => s.cheer)
@@ -232,7 +250,7 @@ export function Crew() {
           )
         })}
       </div>
-      {menu && here.includes(menu) && <MateCard key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
+      {menu && mates.includes(menu) && menu !== main && <MateCard key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
       <Today />
     </>
   )

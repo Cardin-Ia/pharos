@@ -18,7 +18,7 @@ it('one Gmail sign-in fills both the mail and the replies widget, without counti
   expect(got.map((m) => [m.id, m.inbox !== false, !!m.reply])).toEqual([['b', true, true], ['c', false, true], ['a', true, false]])
   // Only what is in the inbox makes a signal.
   expect(gmail.news!(got, {} as any).map((n) => n.id)).toEqual(['b', 'a'])
-  expect(asked).toEqual(expect.arrayContaining(['in:sent', 'in:drafts', 'in:inbox', REPLIES])); expect(asked).toHaveLength(5)
+  expect(asked).toEqual(expect.arrayContaining(['in:sent', 'in:drafts', 'in:inbox', `${REPLIES} -in:sent -in:drafts`])); expect(asked).toHaveLength(5)
   asked.length = 0
   expect((await gmail.load(io(' '))).map((m) => m.id)).toEqual(['b', 'a']); expect(asked).toHaveLength(4)
 })
@@ -32,4 +32,16 @@ it('keeps sent mail and drafts in tabs of their own, says who they go to, and ma
   const got = await gmail.load(io), of = (t: 'inbox' | 'sent' | 'drafts') => got.filter((m) => inTab(t, m)).map((m) => [m.id, m.who])
   expect([of('inbox'), of('sent'), of('drafts')]).toEqual([[['i', undefined]], [['s', 'Lee, Ann, bo@a.b']], [['d', 'Lee, Ann, bo@a.b']]])
   expect(gmail.news!(got, {} as any)).toEqual([])
+})
+
+it('never takes mail somebody sent for an answer', async () => {
+  // A made-up mailbox that searches like Gmail does: an application that was sent has the same words in it.
+  const has: Record<string, string[]> = { sent: ['SENT'], draft: ['DRAFT'], answer: ['INBOX', 'UNREAD'] }
+  const find = (q: string) => Object.keys(has).filter((id) => { const l = has[id]!; return q.includes('-in:sent') ? !l.includes('SENT') && !l.includes('DRAFT') : q.startsWith('in:sent') ? l.includes('SENT') : q.startsWith('in:drafts') ? l.includes('DRAFT') : q.startsWith('in:inbox') ? l.includes('INBOX') : true })
+  const io = { set: { client: 'x', replies: REPLIES }, now: 0, had: null, part: (_: string, job: () => unknown) => job(), ask: async ({ url }: { url: string }) => {
+    const u = new URL(url), id = /messages\/(\w+)$/.exec(u.pathname)?.[1]
+    return { ok: true, status: 200, headers: {}, text: JSON.stringify(id ? { internalDate: '1', labelIds: has[id], payload: { headers: [] } } : u.pathname.endsWith('/profile') ? {} : { messages: find(u.searchParams.get('q')!).map((id) => ({ id })) }) }
+  } } as any
+  const got = await gmail.load(io), of = (f: (m: (typeof got)[number]) => boolean) => got.filter(f).map((m) => m.id)
+  expect([of((m) => inTab('inbox', m)), of((m) => inTab('sent', m)), of((m) => inTab('drafts', m)), of((m) => !!m.reply)]).toEqual([['answer'], ['sent'], ['draft'], ['answer']])
 })

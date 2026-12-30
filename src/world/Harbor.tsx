@@ -11,7 +11,7 @@ import { useNotifs } from '../store/notifs'
 import { useThings } from '../store/things'
 import { mix } from '../theme/mix'
 import { reveal } from '../ui/reveal'
-import { harborOf } from './harbor'
+import { harborOf } from './town'
 import { useWorld } from './now'
 import './harbor.css'
 

@@ -38,7 +38,7 @@ export async function answer(who: BuddyId, q: string, signal: AbortSignal): Prom
   }
   const cap = parseCapture(text)
   if (cap?.kind === 'timer' && kept.timer) return { text: 'A timer is already on. Stop that one first.' }
-  if (cap && cap.kind !== 'before') { saveCapture(cap); return { text: `Done. ${describe(cap)}.` } }
+  if (cap && cap.kind !== 'before') return { text: `${describe(cap)}?`, save: () => saveCapture(cap) }
   const want = WANTS.find(([r]) => r.test(text))
   if (want) return doJob(who, want[1])
   const game = PLAY.find(([r]) => r.test(text))

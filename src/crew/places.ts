@@ -18,6 +18,8 @@ export function ledgesOf(o: { width: number; ground: number; size: number }): Le
     }
   }
   add('deck', ground, 0, width, [...things, ...(cards.length ? [] : boxes())])
+  // The bar at the top is something to hang from. The feet are where they would be with the hands on its edge.
+  if (under) { const n = out.length; add('bar', under + size * (FEET - 0.1), 0, width, things.filter((b) => b.bottom > under + 2)); for (const l of out.slice(n)) l.hang = true }
   for (const { el, r } of cards) if (r.top > under + size * 0.5 && r.top < ground - size * 0.4) add(el.dataset.item!, r.top + 2, r.left, r.right, things)
   return out
 }

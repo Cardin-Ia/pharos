@@ -9,6 +9,8 @@ const profile = 'https://gmail.googleapis.com/gmail/v1/users/me/profile'
 const scope = 'https://www.googleapis.com/auth/gmail.readonly'
 const plain = (s = '') => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
+/** What was written by the person is no mail to wait for, unless the search says where to look by itself. */
+export const waitsFor = (q: string) => (/\b(in|from|label):/i.test(q) ? q : `${q} -in:sent -in:drafts`)
 /** The names of who it goes to, or the address of whoever has none. */
 export const people = (s: string) => (s.match(/(?:"[^"]*"|[^,"])+/g) ?? []).map((x) => x.trim().replace(/\s*<([^>]*)>$/, (_, a, at) => (at ? '' : a)).replace(/^"|"$/g, '')).filter(Boolean).slice(0, 3).join(', ').slice(0, 120)
 /** What the Inbox widget looks for, unless somebody writes a search of their own. */
@@ -44,7 +46,7 @@ export default source<MailItem[]>({
       return (list.messages ?? []).map((m: any) => { if (typeof m?.id !== 'string' || !/^[\w-]+$/.test(m.id)) throw odd('Gmail'); return m.id })
     }
     const look = String(io.set.replies ?? '').trim()
-    const inbox = await search('in:inbox {is:unread is:important}'), replies = look ? await search(look) : []
+    const inbox = await search('in:inbox {is:unread is:important}'), replies = look ? await search(waitsFor(look)) : []
     // What is only there to be looked at must not keep the mail that waits from coming in.
     const peek = (name: string, box: MailBox) => io.part(name, () => search(`in:${box}`), [...had.values()].filter((m) => m.box === box).map((m) => m.id))
     const recent = await peek('The rest of the inbox', 'inbox'), sent = await peek('Sent mail', 'sent'), drafts = await peek('Drafts', 'drafts')

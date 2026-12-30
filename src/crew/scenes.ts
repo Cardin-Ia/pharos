@@ -7,7 +7,7 @@ import type { Bond, Ways } from './state'
 export type Tone = 'tease' | 'chat' | 'argue' | 'help' | 'prank' | 'photobomb' | 'catch' | 'tag' | 'race' | 'fight' | 'trade' | 'fish' | 'work' | 'dance' | 'nap' | 'party'
 export interface Talk { tone: Tone; lines: string[]; a?: BuddyId; b?: BuddyId }
 /** Things that lie or fly about while a scene goes on. */
-export type Thing = 'ball' | 'dust' | 'desk' | 'snowman' | 'gift' | 'hat' | 'confetti' | 'note' | 'fish'
+export type Thing = 'ball' | 'dust' | 'desk' | 'snowman' | 'gift' | 'hat' | 'confetti' | 'note' | 'fish' | 'steps'
 export interface Stage {
   /** Where the scene plays, and how far it may spread. */
   ledge: Ledge

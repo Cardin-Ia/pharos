@@ -11,6 +11,8 @@ export interface Ways {
   mischief: 'off' | 'mild' | 'chaotic'
   help: 'manual' | 'reactive' | 'proactive'
   focus: 'sleep' | 'work' | 'hide'
+  /** Hats for the time of year, for whoever has none picked. */
+  season: boolean
 }
 export type Hat = 'none' | 'captain' | 'beanie' | 'crown' | 'wizard' | 'party' | 'santa' | 'flower' | 'helmet' | 'hood'
 export type Glasses = 'none' | 'round' | 'sun' | 'star'
@@ -41,7 +43,7 @@ export interface CrewState {
   /** Scenes that were seen, for the collection. */
   seen: string[]
 }
-export const WAYS: Ways = { on: true, movement: 'active', chatter: 'normal', social: 'normal', mischief: 'mild', help: 'reactive', focus: 'work' }
+export const WAYS: Ways = { on: true, movement: 'active', chatter: 'normal', social: 'normal', mischief: 'mild', help: 'reactive', focus: 'work', season: true }
 export const useCrew = saved<CrewState>('crew', () => ({ mates: ['pinch', 'rusty', 'mochi'], ways: WAYS, one: {}, past: {}, log: [], seen: [] }))
 export const crew = () => useCrew.getState()
 
@@ -67,7 +69,8 @@ export const JOBS: Record<JobKind, { name: string; about: string; busy: string; 
 export const JOB_OF: Record<BuddyId, JobKind> = { wick: 'day', gus: 'signals', pinch: 'tasks', bob: 'signals', otto: 'tasks', pip: 'breaks', finn: 'deadlines', mochi: 'breaks', pearl: 'music', rusty: 'builds', skipper: 'day', nova: 'notes', inky: 'notes', pebble: 'habits', echo: 'signals', barnaby: 'money' }
 export const jobOf = (s: CrewState, id: BuddyId): JobKind | null => { const j = s.one[id]?.job; return j === null ? null : j && Object.hasOwn(JOBS, j) ? j : JOB_OF[id] }
 export const TOOL_OF: Partial<Record<JobKind, Tool>> = { builds: 'laptop', tasks: 'clipboard', deadlines: 'clipboard', day: 'clipboard', breaks: 'pillow', signals: 'telescope', music: 'headphones', notes: 'mug' }
-export const wearOf = (s: CrewState, id: BuddyId): Wear => ({ hat: 'none', glasses: 'none', neck: 'none', tool: TOOL_OF[jobOf(s, id) ?? 'notes'] ?? 'none', ...s.one[id]?.wear })
+export const hatOfDay = (d: Date): Hat => { const n = (d.getMonth() + 1) * 100 + d.getDate(); return n >= 1231 || n === 101 ? 'party' : n >= 1210 && n <= 1226 ? 'santa' : n >= 1025 && n <= 1031 ? 'wizard' : 'none' }
+export const wearOf = (s: CrewState, id: BuddyId): Wear => ({ hat: s.ways.season === false ? 'none' : hatOfDay(new Date()), glasses: 'none', neck: 'none', tool: TOOL_OF[jobOf(s, id) ?? 'notes'] ?? 'none', ...s.one[id]?.wear })
 export const waysOf = (s: CrewState, id: BuddyId): Ways => { const o = s.one[id]; return { ...WAYS, ...s.ways, ...(o?.movement && { movement: o.movement }), ...(o?.chatter && { chatter: o.chatter }) } }
 
 export const putOne = (id: BuddyId, p: Partial<One>) => useCrew.setState((s) => ({ one: { ...s.one, [id]: { ...s.one[id], ...p } } }))

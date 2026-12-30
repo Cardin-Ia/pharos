@@ -1,4 +1,4 @@
-import { Heart, Send, Undo2, X } from 'lucide-react'
+import { Heart, Mic, Send, Undo2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useModel } from '../ask-model/connection'
@@ -11,6 +11,7 @@ import { accept, decline, undoEntry } from './jobs'
 import { playNow, tell, useNowCrew } from './live'
 import type { Tone } from './scenes'
 import { bond, BOND, crew, jobOf, JOBS, toggleMate, useCrew } from './state'
+import { canListen, listen } from './hear'
 import { answer, doJob, type Answer } from './talk'
 
 const GAMES: [Tone, string][] = [['catch', 'Play catch'], ['race', 'Race'], ['dance', 'Dance'], ['prank', 'Prank'], ['fish', 'Go fishing'], ['work', 'Work together']]
@@ -19,6 +20,9 @@ export function MateCard({ id, at, close }: { id: BuddyId; at: () => { x: number
   const s = useCrew(), who = BUDDIES.find((b) => b.id === id)!, one = s.one[id], job = jobOf(s, id), name = one?.nick || who.name
   const here = useNowCrew((x) => x.here), model = useModel((x) => x.choice)
   const [q, setQ] = useState(''), [reply, setReply] = useState<Answer | null>(null), [busy, setBusy] = useState(false), [love, setLove] = useState(0)
+  const [hears, setHears] = useState(false), mic = useRef<(() => void) | null>(null)
+  useEffect(() => () => mic.current?.(), [])
+  const talk = () => { if (mic.current) { mic.current(); return } setHears(true); mic.current = listen((t) => setQ(t), (why) => { mic.current = null; setHears(false); if (why) setReply({ text: why }); else field.current?.focus({ preventScroll: true }) }) }
   const box = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), work = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
     const el = box.current!, p = at(), w = el.offsetWidth, h = el.offsetHeight
@@ -53,7 +57,7 @@ export function MateCard({ id, at, close }: { id: BuddyId; at: () => { x: number
         {entry?.state === 'offer' && <span className="btn-line"><Button small tone="main" onClick={() => { accept(entry.id); const e = crew().log.find((x) => x.id === entry.id)!; setReply({ text: e.state === 'failed' ? e.why! : `${e.text}.`, entry: entry.id }) }}>Yes please</Button><Button small onClick={() => { decline(entry.id); setReply(null) }}>Not now</Button></span>}
         {entry?.state === 'done' && entry.undo && <Button small onClick={() => { undoEntry(entry.id); setReply({ text: 'Put back as it was.' }) }}><Undo2 size={13} /> Undo</Button>}
       </div>}
-      <form onSubmit={(e) => { e.preventDefault(); void send() }}><input ref={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Ask or tell ${name} something`} placeholder={`Ask or tell ${name} something`} maxLength={400} /><IconButton type="submit" label="Send" disabled={busy || !q.trim()}><Send size={16} /></IconButton></form>
+      <form onSubmit={(e) => { e.preventDefault(); void send() }}><input ref={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Ask or tell ${name} something`} placeholder={`Ask or tell ${name} something`} maxLength={400} />{canListen && <IconButton label={hears ? 'Stop listening' : 'Say it. Your browser turns speech into text, some send the sound to their maker for that.'} type="button" aria-pressed={hears} onClick={talk}><Mic size={16} /></IconButton>}<IconButton type="submit" label="Send" disabled={busy || !q.trim()}><Send size={16} /></IconButton></form>
       {model?.on && model.model && <p className="fine">What Pharos cannot answer by itself goes to your model{model.share ? ', with your schedule' : ''}.</p>}
       <div className="mate-do">
         <button type="button" onClick={() => { setLove(love + 1); tell(id, ['That is nice.', 'A bit to the left.', 'Again, please.', 'I like you too.'][love % 4]!) }}><Heart size={14} aria-hidden /> Pet</button>
@@ -61,6 +65,6 @@ export function MateCard({ id, at, close }: { id: BuddyId; at: () => { x: number
       </div>
       {love > 0 && <span key={love} className="mate-hearts" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} style={{ '--i': i } as React.CSSProperties}>♥</i>)}</span>}
       {friends.length > 0 && <ul className="mate-bonds" aria-label={`How ${name} gets on`}>{friends.map((f) => <li key={f.x}><img src={`./buddies/${f.x}.webp`} alt="" width={20} height={28} /><span><b>{s.one[f.x]?.nick || BUDDIES.find((b) => b.id === f.x)!.name}</b><small>{BOND[f.kind]}</small></span></li>)}</ul>}
-      <footer><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'settings', settingsTab: 'crew' }) }}>Clothes, job and habits</button><button type="button" className="link" onClick={() => { close(); toggleMate(id) }}>Send home</button></footer>
+      <footer><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'crew' }) }}>Everybody</button><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'settings', settingsTab: 'crew' }) }}>Clothes, job and habits</button><button type="button" className="link" onClick={() => { close(); toggleMate(id) }}>Send home</button></footer>
     </div>, document.body)
 }

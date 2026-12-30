@@ -37,6 +37,7 @@ export function CrewSettings() {
         <Row title="Talking" hint="Silent keeps every word away, also between themselves."><Segmented label="Talking" value={ways.chatter === 'silent' ? 'silent' : 'normal'} set={(chatter) => putWays({ chatter })} options={opt({ silent: 'Silent', normal: 'Bubbles' })} /></Row>
         <Row title="Helping" hint={{ manual: 'Only when you ask.', reactive: 'Answers and does its job when you ask. Shows a mark when something waits.', proactive: 'Speaks up when it notices something. It never changes anything without your yes.' }[ways.help]}><Segmented label="Helping" value={ways.help} set={(help) => putWays({ help })} options={opt({ manual: 'When asked', reactive: 'Now and then', proactive: 'Speaks up' })} /></Row>
         <Row title="While you focus"><Segmented label="While you focus" value={ways.focus} set={(focus) => putWays({ focus })} options={opt({ work: 'Work along', sleep: 'Sleep', hide: 'Hide' })} /></Row>
+        <Row title="Dress for the season" hint="A hat on a few days of the year, for whoever has none picked."><Switch label="Dress for the season" on={ways.season} set={(season) => putWays({ season })} /></Row>
         <h3>Dress and train</h3>
         <div className="crew-tabs" role="group" aria-label="Who to change">{[main, ...mates].map((m) => <button key={m} type="button" aria-pressed={m === pick} onClick={() => setPick(m)}>{s.one[m]?.nick || BUDDIES.find((b) => b.id === m)!.name}</button>)}</div>
         <div className="crew-one">

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Command, Eye, EyeOff, Hand, Link2, Monitor, Palette, Plus, Settings, Share, Smartphone } from 'lucide-react'
+import { ArrowDown, ArrowUp, Command, Eye, EyeOff, Hand, Link2, Monitor, Palette, Users, Plus, Settings, Share, Smartphone } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { parseWhen } from '../core/capture'
 import { caps } from '../platform'
@@ -96,6 +96,7 @@ export function MoreSheet({ close, arrange }: { close: () => void; arrange: () =
         <Line icon={<Hand size={20} />} title="Arrange this page" hint="Order, size and what shows on this phone" run={arrange} />
         {!caps.desktop && (paired ? <Line icon={<Monitor size={20} />} title="Your computer" hint="Its deck, tasks and signals" run={go(() => useLinked.setState({ open: true }))} />
           : <Line icon={<Link2 size={20} />} title="Use it with your computer" hint="Press its buttons and see what it shows" run={go(() => openSettings('phone'))} />)}
+        <Line icon={<Users size={20} />} title="Everybody aboard" run={go(() => ui({ sheet: 'crew' }))} />
         <Line icon={<Palette size={20} />} title="Looks" run={go(() => ui({ sheet: 'themes' }))} />
         <Line icon={<Command size={20} />} title="Find or do something" run={go(() => ui({ palette: true }))} />
         <Line icon={<Settings size={20} />} title="Settings" run={go(() => openSettings('general'))} />

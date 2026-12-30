@@ -1,3 +1,4 @@
+import { waitsFor } from '../connect/sources/gmailweb'
 import { useEffect } from 'react'
 import { parseICal } from '../core/ical'
 import { fetchWeather } from '../core/weather'
@@ -53,7 +54,7 @@ const loaders: Record<FeedName, Loader> = {
   },
   mail: async () => {
     if (!(await platform.secrets.present()).gmail) return { ok: false, error: '' }
-    const r = await platform.mail.fetch(settings().mailQuery)
+    const r = await platform.mail.fetch(waitsFor(settings().mailQuery))
     if (!r.ok) return r
     const seen = new Set(r.data.map((m) => m.id)), was = useLive.getState().mail.data ?? []
     const more = await Promise.all((['drafts', 'sent', 'inbox'] as const).map(async (box) => { const x = await platform.mail.fetch(`in:${box}`); return x.ok ? x.data.map((m) => ({ ...m, box })) : was.filter((m) => m.box === box) }))

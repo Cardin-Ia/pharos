@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
 import { keyFrom, pressed } from '../core/keys'
+import { overlay } from '../platform/overlay'
 import { cleanRoam } from '../core/roam'
 import { setMode, toggleDnd, toggleFocus } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
@@ -51,6 +52,7 @@ const Palette = part(() => import('../ui/Palette').then((m) => m.Palette))
 const SettingsSheet = part(() => import('../ui/Settings').then((m) => m.SettingsSheet))
 const ThemeSheet = part(() => import('../ui/Themes').then((m) => m.ThemeSheet))
 const HarborSheet = part(() => import('../ui/HarborSheet').then((m) => m.HarborSheet))
+const CrewSheet = part(() => import('../crew/CrewSheet').then((m) => m.CrewSheet))
 const NumbersSheet = part(() => import('../ui/Numbers').then((m) => m.NumbersSheet))
 const ContentsSheet = part(() => import('../modes/Contents').then((m) => m.ContentsSheet))
 const RulesSheet = part(() => import('../ui/Rules').then((m) => m.RulesSheet))
@@ -83,7 +85,7 @@ function Sheets() {
     <>
       <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
-        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
+        {palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'crew' && <CrewSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
         {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}
       </Suspense></Guard>
       <OutputBox />{!welcomed && <Suspense fallback={null}><Welcome /></Suspense>}<TextBox /><AskBox /><Toasts />
@@ -187,7 +189,7 @@ function Main() {
 }
 
 /** Only the main window has room for sheets. What another one asks for opens there, and that window comes forward. */
-const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor'] satisfies Sheet[]
+const SHEETS: readonly string[] = ['numbers', 'rules', 'signals', 'settings', 'themes', 'widgets', 'tokens', 'review', 'brief', 'modes', 'today', 'share', 'shortcuts', 'activity', 'harbor', 'crew'] satisfies Sheet[]
 function useSheetsInMain() {
   useEffect(() => (platform.role === 'main'
     ? hearAsked((w) => {
@@ -224,6 +226,24 @@ const useSolid = () => useEffect(() => {
   document.documentElement.addEventListener('pointerleave', out)
   return () => { removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', out) }
 }, [])
+/** The others come along on the desktop, on the screen that talks. Clicks go through everywhere but on them. */
+function CrewOut() {
+  const on = useCrew((s) => s.ways.on !== false) && overlay.talks
+  useEffect(() => {
+    if (!on) return
+    let mine = false
+    const move = (e: PointerEvent) => {
+      if (e.buttons) return
+      const over = !!(e.target as Element).closest?.('.mate-touch, .mate-told, .mate-card')
+      if (over === mine) return
+      mine = over
+      if (over || !(e.target as Element).closest?.('.buddy button, .buddy-card')) platform.solid(over)
+    }
+    addEventListener('pointermove', move)
+    return () => removeEventListener('pointermove', move)
+  }, [on])
+  return on ? <Crew /> : null
+}
 const Contents = () => useUi((s) => s.sheet === 'modes') && <Suspense><ContentsSheet /></Suspense>
 /** The questions and messages widgets have, in a window without sheets of its own. */
 const Small = () => <><Contents /><WidgetOptions /><OutputBox /><TextBox /><AskBox /><Toasts /></>
@@ -242,7 +262,7 @@ export function App() {
         {role === 'tray' && <><Tray /><Small /></>}
         {role === 'bar' && <><BarWindow palette={Palette} /><Small /></>}
         {role === 'pop' && <><Suspense><PopWindow /></Suspense><Small /></>}
-        {role === 'buddy' && <Suspense><Buddy /></Suspense>}
+        {role === 'buddy' && <Suspense><Buddy /><CrewOut /></Suspense>}
       </MotionConfig>
     </LookNow>
   )

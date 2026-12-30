@@ -4,7 +4,7 @@ import type { BuddyId } from '../store/settings'
 
 /** How the crew gets about. Places are in pixels of the page, `y` is where the feet are. No page in here. */
 /** Something to stand on, from one side to the other. */
-export interface Ledge { id: string; x0: number; x1: number; y: number }
+export interface Ledge { id: string; x0: number; x1: number; y: number; hang?: boolean }
 export type Step =
   | { do: 'walk'; x: number; fast?: number }
   | { do: 'leap'; x: number; to: Ledge | null; high?: number }

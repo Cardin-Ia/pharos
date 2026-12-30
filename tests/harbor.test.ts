@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Goal } from '../src/core/goals'
-import { harborOf } from '../src/world/harbor'
+import { harborOf } from '../src/world/town'
 
 const now = new Date(2026, 11, 12, 10).getTime()
 const data = { tasks: [], deadlines: [], focusLog: [] }
