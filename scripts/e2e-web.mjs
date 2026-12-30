@@ -1299,10 +1299,14 @@ async function model() {
 }
 
 const parts = { signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model }
-const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
+const asked = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)
+// This one moves a 3D scene at the sharpness of a phone. Without a graphics card that leaves nothing for a part next to it, so it goes last and alone.
+const alone = asked.filter((n) => n === 'pocket')
+const wanted = asked.filter((n) => n !== 'pocket')
 const run = async () => { while (wanted.length) { const n = wanted.shift(); const t = Date.now(); try { await parts[n]() } catch (e) { check(`the ${n} part finished`, false, e.message.slice(0, +(process.env.LONG ?? 500))) } console.log(`     ${n}: ${Math.round((Date.now() - t) / 1000)} s`) } }
 // The second one starts a little later: without a graphics card two first pages at once leave no time for a click.
 await Promise.all([run(), new Promise((r) => setTimeout(r, 8000)).then(run)])
+wanted.push(...alone); await run()
 check('nothing broke on the way', !problems.length, [...new Set(problems)].slice(0, 3).join(' | ').slice(0, 500))
 await browser.close()
 await server.close()
