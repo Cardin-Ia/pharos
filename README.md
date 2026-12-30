@@ -21,7 +21,7 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 
 ## New in version 2
 
-- **Buddies that help.** They read you the day in the morning and in the evening, walk to the widget that matters and point at it, and bring up signals with buttons such as Done, Later and Start focus. You choose how much they talk. A voice is there too, off at first.
+- **Buddies that help.** They read you the day in the morning and in the evening, walk to the widget that matters and point at it, and bring up signals with buttons such as Done, Later and Start focus. You choose how much they talk. They can speak out loud too, with natural voices that are made on your own device after one download of about 120 MB. Off at first, and no account needed.
 - **Connections** to music, calendars, mail, school, markets, news, trains, matches and any service with an address, listed below.
 - **Pop-outs.** Any widget, a buddy, the island, a music player or a video in a small window of its own.
 - **Every mode is yours to fill.** The island, dock, deck and tray panel each hold the widgets you choose, on every device.
