@@ -123,6 +123,20 @@ async function edit() {
   await d.keyboard.press('Control+z'); await d.waitForTimeout(400)
   const back = await at()
   check('undo puts both back', Math.abs(back.x - was.x) < 3 && Math.abs(back.height - was.height) < 3, `${Math.round(back.x)}, ${Math.round(back.height)} high`)
+  // Near a line the card is drawn toward it, a little further on it is free again, and nothing is left when it is let go.
+  const board = await d.locator('.board').boundingBox(), hand = await card.locator('.card-move').boundingBox(), here = await at()
+  const near = (board.x + board.width / 2) - (here.x + here.width / 2), hx = hand.x + 30, hy = hand.y + 12
+  await d.mouse.move(hx, hy); await d.mouse.down(); for (let i = 1; i <= 8; i++) await d.mouse.move(hx + (near + 10) * i / 8, hy)
+  await d.mouse.move(hx + near + 9, hy)
+  const off = async () => { const r = await at(); return Math.abs(r.x + r.width / 2 - board.x - board.width / 2) }
+  const middle = d.locator('.guide-line[data-mid="page"]')
+  const [lit, close] = [await until(() => middle.isVisible(), 2000), await off()], drawn = await middle.boundingBox(); await shot(d, 'guides')
+  await d.mouse.move(hx + near + 3, hy); const on = await off()
+  await d.mouse.move(hx + near + 24, hy); await d.mouse.move(hx + near + 25, hy); const free = await off()
+  await d.mouse.move(hx, hy, { steps: 6 }); await d.mouse.up(); await d.waitForTimeout(500)
+  check('a line shows the middle of the page and draws the card to it', lit && close > 1 && close < 8 && on < 2, `9 px away it is ${close.toFixed(1)}, 3 px away ${on.toFixed(1)}`)
+  check('the line is where it says', !!drawn && Math.abs(drawn.x + drawn.width / 2 - board.x - board.width / 2) < 2, `${Math.round((drawn?.x ?? 0) - board.x - board.width / 2)} px off`)
+  check('and the card can be dragged past it', Math.abs(free - 25) < 2 && await d.locator('.guide-line').count() === 0, `25 px away it is ${free.toFixed(1)}`)
   const cells = () => d.evaluate(() => [...document.querySelectorAll('.react-grid-item[data-item], .react-grid-item')].filter((x) => !x.classList.contains('react-grid-placeholder')).map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }))
   // While a card is held the rest already sits where it will be, and no two ever overlap once it is let go.
   const g2 = await card.locator('.card-move').boundingBox()
@@ -428,6 +442,15 @@ async function phone() {
     if (Math.abs((await m.evaluate(() => scrollY)) - y0) < 40) still.push(w)
   }
   check('a finger scrolls the page over every widget', !still.length, still.join(', '))
+  // The lines help a finger as well.
+  await m.evaluate(() => scrollTo(0, 0)); await m.keyboard.press('e')
+  const held = m.locator('[data-item]').filter({ has: m.locator('.w-tasks') }).first(); await held.scrollIntoViewIfNeeded(); await m.waitForTimeout(500)
+  const h = await held.locator('.card-move').boundingBox(), fx = Math.round(h.x + 30), fy = Math.round(h.y + h.height / 2)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fx, y: fy }] })
+  for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: fx, y: fy + i * 5 }] }); await m.waitForTimeout(16) }
+  const seen = await until(async () => await m.locator('.guide-line').count() > 0, 2000); await shot(m, 'guides-phone')
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  check('the lines show for a finger too, and go when it lets go', seen && await until(async () => await m.locator('.guide-line').count() === 0, 2000))
   await m.context().close()
 }
 async function pocket() {

@@ -3,8 +3,9 @@ import { Check, ChevronLeft, ChevronRight, CopyPlus, Ellipsis, GripVertical, Lay
 import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getBreakpointFromWidth, Responsive, noCompactor, useContainerWidth, verticalCompactor, type Compactor, type Layout, type LayoutItem } from 'react-grid-layout'
+import { transformStrategy, type PositionStrategy } from 'react-grid-layout/core'
 import { reflow } from '../core/grid'
-import { guidesFor, type Guide } from '../core/guides'
+import { guidesFor, pulled, type Guide } from '../core/guides'
 import { shownOn, useSmall } from '../phone/small'
 import { useSwipe } from '../phone/swipe'
 import { popOut } from '../popout/pops'
@@ -102,12 +103,21 @@ export function Dashboard() {
   }, [picked])
   /** Edges in line with those of other cards, while one is in the hand. */
   const [guides, setGuides] = useState<Guide[]>([])
-  const guide = (l: Layout, _: LayoutItem | null, it: LayoutItem | null) => { const next = it ? guidesFor(l, it.i) : []; setGuides((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)) }
+  /** Where the lines want the card in the hand, in pixels. Only the picture of it is drawn there: how far it was dragged stays as it is, so it is never stuck. */
+  const pull = useRef<{ left: number | null; top: number | null } | null>(null)
+  const guide = (l: Layout, _: LayoutItem | null, it: LayoutItem | null) => { const next = it ? guidesFor(l, it.i, COLS[bp]) : []; setGuides((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)); return next }
+  const drag = (l: Layout, was: LayoutItem | null, it: LayoutItem | null) => {
+    const lines = guide(l, was, it), me = it && l.find((c) => c.i === it.i)
+    const on = (along: Guide['along'], cell: number, size: number) => (lines.some((g) => g.along === along) ? Math.round(cell * (size + gap)) : null)
+    pull.current = me && !held.current?.off ? { left: on('x', me.x, wide), top: on('y', me.y, tall) } : null
+  }
+  // The other cards stand on the grid already, so for them this changes nothing.
+  const strategy = useMemo<PositionStrategy>(() => ({ ...transformStrategy, calcStyle: (p) => transformStrategy.calcStyle(pull.current ? { ...p, left: pulled(p.left, pull.current.left), top: pulled(p.top, pull.current.top) } : p) }), [])
   const gap = bp === 'xs' ? 12 : 16, tall = (bp === 'xs' ? 60 : 62) + useSettings((s) => s.textSize === 'larger' ? 16 : s.textSize === 'large' ? 8 : 0)
   const wide = (width - gap * (COLS[bp] - 1)) / COLS[bp]
   const line = (g: Guide): React.CSSProperties => {
     const [a, b] = g.along === 'x' ? [wide, tall] : [tall, wide]
-    const at = g.at * (a + gap) - (g.end ? gap : 0)
+    const at = g.at * (a + gap) - (g.mid ? gap / 2 : g.end ? gap : 0)
     const [from, long] = [g.from * (b + gap), (g.to - g.from) * (b + gap) - gap]
     return g.along === 'x' ? { left: at, top: from, height: long } : { top: at, left: from, width: long }
   }
@@ -121,7 +131,7 @@ export function Dashboard() {
   const held = useRef<{ id: string; start: LayoutItem[]; page: Page; off?: boolean } | null>(null)
   // Escape in the middle of a drag puts the card back and stays in the editor.
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { const h = held.current; if (e.key !== 'Escape' || !h) return; e.stopImmediatePropagation(); e.preventDefault(); h.off = true; last.current = null; toast('It goes back where it was when you let go.') }
+    const esc = (e: KeyboardEvent) => { const h = held.current; if (e.key !== 'Escape' || !h) return; e.stopImmediatePropagation(); e.preventDefault(); h.off = true; last.current = null; pull.current = null; setGuides([]); toast('It goes back where it was when you let go.') }
     addEventListener('keydown', esc, true)
     return () => removeEventListener('keydown', esc, true)
   }, [])
@@ -146,6 +156,7 @@ export function Dashboard() {
   const letGo = (what: string) => (l: Layout) => {
     const h = held.current
     held.current = null
+    pull.current = null
     setGuides([])
     // The grid keeps its own copy of where things are. Without a last move of the pointer that is still the drag, so it starts over.
     if (h?.off) { setLayouts(page.id, h.page.layouts); setAnew((n) => n + 1); return }
@@ -159,12 +170,12 @@ export function Dashboard() {
         <AnimatePresence mode="wait" initial={false} custom={way}>
           {mounted && (
             <motion.div key={page.id} custom={way} variants={calm ? HELD : PASS} initial="from" animate="here" exit="gone">
-              {guides.map((g) => <i key={`${g.along}${g.end}`} className="guide-line" data-along={g.along} style={line(g)} aria-hidden />)}
+              {guides.map((g) => <i key={`${g.along}${g.end}${!!g.mid}`} className="guide-line" data-along={g.along} data-mid={g.page ? 'page' : g.mid ? 'card' : undefined} style={line(g)} aria-hidden />)}
               {items.length ? (
                 <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={tall} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={loose && bp !== 'xs' ? noCompactor : compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
-                  onDragStart={pick} onDrag={guide} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
+                  positionStrategy={strategy} onDragStart={pick} onDrag={drag} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
                   {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target', picked.some((p) => p.id === it.id) && 'bulk-on')}><Card picking={picked.length > 0} picked={picked.some((p) => p.id === it.id)} toggle={toggle} item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}
                 </Responsive>
               ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>{page.items.length ? 'The widgets of this page are set to show only on the other size of screen. Arrange this page, under More, brings them back.' : 'This page has no widgets yet.'}</Empty></div>}

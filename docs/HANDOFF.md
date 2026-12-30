@@ -33,3 +33,11 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Not done: tried in the desktop app on a real computer, and measured on a battery.
 - "The preview is where it lands" (part `edit`, group 4) stopped the last builds. It was a real bug and not a slow machine: when the buddy needs a row of its own for its words or a signal, the page moves, and that came 450 ms after a card was let go. The page now waits 1.5 seconds while the layout is being edited (`src/buddies/Buddy.tsx`, `pressing`), and words only begin their reading time when they can be seen. A second check in `edit` makes the buddy talk in the middle of a drag.
 - Run 52830345940 failed at that second check, 39 pixels off. The first fix held back a row that opens or closes, and not one that only changes height, from 116 for a signal to 77 for the words after it. Now the row keeps its height until the pause after the drop is over. A third check has a short line follow a long one during a drag. It failed on the code before.
+
+## Alignment guides
+
+- `guidesFor` in `src/core/guides.ts` gives the lines for the edges and the middle a card shares with others, and for the middle of the page. `pulled` draws the held card to a line: on it within 5 pixels, drawn within 16, free after that.
+- Only the picture of the card is moved, by a position strategy in `src/ui/Grid.tsx`. How far it was dragged stays as it is, so it never gets stuck, and where it lands is still the preview.
+- Nothing is animated, so reduced motion needs no case of its own. It works with a finger as well.
+- The lines used to be drawn off by the padding of the page. `.board` is now what they are measured from.
+- Cards still land on the grid. Placement between grid lines is not built.

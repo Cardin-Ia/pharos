@@ -1,5 +1,9 @@
+.board { position: relative; }
 .guide-line { position: absolute; z-index: 6; pointer-events: none; background: var(--accent); opacity: 0.85; border-radius: 2px; }
 .guide-line[data-along='x'] { width: 2px; translate: -1px 0; }
+.guide-line[data-mid] { --d: 180deg; background: repeating-linear-gradient(var(--d), var(--accent) 0 8px, transparent 8px 14px); }
+.guide-line[data-mid][data-along='y'] { --d: 90deg; }
+.guide-line[data-mid='page'] { opacity: 1; box-shadow: 0 0 10px var(--accent); }
 .guide-line[data-along='y'] { height: 2px; translate: 0 -1px; }
 [data-item].bulk-on > .card { outline: 3px solid var(--accent); outline-offset: 3px; }
 .pick-box { flex: none; }
