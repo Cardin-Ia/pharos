@@ -331,7 +331,7 @@ function Desktop() {
       <Row title="Open when I sign in" badge={off}><Switch label="Open when I sign in" disabled={off} on={!!d?.launchAtLogin} set={(launchAtLogin) => void put({ launchAtLogin })} /></Row>
       <Row title="Start hidden in the tray" badge={off}><Switch label="Start hidden" disabled={off} on={!!d?.startHidden} set={(startHidden) => void put({ startHidden })} /></Row>
       <Row title="Command palette hotkey" badge={off}><HotkeyInput disabled={off} value={s.paletteKey} set={(paletteKey) => s.set({ paletteKey })} /></Row>
-      <Row title="Picture to task hotkey" hint="Takes a picture of your screen and puts it on a new task, after you say yes." badge={off}><HotkeyInput disabled={off} value={s.shotKey} set={(shotKey) => s.set({ shotKey })} /></Row>
+      <Row title="Picture to task hotkey" hint="Takes a picture of your screen and asks what the task is. It stays on this computer, and without a task it is thrown away." badge={off}><HotkeyInput disabled={off} value={s.shotKey} set={(shotKey) => s.set({ shotKey })} /></Row>
       <Row title="Show or hide hotkey" badge={off}><HotkeyInput disabled={off} value={s.showKey} set={(showKey) => s.set({ showKey })} /></Row>
       <Row title="Dock side" badge={off}><Segmented label="Dock side" value={s.dockSide} set={(dockSide) => s.set({ dockSide })} options={[{ id: 'left', name: 'Left' }, { id: 'right', name: 'Right' }]} /></Row>
       <Row title="Local webhook" badge={off} hint="Lets your own scripts send a signal. It only listens on this computer, needs the token, and can only show text. It can never add or run a button." wide>
