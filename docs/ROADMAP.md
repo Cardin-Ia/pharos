@@ -7,7 +7,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 0 Upkeep
 - [x] Second review of the 2.0.1 fixes
-- [~] The spoken line of a rule that is sometimes lost: fixed with a test, but its browser check failed once on GitHub since
+- [x] The spoken line of a rule that is sometimes lost
 
 ## 1 The crew
 - [x] Up to 8 buddies at once (2 on a phone, 4 on a small window), one primary

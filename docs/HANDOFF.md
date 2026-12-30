@@ -10,10 +10,10 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## Known problems
 
-1. See which commit of `main` last passed on GitHub (Actions, "build"). The push `c1bbef2` holds the crew, the widgets, the mail tabs and the fix for the Inbox that showed sent mail. Newer work is on the branch only.
-2. The browser check "what a rule wants said waits for the signal in its hand" failed once on GitHub and passed 11 of 11 times here, down to a seventh of the speed. If it fails again, look for the cause in `src/buddies/useTalk.ts` and do not weaken the check.
-3. In the build of `8d8ac18` (the same files as `c1bbef2`) `scripts/check-offline.mjs` failed at "someone who is not gets one" and the two checks after it, about system notifications. It passed in the build before, passes here, and the command bar works at a fourteenth of the speed. If the build of `c1bbef2` fails there too it is real: look at `src/platform/alerts.ts` and what `src/engine/index.ts` does before it.
-4. "It peeks over one too, and leaves what is below free" failed now and then because somebody of the crew stood where the main buddy landed. `crowded` in `src/crew/Crew.tsx` was changed for that and it passed twice since.
+1. Look at the build of `b1bd4a9` on `main` (Actions, "build"). If it is green, the site has the crew, the widgets, the mail tabs and the fix for the Inbox that showed sent mail. The Windows and Mac builds passed on the commit before.
+2. The rule words that were lost on slow machines are fixed: their time began before they were on screen. Test in `tests/relay.test.tsx`.
+3. Browser part `share` failed once on GitHub, waiting for "Use it" on a phone. It passed here at normal speed. If it fails again it is a real bug.
+4. On a phone without reduced motion the page is busy all the time in a test browser without a graphics card. Find out how much of that is the crew and how much the background, and make it lighter.
 
 ## On the branch, not live yet
 
