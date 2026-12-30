@@ -61,6 +61,11 @@ function Sky({ u }: { u: U }) {
       vec2 g = vec2(atan(n.x, -n.z), asin(n.y)) * 105.0; float s = hash(floor(g)); vec2 at = fract(g) - 0.5 - 0.3 * (vec2(hash(floor(g) + 7.0), hash(floor(g) + 13.0)) - 0.5);
       c += stars * step(0.955, s) * smoothstep(0.16, 0.02, length(at)) * (0.55 + 0.45 * sin(t * (0.5 + 2.0 * s) + s * 400.0)) * smoothstep(0.03, 0.3, n.y) * (s - 0.94) * 16.0;
       float o = dot(n, orb); vec3 mr = normalize(cross(orb, vec3(0.0, 1.0, 0.0))); vec3 mu = cross(mr, orb); vec2 mq = vec2(dot(n, mr), dot(n, mu)) / 0.0165; float md = length(mq); float face = 0.86 + 0.14 * smoothstep(0.25, 0.75, noise(mq * 1.25 + 4.0)); face *= mix(1.0, 0.16 + 0.84 * smoothstep(-0.1, 0.3, mq.x * moon.x + sqrt(max(0.0, 1.0 - md * md)) * moon.y), dark); c = mix(c, mix(orbColor, orbColor * face, dark), smoothstep(1.0, 0.965, md) * orbUp) + orbColor * orbUp * (pow(max(o, 0.0), 1400.0) * 0.26 + pow(max(o, 0.0), 160.0) * 0.1);
+      if(n.y < .12) {
+        float ridge = smoothstep(.09,.45,abs(n.x)) * (.019 + .075 * fbm(vec2(n.x * 13.,4.)));
+        c = mix(c, top * .68, .79 * smoothstep(-.001,.001,ridge-n.y));
+        c = mix(c,haze,(.28+.33*fog)*exp(-abs(n.y)*48.)*(.6+.4*noise(vec2(n.x*13.+t*.06,n.y*125.))));
+      }
       gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }`,
   }), [u])
@@ -149,7 +154,38 @@ function Halo({ u, flare }: { u: U; flare: { value: number } }) {
   return <mesh material={m} renderOrder={4} frustumCulled={false}><planeGeometry args={[26, 26]} /></mesh>
 }
 
-/* ---------- Gulls ---------- */
+/* ---------- Boats and gulls ---------- */
+function Cutters() {
+  const boats = useRef<THREE.Group>(null)
+  const hull = useMemo(() => {
+    const g = new THREE.BufferGeometry()
+    const points: number[] = [], colors: number[] = []
+    function face(c: string, ...xy: number[]) {
+      const color = new THREE.Color(c)
+      for (let i = 0; i < xy.length; i += 2) {
+        points.push(xy[i], xy[i + 1], 0)
+        colors.push(color.r, color.g, color.b)
+      }
+    }
+    face('#182639', -3,.76, 3,.76, 2,-.25, -3,.76, 2,-.25, -2,-.25)
+    face('#ebbf88', -.12,.91, -.12,5.7, -2.65,.91)
+    face('#b9805c', .08,.91, .08,4.85, 2.16,.91)
+    face('#fff4b5', -.23,5.68, .23,5.68, 0,6.13)
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    return g
+  }, [])
+  useLayoutEffect(() => () => hull.dispose(), [hull])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    boats.current?.children.forEach((b, i) => {
+      b.position.set((i ? -1 : 1) * (((t - 30) * (1 + i * .4) + 63 - i * 11) % 170 - 85), .04 + .08 * Math.sin(t + i), -24 - i * 26)
+      b.rotation.z = .05 * Math.sin(t * 1.4 + i)
+    })
+  })
+  return <group ref={boats}>{[0, 1].map((i) => <mesh key={i} geometry={hull}><meshBasicMaterial side={THREE.DoubleSide} vertexColors /></mesh>)}</group>
+}
+
 function Gulls({ color, count }: { color: THREE.Color; count: number }) {
   const ref = useRef<THREE.Group>(null)
   const g = useMemo(() => {
@@ -173,7 +209,7 @@ function Gulls({ color, count }: { color: THREE.Color; count: number }) {
       b.rotation.set(0.1, -a, -0.28)
     })
   })
-  return <group ref={ref}>{Array.from({ length: count }, (_, i) => <mesh key={i} geometry={g} material={m} scale={0.62} />)}</group>
+  return <group ref={ref}>{Array.from({ length: count }, (_, i) => <mesh key={i} geometry={g} material={m} scale={0.78} />)}</group>
 }
 
 /** Light added over a blue-green night turns greenish, so a warm lamp starts out a little redder than the theme's own color. */
@@ -265,8 +301,8 @@ function World({ still }: { still: boolean }) {
     s.recess.color.copy(s.trim.color).multiplyScalar(0.55)
     s.land.color.copy(theme.dark ? C(bg2, '#5d7072', 0.5) : C('#b9ab93', bg, 0.2))
     if (a.snow) s.land.color.lerp(new THREE.Color(theme.dark ? '#b9cdd2' : '#ffffff'), 0.55 * a.snow)
-    s.pane.color.set(theme.dark ? '#ffd58a' : '#48616d').multiplyScalar(theme.dark ? 0.62 + 0.38 * night : 1)
-    gull.set(theme.dark ? bg2 : '#ffffff').lerp(new THREE.Color(theme.dark ? '#dfeeea' : bg), theme.dark ? 0.4 : 0.05)
+    s.pane.color.set('#ffbd58').lerp(new THREE.Color('#fff2af'), night * .65)
+    gull.set(theme.dark ? bg2 : '#ffffff').lerp(new THREE.Color(theme.dark ? '#dfeeea' : bg), theme.dark ? 0.76 : 0.05)
     sky.current!.color.copy(u.low.value)
     sky.current!.groundColor.set(bg)
     // Against a sky that is nearly white, full sun turns the walls the same white and the middle of the tower disappears.
@@ -372,6 +408,7 @@ function World({ still }: { still: boolean }) {
       <pointLight ref={light} position={[0, LAMP.y, 0.9]} distance={26} decay={1.5} />
       <Sky u={u} />
       <Sea u={u} />
+      <Cutters />
       <mesh geometry={rocks[0]} material={s.land} castShadow receiveShadow position={[0, -0.12, 0]} scale={[1.1, 1, 0.9]} />
       <mesh geometry={rocks[1]} material={s.land} castShadow receiveShadow position={[5.4, -0.3, 1.2]} />
       <mesh geometry={rocks[2]} material={s.land} castShadow receiveShadow position={[-5.9, -0.3, 1.9]} />

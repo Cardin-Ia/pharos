@@ -8,7 +8,19 @@ import { getMedia } from './media'
 import { slowTo } from './pace'
 import { LENS2, RAYS2, SWIRL2 } from './pixel/shaders'
 import { AURORA, CONTOURS, FLAGS, RADAR } from './shaders'
+import './places/picker.css'
 
+const places = {
+  bedroom: lazy(() => import('./places/bedroom')),
+  reef: lazy(() => import('./places/reef')),
+  station: lazy(() => import('./places/station')),
+  city: lazy(() => import('./places/city')),
+  garden: lazy(() => import('./places/garden')),
+  cabin: lazy(() => import('./places/cabin')),
+  islands: lazy(() => import('./places/islands')),
+  aquarium: lazy(() => import('./places/aquarium')),
+  harbor: lazy(() => import('./places/harbor')),
+}
 const Lighthouse = lazy(() => import('./Lighthouse'))
 const Lens = lazy(() => import('./Lens'))
 const Quad = lazy(() => import('./Quad'))
@@ -26,6 +38,10 @@ export class Safe extends Component<{ children: ReactNode; instead?: ReactNode }
 }
 
 function Moving({ id, still, flat }: { id: BackgroundId; still: boolean; flat: boolean }) {
+  if (Object.hasOwn(places, id)) {
+    const Place = places[id as keyof typeof places]
+    return <Place still={still} flat={flat || !canDraw()} />
+  }
   // The pixel lighthouse needs no WebGL, so it also stands in where there is none.
   if (id === 'lighthouse' && (flat || !canDraw())) return <Lighthouse2d still={still} />
   const code = (flat && PIXEL[id]) || QUADS[id]
@@ -68,10 +84,12 @@ export function Backdrop() {
   useEffect(watchWorld, [])
   useEffect(() => { slowTo(focus ? 0.4 : 1); const d = document.documentElement.dataset; if (focus) d.focus = 'on'; else delete d.focus }, [focus])
   useEffect(() => { const d = document.documentElement.dataset; if (light) d.lamp = light.priority; else delete d.lamp }, [light])
+  const place = Object.hasOwn(places, background)
+  const flat = depth === '2d' || (low && (background === 'lighthouse' || place))
   return (
-    <div className="backdrop" data-bg={background} aria-hidden style={picked === 'gradient' ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
+    <div className="backdrop" data-place={place || undefined} data-bg={background} aria-hidden style={picked === 'gradient' ? { background: `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})` } : undefined}>
       {(background === 'image' || background === 'video') && <Mine key={background} kind={background} still={calm || low} />}
-      <Safe key={background + depth}><Suspense><Moving id={background} still={calm || low} flat={depth === '2d'} /></Suspense></Safe>
+      <Safe key={background + depth + flat}><Suspense><Moving id={background} still={calm || low} flat={flat} /></Suspense></Safe>
       <i className="dimmer" style={{ opacity: backgroundDim }} />
       <i className="iris" />
     </div>
