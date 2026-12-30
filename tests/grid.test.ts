@@ -11,6 +11,17 @@ let seed = 7
 const rnd = (n: number) => { seed = (seed * 16807) % 2147483647; return seed % n }
 const random = (cols: number, n: number) => { const all: Cell[] = []; for (let i = 0; i < n; i++) { const w = 2 + rnd(Math.min(6, cols - 1)); const h = 2 + rnd(5); all.push({ i: `c${i}`, w, h, ...firstFit(all, w, h, cols) }) } return rise(all) }
 
+/** Whether some other card could go up into a hole and close most of it. */
+const openFor = (all: Cell[], me: string, cols: number) => {
+  const holes = gaps(all, cols)
+  return holes > 0 && all.some((o) => {
+    if (o.i === me) return false
+    const rest = all.filter((q) => q !== o)
+    const to = firstFit(rest, o.w, o.h, cols)
+    return to.y < o.y && gaps(rise([...rest, { ...o, ...to }]), cols) <= holes - 6
+  })
+}
+
 describe('moving a card', () => {
   it('swaps two of the same size and touches nothing else', () => {
     const next = reflow(today(), 'calendar', { x: 8, y: 4 }, 12)
@@ -65,18 +76,10 @@ describe('moving a card', () => {
     for (const p of defaultProfiles()) for (const g of p.pages) for (const bp of Object.keys(COLS) as Bp[]) {
       const cols = COLS[bp]
       const start = rise(g.layouts[bp]!)
-      let before = 0
       for (const c of start) for (let x = 0; x + c.w <= cols; x++) for (let y = 0; y <= bottomOf(start); y++) {
-        if (x === c.x && y === c.y) { before = gaps(start, cols); continue }
+        if (x === c.x && y === c.y) continue
         const next = reflow(start, c.i, { x, y }, cols)
-        const holes = gaps(next, cols)
-        const worth = next.some((o) => {
-          if (o.i === c.i || !holes) return false
-          const rest = next.filter((q) => q !== o)
-          const to = firstFit(rest, o.w, o.h, cols)
-          return to.y < o.y && gaps(rise([...rest, { ...o, ...to }]), cols) <= holes - 6
-        })
-        expect(worth, `${p.name} ${g.name} ${bp} ${c.i} to ${x},${y} leaves ${holes}, it was ${before}`).toBe(false)
+        expect(openFor(next, c.i, cols), `${p.name} ${g.name} ${bp} ${c.i} to ${x},${y}`).toBe(false)
       }
     }
   })
@@ -102,10 +105,17 @@ describe('resizing, arrow keys and tidying', () => {
     expect(next.find((c) => c.i === 'deadlines')).toMatchObject({ x: 0, y: 4, w: 4, h: 7 })
     expect(at(next, 'calendar')).toEqual([4, 4])
   })
-  it('closes the hole that a smaller card leaves', () => {
-    const next = reflow(today(), 'clock', { x: 0, y: 0, w: 2, h: 4 }, 12)
-    expect(next.find((c) => c.i === 'clock')).toMatchObject({ x: 0, y: 0, w: 2, h: 4 })
-    expect(gaps(next, 12)).toBeLessThanOrEqual(8)
+  it('keeps the corner of the card and leaves no hole that another card could close', () => {
+    for (const p of defaultProfiles()) for (const g of p.pages) for (const bp of Object.keys(COLS) as Bp[]) {
+      const cols = COLS[bp]
+      const start = rise(g.layouts[bp]!)
+      for (const c of start) for (const [dw, dh] of [[-2, 0], [2, 0], [0, 2], [0, -1]] as const) {
+        const to = { x: c.x, y: c.y, w: Math.max(2, Math.min(cols - c.x, c.w + dw)), h: Math.max(2, c.h + dh) }
+        const next = reflow(start, c.i, to, cols)
+        expect(next.find((o) => o.i === c.i)).toMatchObject(to)
+        expect(openFor(next, c.i, cols), `${p.name} ${g.name} ${bp} ${c.i} ${dw},${dh}`).toBe(false)
+      }
+    }
   })
   it('one press of an arrow key always does something when there is somewhere to go', () => {
     expect(at(step(today(), 'calendar', 1, 0, 12), 'calendar')[0]).toBeGreaterThan(4)

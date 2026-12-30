@@ -74,23 +74,23 @@ function spot(c: Cell, hole: Cell, all: Cell[]): Cell | null {
 }
 
 const gone = (a: Cell, b: Cell) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-/** What an empty cell in the middle of the page costs, next to moving a card about. A hole is worse than two cards that move. */
-const HOLE = 0.9
+/** What an empty cell in the middle of the page costs, next to moving a card about. A hole is worse than two cards that move, and with one that is resized there is no pointer to stay close to. */
+const HOLE = { move: 1.2, size: 4 }
 
 /**
  * Lets cards change places, sideways too, until no hole is left that one of them could close. The page is a row of cards
  * dropped in from below, one after another, each at its own column. So a new place in the row is a new page, and working
  * one out takes no more than adding up. The card `id` is wanted at `to`, and may be `slack` columns off.
  */
-function close(all: Cell[], id: string, to: { x: number; y: number }, slack: number, start: Map<string, Cell>, cols: number): { all: Cell[]; cost: number } {
+function close(all: Cell[], id: string, to: { x: number; y: number }, slack: number, hole: number, start: Map<string, Cell>, cols: number): { all: Cell[]; cost: number } {
   /** Drops one card onto the page, and says what that costs. */
   const drop = (tops: Int32Array, c: Cell, from: Cell, x: number) => {
     let y = 0, n = 0
     const end = x + c.w
     for (let k = x; k < end; k++) if (tops[k]! > y) y = tops[k]!
-    for (let k = x; k < end; k++) { n += (y - tops[k]!) * HOLE; tops[k] = y + c.h }
-    // Being pushed down, away from the pointer, is a little worse than rising, which every card does.
-    if (c.i === id) return n + Math.abs(x - to.x) * 0.9 + (y > to.y ? (y - to.y) * 2 : (to.y - y) * 1.6)
+    for (let k = x; k < end; k++) { n += (y - tops[k]!) * hole; tops[k] = y + c.h }
+    // Being pushed down, away from the pointer, is a little worse than rising, which every card does. While it is resized its corner stays.
+    if (c.i === id) return n + Math.abs(x - to.x) * 0.9 + (y > to.y ? (y - to.y) * (slack ? 2 : 50) : (to.y - y) * 1.6)
     const d = Math.abs(x - from.x) + Math.abs(y - from.y)
     return d ? n + 0.6 + d * 0.22 : n
   }
@@ -162,18 +162,18 @@ export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; 
     for (const px of xs) for (const py of ys) offer(px, py)
   }
   const was = new Map<string, Cell>(start.map((c) => [c.i, c]))
+  const hole = sized ? HOLE.size : HOLE.move
   const low = Math.min(y, bottomOf(rest))
   const tries: { all: Cell[]; cost: number }[] = []
   const attempt = (all: Cell[]) => {
     const end = all.find((c) => c.i === id)!
     const moved = rest.reduce((n, c) => { const d = gone(c, all.find((o) => o.i === c.i)!); return n + (d ? 0.6 + d * 0.22 : 0) }, 0)
-    tries.push({ all, cost: Math.abs(end.x - x) * 0.9 + Math.abs(end.y - low) * 1.6 + moved + gaps(all, cols) * HOLE })
+    tries.push({ all, cost: Math.abs(end.x - x) * 0.9 + Math.abs(end.y - low) * 1.6 + moved + gaps(all, cols) * hole })
   }
   const inOrder = [...rest].sort(reading)
   for (const me of seats.values()) {
     attempt(seat(rest, me, from, false))
-    if (sized) continue
-    attempt(seat(rest, me, from, true))
+    if (!sized) attempt(seat(rest, me, from, true))
     if (start.length > 24 && (me.x !== x || me.y !== y)) continue
     // Everybody lines up again around the card, in the order they were in.
     const fresh: Cell[] = [{ ...me, y: Math.min(me.y, low) }]
@@ -192,7 +192,7 @@ export function reflow<T extends Cell>(start: T[], id: string, to: { x: number; 
   let best: { all: Cell[]; cost: number } | null = null
   const slack = sized ? 0 : Math.max(2, w / 2)
   for (const t of tries.sort((a, b) => a.cost - b.cost).slice(0, start.length > 24 ? 1 : 3)) {
-    const done = close(t.all, id, { x, y: low }, slack, was, cols)
+    const done = close(t.all, id, { x, y: low }, slack, hole, was, cols)
     if (!best || done.cost < best.cost - 1e-9) best = done
   }
   return start.map((c) => ({ ...c, ...best!.all.find((o) => o.i === c.i)! }))
