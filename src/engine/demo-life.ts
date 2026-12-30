@@ -8,7 +8,8 @@ export function seedLife() {
   const now = Date.now()
   const day = (n: number) => dayKey(plusDays(now, n))
   const row = <T extends object>(l: T[]) => l.map((x) => ({ id: uid(), ...x }))
-  const at = (h: number) => Math.min(now - 60e3, plusDays(now, 0) + h * 3600e3)
+  // Early in the morning the two sessions would not have happened yet, so they go by the time it is now.
+  const at = (hoursAgo: number) => now - hoursAgo * 3600e3
   const past = (n: number, make: (i: number) => any) => Object.fromEntries(Array.from({ length: n }, (_, i) => [day(-i - 1), make(i)]))
   useLife.setState({
     ...EMPTY_LIFE,
@@ -17,7 +18,7 @@ export function seedLife() {
       { id: uid(), title: 'New flat', tint: 2, due: day(12), createdAt: now, steps: [{ id: 'a', title: 'Sign the lease', done: true }, { id: 'b', title: 'Book a van', done: false }, { id: 'c', title: 'Pack the books', done: false, needs: ['b'] }] },
       { id: uid(), title: 'Sail repair', tint: 3, createdAt: now, steps: [{ id: 'a', title: 'Order thread', done: true }, { id: 'b', title: 'Stitch the seam', done: true }] },
     ],
-    tracks: row([{ title: 'Compilers project', from: at(9), to: at(10.6), tint: 1 }, { title: 'Reading', from: at(11), to: at(11.7), tint: 2 }, { title: 'Compilers project', from: plusDays(now, -1) + 36000e3, to: plusDays(now, -1) + 45000e3, tint: 1 }, { title: 'Side project', from: plusDays(now, -1) + 50400e3, to: plusDays(now, -1) + 57000e3, tint: 3 }]),
+    tracks: row([{ title: 'Compilers project', from: at(2.9), to: at(1.4), tint: 1 }, { title: 'Reading', from: at(1.2), to: at(0.4), tint: 2 }, { title: 'Compilers project', from: plusDays(now, -1) + 36000e3, to: plusDays(now, -1) + 45000e3, tint: 1 }, { title: 'Side project', from: plusDays(now, -1) + 50400e3, to: plusDays(now, -1) + 57000e3, tint: 3 }]),
     wheel: row([{ title: 'Noodles' }, { title: 'Pizza' }, { title: 'Soup' }, { title: 'Curry' }, { title: 'Leftovers' }]),
     snippets: row([{ title: 'Undo the last commit', text: 'git reset --soft HEAD~1', tint: 1 }, { title: 'Polite reminder', text: 'Hi, just checking in on this. No rush, whenever you have a moment.', tint: 4 }, { title: 'Who is on this port', text: 'lsof -i :4173', tint: 2 }]),
     meals: row([{ title: 'Porridge', day: day(0), at: 'breakfast' as const }, { title: 'Lentil soup', day: day(0), at: 'lunch' as const }, { title: 'Pasta', day: day(1), at: 'dinner' as const }]),

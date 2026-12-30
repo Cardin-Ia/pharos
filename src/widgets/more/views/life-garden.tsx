@@ -34,7 +34,7 @@ export function Garden() {
     let row = 0, left = i
     while (left >= 5 + row * 2) { left -= 5 + row * 2; row++ }
     const n = 5 + row * 2, side = left % 2 ? 1 : -1, k = Math.ceil(left / 2) * side
-    return { p, x: 160 + k * (280 / n) + (((p.at / 7000) | 0) % 9) - 4, y: 146 - row * 13 + Math.abs(k) * 2.4, s: p.grown * (1 - row * 0.09), row }
+    return { p, x: 160 + k * (280 / n) + (((p.at / 7000) | 0) % 9) - 4, y: 146 - row * 13 + Math.abs(k) * 2.4, s: p.grown * 1.7 * (1 - row * 0.09), row }
   }).sort((a, b) => a.y - b.y)
   const p = on === null ? null : all.find((x) => x.at === on)
   return (

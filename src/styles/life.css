@@ -524,3 +524,10 @@
 
 /* On a phone the page scrolls, so nothing needs a scroller inside it that catches the finger, and handles are bigger. */
 @media (pointer: coarse) { .l-card .grip { width: 32px; height: 32px; opacity: 1; } .wk-days .l-card .grip { width: 28px; height: 28px; } }
+.vin-side .p-line > :is(span, time, small) { white-space: nowrap; flex: none; width: auto; }
+.wk.thin .wk-tray { min-height: 132px !important; }
+@container card (max-width: 420px) {
+  .mat .l-card { flex-wrap: wrap; gap: 7px; padding: 8px; }
+  .mat .l-card .grip { position: absolute; right: 0; bottom: 0; margin: 0; width: 26px; height: 26px; }
+  .mat .l-open { min-width: 60px; padding-bottom: 6px; }
+}
