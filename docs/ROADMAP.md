@@ -6,6 +6,7 @@ Everything asked for, and where it stands. Whoever continues (a person or an age
 Rules that hold for all of it: usable without an account or AI. Nothing is sent, deleted, bought or run without a yes. No guilt, no streak penalties. Buddies never cover text, buttons or a field being typed in. Reduced motion is respected. One assistant system behind all buddies, never one AI request per buddy. Connecting something takes one sign-in, without keys or links.
 
 ## 0 Upkeep
+- [x] The page moved right after a widget was dropped, when the buddy had something to say
 - [x] Second review of the 2.0.1 fixes
 - [x] The spoken line of a rule that is sometimes lost
 

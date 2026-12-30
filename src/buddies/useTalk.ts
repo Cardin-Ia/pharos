@@ -99,7 +99,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     // While nobody can see it, it waits, and starts its time over when they are back.
     // The card before it has to leave first, which takes a slow machine seconds. Its time begins when it is there to be read.
     const until = Date.now() + 30_000
-    const drawn = () => { const c = card.current; return !c || Date.now() > until || [...c.querySelectorAll('.says p')].some((x) => x.textContent === words.text) }
+    const drawn = () => { const c = card.current; return !c || Date.now() > until || c.style.visibility !== 'hidden' && [...c.querySelectorAll('.says p')].some((x) => x.textContent === words.text) }
     let begun = false
     const start = () => { clearTimeout(t); if (document.hidden) return; if (!begun && !drawn()) { t = setTimeout(start, 60); return } if (!begun) { begun = true; since.current = Date.now() } t = setTimeout(over, Math.max(3600, 1800 + words.text.length * 60) + (words.do.length && !words.step ? 4000 : 0)) }
     start()

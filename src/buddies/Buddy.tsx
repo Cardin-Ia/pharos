@@ -351,7 +351,8 @@ export default function Buddy() {
     const root = document.documentElement
     if (own || speaking === null) return
     let raf = 0, bar: HTMLElement | null = null
-    const pressing = () => press.current.down || performance.now() - press.current.at < 450
+    // Whoever arranges the page gets to see where a card landed before anything makes the page move.
+    const pressing = () => press.current.down || performance.now() - press.current.at < (useUi.getState().editing ? 1500 : 450)
     const look = () => {
       raf = 0
       const c = card.current, m = brain.current.mood
