@@ -25,3 +25,10 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Run 52809454894 published 1c195ed after a single retry of the drag check. A local SLOW=3 trace gave identical preview and drop coordinates. Run 52813725125 for 4099d49 found the conflicting 2D controls in sign-in. The next commit separates them. Check the latest run and Pages.
 - Window workspaces save Pharos pop-outs only. App volume uses Windows Core Audio. Both need hands-on desktop tests. The website cannot access native app levels. No new desktop release was tagged.
 - Sign-in and calendars both reported the same duplicate radio labels. After separating them, local checks passed for both plus edit, phone, modes and looks. TypeScript, 1163 tests with one skipped, web build and Electron bundle passed.
+
+## Battery saver
+
+- Done: the switch in Settings, General. Off by default and saved. Still backgrounds, pixel buddies that do less, about 20 pictures a second, one pixel per point, endless animations end, nothing is drawn in a hidden window. Checked in the built web app.
+- `src/store/quality.ts` is the only place that decides this. Draw with `pace` or `useFrames`, and write animations in the styles or with the motion library, and they follow it. `tests/quality.test.ts` fails when something goes around it.
+- Not done: tried in the desktop app on a real computer, and measured on a battery.
+- The build of 94bb5e3 failed at "the preview is where it lands" (part `edit`), so that commit did not reach the site. It failed before and passed on a rerun. If it fails again it is a real bug.
