@@ -131,22 +131,28 @@ export function think(job: JobKind, now = Date.now(), asked = false): Idea | nul
 export function carryOut(o: Offer): { did: string; undo?: Undo } {
   const d = useData.getState()
   switch (o.do) {
-    case 'plan': { const ids = o.blocks.map((b) => addPlan(b.at, { minutes: b.minutes, label: b.label, task: b.task }).id); return { did: `Planned ${many(ids.length, 'focus block')}`, undo: { do: 'plan', ids } } }
+    case 'plan': {
+      const now = Date.now(), day = today.day?.(now), end = (b: { at: number; minutes: number }) => b.at + b.minutes * MIN
+      if (o.blocks.some((b) => b.at < now - 15 * MIN || day?.timed.some((r) => r.end !== undefined && r.kind !== 'focus' && r.at < end(b) && r.end > b.at))) throw new Error('Your day has changed since. Ask me again.')
+      const plans = o.blocks.map((b) => addPlan(b.at, { minutes: b.minutes, label: b.label, task: b.task }))
+      return { did: `Planned ${many(plans.length, 'focus block')}`, undo: { do: 'plan', ids: plans.map((p) => p.id), at: plans.map((p) => p.at) } }
+    }
     case 'split': {
       const t = d.tasks.find((x) => x.id === o.task)
-      if (!t) throw new Error('That task is gone.')
+      if (!t || t.done) throw new Error('That task is gone or done.')
       // The task itself stays, so nothing that hangs on it is lost.
-      return { did: `Cut “${t.title.slice(0, 40)}” into ${o.parts.length}`, undo: { do: 'tasks', ids: [...o.parts].reverse().map((p) => d.addTask(p, t.due, t.dueDay)) } }
+      return { did: `Cut “${t.title.slice(0, 40)}” into ${o.parts.length}`, undo: { do: 'tasks', names: [...o.parts].reverse(), ids: [...o.parts].reverse().map((p) => d.addTask(p, t.due, t.dueDay)) } }
     }
     case 'dates': {
-      const was = o.tasks.flatMap(({ id }) => { const t = d.tasks.find((x) => x.id === id); return t ? [{ id, due: t.due, dueDay: t.dueDay }] : [] })
-      if (!was.length) throw new Error('Those tasks are gone.')
-      for (const t of o.tasks) d.editTask(t.id, { due: t.due, dueDay: true })
-      return { did: `Moved ${many(was.length, 'task')} to today`, undo: { do: 'dates', was } }
+      const due = plusDays(Date.now(), 0)
+      const was = o.tasks.flatMap(({ id }) => { const t = d.tasks.find((x) => x.id === id); return t && !t.done ? [{ id, due: t.due, dueDay: t.dueDay }] : [] })
+      if (!was.length) throw new Error('Those tasks are gone or done.')
+      for (const t of was) d.editTask(t.id, { due, dueDay: true })
+      return { did: `Moved ${many(was.length, 'task')} to today`, undo: { do: 'dates', was, to: due } }
     }
     case 'focus': if (d.timer) throw new Error('A timer is already on.'); d.startTimer(o.minutes, 'work', o.label); return { did: `Started ${o.minutes} minutes of focus${o.label ? ` on ${o.label}` : ''}` }
     case 'break': if (d.timer) throw new Error('A timer is already on.'); d.startTimer(o.minutes, 'break'); return { did: `Started a ${o.minutes} minute break` }
-    case 'task': return { did: `Added “${o.title.slice(0, 48)}”`, undo: { do: 'tasks', ids: [d.addTask(o.title)] } }
+    case 'task': return { did: `Added “${o.title.slice(0, 48)}”`, undo: { do: 'tasks', names: [o.title], ids: [d.addTask(o.title)] } }
     case 'open': reveal(o.widget); return { did: 'Showed you where it is' }
   }
 }
@@ -159,16 +165,18 @@ export const decline = (id: string) => mark(id, { state: 'no' })
 export function undoEntry(id: string) {
   const e = crew().log.find((x) => x.id === id), u = e?.undo, d = useData.getState()
   if (!u || e.state !== 'done') return
-  if (u.do === 'plan') u.ids.forEach(dropPlan)
-  // Something the person already ticked off or changed the name of is theirs by now.
-  else if (u.do === 'tasks') u.ids.forEach((t) => { if (!d.tasks.find((x) => x.id === t)?.done) d.removeTask(t) })
-  else u.was.forEach(({ id: t, due, dueDay }) => d.editTask(t, { due, dueDay }))
+  // Whatever the person changed, moved or ticked off since then is theirs by now, and stays.
+  if (u.do === 'plan') u.ids.forEach((p, i) => { if (usePlans.getState().plans.find((x) => x.id === p)?.at === u.at[i]) dropPlan(p) })
+  else if (u.do === 'tasks') u.ids.forEach((t, i) => { const now = d.tasks.find((x) => x.id === t); if (now && !now.done && now.title === u.names[i] && !d.reminders.some((r) => r.before?.id === t)) d.removeTask(t) })
+  else u.was.forEach(({ id: t, due, dueDay }) => { if (d.tasks.find((x) => x.id === t)?.due === u.to) d.editTask(t, { due, dueDay }) })
   mark(id, { state: 'undone', undo: undefined })
 }
 /** Puts an idea on the list of the crew, unless it is there already. */
 export function propose(who: BuddyId, job: JobKind, i: Idea): string | null {
   const old = crew().log.find((e) => e.state === 'offer' && e.who === who && e.job === job)
-  if (old) { mark(old.id, { text: i.text, detail: i.detail, plan: i.offer, at: Date.now() }); return old.id }
+  if (old && old.text === i.text && old.detail === i.detail) return old.id
+  // A new idea never slips in behind the Yes of the old one.
+  if (old) useCrew.setState((s) => ({ log: s.log.filter((e) => e.id !== old.id) }))
   return note({ who, job, text: i.text, detail: i.detail, state: i.offer ? 'offer' : 'done', plan: i.offer })
 }
 export const waiting = () => useCrew((s) => s.log.filter((e) => e.state === 'offer').length)

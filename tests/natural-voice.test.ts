@@ -25,7 +25,8 @@ afterEach(() => { vi.useRealTimers() })
 
 describe('who speaks', () => {
   it('each buddy has a natural voice of its own, and another can be picked', () => {
-    expect(new Set(Object.values(OWN).map((x) => x.voice)).size).toBe(4)
+    // There are more buddies than voices. The same voice at another pace is still somebody else.
+    expect(new Set(Object.values(OWN).map((x) => `${x.voice} ${x.speed}`)).size).toBe(Object.keys(OWN).length)
     for (const { voice } of Object.values(OWN)) expect(NATURAL.some((x) => x.id === voice)).toBe(true)
     expect(voiceFor('bob', { bob: 'af_kore' }).id).toBe('af_kore'); expect(voiceFor('bob', { bob: 'gone' }).id).toBe(OWN.bob.voice)
   })

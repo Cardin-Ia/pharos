@@ -31,7 +31,7 @@ function Prints({ all, still }: { all: Live[]; still: boolean }) {
     for (const l of all) {
       const { m, canvas } = l, g = groups.current.get(m)
       const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate'
-      if (!g || !canvas || !canvas.offsetParent || now - l.drawn < (still ? 400 : quick ? 0 : 48)) continue
+      if (!g || !canvas || canvas.parentElement?.dataset.gone === '1' || now - l.drawn < (still ? 400 : quick ? 0 : 48)) continue
       l.drawn = now
       const { hop, wide, tall, lean, spin } = stance(m.pose, still)
       g.position.y = hop; g.scale.set(wide, tall, wide); g.rotation.set(0, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)

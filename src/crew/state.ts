@@ -30,7 +30,7 @@ export type Offer =
   | { do: 'dates'; tasks: { id: string; due: number }[] }
   | { do: 'task'; title: string }
   | { do: 'open'; widget: string }
-export type Undo = { do: 'plan'; ids: string[] } | { do: 'tasks'; ids: string[] } | { do: 'dates'; was: { id: string; due?: number; dueDay?: boolean }[] }
+export type Undo = { do: 'plan'; ids: string[]; at: number[] } | { do: 'tasks'; ids: string[]; names: string[] } | { do: 'dates'; to: number; was: { id: string; due?: number; dueDay?: boolean }[] }
 export interface CrewState {
   mates: BuddyId[]
   ways: Ways
@@ -49,7 +49,7 @@ export const crew = () => useCrew.getState()
 export const MOST = 8
 /** How many walk about at once on a screen this wide. The others keep working out of sight. */
 export const roomFor = (width: number) => (width < 700 ? 2 : width < 1000 ? 4 : MOST - 1)
-export const matesOf = (s: Pick<CrewState, 'mates'>, main: BuddyId) => s.mates.filter((m) => m !== main).slice(0, MOST - 1)
+export const matesOf = (s: Pick<CrewState, 'mates'>, main: BuddyId) => [...new Set(s.mates)].filter((m) => m !== main && Object.hasOwn(JOB_OF, m)).slice(0, MOST - 1)
 
 export const JOBS: Record<JobKind, { name: string; about: string; busy: string; icon: string; widget: string }> = {
   day: { name: 'Plan my day', about: 'Finds room for what matters and warns when two things clash', busy: 'Keeping an eye on your day', icon: 'calendar-clock', widget: 'today' },
@@ -65,7 +65,7 @@ export const JOBS: Record<JobKind, { name: string; about: string; busy: string; 
 }
 /** What each one does when nobody gave it another job. */
 export const JOB_OF: Record<BuddyId, JobKind> = { wick: 'day', gus: 'signals', pinch: 'tasks', bob: 'signals', otto: 'tasks', pip: 'breaks', finn: 'deadlines', mochi: 'breaks', pearl: 'music', rusty: 'builds', skipper: 'day', nova: 'notes', inky: 'notes', pebble: 'habits', echo: 'signals', barnaby: 'money' }
-export const jobOf = (s: CrewState, id: BuddyId): JobKind | null => { const j = s.one[id]?.job; return j === undefined ? JOB_OF[id] : j }
+export const jobOf = (s: CrewState, id: BuddyId): JobKind | null => { const j = s.one[id]?.job; return j === null ? null : j && Object.hasOwn(JOBS, j) ? j : JOB_OF[id] }
 export const TOOL_OF: Partial<Record<JobKind, Tool>> = { builds: 'laptop', tasks: 'clipboard', deadlines: 'clipboard', day: 'clipboard', breaks: 'pillow', signals: 'telescope', music: 'headphones', notes: 'mug' }
 export const wearOf = (s: CrewState, id: BuddyId): Wear => ({ hat: 'none', glasses: 'none', neck: 'none', tool: TOOL_OF[jobOf(s, id) ?? 'notes'] ?? 'none', ...s.one[id]?.wear })
 export const waysOf = (s: CrewState, id: BuddyId): Ways => { const o = s.one[id]; return { ...WAYS, ...s.ways, ...(o?.movement && { movement: o.movement }), ...(o?.chatter && { chatter: o.chatter }) } }

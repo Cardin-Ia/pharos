@@ -11,6 +11,7 @@ export type Step =
   | { do: 'act'; act: Act; s: number; dir?: Dir; face?: number }
   | { do: 'say'; text: string; s: number }
   | { do: 'wait'; s: number }
+  | { do: 'sleep'; s: number }
   | { do: 'face'; to: number }
   | { do: 'climb'; to: Ledge }
   | { do: 'slide'; to: Ledge }
@@ -95,7 +96,7 @@ export function step(m: Mate, dt: number, o: { calm: boolean; meet: Meet; ledges
     }
     case 'act': if (s.face !== undefined) face(s.face, 6); over = m.t >= s.s; break
     case 'cheer': case 'say': over = m.t >= s.s; break
-    case 'wait': over = m.t >= s.s; break
+    case 'sleep': case 'wait': over = m.t >= s.s; break
     case 'face': face(s.to, 9); over = m.t > 0.3; break
     // Nobody waits for ever for somebody who was picked up on the way.
     case 'meet': over = (o.meet.get(s.key)?.size ?? 0) >= s.n || m.t > 14; break
@@ -108,5 +109,6 @@ function begin(m: Mate, s: Step, o: { meet: Meet }) {
   b.goal = null
   if (s.do === 'walk') { b.goal = s.x; b.pace = 62 * (s.fast ?? 1); go(m, 'walk') } else if (s.do === 'leap' || s.do === 'slide') { m.from = { x: m.x, y: m.y }; go(m, 'leap'); b.age = 0 } else if (s.do === 'climb') { m.from = { x: m.x, y: m.y }; b.goal = m.x; go(m, 'walk') }
   else if (s.do === 'act') { b.act = null; go(m, 'act', s.act); b.until = s.s; if (s.dir) b.dir = s.dir } else if (s.do === 'cheer') { go(m, 'celebrate'); b.age = 0 }
+  else if (s.do === 'sleep') { go(m, 'sleep') }
   else if (s.do === 'say') { m.says = s.text; b.talk = Math.min(3, 0.4 + s.text.length * 0.05); if (b.mood === 'walk') idle(m) } else if (s.do === 'meet') { const all = o.meet.get(s.key) ?? new Set(); all.add(m.id); o.meet.set(s.key, all) }
 }

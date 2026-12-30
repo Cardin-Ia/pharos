@@ -1,0 +1,72 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { accept, planDay, propose, splitTask, think, today, undoEntry } from '../src/crew/jobs'
+import { newMate, step, type Ledge, type Mate } from '../src/crew/move'
+import { choose, play, SCENES, type Tone } from '../src/crew/scenes'
+import { BANTER } from '../src/crew/banter'
+import { bond, crew, jobOf, matesOf, useCrew } from '../src/crew/state'
+import { useData } from '../src/store/data'
+import { usePlans } from '../src/today/plan'
+import { buildDay } from '../src/today/day'
+
+const deck: Ledge = { id: 'deck', x0: 60, x1: 1300, y: 800 }, top: Ledge = { id: 'a', x0: 200, x1: 700, y: 420 }
+const dayOf = (now: number) => buildDay({ day: now, now, events: [], tasks: [], deadlines: [], dates: [], reminders: [], focusLog: [], plans: usePlans.getState().plans, timer: null })
+const run = (all: Mate[], s: number, calm = false) => { const meet = new Map(); for (let i = 0; i < s * 30; i++) for (const m of all) step(m, 1 / 30, { calm, meet, ledges: [deck, top], floor: 800, wide: 1360, speed: 66 }) }
+
+describe('the crew', () => {
+  it('plays every scene to its end, and everybody stands on something after it', () => {
+    for (const tone of Object.keys(SCENES) as Tone[]) {
+      const all = (['gus', 'pinch', 'rusty'] as const).map((id, i) => newMate(id, 300 + i * 160, i === 2 ? top : deck, 110))
+      const cast = ['photobomb', 'work', 'dance', 'nap', 'party'].includes(tone) ? all : all.slice(0, 2)
+      expect(play(tone, cast, { ledge: deck, ledges: [deck, top], put: () => {}, rand: Math.random, talk: BANTER, chatty: true }), tone).toBe(true)
+      run(all, 90)
+      for (const m of cast) { expect(m.todo, `${tone} ${m.id}`).toEqual([]); expect(m.scene).toBeNull(); expect(m.y).toBe(m.on!.y); expect(m.x).toBeGreaterThanOrEqual(m.on!.x0 - 1); expect(m.x).toBeLessThanOrEqual(m.on!.x1 + 1) }
+    }
+  })
+  it('lands on what is below it when it is thrown', () => {
+    const m = newMate('gus', 400, deck, 110)
+    Object.assign(m, { y: 200, on: null, v: { x: 60, y: -200 } }); run([m], 6)
+    expect(m.on?.id).toBe('a'); expect(m.y).toBe(420); expect(m.v).toBeNull()
+  })
+  it('keeps out of mischief when asked to, and only works while you focus', () => {
+    const o = { bond: 'pranks', mischief: 'off', music: false, night: false, focus: false, recent: [], count: 3 } as const
+    for (let i = 0; i < 300; i++) expect(['tease', 'prank', 'photobomb', 'fight']).not.toContain(choose(Math.random, { ...o, recent: [] }))
+    for (let i = 0; i < 50; i++) expect(['work', 'nap']).toContain(choose(Math.random, { ...o, recent: [], focus: true }))
+  })
+  it('gets to know each other', () => {
+    expect(bond({ past: {} }, 'gus', 'pinch').kind).toBe('pranks'); expect(bond({ past: {} }, 'nova', 'bob').kind).toBe('new')
+    expect(bond({ past: { 'bob+nova': { chat: 20 } } }, 'nova', 'bob').kind).toBe('best'); expect(bond({ past: { 'bob+nova': { race: 9, chat: 2 } } }, 'nova', 'bob').kind).toBe('rivals')
+  })
+  it('puts up with saved things it does not know', () => {
+    const s = { ...crew(), mates: ['gus', 'gus', 'nobody', 'wick'] as never, one: { gus: { job: 'pirate' as never } } }
+    expect(matesOf(s, 'wick')).toEqual(['gus']); expect(jobOf(s, 'gus')).toBe('signals')
+  })
+})
+
+describe('their jobs', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 5, 10, 10, 0)); useData.setState({ tasks: [], deadlines: [], reminders: [], timer: null }); usePlans.setState({ plans: [] }); useCrew.setState({ log: [] }); today.day = dayOf })
+  it('changes nothing before a yes, and puts back only what is still as it left it', () => {
+    const d = useData.getState(), was = new Date(2026, 5, 8).getTime(), a = d.addTask('Call home', was, true), b = d.addTask('Water plants', was, true)
+    const idea = think('tasks')!, id = propose('pinch', 'tasks', idea)!
+    expect(useData.getState().tasks.every((t) => t.due === was)).toBe(true)
+    accept(id)
+    const now = new Date(2026, 5, 10).getTime(), due = (x: string) => useData.getState().tasks.find((t) => t.id === x)!.due
+    expect([due(a), due(b)]).toEqual([now, now])
+    d.editTask(b, { due: now + 86400e3 }); undoEntry(id)
+    expect([due(a), due(b)]).toEqual([was, now + 86400e3]); expect(crew().log[0]!.state).toBe('undone')
+  })
+  it('plans around what is there, and not a day that is over', () => {
+    const now = Date.now(), H = 3600e3, day = buildDay({ day: now, now, events: [{ uid: 'e', title: 'Class', start: now, end: now + 2 * H, allDay: false }], tasks: [], deadlines: [], dates: [], reminders: [], focusLog: [], plans: [], timer: null })
+    const blocks = planDay(day, now, [{ label: 'A', minutes: 50 }, { label: 'B', minutes: 25 }], now + 11 * H)
+    expect(blocks[0]!.at).toBeGreaterThanOrEqual(now + 2 * H); expect(blocks[1]!.at).toBeGreaterThanOrEqual(blocks[0]!.at + 50 * 60e3)
+    useData.getState().addTask('Essay'); const id = propose('wick', 'day', think('day', now, true)!)!
+    vi.setSystemTime(new Date(2026, 5, 11, 10, 0)); accept(id)
+    expect(usePlans.getState().plans).toEqual([]); expect(crew().log[0]!.state).toBe('failed')
+  })
+  it('does not put a new idea behind an old Yes', () => {
+    const one = propose('gus', 'tasks', { key: 'a', text: 'One?', offer: { do: 'task', title: 'One' } }), two = propose('gus', 'tasks', { key: 'b', text: 'Two?', offer: { do: 'task', title: 'Two' } })
+    accept(one!); expect(two).not.toBe(one); expect(useData.getState().tasks).toEqual([])
+  })
+  it('cuts a task where it says and', () => { expect(splitTask('buy milk, call mum and book train')).toEqual(['Buy milk', 'Call mum', 'Book train']); expect(splitTask('Write essay')).toHaveLength(3) })
+})

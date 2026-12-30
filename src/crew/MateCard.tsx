@@ -40,7 +40,7 @@ export function MateCard({ id, at, close }: { id: BuddyId; at: () => { x: number
     setBusy(true)
     try { setReply(await answer(id, q, w.signal)); setQ('') } catch (e) { if (!w.signal.aborted) setReply({ text: e instanceof Error ? e.message : 'That did not work.' }) } finally { if (!w.signal.aborted) setBusy(false) }
   }
-  const entry = reply?.entry ? s.log.find((e) => e.id === reply.entry) : s.log.find((e) => e.who === id && e.state === 'offer')
+  const entry = reply ? s.log.find((e) => e.id === reply.entry) : s.log.find((e) => e.who === id && e.state === 'offer')
   const friends = here.filter((x) => x !== id).map((x) => ({ x, ...bond(crew(), id, x) })).sort((a, b) => b.times - a.times || +(a.kind === 'new') - +(b.kind === 'new')).slice(0, 3)
   return createPortal(
     <div ref={box} className="mate-card" role="dialog" aria-label={name} tabIndex={-1} style={{ '--buddy': who.color } as React.CSSProperties}>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { box, clay, horn, turned } from '../buddies/parts'
 import type { Wear } from './state'
@@ -9,12 +9,18 @@ type P3 = [number, number, number]
 const M = () => ({ red: clay('#e8483f', 0.45), blue: clay('#3f64b8', 0.6, 0, 0.2), navy: clay('#22365c', 0.55), cream: clay('#fff6e4', 0.6, 0, 0.2), gold: clay('#ffc23d', 0.24, 0.45), dark: clay('#232f38', 0.35, 0, 0.8), plum: clay('#7b4fb5', 0.55), pink: clay('#ff8fb4', 0.5), green: clay('#5fae6b', 0.5), wood: clay('#9a6a3e', 0.6, 0, 0.2), steel: clay('#aebcc6', 0.3, 0.6), glass: new THREE.MeshPhysicalMaterial({ color: '#8fd7ff', roughness: 0.05, transparent: true, opacity: 0.28, clearcoat: 1 }) })
 let mats: ReturnType<typeof M> | null = null
 const paint = () => (mats ??= M())
-const B = ({ at, s, m, r = 0.02, rot }: { at: P3; s: P3; m: THREE.Material; r?: number; rot?: P3 }) => { const g = useMemo(() => box(...s, r), [s.join(), r]); return <mesh geometry={g} material={m} position={at} rotation={rot} /> } // eslint-disable-line react-hooks/exhaustive-deps
+const B = ({ at, s, m, r = 0.02, rot }: { at: P3; s: P3; m: THREE.Material; r?: number; rot?: P3 }) => { const g = useMade(() => box(...s, r), [s.join(), r]); return <mesh geometry={g} material={m} position={at} rotation={rot} /> } // eslint-disable-line react-hooks/exhaustive-deps
+/** Clothes are changed often, so what the last ones were made of is given back. */
+const useMade = <T,>(make: () => T, on: unknown[]): T => {
+  const made = useMemo(make, on) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { for (const g of Array.isArray(made) || !(made instanceof THREE.BufferGeometry) ? Object.values(made as object) : [made]) if (g instanceof THREE.BufferGeometry) g.dispose() }, [made])
+  return made
+}
 const star = (r: number, deep: number) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, q = i % 2 ? r * 0.48 : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q) } s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: r * 0.12, bevelThickness: r * 0.12, bevelSegments: 3 }) }
 
 function Hat({ kind, r }: { kind: Wear['hat']; r: number }) {
   const p = paint()
-  const g = useMemo(() => {
+  const g = useMade(() => {
     switch (kind) {
       case 'beanie': return [turned([[0, r * 0.98], [r * 0.6, r * 0.86], [r * 1.02, r * 0.35], [r * 1.05, 0]]), new THREE.TorusGeometry(r * 1.03, r * 0.17, 14, 44).rotateX(Math.PI / 2)]
       case 'crown': { const s = new THREE.Shape(); const n = 40; s.moveTo(-Math.PI, 0); s.lineTo(Math.PI, 0); for (let i = n; i >= 0; i--) s.lineTo((i / n - 0.5) * Math.PI * 2, r * (0.5 + 0.34 * Math.abs(((i / n) * 5 * 2) % 2 - 1))); const e = new THREE.ExtrudeGeometry(s, { depth: r * 0.09, bevelEnabled: false, curveSegments: 1, steps: 1 }); const q = e.attributes.position!; for (let i = 0; i < q.count; i++) { const a = q.getX(i), d = r * 0.92 + q.getZ(i) + q.getY(i) * 0.12; q.setXYZ(i, Math.sin(a) * d, q.getY(i), Math.cos(a) * d) } e.computeVertexNormals(); return [e] }
@@ -43,7 +49,7 @@ function Hat({ kind, r }: { kind: Wear['hat']; r: number }) {
 
 function Tool({ kind, side }: { kind: Wear['tool']; side: number }) {
   const p = paint()
-  const rod = useMemo(() => horn([[0, 0, 0], [0.12, 0.7, 0], [0.42, 1.25, 0.1]], 0.03, 0.01, 1, 10, 20), [])
+  const rod = useMade(() => horn([[0, 0, 0], [0.12, 0.7, 0], [0.42, 1.25, 0.1]], 0.03, 0.01, 1, 10, 20), [])
   // Beside its feet, on the floor, in front of it and never in the way of its face.
   const x = Math.min(side + 0.34, 1.12)
   switch (kind) {
@@ -65,7 +71,7 @@ export function Worn({ top, r, ear, ears, side }: { top: P3; r: number; ear: P3;
   const wear = useContext(WearNow)
   const neck = useRef<THREE.Group>(null), p = paint()
   const kind = wear?.neck ?? 'none'
-  const g = useMemo(() => ({ medal: star(0.07, 0.02), band: new THREE.TorusGeometry(1, 0.05 / ears[0], 12, 44, Math.PI).scale(ears[0], ears[1], ears[0]) }), [ears[0], ears[1]]) // eslint-disable-line react-hooks/exhaustive-deps
+  const g = useMade(() => ({ medal: star(0.07, 0.02), band: new THREE.TorusGeometry(1, 0.05 / ears[0], 12, 44, Math.PI).scale(ears[0], ears[1], ears[0]) }), [ears[0], ears[1]]) // eslint-disable-line react-hooks/exhaustive-deps
   // Every body is another shape, so it feels for its own chest: straight at it from the front, a little below the face.
   useLayoutEffect(() => {
     const n = neck.current
@@ -98,7 +104,7 @@ export function Worn({ top, r, ear, ears, side }: { top: P3; r: number; ear: P3;
 /** Sits where the eyes are. */
 export function Specs({ x, y, z, size }: { x: number; y: number; z: number; size: number }) {
   const kind = useContext(WearNow)?.glasses ?? 'none', p = paint()
-  const g = useMemo(() => star(size * 1.7, 0.02), [size])
+  const g = useMade(() => star(size * 1.7, 0.02), [size])
   if (kind === 'none') return null
   return (
     <group position={[0, y, z]}>

@@ -43,7 +43,7 @@ export function Crew() {
   const [wide, setWide] = useState(innerWidth)
   useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
   const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
-  const size = Math.round((wide < 700 ? 74 : 98) * Math.min(1.4, scale))
+  const size = Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
   const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
   const dom = useRef(new Map<BuddyId, HTMLDivElement>())
   const said = useRef(new Map<BuddyId, HTMLParagraphElement>())
@@ -60,7 +60,7 @@ export function Crew() {
   useEffect(() => { for (const id of kept.current.keys()) if (!here.includes(id)) kept.current.delete(id); useNowCrew.setState({ here }) }, [here])
   useEffect(() => () => useNowCrew.setState({ here: [], menu: null }), [])
 
-  const clock = useRef({ look: 0, scene: 14, think: 20, scroll: scrollY, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
+  const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
   const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })
   useEffect(() => { const f = (e: PointerEvent) => { pointer.current = { x: e.clientX, y: e.clientY } }; addEventListener('pointermove', f, { passive: true }); return () => removeEventListener('pointermove', f) }, [])
   const put = useCallback((thing: Thing, at: Prop['at'], s: number, to?: Prop['at']) => { const n = ++count; setProps((l) => [...l.slice(-7), { n, thing, at, to, s }]); setTimeout(() => setProps((l) => l.filter((p) => p.n !== n)), s * 1000) }, [])
@@ -71,7 +71,7 @@ export function Crew() {
     const on = cast.map((m) => m.on).filter((l): l is Ledge => !!l).sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0))
     const c = clock.current, w = { ...WAYS, ...crew().ways }
     for (const ledge of [...on, ...[...ledges.current].sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0)).slice(0, 2)]) {
-      meet.current.clear()
+      if (![...kept.current.values()].some((l) => l.m.scene)) meet.current.clear()
       if (!play(tone, cast, { ledge, ledges: ledges.current, put, rand: Math.random, talk: BANTER, chatty: w.chatter !== 'silent' && !c.quiet && !c.busy })) continue
       c.recent = [tone, ...c.recent].slice(0, 9)
       lived(cast[0]!.id, cast[1]!.id, tone)
@@ -105,8 +105,25 @@ export function Crew() {
         }
       }
     }
+    // The main buddy goes first. Whoever is in its place makes room at once.
+    if (!c.off && (c.main -= dt) <= 0) {
+      c.main = 0.2
+      const r = document.querySelector('.buddy')?.getBoundingClientRect()
+      if (r?.width) for (const m of list) {
+        const near = size * 0.3, from = r.left + r.width * 0.16 - near, to = r.right - r.width * 0.16 + near
+        if (m.x < from || m.x > to || m.y - size * 0.7 > r.bottom || m.y < r.top + r.height * 0.1 || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap') continue
+        const out = (l: Ledge, x: number) => x >= l.x0 && x <= l.x1, a = from - 6, b = to + 6, l = m.on
+        const x = l ? [a, b].filter((q) => out(l, q)).sort((p, q) => Math.abs(p - m.x) - Math.abs(q - m.x))[0] : undefined
+        const going = m.todo[0]?.do === 'walk' && (m.todo[0].x <= from || m.todo[0].x >= to)
+        if (going) continue
+        stop(m)
+        if (x !== undefined) m.todo = [{ do: 'walk', x, fast: 3.4 }]
+        else { const q = ledges.current.filter((n) => n !== l && (n.x0 < from || n.x1 > to || Math.abs(n.y - r.bottom) > r.height)).sort((p, n) => Math.abs(p.y - m.y) - Math.abs(n.y - m.y))[0]; if (q) m.todo = [{ do: 'leap', x: q.x0 < from ? Math.min(from, q.x1) : Math.max(to, q.x0), to: q }] }
+      }
+    }
     const lost = (m: Mate) => c.off || (!m.on && !m.v && m.b.mood !== 'dragged' && !m.todo.length)
     const speed = { still: 40, relaxed: 48, active: 66, energetic: 92 }
+    const down = floor()
     if (!c.off) for (const m of list) {
       const me = waysOf(crew(), m.id)
       if (!m.todo.length && !m.v && m.b.mood !== 'dragged' && (m.next -= dt) <= 0) {
@@ -125,7 +142,7 @@ export function Crew() {
           if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [n.y < l.y - 120 && Math.random() < 0.3 && m.x > n.x0 && m.x < n.x1 ? { do: 'climb', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
         } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'look' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
       }
-      step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: floor(), wide: innerWidth, speed: speed[me.movement] })
+      step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
     }
     if (!c.off && (c.scene -= dt) <= 0) {
       const pause = { off: 1e9, rare: 150, normal: 46, frequent: 17 }[w.social]
@@ -157,7 +174,7 @@ export function Crew() {
       const p = said.current.get(m.id)
       if (p) {
         if (p.textContent !== (m.says ?? '')) { p.textContent = m.says ?? ''; p.hidden = !m.says }
-        if (m.says) { const w = p.offsetWidth, at = Math.min(innerWidth - w - 8, Math.max(8, m.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, m.x - at))}px`) }
+        if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, m.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, m.x - at))}px`) }
       }
     }
   }, [size, calm, begin])
@@ -215,7 +232,7 @@ export function Crew() {
           )
         })}
       </div>
-      {menu && here.includes(menu) && <MateCard id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
+      {menu && here.includes(menu) && <MateCard key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
       <Today />
     </>
   )

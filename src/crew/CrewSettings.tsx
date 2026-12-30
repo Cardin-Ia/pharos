@@ -62,7 +62,7 @@ export function CrewSettings() {
 const STATE = { offer: 'Waits for you', done: 'Done', undone: 'Put back', no: 'Not wanted', failed: 'Did not work' }
 export function CrewLog({ most, now }: { most: number; now: number }) {
   const log = useCrew((x) => x.log), one = useCrew((x) => x.one)
-  const list = [...log.filter((e) => e.state === 'offer'), ...log.filter((e) => e.state !== 'offer')].slice(0, most)
+  const known = log.filter((e) => BUDDIES.some((b) => b.id === e.who)), list = [...known.filter((e) => e.state === 'offer'), ...known.filter((e) => e.state !== 'offer')].slice(0, most)
   return <ul className="crew-log">{list.map((e) => <li key={e.id} data-state={e.state}><img src={`./buddies/${e.who}.webp`} alt="" /><span><b>{e.text}</b>{e.state === 'offer' && e.detail && <small className="pre">{e.detail}</small>}<small>{one[e.who]?.nick || BUDDIES.find((b) => b.id === e.who)?.name}, {STATE[e.state].toLowerCase()}, {ago(e.at, now)}{e.why ? `. ${e.why}` : ''}</small></span>
     {(e.state === 'offer' || (e.state === 'failed' && e.plan)) && <span className="btn-line"><Button small tone="main" onClick={() => accept(e.id)}>{e.state === 'failed' ? 'Try again' : 'Yes'}</Button><Button small onClick={() => decline(e.id)}>No</Button></span>}
     {e.state === 'done' && e.undo && <Button small aria-label={`Undo: ${e.text}`} onClick={() => undoEntry(e.id)}><Undo2 size={13} /> Undo</Button>}</li>)}</ul>
