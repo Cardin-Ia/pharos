@@ -10,7 +10,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## Known problems
 
-1. See which commit of `main` last passed on GitHub (Actions, "build"). The push `8d8ac18` holds the crew, the widgets, the mail tabs and the fix for the Inbox that showed sent mail. Newer work is on the branch only.
+1. See which commit of `main` last passed on GitHub (Actions, "build"). The push `c1bbef2` holds the crew, the widgets, the mail tabs and the fix for the Inbox that showed sent mail. Newer work is on the branch only.
 2. The browser check "what a rule wants said waits for the signal in its hand" failed once on GitHub and passed 11 of 11 times here, down to a seventh of the speed. If it fails again, look for the cause in `src/buddies/useTalk.ts` and do not weaken the check.
 3. "It peeks over one too, and leaves what is below free" failed now and then because somebody of the crew stood where the main buddy landed. `crowded` in `src/crew/Crew.tsx` was changed for that and it passed twice since.
 
@@ -25,7 +25,6 @@ Routines with "Start my coding setup" (also by telling a buddy), pinned and rece
 - Hanging from the top bar was built and never seen happening. Rain, snow and voice input were not tried either.
 - Clothes in pixel mode, clothes to unlock, app volume mixer, window workspaces, freeform placement.
 - Go through `docs/ROADMAP.md` and mark honestly what works in the built app. Most boxes are still open although the work is done.
-- 27 commits on `main` name "Claude" as their author. Taking that off means rewriting `main`, which only the owner may decide.
 
 ## Prompt
 
