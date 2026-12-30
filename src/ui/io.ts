@@ -3,6 +3,7 @@ import { SOURCES } from '../connect'
 import type { Link } from '../connect/types'
 import { blankText, deckForExport, looksPrivate } from '../core/secrets'
 import { cleanKeys } from '../core/keys'
+import { cleanLife, type LifeData } from '../core/life'
 import { archived } from '../core/numbers'
 import { cleanRepeat } from '../core/repeat'
 import { cleanRule } from '../core/rules'
@@ -22,6 +23,7 @@ import { cleanProfiles, countWidgets, useLayout, type Profile, type WidgetRef } 
 import { cleanLinks, useLinks } from '../store/links'
 import { useRules } from '../store/rules'
 import { clearSaved, patchSaved, uid } from '../store/persist'
+import { useLife } from '../store/life'
 import { useThings } from '../store/things'
 import { type Plan as Block, usePlans } from '../today/plan'
 import { settings, useSettings, type Settings } from '../store/settings'
@@ -73,13 +75,15 @@ export function buildExport(withContent: boolean) {
   const t = useThings.getState()
   const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
   const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
+  const { fedAt: _, ...life } = useLife.getState()
+  const snippets = withContent ? life.snippets.map((x) => { const b = blankText(x.text); removed += b.found; return { ...x, text: b.text } }) : []
   const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: outward(w.set) } : w))]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
     settings: Object.fromEntries(KEYS.filter((k) => CARRY[k](s[k])).map((k) => [k, s[k]])), themes: s.customThemes, prices: s.prices,
     layouts: { profiles, active: l.active }, modes, deck,
-    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, plans: usePlans.getState().plans, things } }), rules: useRules.getState().rules, links,
+    ...(withContent && { content: { tasks: d.tasks, deadlines: d.deadlines, notes: d.notes, reminders: d.reminders, focusLog: d.focusLog, doneLog: d.doneLog, plans: usePlans.getState().plans, things, life: { ...life, snippets } } }), rules: useRules.getState().rules, links,
   }
   return { file, removed }
 }
@@ -107,6 +111,8 @@ export interface Plan {
   content: Partial<{ tasks: Task[]; deadlines: Deadline[]; notes: Note[]; reminders: Reminder[]; focusLog: FocusEntry[]; doneLog: DoneEntry[] }> | null
   /** What the everyday widgets hold. */
   things: Carried | null
+  /** What the workspace, money and leisure widgets hold. */
+  life: Partial<LifeData> | null
   /** Focus blocks planned for later. */
   plans: Block[] | null
   /** They come in switched off. */
@@ -190,6 +196,7 @@ export function planImport(j: any): Plan {
 
   let content: Plan['content'] = null
   let things: Plan['things'] = null
+  let life: Plan['life'] = null
   let plans: Plan['plans'] = null
   if (j.content && typeof j.content === 'object') {
     let lost = 0
@@ -227,6 +234,12 @@ export function planImport(j: any): Plan {
     if (lists.length) {
       things = more.things
       for (const [k, n] of lists) { has.push(count(n, CARRIED[k], MANY[k])); replaces.push(MANY[k] ?? `${CARRIED[k]}s`) }
+    }
+    const lived = cleanLife(j.content.life, uid)
+    lost += lived.lost
+    if (Object.keys(lived.life).length) {
+      life = lived.life
+      for (const h of lived.has) { has.push(count(h.n, h.one, h.many)); replaces.push(h.many ?? `${h.one}s`) }
     }
     lose(lost, 'task, note or other entry', 'tasks, notes or other entries')
   }
@@ -268,7 +281,7 @@ export function planImport(j: any): Plan {
     if (typeof from === 'string' && linkIds.has(from)) w.set = { ...w.set, from: now(linkIds, from) }
   }
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
-  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, copies, modes, deck: got?.deck ?? null, content, things, plans, rules: news, links: more, has, replaces, left }
+  return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, copies, modes, deck: got?.deck ?? null, content, things, life, plans, rules: news, links: more, has, replaces, left }
 }
 
 // Only the lists in the file change. A live task or deadline takes its old place back from the log.
@@ -297,6 +310,7 @@ export async function commitImport(p: Plan, withBackup = true): Promise<void> {
         const next = { ...p.things, ...(p.things?.clips && { clips: [...t.clips.filter((c) => c.kind === 'picture'), ...p.things.clips] }) }
         return { ...next, ...(p.copies.length > 0 && heldToo({ ...t, ...next }, p.copies)) }
       } : null),
+      ...patchSaved(now, useLife, p.life),
       ...patchSaved(now, usePlans, p.plans && { plans: p.plans }),
       ...patchSaved(now, useRules, p.rules.length ? (r) => ({ rules: [...r.rules, ...p.rules] }) : null),
     }), withBackup)
