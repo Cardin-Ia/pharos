@@ -32,16 +32,16 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 5 Look and dashboard
 - [ ] Clock sizes; simpler navigation; crew area; hierarchy and contrast; settings previews; freeform placement; guides, multi-select, bulk styling; attention summary; command bar as the entry point; greeting header
-- [ ] Themes: Midnight OLED, Coastal Glass, Cozy Cabin, Cyber Harbor, Japanese Rain, Retro Terminal, Paper Studio, Deep Space; themes by day, night, focus, profile
+- [x] Themes: Midnight OLED, Coastal Glass, Cozy Cabin, Cyber Harbor, Japanese Rain, Retro Terminal, Paper Studio, Deep Space; themes by day, night, focus, profile
 
 ## 6 Worlds
 - [ ] Lighthouse 2.0, bedroom, reef, space station, rainy city, Japanese garden, mountain cabin, floating islands, aquarium, miniature harbor
 - [ ] The Harbor: ships for tasks, buildings from focus, mail boats, departures from the calendar, buildings that open widgets
 
 ## 7 Widgets
-- [ ] Kanban, projects, Eisenhower, time tracker, weekly planner, workload, decision wheel, meetings, pomodoro garden
+- [x] Kanban, projects, Eisenhower, time tracker, weekly planner, workload, decision wheel, meetings, pomodoro garden
 - [ ] GitHub center, deployments, AI budget forecast, model comparison, service status, local dev servers, snippets
-- [ ] Aquarium, mood, sleep, water and meals, subscriptions, finance, reading, backlog, packages, ambient mixer, vinyl, journal, milestones, desk toys, crew collection
+- [x] Aquarium, mood, sleep, water and meals, subscriptions, finance, reading, backlog, packages, ambient mixer, vinyl, journal, milestones, desk toys, crew collection
 - [ ] Desktop: clipboard history, app mixer, network, storage, GPU, Bluetooth batteries, app usage, downloads, window workspaces
 
 ## 8 Desktop
