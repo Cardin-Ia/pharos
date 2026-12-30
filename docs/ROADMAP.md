@@ -71,7 +71,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 10 Everyday
 - [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
 - [x] Text size, pinned and recent, trying out a layout, tutorial by the buddy. Reviewed the tutorial, routines and larger text at 390 and 1360 pixels.
-- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. More drag targets and empty states are open.
+- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks and Notes take dropped text (Notes also text files), light up as a whole while it is held over them, and say what they are for while empty. Drag targets and empty states of the other widgets are open.
 - [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
 - [x] Messenger per signal source, alongside the existing sound and mute settings.
 

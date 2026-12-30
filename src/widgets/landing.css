@@ -1,0 +1,9 @@
+.landing { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 16px; text-align: center; pointer-events: none; border: 3px dashed var(--accent); border-radius: inherit; background: color-mix(in oklab, var(--accent) 16%, var(--surface)); color: var(--ink); animation: landing calc(140ms * var(--motion, 1)) var(--out); }
+.landing svg { color: var(--accent); }
+.landing[data-no] { border-color: var(--bad); background: color-mix(in oklab, var(--bad) 12%, var(--surface)); }
+.landing[data-no] svg { color: var(--bad); }
+@keyframes landing { from { opacity: 0; } }
+.tasks > .empty { height: auto; min-height: 0; padding: 10px 0; }
+.tasks > .empty .btn { white-space: normal; text-align: start; }
+/* Nothing can be dragged in with a finger. */
+@media (hover: none) { .by-mouse { display: none; } }

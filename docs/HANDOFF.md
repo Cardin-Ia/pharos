@@ -48,3 +48,11 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - The Crew page already had its mirror, and theme and background tiles are their own previews. The editor in Looks has a real card in the theme that stays in view above the sliders.
 - A new option that changes a look needs a `peek`. The `peeks` part of `scripts/e2e-web.mjs` lists the ones that must have it.
 - They are drawings, not the real scenes. A 3D canvas for each would be too heavy for a phone.
+
+## Drag targets and empty states
+
+- Done for two widgets only: Tasks and Notes. They took no drops at all, and a file dropped on them could make the browser leave Pharos to open it.
+- `useLanding` in `src/widgets/landing.tsx` makes the whole card the target. It says in words what a drop will do, and turns red with the reason when something cannot land. Other widgets can use it. Photos, Quick links and Shelf still have the older dashed outline of `useDrop`.
+- Tasks makes one task of each line, at most 50, and reads a day or time in it. Notes makes one note of a text, or of each text file up to 200 KB, 20 at a time. Both can be undone.
+- An open note is left alone, since its text box takes text by itself. A drag that only moves something, like a deck key, is ignored.
+- The words about dropping are hidden where there is no mouse. The `landing` part of `scripts/e2e-web.mjs` covers all of this with made-up drag events, not a real drag from another program.

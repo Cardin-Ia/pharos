@@ -17,6 +17,7 @@ import { Button, chartKeys, cx, Dialog, Digits, Empty, IconButton, localInput, t
 import { Icon } from '../ui/Icon'
 import { useOptions } from './options'
 import { FeedView } from './parts'
+import { hasFiles, hasText, linesOf, useLanding } from './landing'
 
 const DAY = 86400e3
 
@@ -195,6 +196,15 @@ export function Tasks() {
     addTask(w?.rest || s, w?.rest ? w.at : undefined, !!w && !w.timed)
     setText(''); setAdding(false)
   }
+  const { ref, sign } = useLanding(
+    (d) => (hasFiles(d) ? { says: 'Only text and links can become tasks', no: true } : hasText(d) ? { says: 'Drop to add a task for each line' } : null),
+    (d) => {
+      const all = linesOf(d.getData('text/plain')), lines = all.slice(0, 50)
+      if (!lines.length) return
+      // New ones go on top, so the last line goes first.
+      const ids = lines.reverse().map((s) => { const w = /^https?:/.test(s) ? null : parseWhen(s); return addTask(w?.rest || s, w?.rest ? w.at : undefined, !!w?.rest && !w.timed) })
+      toast(`${ids.length === 1 ? 'Task added.' : `${ids.length} tasks added.`}${all.length > 50 ? ' The rest was left out, 50 at a time is the most.' : ''}`, 'good', { label: 'Undo', run: () => ids.forEach(removeTask) })
+    })
   const row = (t: (typeof tasks)[number]) => (
     <motion.li layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
       <button type="button" className="tick" role="checkbox" aria-checked={t.done} aria-label={t.title} onClick={() => { if (toggleTask(t.id)) cheer() }}><Check size={13} strokeWidth={3} /></button>
@@ -207,12 +217,14 @@ export function Tasks() {
       <IconButton label={`Delete ${t.title}`} onClick={() => takeAway('tasks', t, removeTask)}><X size={14} /></IconButton>
     </motion.li>
   )
-  if (!tasks.length && !adding && !o.add) return <Empty title="No tasks yet" action={<Button small onClick={() => setAdding(true)}>Add a task</Button>}>Try “Call home Friday at 6pm” to set a due time.</Empty>
+  const about = <>Write down what you have to do, and tick it off when it is done. Add a day or a time and it becomes the due date.<span className="by-mouse"> You can also drop text here, one task for each line.</span></>
+  if (!tasks.length && !adding && !o.add) return <div ref={ref} className="empty"><b>What do you have to do?</b><p>{about}</p><Button small onClick={() => setAdding(true)}><Plus size={14} /> Add your first task</Button>{sign}</div>
   return (
-    <div className="tasks">
+    <div className="tasks" ref={ref}>
+      {sign}
       {(o.add || !tasks.length) && <form onSubmit={(e) => { e.preventDefault(); add() }}><input autoFocus={adding} placeholder="Add a task, like: call home friday 6pm" aria-label="Add a task" value={text} onChange={(e) => setText(e.target.value)} /><IconButton label="Add" type="submit" disabled={!text.trim()}><Plus size={16} /></IconButton>{!!platform.local && <IconButton label="Take a picture of the screen for a task" onClick={() => void shotTask()}><Camera size={16} /></IconButton>}</form>}
       <ul><AnimatePresence initial={false}>{open.map(row)}{o.done && done.slice(0, 8).map(row)}</AnimatePresence></ul>
-      {!tasks.length && <p className="quiet">A clear deck. Add the first thing above.</p>}
+      {!tasks.length && <Empty title="What do you have to do?" action={!text && <Button small onClick={(e) => { setText('Call home Friday at 6pm'); e.currentTarget.closest('.tasks')?.querySelector('input')?.focus() }}>Try “Call home Friday at 6pm”</Button>}>{about}</Empty>}
       {o.done && done.length > 0 && <button type="button" className="link" onClick={clearDone}>Clear {done.length} done</button>}
     </div>
   )
@@ -222,8 +234,18 @@ export function Notes() {
   const o = useOptions('notes')
   const { notes, addNote, editNote, removeNote } = useData()
   const [open, setOpen] = useState<string | null>(null)
-  if (!notes.length) return <Empty title="No notes yet" action={<Button small onClick={() => setOpen(addNote())}>New note</Button>}>Jot down an idea. Notes save as you type.</Empty>
   const n = notes.find((x) => x.id === open)
+  // An open note takes text by itself, right where it is let go.
+  const { ref, sign } = useLanding(
+    (d) => (hasFiles(d) ? ([...d.items].some((i) => i.kind === 'file' && i.type && !i.type.startsWith('text/')) ? { says: 'Only text and text files can become notes', no: true } : { says: 'Drop to make a note of each file' }) : hasText(d) ? { says: 'Drop to make a note' } : null),
+    (d) => void (async () => {
+      const many = d.files.length, files = [...d.files].slice(0, 20), good = files.filter((f) => f.size <= 200_000 && (f.type.startsWith('text/') || /\.(txt|md|markdown)$/i.test(f.name)))
+      const texts = files.length ? await Promise.all(good.map(async (f) => `${f.name.replace(/\.[^.]+$/, '')}\n${await f.text()}`)) : [d.getData('text/plain')]
+      const ids = texts.filter((t) => t.trim()).map((t) => addNote(t.trim()))
+      if (ids.length) toast(ids.length === 1 ? 'Note added.' : `${ids.length} notes added.`, 'good', { label: 'Undo', run: () => ids.forEach(removeNote) })
+      if (many > good.length) toast('Some files were left out. A note takes text files up to 200 KB, 20 at a time.', 'bad')
+    })().catch(() => toast('That file could not be read.', 'bad')), !n)
+  if (!notes.length) return <div ref={ref} className="empty"><b>Nothing written down yet</b><p>Keep ideas, lists and things to remember here. Notes save as you type.<span className="by-mouse"> You can also drop text or a text file here.</span></p><Button small onClick={() => setOpen(addNote())}><Plus size={14} /> Write your first note</Button>{sign}</div>
   if (n) {
     return (
       <div className="note-edit" data-tint={n.tint} data-size={o.size}>
@@ -235,7 +257,8 @@ export function Notes() {
     )
   }
   return (
-    <div className="notes" data-size={o.size}>
+    <div className="notes" data-size={o.size} ref={ref}>
+      {sign}
       {notes.map((x) => {
         const [head, ...body] = x.text.split('\n')
         return <button type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></button>

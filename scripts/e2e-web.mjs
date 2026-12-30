@@ -123,6 +123,37 @@ async function peeks() {
   check('they fit on a phone', await m.locator('.settings .tab-body').evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
   await m.context().close()
 }
+/** Tasks and Notes take what is dragged onto them, and say what they are for while they are empty. */
+async function landing() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  const hand = (what) => d.evaluateHandle((w) => { const t = new DataTransfer(); if (w.text) t.setData('text/plain', w.text); for (const f of w.files ?? []) t.items.add(new File([f.body], f.name, { type: f.type })); return t }, what)
+  const over = async (card, dataTransfer) => { await card.dispatchEvent('dragover', { dataTransfer }); return card.locator('.landing') }
+  const tasks = d.locator('.board .card.w-tasks').first(); await tasks.waitFor()
+  let t = await hand({ text: '- Buy oars\n- Paint the hull friday 6pm' }), sign = await over(tasks, t)
+  const fits = async (c) => { const [a, b] = [await c.boundingBox(), await c.locator('.landing').boundingBox()]; return !!b && b.width > a.width - 8 && b.height > a.height - 8 }
+  check('the whole task card shows that text can land on it', await sign.isVisible() && /each line/.test(await sign.innerText()) && await fits(tasks)); await shot(d, 'landing-tasks')
+  await tasks.dispatchEvent('dragleave', { dataTransfer: t }); check('and stops when it leaves', await until(async () => !await sign.count(), 2000))
+  await over(tasks, t); await tasks.dispatchEvent('drop', { dataTransfer: t })
+  const list = () => tasks.locator('.task-text').allInnerTexts()
+  check('each line becomes a task, with its day', await until(async () => { const l = await list(); return l[0] === 'Buy oars' && l[1] === 'Paint the hull' }, 3000) && !await sign.count(), (await list()).slice(0, 2).join(', '))
+  await d.getByRole('button', { name: 'Undo', exact: true }).last().click(); check('and that can be undone', await until(async () => !(await list()).includes('Buy oars'), 3000))
+  const pic = await hand({ files: [{ name: 'a.png', body: 'x', type: 'image/png' }] }), n = (await list()).length
+  await over(tasks, pic); check('a file is refused in words', await sign.getAttribute('data-no') !== null && /Only text/.test(await sign.innerText())); await shot(d, 'landing-no')
+  await tasks.dispatchEvent('drop', { dataTransfer: pic }); check('and nothing comes of it', (await list()).length === n && !await sign.count())
+  for (let i = 0; i < 40 && await tasks.locator('li').count(); i++) { const had = await tasks.locator('li').count(); await tasks.getByRole('button', { name: /^Delete / }).first().click(); await until(async () => await tasks.locator('li').count() < had, 3000) }
+  check('an empty task list says what it is for and what to do first', await tasks.getByText('What do you have to do?').isVisible() && /tick it off/.test(await tasks.innerText())); await shot(d, 'landing-empty-tasks')
+  await tasks.getByRole('button', { name: /^Try/ }).click(); await d.keyboard.press('Enter'); check('its example is a real first task', await until(async () => (await list())[0] === 'Call home', 3000), (await list()).join(', '))
+  await d.evaluate(() => [...document.querySelectorAll('.top button')].find((x) => x.textContent.trim() === 'Build').click())
+  const notes = d.locator('.board .card.w-notes').first(); await notes.waitFor(); await notes.scrollIntoViewIfNeeded()
+  t = await hand({ files: [{ name: 'Harbor.txt', body: 'Tides at noon', type: 'text/plain' }] }); sign = await over(notes, t)
+  check('notes show that a text file can land', /note of each file/.test(await sign.innerText()) && await fits(notes)); await shot(d, 'landing-notes')
+  await notes.dispatchEvent('drop', { dataTransfer: t }); const first = notes.locator('.note').first()
+  check('and it becomes a note under its name', await until(async () => /Harbor/.test(await first.innerText()) && /Tides at noon/.test(await first.innerText()), 3000))
+  for (let i = 0; i < 30 && await notes.locator('.note:not(.add)').count(); i++) { await notes.locator('.note:not(.add)').first().click(); await notes.getByRole('button', { name: 'Delete note' }).click(); await d.waitForTimeout(80) }
+  check('empty notes say what they are for as well', await notes.getByText('Nothing written down yet').isVisible()); await shot(d, 'landing-empty-notes')
+  t = await hand({ text: 'Rope\nTen meters' }); await over(notes, t); await notes.dispatchEvent('drop', { dataTransfer: t }); check('and take a drop right away', await until(async () => /Rope/.test(await notes.locator('.note').first().innerText()), 3000))
+  await d.context().close()
+}
 async function edit() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   check('demo data is labeled', await d.locator('.demo-label').isVisible())
@@ -1630,7 +1661,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)
