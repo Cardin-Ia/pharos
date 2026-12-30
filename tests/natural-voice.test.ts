@@ -37,6 +37,13 @@ describe('who speaks', () => {
     const poor = [v('eSpeak English')]
     expect(whoSpeaks(on, 'away', poor, 'wick')).toEqual({ by: 'nobody', why: 'poor' })
     expect(whoSpeaks({ ...on, kind: 'system' }, 'here', poor, 'wick').by).toBe('system')
+    // One that sends its words away was picked before. It must not step in for the natural ones.
+    const away = { voiceURI: 'cloud', name: 'Google US English', lang: 'en-US', localService: false, default: false }, near = { ...away, voiceURI: 'near', name: 'Samantha Enhanced', localService: true }
+    for (const has of ['away', 'coming', 'cannot'] as const) {
+      expect(whoSpeaks({ ...on, kind: 'natural', uri: 'cloud' }, has, [away, near], 'wick')).toMatchObject({ by: 'system', voice: { voiceURI: 'near' } })
+      expect(whoSpeaks({ ...on, kind: 'natural', uri: 'cloud' }, has, [away], 'wick')).toEqual({ by: 'nobody', why: 'none' })
+    }
+    expect(whoSpeaks({ ...on, kind: 'system', uri: 'cloud' }, 'here', [away, near], 'wick')).toMatchObject({ voice: { voiceURI: 'cloud' } })
     expect(whoSpeaks({ ...on, uri: 'eSpeak English' }, 'here', poor, 'wick').by).toBe('system')
     expect(whoSpeaks(on, 'coming', [v('Ava (Premium)')], 'wick').by).toBe('system')
     expect(whoSpeaks(on, 'here', poor, 'wick')).toEqual({ by: 'natural', name: 'Heart' }); expect(whoSpeaks(on, 'cannot', [], 'wick')).toEqual({ by: 'nobody', why: 'none' })

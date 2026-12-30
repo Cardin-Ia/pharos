@@ -5,6 +5,7 @@ import { createAsk } from '../electron/ask'
 import { playback } from '../src/connect/sources/spotify'
 import { lockedSignIn, redirectFor } from '../src/platform/popup'
 import { loopback } from '../electron/signin'
+import { answered, page } from './signin-page'
 import { bearer, createSignIns, type Browser } from '../src/connect/signin'
 import type { Source } from '../src/connect/types'
 
@@ -86,7 +87,9 @@ describe('browser sign-in', () => {
       desktop: true, fetch: (async () => { throw new Error('no exchange is needed') }) as unknown as typeof fetch, read: () => null, save: (_id, v) => { stored = v }, clear() {},
       visit: loopback(async (url) => {
         asked = new URL(url).searchParams
-        const state = asked.get('state')!, at = `http://127.0.0.1:${state.split('.')[1]}/`, form = (s: string) => new URLSearchParams({ state: s, access_token: 'hour', expires_in: '3600' })
+        const state = asked.get('state')!, at = `http://127.0.0.1:${state.split('.')[1]}/`, p = page(answered(url, 'hour'))
+        await p.press()
+        const form = (s: string) => new URLSearchParams({ state: s, sealed: p.sent[0]!.body.get('sealed')! })
         statuses.push((await fetch(at + '?' + form(state))).status)
         for (const s of ['x' + state, state]) statuses.push((await fetch(at, { method: 'POST', body: form(s) })).status)
       }),

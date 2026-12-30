@@ -46,13 +46,13 @@ describe('switches and sliders', () => {
     // Otherwise a song could switch on a rule that runs a command.
     expect(mayRun(song, { steps: [{ type: 'rule', rule: 'r', value: 'on' }] })).toBe(false)
     expect(mayRun(song, { steps: [{ type: 'dnd', value: 'on' }] })).toBe(true)
-    const ask: Step = { type: 'request', method: 'POST', url: 'https://example.org/', headers: 'Authorization: Bearer abc' }
+    const ask: Step = { type: 'request', method: 'POST', url: 'https://example.org/', headers: 'Authorization: Bearer zyx-key' }
     const { action, secrets } = splitSecrets({ ...both, off: [ask] }, () => 'k1')
-    expect(secrets).toEqual({ 'deck.k1': 'Bearer abc' })
-    expect(JSON.stringify(action)).not.toContain('abc')
+    expect(secrets).toEqual({ 'deck.k1': 'Bearer zyx-key' })
+    expect(JSON.stringify(action)).not.toContain('zyx-key')
     expect(savedKeys(action)).toEqual(['deck.k1'])
     const got = cleanDeck({ pages: ['p'], boards: { p: { name: 'P', apps: ['Figma', 5, ''], slots: [{ kind: 'action', action: { ...both, off: [ask] } }] } } })!
-    expect(JSON.stringify(got.deck)).not.toContain('abc')
+    expect(JSON.stringify(got.deck)).not.toContain('zyx-key')
     expect(Object.values(got.deck.boards)[0]!.apps).toEqual(['Figma'])
   })
 

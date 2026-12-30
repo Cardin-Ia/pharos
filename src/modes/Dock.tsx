@@ -91,7 +91,7 @@ export function Dock() {
       )
     }
     if (p.type === '@dashboard') return <Near y={y} label="All widgets"><button type="button" className="dock-btn" aria-label="All widgets" onClick={buttons(p)[0]!.run}><LayoutDashboard size={19} /></button></Near>
-    if (p.type === '@keys') { const k = keys(p, 5); return k.length ? k.map((s) => <Near key={s.id} y={y} label={s.action.label} className="dock-key"><DeckKey slot={s} onPress={() => void runAction(s.action.id)} /></Near>) : null }
+    if (p.type === '@keys') { const k = keys(p, 7); return k.length ? k.map((s) => <Near key={s.id} y={y} label={s.action.label} className="dock-key"><DeckKey slot={s} onPress={() => void runAction(s.action.id)} /></Near>) : null }
     if (isBlock(p.type)) return buttons(p).map((b) => <Near key={b.key} y={y} label={b.text}><button type="button" className={cx('dock-btn', b.on && 'on')} aria-label={b.text} aria-pressed={b.pressed} onClick={b.run}>{b.icon}</button></Near>)
     const info = infoOf(p.type)
     const name = (typeof p.set?.title === 'string' && p.set.title.trim()) || info?.name || ''

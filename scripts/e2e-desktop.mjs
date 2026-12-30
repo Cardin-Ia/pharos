@@ -395,6 +395,12 @@ try {
   const door = await gate; check('the school page has no way into Pharos', await door.evaluate(() => typeof window.pharos === 'undefined' && typeof require === 'undefined'))
   await door.getByRole('button', { name: 'Let me in' }).click()
   check('signing in at the school connects Canvas and closes the window', await setup.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false) && door.isClosed(), await setup.innerText().catch(() => ''))
+  // Another address is tried and given up on. The one that works is not touched by that.
+  const second = app.waitForEvent('window', { timeout: 15000 }); const other = page.evaluate((u) => window.pharos.school(u), school.replace('127.0.0.1', 'localhost'))
+  const shut = await second; await shut.getByRole('button', { name: 'Let me in' }).waitFor({ timeout: 10000 }); await shut.close()
+  check('a second school that is given up on is not taken', !(await other).ok); await page.evaluate(() => window.pharos.school(false))
+  const windows = app.windows().length
+  check('and the first one still works, without signing in again', (await page.evaluate((u) => window.pharos.school(u), school)).ok && app.windows().length === windows)
   canvas.close(); problems.splice(0, problems.length, ...problems.filter((x) => !/401/.test(x)))
   await page.evaluate(() => window.pharos.win('close'))
   check('closing hides to the tray instead of quitting', await until(async () => !(await has('main')).shown))

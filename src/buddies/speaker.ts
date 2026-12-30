@@ -19,7 +19,8 @@ export const kindOf = (s: VoiceSetting) => s.kind ?? (s.uri ? 'system' : 'natura
 export type Speaking<V> = { by: 'natural'; name: string } | { by: 'system'; voice: V } | { by: 'nobody'; why: 'none' | 'poor' }
 export function whoSpeaks<V extends Listed>(s: VoiceSetting, has: Has, all: V[], who: BuddyId): Speaking<V> {
   if (kindOf(s) === 'natural' && has === 'here') return { by: 'natural', name: voiceFor(who, s.own).name }
-  const v = best(all, s.uri)
+  // The natural voices promise that nothing leaves this device, so a voice picked earlier that sends its words away does not step in for them.
+  const v = best(all, kindOf(s) === 'system' ? s.uri : null)
   if (!v) return { by: 'nobody', why: 'none' }
   // A robotic voice only speaks when the person asked for the voices of the device.
   return kindOf(s) === 'system' || grade(v.name) > 0 ? { by: 'system', voice: v } : { by: 'nobody', why: 'poor' }

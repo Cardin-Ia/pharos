@@ -44,6 +44,8 @@ export function firstParts(place: Place, desktop = caps.desktop): Part[] {
   const parts: Part[] = types[place].map((type, i) => ({ id: `${place}-${i + 1}`, type, size: 'm' }))
   // Widgets go in front of the buttons, with ids of their own, so that the parts around them keep theirs.
   if (place === 'dock') parts.splice(4, 0, ...(['weather', 'today', 'media'] as const).map((type): Part => ({ id: `dock-${type}`, type, size: 'm' })), { id: 'dock-line', type: '@line', size: 'm' })
+  // With those there is room for fewer buttons. A dock that somebody arranged before keeps the seven it had.
+  if (place === 'dock') parts.find((p) => p.type === '@keys')!.set = { count: 5 }
   return parts
 }
 

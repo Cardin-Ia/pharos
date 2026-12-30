@@ -20,7 +20,13 @@ export function withCloud(base: UsageBucket[] | null | undefined, cloud: CloudUs
 /** Runs inside the cloud session. Only numbers, model names, times and ids leave it: no words, file names or project names. */
 export const CLOUD_SCRIPT = `const fs = require('fs'), path = require('path'), os = require('os')
 const root = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects')
-const files = fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).map((f) => path.join(root, String(f))).filter((f) => f.endsWith('.jsonl')) : []
+const all = fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).map((f) => path.join(root, String(f))).filter((f) => f.endsWith('.jsonl')) : []
+// Only this session, with the helpers it started: the one Claude Code names, or else the one that was written to last.
+const name = (f) => path.basename(f, '.jsonl'), when = (f) => fs.statSync(f).mtimeMs
+const mains = all.filter((f) => path.dirname(path.dirname(f)) === root).sort((a, b) => when(b) - when(a))
+const main = mains.find((f) => name(f) === process.env.CLAUDE_CODE_SESSION_ID) || mains[0]
+if (!main) { console.error('No session found in ' + root); process.exit(1) }
+const files = all.filter((f) => f === main || f.startsWith(main.slice(0, -6) + path.sep))
 const numbers = (u) => {
   const o = {}
   for (const k of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'ephemeral_5m_input_tokens', 'ephemeral_1h_input_tokens', 'thinking_tokens']) if (typeof u[k] === 'number') o[k] = u[k]
@@ -29,24 +35,21 @@ const numbers = (u) => {
   if (Array.isArray(u.iterations)) o.iterations = u.iterations.filter(Boolean).map(numbers)
   return o
 }
-const rows = new Set(), born = []
+const rows = new Set()
 for (const f of files) {
   const lines = fs.readFileSync(f, 'utf8').split('\\n')
-  let first = ''
   for (const line of lines) {
     let j
     try { j = JSON.parse(line) } catch { continue }
-    if (!first && j.timestamp && !f.includes('subagents')) { first = j.timestamp; born.push([first, path.basename(f, '.jsonl')]) }
     const a = j.type === 'assistant' ? j : j.data && j.data.message && j.data.message.type === 'assistant' ? j.data.message : null
     const m = a && a.message
     if (!m || !m.usage || typeof m.model !== 'string') continue
     rows.add(JSON.stringify({ type: 'assistant', timestamp: a.timestamp || j.timestamp, cwd: 'Cloud session', requestId: a.requestId || j.requestId, message: { id: m.id, model: m.model, usage: numbers(m.usage) } }))
   }
 }
-born.sort()
 if (!rows.size) { console.error('No usage found in ' + root); process.exit(1) }
-const out = path.resolve('pharos-usage-' + born[0][1].slice(0, 8) + '.jsonl')
-fs.writeFileSync(out, [JSON.stringify({ pharos: 'usage', session: born[0][1] }), ...rows].join('\\n') + '\\n')
+const out = path.resolve('pharos-usage-' + name(main).slice(0, 8) + '.jsonl')
+fs.writeFileSync(out, [JSON.stringify({ pharos: 'usage', session: name(main) }), ...rows].join('\\n') + '\\n')
 console.log(out + ' holds ' + rows.size + ' rows')
 `
 

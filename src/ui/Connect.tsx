@@ -127,7 +127,11 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
   const choose = useRef<((ids: string[]) => void) | null>(null)
   const listBox = useRef<HTMLFieldSetElement>(null)
   useEffect(() => { if (picker) listBox.current?.scrollIntoView({ block: 'start' }) }, [!!picker])
+  /** A school's sign-in that is on trial. It is dropped with this sheet unless it was kept. */
+  const trying = useRef(false)
+  const forget = () => { if (trying.current) { trying.current = false; void platform.school?.(false) } }
   const cancel = () => {
+    forget()
     if (!signing.current) return
     signing.current = false
     choose.current?.([])
@@ -151,6 +155,7 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     if (school) {
       let at: string
       try { at = canvasAt(set.host) } catch (e) { return stopAt((e as Error).message) }
+      trying.current = true
       const r = await platform.school!(at)
       if (gone.current) return
       if (!r.ok) return stopAt(r.error)
@@ -196,6 +201,11 @@ function Setup({ s, old }: { s: Source; old?: Link }) {
     if (gone.current) return
     if (!r) return stop(wrong!)
     if (!r.ok && !anyway) return stop(r.error)
+    if (school) {
+      const kept = await platform.school!(true)
+      trying.current = false
+      if (!kept.ok) return stop(kept.error)
+    }
     const unsaved = names.length ? await keepKeys(l, typed, keep) : null
     if (gone.current) { if (!useLinks.getState().links.some((x) => x.id === id)) void dropKeys(id, names); return }
     if (unsaved) return stop(unsaved)

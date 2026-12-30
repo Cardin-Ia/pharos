@@ -123,8 +123,8 @@ export interface Platform {
   /** Keeps the sign-in tried under trial(link) after the connection test succeeds. */
   finishSignIn?(link: string, remember: boolean): Promise<Result<true>>
   signOut?(link: string): Promise<void>
-  /** Opens the school's own Canvas sign-in in a window and waits until it is through. Null signs out. */
-  school?(address: string | null): Promise<Result<true>>
+  /** Opens the school's own Canvas sign-in in a window and waits until it is through. It is on trial until `true` keeps it, and `false` drops it again. Null signs out. */
+  school?(what: string | boolean | null): Promise<Result<true>>
   /** One of the few fixed things a connection may do besides reading, like pausing the music. What is sent for each is written in the app, never in the call. */
   control?(link: string, source: string, command: PlayerCommand, value?: number): Promise<Result<true>>
   /** Sends one saved web request from the browser. The desktop app sends its own through runStep. */

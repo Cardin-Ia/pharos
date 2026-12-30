@@ -10,8 +10,8 @@ export type Big = 's' | 'm' | 'l'
 export interface Thing { type: string; name: string; icon: string; about: string }
 const SIZES: { id: Big; name: string }[] = [{ id: 's', name: 'Small' }, { id: 'm', name: 'Medium' }, { id: 'l', name: 'Large' }]
 const DRAWN: Record<Big, [number, number]> = { s: [250, 220], m: [360, 300], l: [420, 470] }
-/** These play, load a website or run by themselves, so a picture of them would do so too. */
-const QUIET = new Set(['media', 'webpage', 'timers', 'stopwatch', 'photos'])
+/** These play, load a website, measure this computer or run by themselves, so a picture of them would do so too. */
+const QUIET = new Set(['media', 'webpage', 'timers', 'stopwatch', 'photos', 'focus', 'stats'])
 /** How wide and high a widget starts out on a page, for each size. The middle one is its own. */
 export const cellsOf = (type: string, size: Big) => {
   const { w, h } = WIDGETS[type]!.size

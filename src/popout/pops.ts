@@ -38,14 +38,14 @@ const PLAIN = 'pharos:pop-plain'
 /** Whether this browser has shown that it cannot draw in a floating window. It gets ordinary ones from then on. */
 const plain = () => { try { return localStorage.getItem(PLAIN) === '1' } catch { return false } }
 const floating = () => (plain() ? undefined : (window as { documentPictureInPicture?: Floating }).documentPictureInPicture)
-/** From a click: closes the floating window that stays empty, and opens the same as an ordinary one, now and later. */
+/** From a click: opens it as an ordinary window, now and later, in place of the floating one if that is still there. */
 export function popPlain(show: Show) {
   try { localStorage.setItem(PLAIN, '1') } catch { /* Then it is asked again next time. */ }
-  if (mine) mine.w.close()
+  if (mine?.show === show) mine.w.close()
   void popOut(show)
 }
 /** How long a floating window may take before it counts as empty. */
-const DRAWN = 6000
+const DRAWN = 4000
 /** What a pop-out can do here: stay on top, only be a window, or, on a phone, open on the page. */
 export const popKind = (): 'top' | 'window' | 'page' => (platform.pop || floating() ? 'top' : matchMedia('(pointer: coarse) and (hover: none)').matches ? 'page' : 'window')
 
@@ -101,12 +101,24 @@ export async function popOut(what: Show): Promise<boolean> {
       for (const el of [w.document.documentElement, w.document.body]) Object.assign(el.style, { margin: '0', height: '100%', overflow: 'hidden', background: getComputedStyle(document.documentElement).getPropertyValue('--bg') })
       Object.assign(f.style, { display: 'block', width: '100%', height: '100%', border: '0' })
       // Said by the page in it once something is on the screen. Without that word it may be nothing but black.
-      const late = setTimeout(() => { if (!w.closed) toast('The floating window stays empty in this browser.', 'bad', { label: 'Use an ordinary window', run: () => popPlain(show) }) }, DRAWN)
-      const drew = (e: MessageEvent) => { if (e.source === f.contentWindow && e.origin === location.origin && e.data?.popDrawn) clearTimeout(late) }
+      const wait = w.document.createElement('p')
+      wait.textContent = 'Opening'
+      Object.assign(wait.style, { position: 'absolute', inset: '0', margin: 'auto', height: '1.5em', textAlign: 'center', font: '15px/1.5 system-ui, sans-serif', color: getComputedStyle(document.documentElement).getPropertyValue('--text') || '#fff', pointerEvents: 'none' })
+      const empty = () => {
+        clearTimeout(late)
+        if (w.closed) return
+        w.close()
+        toast('The floating window stayed empty in this browser.', 'bad', { label: 'Use an ordinary window', run: () => popPlain(show) })
+      }
+      const late = setTimeout(empty, DRAWN)
+      const drew = (e: MessageEvent) => { if (e.source === f.contentWindow && e.origin === location.origin && e.data?.popDrawn) { clearTimeout(late); wait.remove() } }
+      // A page that could not be loaded is the browser's own, which cannot be looked into.
+      f.addEventListener('error', empty)
+      f.addEventListener('load', () => { let own = false; try { own = !!f.contentDocument } catch { /* Not ours. */ } if (!own) empty() })
       // The frame speaks to the window it is in.
       w.addEventListener('message', drew)
       w.addEventListener('pagehide', () => clearTimeout(late))
-      w.document.body.append(f)
+      w.document.body.append(f, wait)
       mine = { show, w }
       w.addEventListener('pagehide', () => { if (mine?.w === w) mine = null; gone((o) => o.show === show) })
       return true

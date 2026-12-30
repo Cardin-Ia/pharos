@@ -18,6 +18,16 @@ describe('the usage file of a cloud session', () => {
   writeFileSync(join(logs, 'agent-1.jsonl'), reply('m3'))
   const run = () => { execFileSync(process.execPath, ['-'], { input: CLOUD_SCRIPT, cwd: out, env: { ...process.env, CLAUDE_CONFIG_DIR: home } }); return readFileSync(join(out, readdirSync(out)[0]!), 'utf8') }
 
+  it('takes only this session, not the others on the same machine', () => {
+    const other = join(home, 'projects', 'secret-folder', 'zzz-9.jsonl')
+    writeFileSync(other, [JSON.stringify({ type: 'user', timestamp: '2025-01-01T00:00:00Z' }), reply('other')].join('\n'))
+    const before = process.env.CLAUDE_CODE_SESSION_ID
+    try {
+      process.env.CLAUDE_CODE_SESSION_ID = 'abc-1'
+      const text = run()
+      expect(cloudId(text.split('\n')[0]!)).toBe('abc-1'); expect(text).not.toContain('other'); expect(text).toContain('m3')
+    } finally { if (before === undefined) delete process.env.CLAUDE_CODE_SESSION_ID; else process.env.CLAUDE_CODE_SESSION_ID = before; rmSync(other) }
+  })
   it('counts what the log itself counts, and holds nothing else', async () => {
     const text = run()
     expect(cloudId(text.split('\n')[0]!)).toBe('abc-1')

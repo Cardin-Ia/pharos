@@ -30,6 +30,23 @@ const busy = 'A sign-in is already open for this connection.'
 const ok = { ok: true, data: true } as const
 const failed = (e: unknown): Result<true> => ({ ok: false, error: e instanceof Trouble ? e.message : 'The service could not be reached. Check your connection and try again.' })
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+const CURVE = { name: 'ECDH', namedCurve: 'P-256' } as const
+/** The key for one sign-in by way of the website. Its public half travels in the state, and only this app can open what comes back. */
+export async function sealKey() {
+  const pair = await crypto.subtle.generateKey(CURVE, false, ['deriveKey'])
+  return {
+    name: base64(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))),
+    async open(sealed: string | null, state: string): Promise<URLSearchParams> {
+      try {
+        const all = Uint8Array.from(atob((sealed ?? '').replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+        const theirs = await crypto.subtle.importKey('raw', all.slice(0, 65), CURVE, false, [])
+        const key = await crypto.subtle.deriveKey({ name: 'ECDH', public: theirs }, pair.privateKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(65, 77), additionalData: new TextEncoder().encode(state) }, key, all.slice(77))
+        return new URLSearchParams(new TextDecoder().decode(plain))
+      } catch { throw new Trouble('This answer belongs to another sign-in. Try again.') }
+    },
+  }
+}
 const random = () => base64(crypto.getRandomValues(new Uint8Array(32)))
 const valid = (id: string) => typeof id === 'string' && /^[\w-]{1,40}$/.test(id)
 const original = (id: string) => id.replace(/-try$/, '')
@@ -132,8 +149,10 @@ export function createSignIns(d: Dependencies) {
         }
         return s.authorize + '?' + q
       }
-      const answer = await d.visit({ link, get state() { return state }, signal, address, ...(bridged && { bridge: (port: number) => { state += '.' + port; return address(BRIDGE) } }) }, source)
+      const seal = bridged ? await sealKey() : null
+      let answer = await d.visit({ link, get state() { return state }, signal, address, ...(seal && { bridge: (port: number) => { state += `.${port}.${seal.name}`; return address(BRIDGE) } }) }, source)
       if (answer.getAll('state').length !== 1 || answer.get('state') !== state) throw new Trouble('This answer belongs to another sign-in. Try again.')
+      if (seal) answer = await seal.open(answer.get('sealed'), state)
       if (answer.has('error')) throw new Trouble(answer.get('error') === 'access_denied' ? 'Access was refused. Sign in again to allow it.' : wrong)
       const code = answer.get('code')
       if (mode === 'code' && (!code || !back)) throw new Trouble('The service did not return a code. ' + wrong)
