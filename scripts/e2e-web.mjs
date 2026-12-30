@@ -228,7 +228,7 @@ async function bubbleAt(w, h) {
     const p = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: w < 900 }, true)
     await p.locator('.buddy').waitFor({ timeout: 20000 })
     // What it brings by itself goes first.
-    const quiet = async () => { await until(async () => { if (!(await p.locator('.buddy-card > *').count())) return true; const x = p.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 25_000) }
+    const quiet = async () => { await until(async () => { if (!(await p.locator('.buddy-card > *').count())) return true; if (await p.locator('.says').count()) { await p.locator('.buddy-touch').focus({ timeout: 2000 }).catch(() => {}); await p.keyboard.press('Escape') } const x = p.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 25_000) }
     const tell = async (what) => {
       await quiet(); const was = await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)
       await p.locator('.buddy-touch').dispatchEvent('click'); await p.locator('.says').waitFor({ timeout: 8000 }).catch(() => {})
@@ -237,12 +237,22 @@ async function bubbleAt(w, h) {
       const tops = await p.evaluate(async () => { const s = new Set(); for (const end = performance.now() + 900; performance.now() < end; await new Promise(requestAnimationFrame)) s.add(Math.round(document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)); return [...s] }); if (tops.length > 1) over.push(`moves between ${tops.join(' and ')}`)
       await shot(p, `bubble-${w}-${what.replace(/ /g, '-')}`)
       check(`what the buddy says covers nothing ${what} at ${w}`, !over.length, over.slice(0, 4).join(', '))
-      await quiet(); check('and everything goes back to where it was', await until(async () => Math.abs(await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top) - was) < 1, 3000))
+      await quiet(); let is; check(`and everything goes back to where it was ${what} at ${w}`, await until(async () => { await quiet(); return Math.abs((is = await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)) - was) < 1 }, 10_000), `${Math.round(was)} and ${Math.round(is)}`)
     }
     const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
     await quiet(); await tell('on the dashboard')
     await p.evaluate(() => scrollTo(0, 500)); await p.waitForTimeout(600); await tell('further down')
+    // At the end of a page it stands on the floor. Making room for its words must not push a widget under its feet, not even for a moment.
+    await quiet(); await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await until(async () => !(await p.locator('.buddy[data-docked]').count()), 6000)
+    await p.evaluate(() => { window.feet = []; const stop = performance.now() + 2500; const look = () => { const b = document.querySelector('.buddy'), r = b.getBoundingClientRect(), s = r.width; if (!b.dataset.docked) for (const c of document.querySelectorAll('.card, .blank')) { const q = c.getBoundingClientRect(); if (q.left < r.left + s * 0.8 && q.right > r.left + s * 0.2 && q.top < r.top + s * 0.94 && q.bottom > r.top + s * 0.14) window.feet.push(c.className.slice(0, 30)) } if (performance.now() < stop) requestAnimationFrame(look) }; look() })
+    await tell('at the end'); const feet = await p.evaluate(() => [...new Set(window.feet)]); check(`and no widget slides under it at ${w}`, !feet.length, feet.join(', '))
     await p.evaluate(() => scrollTo(0, 0)); await p.keyboard.press('e'); await p.locator('.board.editing').first().waitFor({ timeout: 5000 }); await p.waitForTimeout(600); await tell('while editing')
+    if (w < 700) {
+      // While a finger is down nothing slides away from under it.
+      await quiet(); await p.mouse.move(30, 400); await p.mouse.down(); const y = await p.evaluate(() => document.querySelector('.page').getBoundingClientRect().top)
+      await p.locator('.buddy-touch').dispatchEvent('click'); await p.waitForTimeout(900); const held = await p.evaluate(() => document.querySelector('.page').getBoundingClientRect().top)
+      await p.mouse.up(); check('the page holds still under a finger, and makes room once it is gone', Math.abs(held - y) < 1 && await until(async () => Math.abs(await p.evaluate(() => document.querySelector('.page').getBoundingClientRect().top) - y) > 20, 3000) && await until(async () => !(await covered(p)).length, 2000), `${y} and ${held}`)
+    }
     await p.keyboard.press('Escape'); await command('mode deck'); await p.locator('.deck-mode').waitFor(); await p.waitForTimeout(600); await tell('on the deck')
     await p.context().close()
   }
@@ -448,7 +458,7 @@ async function pocket() {
   await rec.getByRole('button', { name: 'Stop' }).tap(); await m.waitForTimeout(500); await shot(m, 'phone-recorded')
   const made = m.locator('dialog.editor')
   const steps = async () => (await made.locator('.steps .step-head > b').allInnerTexts()).join()
-  check('a recording opens as a draft of a new button', await until(async () => await steps() === 'Do not disturb,Start a timer'), await steps())
+  check('a recording opens as a draft of a new button', await until(async () => await steps() === 'Do not disturb,Start a timer'), `${await steps()} ${await rec.isVisible() ? 'still recording: ' + await rec.innerText() : ''}`.replace(/\s+/g, ' '))
   await made.getByRole('button', { name: 'Close' }).tap()
   await bar.getByRole('button', { name: 'Home' }).tap(); await m.locator('.board').waitFor()
   await m.context().close()

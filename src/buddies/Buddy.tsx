@@ -82,6 +82,8 @@ export default function Buddy() {
   const room = useRef<Room>({ width: 0, calm, rest: false, rand: Math.random })
   const top = list[0]
   const cell = useRef(0)
+  /** When a finger or the mouse last pressed something, and whether it still does. */
+  const press = useRef({ down: false, at: -1e4 })
   /** Where its words are, from the corner of its picture. `apart` is a row of their own below the bar, for when they would cover something anywhere else. */
   const spot = useRef<{ by: Bubble | null; apart: number | null }>({ by: null, apart: null })
 
@@ -153,6 +155,10 @@ export default function Buddy() {
       c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - at))}px`)
     }
   }, [calm, docked, draw, full, look, pose])
+  /** What draws it runs by itself, and must never go by the place it had a moment ago. */
+  const latest = useRef(turn)
+  latest.current = turn
+  const frame = useCallback((dt: number) => latest.current(dt), [])
   // Changing places happens in one go and not a picture later.
   useLayoutEffect(() => turn(0), [turn])
   const least = useCallback(() => {
@@ -308,6 +314,8 @@ export default function Buddy() {
       dock.current = slot
       // With motion turned off nothing else would move it along when its place in the bar moves.
       if (shifted) turn(0)
+      // While its words have a row of their own it waits next to them.
+      if (docked && slot && spot.current.apart !== null) { roomy = 0; return }
       const here = !!at && b.x >= at[0] - 1 && b.x <= at[1] + 1
       if (!docked) {
         if (at && (here || !slot)) { Object.assign(room.current, { from: at[0], to: at[1] }); roomy = 0; return }
@@ -340,6 +348,7 @@ export default function Buddy() {
     const root = document.documentElement
     if (own || speaking === null) return
     let raf = 0, bar: HTMLElement | null = null
+    const pressing = () => press.current.down || performance.now() - press.current.at < 450
     const look = () => {
       raf = 0
       const c = card.current, m = brain.current.mood
@@ -352,6 +361,13 @@ export default function Buddy() {
       const things = inTheWayOfWords({ left: 0, right: innerWidth, top: low, bottom: innerHeight }).filter((o) => o.bottom > low + 1 && !(o.top < low - 1 && o.bottom <= low + open + 1))
       // With a row open the page is further down than it will be without it.
       const by = placeBubble({ at: { left, top, s }, w, h, view: { width: innerWidth, height: innerHeight }, under: docked ? low : null, ceiling: low + 4, was: spot.current.by, things: open ? things.map((o) => (o.top >= low + open - 1 ? { left: o.left, right: o.right, top: o.top - open, bottom: o.bottom - open } : o)) : things })
+      // Nothing moves away from under a finger. The words wait a moment, or stay where they are.
+      // `by` and an open row both, or neither, means the row still has to close or open.
+      if (pressing() && sky && !by === !open) { c.style.visibility = open ? '' : 'hidden'; return }
+      c.style.visibility = ''
+      // The page moves down for a row, and a widget with it, right to where the buddy may be standing. So it goes to its place in the bar first.
+      const slot = by || !sky || docked || seat.current || m === 'leap' || m === 'fall' ? null : slotBox()
+      if (slot) { dock.current = slot; setDocked(true); return }
       spot.current = by || !sky ? { by, apart: null } : { by: null, apart: low + 8 }
       const row = by || !sky ? 0 : h + 16
       if (bar && bar !== sky) bar.style.removeProperty('--says')
@@ -370,8 +386,17 @@ export default function Buddy() {
     if (card.current) size.observe(card.current)
     addEventListener('scroll', soon, { passive: true, capture: true })
     addEventListener('resize', soon)
-    return () => { stop(); size.disconnect(); cancelAnimationFrame(raf); bar?.style.removeProperty('--says'); setTimeout(() => { if (!document.querySelector('[data-apart]')) root.style.overflowAnchor = '' }, 500); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
+    return () => { stop(); size.disconnect(); cancelAnimationFrame(raf); spot.current = { by: null, apart: null }; card.current?.removeAttribute('data-apart'); if (card.current) card.current.style.visibility = ''; const shut = () => { if (!pressing()) { if (!document.querySelector('[data-apart]')) bar?.style.removeProperty('--says') } else setTimeout(shut, 200) }; shut(); setTimeout(() => { if (!document.querySelector('[data-apart]')) root.style.overflowAnchor = '' }, 500); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
   }, [own, speaking, docked, turn])
+
+  useEffect(() => {
+    // Pressing the buddy itself, or its words, is what makes it talk.
+    const down = (e: globalThis.PointerEvent) => { if (!(e.target as Element).closest?.('.buddy')) press.current = { down: true, at: performance.now() } }
+    const up = () => { if (press.current.down) press.current = { down: false, at: performance.now() } }
+    const o = { capture: true, passive: true }
+    addEventListener('pointerdown', down, o); addEventListener('pointerup', up, o); addEventListener('pointercancel', up, o)
+    return () => { removeEventListener('pointerdown', down, o); removeEventListener('pointerup', up, o); removeEventListener('pointercancel', up, o) }
+  }, [])
 
   const shown = useRef<string | null>(null)
   useEffect(() => {
@@ -430,13 +455,13 @@ export default function Buddy() {
   const solid = platform.role === 'buddy' ? { onPointerEnter: () => platform.solid(true), onPointerLeave: () => { if (!grab.current) platform.solid(false) } } : {}
   const s = span()
   const flat = depth === '2d' || !canDraw()
-  const sprite = <Sprite key={id} id={id} brain={brain} pose={pose} turn={turn} least={least} still={calm} cell={cell} />
+  const sprite = <Sprite key={id} id={id} brain={brain} pose={pose} turn={frame} least={least} still={calm} cell={cell} />
   const hushUntil = useSettings((s) => s.hushUntil)
   return (
     <>
     <div ref={arrow} className="buddy-arrow" data-flat={flat || undefined} hidden aria-hidden style={{ '--buddy': who.color } as React.CSSProperties} />
     <div ref={box} className="buddy" data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
-      <div ref={skin} className="buddy-skin">{flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={turn} least={least} still={calm} /></Suspense></Safe>}</div>
+      <div ref={skin} className="buddy-skin">{flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={frame} least={least} still={calm} /></Suspense></Safe>}</div>
       <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
       <button type="button" className="buddy-touch" aria-label={`${who.name}, ${who.what}. Press to say hello, arrow keys to move.`} onPointerDown={(e) => { dragged.current = false; down(e) }} onPointerMove={(e) => { move(e); if (grab.current?.up) dragged.current = true }} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!dragged.current) hello(); dragged.current = false }} onKeyDown={key} {...solid} />
       {hushed({ hushUntil }, Date.now()) && <HushMark until={hushUntil!} name={who.name} />}
