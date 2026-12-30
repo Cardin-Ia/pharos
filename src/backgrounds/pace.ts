@@ -61,7 +61,7 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     if (drew && gap > HEAVY) {
       rest.until = Math.max(rest.until, performance.now() + Math.min(gap, LONGEST))
       // Far too slow to wait for the usual count of pictures.
-      if (now - born > 2500 && ++heavy >= 4 && useSettings.getState().performance === 'auto') { heavy = 0; const next = STEPS[STEPS.indexOf(sharp.now) + 1]; if (next) { sharp.now = next; softer?.() } }
+      if (now - born > 2500 && ++heavy >= 4 && useSettings.getState().performance === 'auto') { heavy = 0; const next = STEPS[STEPS.indexOf(sharp.now) + 1]; if (next) { sharp.now = next; softer?.() } else if (!useUi.getState().lowPower) ui({ lowPower: true }) }
     }
     drew = false
     if (now < rest.until) return
@@ -82,7 +82,8 @@ export function pace(draw: (seconds: number, dt: number) => void, softer?: () =>
     if (gap > 26) late++
     if (seen < 120) return
     const slow = late / seen > 0.45
-    seen = late = 0
+    // Single hiccups far apart are not a slow computer.
+    seen = late = heavy = 0
     if (!slow || useSettings.getState().performance !== 'auto') return
     const next = STEPS[STEPS.indexOf(sharp.now) + 1]
     if (next) { sharp.now = next; softer?.() } else if (!useUi.getState().lowPower) ui({ lowPower: true })

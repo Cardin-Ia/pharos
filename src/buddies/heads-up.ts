@@ -32,10 +32,12 @@ export interface Spot extends Point {
 }
 
 /** Where the pointing hand is, as shares of the picture. Pointing left is the mirror image. */
-const HAND: Record<BuddyId, { side: Point; up: Point }> = {
+const HAND: Partial<Record<BuddyId, { side: Point; up: Point }>> = {
   wick: { side: { x: 0.89, y: 0.66 }, up: { x: 0.8, y: 0.57 } }, gus: { side: { x: 0.87, y: 0.57 }, up: { x: 0.7, y: 0.25 } },
   pinch: { side: { x: 0.95, y: 0.7 }, up: { x: 0.76, y: 0.5 } }, bob: { side: { x: 0.94, y: 0.68 }, up: { x: 0.74, y: 0.47 } },
 }
+/** Those that joined later share a skeleton. */
+const SHARED = { side: { x: 0.92, y: 0.6 }, up: { x: 0.78, y: 0.36 } }
 const clamp = (v: number, a: number, z: number) => Math.min(z, Math.max(a, v))
 const real = (b: Box) => [b.left, b.right, b.top, b.bottom].every(Number.isFinite) && b.right - b.left > 1 && b.bottom - b.top > 1
 /** The part of a box that can be seen. Null when it has scrolled away. */
@@ -80,7 +82,7 @@ export function aim(seen: Box, x: number, y: number, size: number, who: BuddyId)
   // Up when it is overhead: more above than beside.
   const beside = Math.max(seen.left - cx, cx - seen.right, 0), above = Math.max(0, head - seen.bottom)
   const dir: Dir = beside === 0 || above > beside * 1.4 ? 'up' : seen.left > cx ? 'right' : 'left'
-  const h = HAND[who][dir === 'up' ? 'up' : 'side']
+  const h = (HAND[who] ?? SHARED)[dir === 'up' ? 'up' : 'side']
   // In 2D the whole picture is turned round when it looks to the left, so for pointing up this is off by less than half a body.
   const from = { x: x + size * (dir === 'left' ? 1 - h.x : h.x), y: y + size * h.y }
   return { dir, from, to: closest(seen, from) }
@@ -99,7 +101,7 @@ export function headsUp(s: Scene): Spot | null {
   let best: (Spot & { cost: number }) | null = null
   for (const [a, b] of freeSpans(view.width, size, floor, things)) {
     // Right below it, beside it with room for the arm, or no further than it has to go.
-    const arm = size * HAND[who].side.x + 4
+    const arm = size * (HAND[who] ?? SHARED).side.x + 4
     for (const want of [middle(s), s.widget.left - arm, s.widget.right - size + arm, now]) {
       const x = clamp(want, a, b)
       const spot: Spot = { how: 'point', x, y: floor, ...aim(seen, x, floor, size, who) }

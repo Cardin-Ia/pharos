@@ -394,8 +394,8 @@ export default function Buddy() {
     const down = (e: globalThis.PointerEvent) => { if (!(e.target as Element).closest?.('.buddy')) press.current = { down: true, at: performance.now() } }
     const up = () => { if (press.current.down) press.current = { down: false, at: performance.now() } }
     const o = { capture: true, passive: true }
-    addEventListener('pointerdown', down, o); addEventListener('pointerup', up, o); addEventListener('pointercancel', up, o)
-    return () => { removeEventListener('pointerdown', down, o); removeEventListener('pointerup', up, o); removeEventListener('pointercancel', up, o) }
+    addEventListener('pointerdown', down, o); addEventListener('pointerup', up, o); addEventListener('pointercancel', up, o); addEventListener('blur', up)
+    return () => { removeEventListener('pointerdown', down, o); removeEventListener('pointerup', up, o); removeEventListener('pointercancel', up, o); removeEventListener('blur', up) }
   }, [])
 
   const shown = useRef<string | null>(null)
@@ -406,7 +406,7 @@ export default function Buddy() {
   }, [top, look, pose])
 
   const spoken = useUi((s) => s.spoken)
-  useEffect(() => { if (!spoken || spoken.n <= heard) return; heard = spoken.n; if (Date.now() - spoken.at > 60_000) return; look(); relay(spoken.text) }, [spoken, relay, look])
+  useEffect(() => { for (const x of spoken) { if (x.n <= heard) continue; heard = x.n; if (Date.now() - x.at < 60_000) { look(); relay(x.text) } } }, [spoken, relay, look])
   // The words for it come from what was ticked off, if there is something to say about that.
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; cheer(brain.current, CHEERS[Math.floor(Math.random() * CHEERS.length)]!) }, [cheers])

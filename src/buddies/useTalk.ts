@@ -41,12 +41,18 @@ const EVERY = 20_000
 /** Things to be seen on a widget. Everything else is said without going anywhere. */
 const POINTS = new Set<Situation>(['deadlineNear', 'overdue', 'eventSoon', 'reminderRang', 'buildFailed', 'newMail', 'streakAtRisk', 'breakOver', 'rainSoon', 'snowSoon', 'longFocus', 'nothingDue'])
 const onLayout = (w: WidgetType) => activeProfile(useLayout.getState()).pages.some((p) => p.items.some((i) => i.widgets.some((x) => x.type === w)))
+/** What rules want said and has not been yet. It outlives the buddy, which may be put away and come back in between. */
+const later: string[] = []
 let count = 0
 let opened = 0
 
 /** Decides when a buddy speaks and what it says. At most one thing at a time, and nothing at all when there is nothing to say. */
 export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, top: Notif | undefined, body: Body) {
   const [words, setWords] = useState<Words | null>(null)
+  /** The words of this very moment. What was drawn last can be one step behind, and a line that a rule wants said got lost in that step. */
+  const cur = useRef<Words | null>(null)
+  const put = useCallback((w: Words | null) => { cur.current = w; setWords(w) }, [])
+  const since = useRef(0)
   const now = useRef({ words, top, id, body })
   now.current = { words, top, id, body }
   /** What is still to come of a briefing. */
@@ -54,18 +60,19 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
 
   const aloud = useCallback((text: string) => { const s = settings(); if (s.voice.on && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, now.current.id, s.voice, () => now.current.body.chat(text)) }, [])
   const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true } = {}) => {
+    // Cut off before anybody could read it: it comes round again.
+    if (cur.current?.keep && Date.now() - since.current < 1500) later.unshift(cur.current.text)
+    since.current = Date.now()
     now.current.body.chat(text)
     aloud(text)
-    setWords({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }) })
-  }, [aloud])
-  /** Words that wait until the signal in its hand is gone. */
-  const later = useRef<string | null>(null)
+    put({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }) })
+  }, [aloud, put])
   /** For a rule the person made. */
-  const relay = useCallback((text: string) => { if (now.current.top) later.current = text; else say(text, { keep: true }) }, [say])
+  const relay = useCallback((text: string) => { if (now.current.top || cur.current?.keep || later.length) later.push(text); else say(text, { keep: true }) }, [say])
   /** The keyboard was on a button of the last line. It goes on to the next one, or back to the buddy. */
   const held = useRef(false)
   const onKeys = useCallback(() => !!card.current?.querySelector(':focus-visible'), [card])
-  const close = useCallback(() => { if (onKeys()) card.current!.parentElement?.querySelector<HTMLElement>('.buddy-touch')?.focus(); script.current = null; setWords(null); now.current.body.done(); theSpeaker().stop() }, [card, onKeys])
+  const close = useCallback(() => { if (onKeys()) card.current!.parentElement?.querySelector<HTMLElement>('.buddy-touch')?.focus(); script.current = null; put(null); now.current.body.done(); theSpeaker().stop() }, [card, onKeys, put])
 
   /** For a widget that is on another page or further down. It never scrolls there by itself. A buddy in a window of its own has no widgets around it. */
   const lead = useCallback((w?: WidgetType): Choice[] => (w && platform.role === 'main' && !widgetInSight(w) && onLayout(w) ? [{ id: 'show', label: 'Show me', run: () => { if (reveal(w)) setTimeout(() => now.current.body.show(w), 700) } }] : []), [])
@@ -97,9 +104,12 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   // A signal comes first. A briefing goes on after it.
   useEffect(() => {
     // The line it broke into is said again afterwards.
-    if (top) { if (now.current.words?.step && script.current) script.current.at--; if (now.current.words?.keep) later.current = now.current.words.text; setWords(null); now.current.body.done(); theSpeaker().stop(); aloud(top.title) } else if (later.current) { const text = later.current; later.current = null; say(text, { keep: true }) } else if (script.current) next()
+    if (top) { if (cur.current?.step && script.current) script.current.at--; if (cur.current?.keep) later.unshift(cur.current.text); put(null); now.current.body.done(); theSpeaker().stop(); aloud(top.title) } else if (later.length) say(later.shift()!, { keep: true }); else if (script.current) next()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top?.id])
+  // One after the other, once nothing else is being said.
+  useEffect(() => { if (!words && !cur.current && !now.current.top && !script.current && later.length) say(later.shift()!, { keep: true }) }, [words, say])
+  useEffect(() => () => { if (cur.current?.keep && Date.now() - since.current < 1500) later.unshift(cur.current.text); cur.current = null }, [])
 
   /** A line for something that needs no remembering, apart from the words themselves. */
   const phrase = useCallback((s: Situation, v: Values = {}) => { const p = pick(now.current.id, s, v, useBuddy.getState().said); if (p) useBuddy.setState({ said: p.said }); return p?.text ?? null }, [])
@@ -116,7 +126,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const text = await claim(t, asked)
     if (!text) return
     // Something a rule or a person asked for may have begun while this was being saved. That is said to the end first.
-    if (!asked) while (now.current.words?.keep || later.current) await new Promise((r) => setTimeout(r, 300))
+    if (!asked) while (cur.current?.keep || later.length) await new Promise((r) => setTimeout(r, 300))
     const how = PLAY[t.situation]
     // The card already says it. The buddy only acts it out.
     if (now.current.top) { if (how && how !== 'point') body.play(how); if (t.widget && settings().talk.point && POINTS.has(t.situation)) body.show(t.widget); return }
@@ -139,7 +149,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const s = settings()
     if (busy.current || document.hidden || !s.welcomed || !ready.current) return
     const f = gather()
-    const { words, top, body } = now.current
+    const { top, body } = now.current, words = cur.current
     const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
     const speaking = !!words || !!script.current || taken()
     const { memory } = useBuddy.getState()
@@ -187,7 +197,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     return () => { off = true; stop(); document.removeEventListener('visibilitychange', hide); if (soon) clearTimeout(soon); for (const f of offs) f() }
   }, [consider])
   // Once hushed it stops in the middle of a word.
-  useEffect(() => { if (hushed({ hushUntil }, Date.now())) close() }, [hushUntil, close])
+  useEffect(() => { if (hushed({ hushUntil }, Date.now())) { later.length = 0; close() } }, [hushUntil, close])
   useEffect(() => { void consider() }, [talk, consider])
 
   const brief = useCallback(async () => {

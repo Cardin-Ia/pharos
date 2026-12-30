@@ -5,7 +5,9 @@ import type { VoiceSetting } from './habits'
 
 export { VOICE, type VoiceSetting } from './habits'
 /** The same voice, but each of them talks in its own way. */
-export const TONE: Record<BuddyId, { pitch: number; rate: number }> = { wick: { pitch: 1.2, rate: 0.98 }, gus: { pitch: 0.85, rate: 1.18 }, pinch: { pitch: 1.6, rate: 0.92 }, bob: { pitch: 0.55, rate: 0.86 } }
+export const TONE: Record<BuddyId, { pitch: number; rate: number }> = { wick: { pitch: 1.2, rate: 0.98 }, gus: { pitch: 0.85, rate: 1.18 }, pinch: { pitch: 1.6, rate: 0.92 }, bob: { pitch: 0.55, rate: 0.86 },
+  otto: { pitch: 0.95, rate: 1.1 }, pip: { pitch: 1.3, rate: 1.12 }, finn: { pitch: 1.45, rate: 1.2 }, mochi: { pitch: 1.35, rate: 0.8 }, pearl: { pitch: 1.5, rate: 0.85 }, rusty: { pitch: 0.7, rate: 1 },
+  skipper: { pitch: 0.65, rate: 0.8 }, nova: { pitch: 1.7, rate: 1 }, inky: { pitch: 1.05, rate: 0.95 }, pebble: { pitch: 1.4, rate: 1.05 }, echo: { pitch: 1.25, rate: 1.2 }, barnaby: { pitch: 0.5, rate: 0.82 } }
 
 type Synth = Pick<SpeechSynthesis, 'getVoices' | 'speak' | 'cancel'> & Partial<Pick<SpeechSynthesis, 'addEventListener' | 'removeEventListener'>>
 export interface VoiceWorld {

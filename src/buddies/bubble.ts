@@ -22,7 +22,8 @@ export function placeBubble({ at, w, h, view, things, under, ceiling, was }: Ask
   const mid = at.left + at.s / 2
   const free = (x: number, y: number) => x >= EDGE - 1 && x + w <= view.width - EDGE + 1 && y >= ceiling && y + h <= view.height - 4 && !things.some((o) => o.left < x + w + 4 && o.right > x - 4 && o.top < y + h + 4 && o.bottom > y - 4)
   const give = (x: number, y: number): Bubble => ({ dx: x - at.left, dy: y - at.top })
-  if (was && free(at.left + was.dx, at.top + was.dy)) return was
+  const over = was && under === null && was.dx < at.s * 0.84 && was.dx + w > at.s * 0.16 && was.dy + h > at.s * 0.12 + 1 && was.dy < at.s
+  if (was && !over && free(at.left + was.dx, at.top + was.dy)) return was
   // The point of the bubble has to stay on the buddy, so it only slides that far.
   const slide = [0, 0.25, -0.25, 0.5, -0.5, 1, -1].map((k) => Math.max(EDGE, Math.min(view.width - w - EDGE, mid - w / 2 + (k * (w - 44)) / 2)))
   const y = under === null ? at.top + at.s * 0.12 - h : under + 8

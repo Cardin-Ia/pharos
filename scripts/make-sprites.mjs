@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { createServer } from 'vite'
 
+const BUDDIES = ['wick', 'gus', 'pinch', 'bob', 'otto', 'pip', 'finn', 'mochi', 'pearl', 'rusty', 'skipper', 'nova', 'inky', 'pebble', 'echo', 'barnaby']
 const root = fileURLToPath(new URL('..', import.meta.url))
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, server: { port: 5199, strictPort: true }, logLevel: 'error' })
 await server.listen()
@@ -20,7 +21,7 @@ try {
   mkdirSync(out, { recursive: true })
   const save = (url, name) => sharp(Buffer.from(url.split(',')[1], 'base64')).png({ palette: true, compressionLevel: 9, effort: 10 }).toFile(out + name)
   const faces = {}
-  for (const id of ['wick', 'gus', 'pinch', 'bob']) {
+  for (const id of BUDDIES) {
     const { png, portrait, ...rest } = await page.evaluate(([id, n]) => window.bakeBody(id, n), [id, cells])
     const { size } = await save(png, `${id}.sheet.png`)
     const more = await page.evaluate(([id, n]) => window.bakeBody(id, n, true), [id, cells])

@@ -27,20 +27,21 @@ interface Ui {
   /** Rises with each celebration so buddies and confetti can react. */
   cheer: number
   /** What the buddy was asked to say. The number tells the same words said twice apart. */
-  spoken: { text: string; n: number; at: number } | null
+  /** What a rule wants said, oldest first. Several can come in one go. */
+  spoken: { text: string; n: number; at: number }[]
   lowPower: boolean
   output: { title: string; text: string } | null
 }
 
 export const useUi = create<Ui>(() => ({
-  sheet: 'none', settingsTab: 'general', shared: '', palette: false, editing: false, ask: null, askText: null, toasts: [], editSlot: null, editWidget: null, connect: null, again: false, cheer: 0, spoken: null, lowPower: false, output: null,
+  sheet: 'none', settingsTab: 'general', shared: '', palette: false, editing: false, ask: null, askText: null, toasts: [], editSlot: null, editWidget: null, connect: null, again: false, cheer: 0, spoken: [], lowPower: false, output: null,
 }))
 export const ui = useUi.setState
 export const openSettings = (tab: string) => ui({ sheet: 'settings', settingsTab: tab })
 const bump = () => ui((s) => ({ cheer: s.cheer + 1 }))
 /** Every window hears it, so a buddy that floats in its own window celebrates too. */
 export const cheer = () => { bump(); say({ cheer: true }) }
-const speakHere = (text: string) => ui((s) => ({ spoken: { text, n: (s.spoken?.n ?? 0) + 1, at: Date.now() } }))
+const speakHere = (text: string) => ui((s) => ({ spoken: [...s.spoken, { text, n: (s.spoken.at(-1)?.n ?? 0) + 1, at: Date.now() }].slice(-8) }))
 /** Puts words in the buddy's mouth, wherever it is standing. */
 export const speak = (text: string) => { speakHere(text); say({ speak: text }) }
 hear((w) => { if ('cheer' in w) bump(); if ('speak' in w && typeof w.speak === 'string') speakHere(w.speak.slice(0, 300)) })
