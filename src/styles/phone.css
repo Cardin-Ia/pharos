@@ -124,3 +124,21 @@ body:has(.rec-bar) .toasts { bottom: calc(100px + env(safe-area-inset-bottom)); 
   [data-hand='left'] .phone-bar > .pages { direction: rtl; } [data-hand='left'] .phone-bar > .pages > * { direction: ltr; }
   [data-hand='right'] .simple-todo > li { flex-direction: row-reverse; } [data-hand='right'] .simple-tick { margin: 0 -9px 0 0; }
 }
+
+/* A row that can be held. The phone would mark its words or offer the link otherwise. */
+@media (pointer: coarse) { .holds { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .holds :is(input, textarea) { -webkit-user-select: text; user-select: text; } }
+
+/* The deck in one hand: keys as low as they go, and everything that is pressed around them below that. */
+@media (max-width: 760px) {
+  [data-hand] .deck-mode { display: flex; flex-direction: column; }
+  [data-hand] .deck-mode > :nth-child(2) { margin-top: auto; }
+  [data-hand] .deck-mode .deck { height: auto; }
+  [data-hand] .deck-mode .deck-bar { order: 2; flex-wrap: wrap; min-height: 48px; font-size: 0.95rem; }
+  [data-hand] .deck-mode .deck-bar :is(.tab, .link) { min-width: 48px; height: 46px; padding-inline: 14px; }
+  [data-hand] .deck-mode .deck-bar .icon-btn { width: 46px; height: 46px; }
+  [data-hand='right'] .deck-mode .deck-bar > .link:last-child { margin-left: auto; }
+  .deck-reach { display: flex; gap: 8px; justify-content: flex-end; }
+  .deck-reach .icon-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--well); }
+  [data-hand='left'] .deck-reach { justify-content: flex-start; flex-direction: row-reverse; justify-content: flex-end; }
+  [data-hand='left'] .deck-mode .deck-bar { flex-direction: row-reverse; }
+}

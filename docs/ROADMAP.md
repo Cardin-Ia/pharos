@@ -66,7 +66,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 9 Web and phone
 - [x] Everybody aboard (crew drawer, also on the phone), swipe between pages, encrypted sync by file, browser extension
 - [x] Simple phone home (on for a new phone, a switch for everybody else), long press on tasks, page names and the bar, one hand left or right, an assistant that answers without a connection. Not tried on a real phone.
-- [ ] Long press on rows inside widgets, and the Deck laid out for one hand.
+- [x] Long press on rows inside widgets (also the right mouse button), and the Deck laid out for one hand. Not tried on a real phone.
 - [x] Crew pop-out with screen limits. Paired phones can request task, deadline and signal reviews after desktop opt-in. No remote approvals.
 
 ## 10 Everyday

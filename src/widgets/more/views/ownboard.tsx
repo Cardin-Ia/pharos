@@ -18,6 +18,8 @@ import { useMine } from '../../options'
 import { options } from '../ownboard'
 import { AddLine, DayInput, Edit, F, LeftOver, Tints, useAllWidgets, useCarry, useWidgetId } from './bits'
 import { focusSoon } from './life-bits'
+import { HeldRow } from '../../../ui/HeldRow'
+import { changeLine, removeLine, taskMenu, type Moves } from '../../rowmenu'
 
 type Board = Extract<Paper, { kind: 'board' }>
 /** What lies in a column: a card of the board, or a task. */
@@ -157,11 +159,14 @@ export default function OwnBoard() {
               <header><i aria-hidden /><h3>{c.title}</h3><b>{o.count && list.length}</b><IconButton label={`Change ${c.title}`} onClick={() => setForm({ c, old: true })}><SlidersHorizontal size={13} /></IconButton><IconButton label={`Add to ${c.title}`} onClick={() => setAdding(adding === c.id ? null : c.id)}><Plus size={14} /></IconButton></header>
               {adding === c.id && <AddLine focus hint={own ? 'New card' : 'New task, maybe friday'} label={`Add to ${c.title}`} add={(t) => { add([t], c) }} />}
               <ul>{shown.slice(0, 100).map((x) => (
-                <li key={x.id} data-spot={`k:${x.id}`} data-tint={x.card?.tint} className={cx('l-card', x.done && 'done', held?.id === x.id && 'held', over === `k:${x.id}` && held?.card && x.card && held.id !== x.id && held.col === c.id && 'before')} onPointerDown={carry.start(x.id, x.title, true)}>
+                <HeldRow name={x.title} menu={() => {
+                  const moves: Moves = columns.filter((y) => y.id !== c.id).map((y) => [y.title, () => go(x, y)])
+                  return x.task ? taskMenu(x.id, { change: () => setOpen(x), moves, remove: () => remove(x) }) : [changeLine(() => setOpen(x)), ...(moves.length ? ['line' as const] : []), ...moves.map(([n, run]) => ({ label: `Move to ${n}`, run })), 'line', removeLine(() => remove(x))]
+                }} key={x.id} data-spot={`k:${x.id}`} data-tint={x.card?.tint} className={cx('l-card', x.done && 'done', held?.id === x.id && 'held', over === `k:${x.id}` && held?.card && x.card && held.id !== x.id && held.col === c.id && 'before')} onPointerDown={carry.start(x.id, x.title, true)}>
                   {x.task && <button type="button" className="l-tick" role="checkbox" aria-checked={x.done} aria-label={`${x.title} is done`} onPointerDown={(e) => e.stopPropagation()} onClick={() => tick(x.id)}>{x.done && <Check size={11} strokeWidth={3.5} />}</button>}
                   <button type="button" className="l-open" onClick={() => setOpen(x)}><b>{x.title}</b>{x.task?.due && !x.done ? <small className={cx(x.task.due < now && (!x.task.dueDay || dayKey(x.task.due) < dayKey(now)) && 'late')}>{dueText(x.task.due, now, { h24, allDay: x.task.dueDay })}</small> : x.card?.note && <small className="own-note">{x.card.note}</small>}</button>
                   <button type="button" className="icon-btn grip" data-grip={x.id} aria-label={`Move ${x.title}, now ${c.title}. Drag it, or use the arrow keys.`} title="Drag to move" onPointerDown={(e) => { e.stopPropagation(); carry.start(x.id, x.title)(e) }} onKeyDown={keys(x, shown)}><GripVertical size={13} aria-hidden /></button>
-                </li>
+                </HeldRow>
               ))}
                 {!shown.length && adding !== c.id && <li className="quiet none">{list.length ? 'Finished cards are hidden.' : 'Nothing here yet.'}</li>}
                 {shown.length > 100 && <li className="quiet none">And {shown.length - 100} more.</li>}</ul>

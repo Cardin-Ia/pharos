@@ -12,3 +12,5 @@ export const useSmall = () => useSyncExternalStore(watch, isSmall, () => false)
 export const shownOn = (i: Pick<Item, 'on'>, small: boolean) => !i.on || (i.on === 'phone') === small
 /** Whether the simple home is what shows right now. */
 export const useSimple = () => { const on = useSettings((x) => !!x.phoneHome && x.mode === 'dashboard'), here = useUi((x) => x.home && !x.editing), small = useSmall(); return on && here && small }
+/** The side a phone is held on, or null when it is not meant for one hand, or this is no phone. */
+export const useHand = () => { const hand = useSettings((x) => x.hand), small = useSmall(); return small && hand && hand !== 'off' ? hand : null }

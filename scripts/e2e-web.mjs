@@ -184,12 +184,55 @@ async function empties5() {
 }
 /** The board with columns and cards of its own. */
 const pocketApp = () => open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+/** A finger that stays where it is for a moment. */
+const holder = (m, cdp) => async (l) => { await l.evaluate((x) => x.scrollIntoView({ block: 'center' })); await m.waitForTimeout(120); const r = await l.boundingBox(), at = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await m.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(150) }
+/** Holding a row inside a widget. */
+async function rows() {
+  const m = await bare(['Kanban board', 'Checklist', 'Quick links', 'Timers']); m.setDefaultTimeout(9000)
+  const cdp = await m.context().newCDPSession(m), hold = holder(m, cdp), menu = m.getByRole('menu'), pick = async (n) => { await menu.getByRole('menuitem', { name: n, exact: true }).click(); await menu.waitFor({ state: 'detached' }) }
+  const tasks = m.locator('.board .card.w-tasks').first(), kan = last(m, 'kanban'), list = last(m, 'checklist'), links = last(m, 'quicklinks'), time = last(m, 'timers')
+  await kan.getByRole('button', { name: 'Add a task' }).click(); await m.keyboard.type('Essay'); await m.keyboard.press('Enter')
+  await list.getByRole('textbox').fill('Socks'); await m.keyboard.press('Enter'); await links.getByRole('textbox').fill('Harbor example.com'); await m.keyboard.press('Enter'); await time.getByRole('textbox').fill('tea 4 min'); await m.keyboard.press('Enter')
+  await m.setViewportSize({ width: 390, height: 844 }); await m.waitForTimeout(700)
+  const task = tasks.locator('li', { hasText: 'Essay' })
+  await hold(task.locator('.task-text')); await menu.waitFor(); await shot(m, 'rows-task')
+  check('holding a task in a widget gives its own menu, and only that', await menu.count() === 1 && await menu.getAttribute('aria-label') === 'Options for Essay')
+  check('letting go does not press the row', await task.locator('input').count() === 0)
+  const b = await menu.boundingBox(); check('it comes up from below', b.y > 300 && b.y + b.height <= 844 && b.x >= 0 && b.x + b.width <= 390)
+  await pick('Do it tomorrow'); check('and does what it says', await until(async () => /tomorrow/i.test(await task.innerText()), 3000))
+  await hold(task.locator('.task-text')); await pick('Change it'); check('a task can be changed from there', await tasks.locator('li input').waitFor().then(() => true, () => false)); await m.keyboard.press('Escape'); await task.waitFor()
+  await hold(kan.locator('.l-card b')); await shot(m, 'rows-card'); await pick('Move to Doing'); check('a card moves without being dragged', await until(async () => await kan.locator('.kan-col').nth(1).locator('.l-card').count() === 1, 3000))
+  const sock = list.locator('li', { hasText: 'Socks' }); await hold(sock.locator('.task-text')); await pick('Done'); check('a line of a list is ticked', await until(async () => await sock.getByRole('checkbox').getAttribute('aria-checked') === 'true', 3000))
+  const link = links.locator('li a'), before = m.context().pages().length; await hold(link); check('a link gives its menu and is not opened', await menu.getByRole('menuitem', { name: 'Copy the link' }).isVisible() && m.context().pages().length === before)
+  await pick('Remove'); await m.getByRole('button', { name: 'Undo' }).last().click(); check('removing can be undone', await link.waitFor().then(() => true, () => false))
+  await hold(time.locator('.timer-words')); await pick('Pause'); check('a timer is paused', await time.getByRole('button', { name: 'Start tea' }).waitFor().then(() => true, () => false))
+  await m.setViewportSize({ width: 1360, height: 900 }); await m.waitForTimeout(500); await m.mouse.move(5, 5)
+  await task.scrollIntoViewIfNeeded(); await m.waitForTimeout(400); await task.locator('.task-text').click({ button: 'right' }); await menu.waitFor().catch(() => {}); await shot(m, 'rows-mouse'); check('the other mouse button gives the same menu', await menu.count() === 1 && await menu.getAttribute('aria-label') === 'Options for Essay'); await m.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' }); await tasks.click({ button: 'right', position: { x: 6, y: 60 } }); await menu.waitFor(); check('the widget around it keeps its own', /Tasks/.test(await menu.getAttribute('aria-label'))); await m.keyboard.press('Escape')
+  await m.context().close()
+}
+/** The deck on a phone that is held in one hand. */
+async function onedeck() {
+  const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' }, true); m.setDefaultTimeout(9000)
+  const bar = m.getByRole('navigation', { name: 'Main' }), top = async (l) => (await l.boundingBox()).y, bell = m.locator('.deck-mode .bell'), edit = m.locator('.deck-bar .link').last(), key = m.locator('.deck-mode .key').last()
+  const side = async (n) => { await bar.getByRole('button', { name: 'More' }).tap(); const more = m.getByRole('dialog', { name: 'More' }); await more.getByRole('radio', { name: n }).or(more.getByRole('button', { name: n, exact: true })).first().tap(); await more.getByRole('button', { name: 'Close' }).tap(); await more.waitFor({ state: 'detached' }) }
+  await bar.getByRole('button', { name: 'Deck' }).tap(); await key.waitFor(); await m.waitForTimeout(500)
+  check('the deck is as it was without one hand', await top(edit) < await top(key) && await top(bell) < 150)
+  await side('Right'); await m.waitForTimeout(500); await shot(m, 'onedeck-right')
+  const low = await bar.boundingBox(), right = await edit.boundingBox()
+  const k = await key.boundingBox(); check('with one hand the keys lie right above what is under them', right.y > k.y + k.height && right.y - k.y - k.height < 40)
+  check('and the buddy keeps off all of it', await until(() => m.evaluate(() => { const b = document.querySelector('.buddy'), r = b.getBoundingClientRect(); return !b.hasAttribute('data-away') && r.width > 0 && ![...document.querySelectorAll('.deck-mode button')].some((x) => { const q = x.getBoundingClientRect(); return q.left < r.right - r.width * 0.25 && q.right > r.left + r.width * 0.25 && q.top < r.bottom - 6 && q.bottom > r.top + r.height * 0.3 }) }), 6000)); check('and Edit and the bell are by the thumb', right.y > 480 && right.y + right.height <= low.y && await top(bell) > 480 && right.x > 195)
+  check('all of it is big enough', !(await m.locator('.deck-mode button').evaluateAll((l) => l.filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44).map((b) => b.getAttribute('aria-label') || b.textContent))).length)
+  await edit.tap(); await m.waitForTimeout(300); await shot(m, 'onedeck-edit'); check('editing still fits', await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await m.locator('.deck-bar .link', { hasText: 'Done' }).tap()
+  await side('Left'); await m.waitForTimeout(500); await shot(m, 'onedeck-left'); check('held in the left hand it is on that side', (await edit.boundingBox()).x < 195 && (await bell.boundingBox()).x < 195)
+  await m.context().close()
+}
 /** The simple home, holding things, and one hand, on a new phone. */
 async function thumb() {
   const m = await pocketApp(); m.setDefaultTimeout(9000)
   await m.getByRole('button', { name: /^(Skip|Close)/ }).first().tap()
   const home = m.getByRole('region', { name: 'Phone home' }), bar = m.getByRole('navigation', { name: 'Main' }), menu = m.getByRole('menu'), cdp = await m.context().newCDPSession(m)
-  const hold = async (l) => { const r = await l.boundingBox(), at = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await m.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(150) }
+  const hold = holder(m, cdp)
   const fits = () => m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   check('a new phone starts with the simple home', await home.waitFor().then(() => true, () => false) && await m.locator('.board').count() === 0 && await fits()); await m.waitForTimeout(600); await shot(m, 'thumb-empty')
   for (const t of ['Bring the umbrella', 'Call the harbor office']) { await bar.getByRole('button', { name: 'Add something' }).tap(); const box = m.locator('dialog.pocket'); await box.getByRole('textbox', { name: 'Task', exact: true }).fill(t); await box.getByRole('button', { name: 'Add', exact: true }).tap(); await box.waitFor({ state: 'detached' }) }
@@ -1917,7 +1960,7 @@ async function voice() {
   await c.close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2 }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

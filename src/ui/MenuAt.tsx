@@ -35,8 +35,10 @@ export function MenuAt({ at, items, label, close }: { at: { x: number; y: number
 /** Things that do something of their own when they are held or pressed with the other button. */
 const OWN = 'input, textarea, select, a, iframe, video, [contenteditable], [role=slider], [draggable=true], [data-sideways]'
 const HOLD = 520
+/** Presses that a row inside has taken, so that the widget around it does not ask as well. */
+const taken = new WeakSet<Event>()
 /** Right click, the menu key and a long press all ask for the same menu. */
-export function useMenuAt(open: (at: { x: number; y: number }) => void, /** For a button, which is held to get more than its press gives. */ button = false) {
+export function useMenuAt(open: (at: { x: number; y: number }) => void, /** For a button, which is held to get more than its press gives. A row may hold links and buttons of its own. */ button: boolean | 'row' = false) {
   const held = useRef<{ t: number; x: number; y: number } | null>(null)
   const last = useRef(0)
   const drop = () => { if (held.current) clearTimeout(held.current.t); held.current = null }
@@ -44,17 +46,21 @@ export function useMenuAt(open: (at: { x: number; y: number }) => void, /** For 
   const show = (x: number, y: number) => { drop(); if (Date.now() - last.current < 700) return; last.current = Date.now(); buzz(); open({ x, y }) }
   return {
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
+      if (taken.has(e.nativeEvent)) return
+      // A finger on a link of a row asks for the row. With a mouse a link keeps the menu of the browser.
+      const own = button === 'row' && (e.nativeEvent as PointerEvent).pointerType === 'touch' ? OWN.replace(' a,', '') : OWN
       // Text that is marked and fields keep the menu of the browser, for copying and spelling.
       // A dialog of the widget lies somewhere else on the page, and is none of this.
-      if (!e.currentTarget.contains(e.target as Node) || (e.target as Element).closest(OWN) || String(getSelection() ?? '')) return
-      e.preventDefault()
+      if (!e.currentTarget.contains(e.target as Node) || (e.target as Element).closest(own) || String(getSelection() ?? '')) return
+      e.preventDefault(); taken.add(e.nativeEvent)
       const r = e.currentTarget.getBoundingClientRect()
       const key = !e.clientX && !e.clientY
       show(key ? r.left + 24 : e.clientX, key ? r.top + 24 : e.clientY)
     },
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       drop()
-      if (e.pointerType !== 'touch' || !e.isPrimary || !e.currentTarget.contains(e.target as Node) || (e.target as Element).closest(button ? OWN : `${OWN}, button`)) return
+      if (e.pointerType !== 'touch' || !e.isPrimary || !e.currentTarget.contains(e.target as Node) || taken.has(e.nativeEvent) || (e.target as Element).closest(button === 'row' ? OWN.replace(' a,', '') : button ? OWN : `${OWN}, button`)) return
+      taken.add(e.nativeEvent)
       const { clientX: x, clientY: y } = e
       held.current = { x, y, t: window.setTimeout(() => {
         // Letting go is not a press on what lies underneath.

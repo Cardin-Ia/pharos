@@ -1,5 +1,4 @@
-import { AlarmClock, CalendarClock, Check, ChevronRight, Flag, MessageCircle, Square, Timer, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { AlarmClock, CalendarClock, Check, ChevronRight, Flag, MessageCircle, Square, Timer } from 'lucide-react'
 import { BUDDIES } from '../buddies/list'
 import { plusDays } from '../core/numbers'
 import type { Task } from '../core/types'
@@ -11,28 +10,23 @@ import { useData } from '../store/data'
 import { activeProfile, useLayout } from '../store/layout'
 import { useSettings } from '../store/settings'
 import { toast, ui } from '../store/ui'
-import { focusOn, noTime, tick } from '../today/do'
+import { tick } from '../today/do'
 import { useDays } from '../today/useDay'
 import { Icon } from '../ui/Icon'
 import { Button, IconButton, useNow } from '../ui/kit'
-import { MenuAt, useMenuAt } from '../ui/MenuAt'
+import { HeldRow } from '../ui/HeldRow'
+import { taskMenu } from '../widgets/rowmenu'
 import { STALE } from '../world/sky'
 import { buzz } from './buzz'
 
 const MOST = 4
 function Todo({ t, now }: { t: Task; now: number }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  const ask = useMenuAt(setAt), h24 = useSettings((s) => s.clock24)
+  const h24 = useSettings((s) => s.clock24)
   const done = () => { buzz('good'); tick(t.id); toast(`"${t.title}" is done.`, 'good', { label: 'Undo', run: () => { useData.getState().toggleTask(t.id) } }) }
-  const remove = () => { useData.getState().removeTask(t.id); toast(`"${t.title}" is gone.`, 'info', { label: 'Undo', run: () => useData.setState((s) => ({ tasks: s.tasks.some((x) => x.id === t.id) ? s.tasks : [t, ...s.tasks] })) }) }
   return (
-    <li {...ask}><button type="button" className="simple-tick" aria-label={`Done: ${t.title}`} onClick={done}><Check size={18} aria-hidden /></button>
+    <HeldRow name={t.title} menu={() => taskMenu(t.id)}><button type="button" className="simple-tick" aria-label={`Done: ${t.title}`} onClick={done}><Check size={18} aria-hidden /></button>
       <span><b>{t.title}</b>{t.due && <small>{t.due < plusDays(now, 0) || (!t.dueDay && t.due < now) ? 'Late, ' : ''}{dueText(t.due, now, { h24, allDay: t.dueDay })}</small>}</span>
-      {at && <MenuAt at={at} close={() => setAt(null)} label={t.title} items={[
-        { label: 'Focus on it for 25 minutes', icon: <Timer size={16} />, run: () => { focusOn(25, t.title) } },
-        { label: 'Do it tomorrow', icon: <CalendarClock size={16} />, run: () => noTime(t, plusDays(now, 1)) },
-        'line', { label: 'Remove', icon: <Trash2 size={16} />, danger: true, run: remove },
-      ]} />}</li>
+</HeldRow>
   )
 }
 
