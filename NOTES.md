@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T04:01:33Z
+Heartbeat: 2026-12-30T04:13:17Z
 Status: IN PROGRESS
 
 ## Exact next step
-fix the last website check on CI, then live check and release 2.0.1
+watch CI, live check, release 2.0.1
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -59,6 +59,7 @@ fix the last website check on CI, then live check and release 2.0.1
 - buddy and grid joined
 - fixed what CI found: Windows cover, drag speed
 - Windows job green
+- review 9 fixed
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
