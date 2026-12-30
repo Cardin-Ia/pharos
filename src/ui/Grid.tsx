@@ -16,6 +16,7 @@ import { change, undo } from '../store/undo'
 import { WIDGETS } from '../widgets'
 import { ThisWidget } from '../widgets/options'
 import { Button, cx, Empty, IconButton, Menu, type MenuItem } from './kit'
+import { FreeBoard, type FreeMove } from './FreeBoard'
 import { BulkBar } from './Bulk'
 import { useCalm } from './calm'
 import { MenuAt, useMenuAt } from './MenuAt'
@@ -83,6 +84,7 @@ export function Dashboard() {
   useLamp(wrap, tilt && !editing && !calm)
   const loose = useSettings((s) => s.looseGrid)
   const small = useSmall()
+  const free = useSettings(s => s.freePlacement) && !small && bp !== 'xs'
   const items = useMemo(() => page.items.filter((i) => shownOn(i, small)), [page.items, small])
   const pages = useLayout((s) => activeProfile(s).pages)
   const x = useSwipe(wrap, { on: (small || TOUCH) && !editing, calm, at: pages.findIndex((p) => p.id === page.id), count: pages.length, go: (i) => useLayout.getState().setPage(pages[i]!.id) })
@@ -94,7 +96,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!picked.length) return
     const key = (e: KeyboardEvent) => {
-      if (held.current || document.querySelector('dialog[open], .menu') || (e.target as Element).closest?.('input, textarea, select')) return
+      if (held.current || document.querySelector('dialog[open], .menu, .free-board .react-draggable-dragging, .free-board .resizing') || (e.target as Element).closest?.('input, textarea, select')) return
       if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); setIds([]) }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); change(`Remove ${picked.length} widget${picked.length === 1 ? '' : 's'}`, () => useLayout.getState().removeItems(picked.map((i) => i.id))); setIds([]) }
     }
@@ -164,6 +166,8 @@ export function Dashboard() {
     const here = useLayout.getState().profiles.flatMap((p) => p.pages).find((p) => p.id === page.id)
     if (h && here) change(what, () => setLayouts(page.id, { [bp]: l.map(({ i, x, y, w, h: tall }) => ({ i, x, y, w, h: tall })) }), here)
   }
+  const classFor = (it: Item) => cx(stackOn === it.id && 'stack-target', picked.some((p) => p.id === it.id) && 'bulk-on')
+  const card = (it: Item, move?: FreeMove) => <Card picking={picked.length > 0} picked={picked.some((p) => p.id === it.id)} toggle={toggle} item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} move={move} />
   return (
     <div ref={wrap} className={cx('board', editing && 'editing')}>
       <motion.div ref={containerRef} style={{ x }}>
@@ -171,12 +175,14 @@ export function Dashboard() {
           {mounted && (
             <motion.div key={page.id} custom={way} variants={calm ? HELD : PASS} initial="from" animate="here" exit="gone">
               {guides.map((g) => <i key={`${g.along}${g.end}${!!g.mid}`} className="guide-line" data-along={g.along} data-mid={g.page ? 'page' : g.mid ? 'card' : undefined} style={line(g)} aria-hidden />)}
-              {items.length ? (
+              {items.length && free ? (
+                <FreeBoard page={page} items={items} bp={bp} width={Math.floor(width)} row={tall} gap={gap} editing={editing} classFor={classFor} card={card} />
+              ) : items.length ? (
                 <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={tall} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={loose && bp !== 'xs' ? noCompactor : compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
                   positionStrategy={strategy} onDragStart={pick} onDrag={drag} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
-                  {items.map((it) => <div key={it.id} data-item={it.id} className={cx(stackOn === it.id && 'stack-target', picked.some((p) => p.id === it.id) && 'bulk-on')}><Card picking={picked.length > 0} picked={picked.some((p) => p.id === it.id)} toggle={toggle} item={it} bp={bp} editing={editing} setStackOn={setStackOn} others={items} /></div>)}
+                  {items.map((it) => <div key={it.id} data-item={it.id} className={classFor(it)}>{card(it)}</div>)}
                 </Responsive>
               ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>{page.items.length ? 'The widgets of this page are set to show only on the other size of screen. Arrange this page, under More, brings them back.' : 'This page has no widgets yet.'}</Empty></div>}
             </motion.div>
@@ -188,7 +194,7 @@ export function Dashboard() {
   )
 }
 
-function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others }: { picking: boolean; picked: boolean; toggle: (id: string) => void; item: Item; bp: Bp; editing: boolean; setStackOn: (id: string | null) => void; others: Item[] }) {
+function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others, move }: { move?: FreeMove; picking: boolean; picked: boolean; toggle: (id: string) => void; item: Item; bp: Bp; editing: boolean; setStackOn: (id: string | null) => void; others: Item[] }) {
   const { duplicate, tidy, removeWidget, stack, unstack, flip, nudge } = useLayout()
   const w = item.widgets[item.active] ?? item.widgets[0]!
   const def = WIDGETS[w.type as WidgetType]
@@ -242,7 +248,7 @@ function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others }
     'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)) },
   ]
   /** Away from the editor there is less to do, and the rest is one step further. */
-  const short: (MenuItem | 'line')[] = [menu[0]!, menu[1]!, copy, 'line', { label: 'Arrange this page', icon: <GripVertical size={14} />, run: () => ui({ editing: true }) }, { label: 'Tidy up this page', icon: <Wand size={14} />, run: () => { change('Tidy up', () => tidy(bp)); toast('Tidied up.', 'good', { label: 'Undo', run: undo }) } }, 'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => { change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)); toast(`${label} is off this page.`, 'info', { label: 'Undo', run: undo }) } }]
+  const short: (MenuItem | 'line')[] = [menu[0]!, menu[1]!, copy, 'line', { label: 'Arrange this page', icon: <GripVertical size={14} />, run: () => ui({ editing: true }) }, { label: 'Tidy up this page', icon: <Wand size={14} />, run: () => { change('Tidy up', () => tidy(bp, !!move)); toast('Tidied up.', 'good', { label: 'Undo', run: undo }) } }, 'line', { label: `Remove ${label}`, icon: <X size={14} />, danger: true, run: () => { change(`Remove ${def.name}`, () => removeWidget(item.id, w.id)); toast(`${label} is off this page.`, 'info', { label: 'Undo', run: undo }) } }]
   return (
     <section {...ask} className={cx('card', skin.bare && 'bare', skin.loose && 'loose', title && 'named', `w-${w.type}`)} aria-label={label} {...skin.attrs}>
       <div className="card-in" inert={editing}>
@@ -264,6 +270,11 @@ function Card({ picking, picked, toggle, item, bp, editing, setStackOn, others }
           const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
           if (!d) return
           e.preventDefault()
+          if (move) {
+            const c = move(item.id, d[0], d[1], e.shiftKey)
+            if (c) setTold(`${label}, ${c.x} pixels from the left, ${c.y} from the top, ${c.w} wide, ${c.h} tall`)
+            return
+          }
           change(e.shiftKey ? 'Resize' : 'Move', () => nudge(item.id, bp, e.shiftKey ? { w: d[0], h: d[1] } : { x: d[0], y: d[1] }))
           const c = activePage(useLayout.getState()).layouts[bp]?.find((q) => q.i === item.id)
           if (c) setTold(`${label}: column ${c.x + 1}, row ${c.y + 1}, ${c.w} wide, ${c.h} tall`)

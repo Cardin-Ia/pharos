@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronDown, Command, Copy
 import { motion } from 'motion/react'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { setMode } from '../engine/run'
+import { useSmall } from '../phone/small'
 import { buzz } from '../phone/buzz'
 import { caps, platform } from '../platform'
 import { isDemo, setDemo } from '../platform/storage'
@@ -133,6 +134,8 @@ const shownSize = () => getBreakpointFromWidth(BREAKPOINTS, document.querySelect
 
 export function EditBar() {
   const { past, next } = useUndo()
+  const small = useSmall()
+  const free = useSettings(s => !!s.freePlacement) && !small
   const s = useLayout()
   const p = activeProfile(s)
   const page = activePage(s)
@@ -149,7 +152,7 @@ export function EditBar() {
       ]} />
       <IconButton label={past.length ? `Undo: ${past.at(-1)!.what}` : 'Nothing to undo'} aria-disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconButton>
       <IconButton label={next.length ? `Redo: ${next.at(-1)!.what}` : 'Nothing to redo'} aria-disabled={!next.length} onClick={redo}><Redo2 size={17} /></IconButton>
-      <Button onClick={() => change('Tidy up', () => s.tidy(shownSize()))} title="Close the gaps between widgets"><Wand size={15} /> <span className="wide-text">Tidy up</span></Button>
+      <Button onClick={() => change('Tidy up', () => s.tidy(shownSize(), free))} title={free ? 'Reset free positions and sizes for this screen size' : 'Close the gaps between widgets'}><Wand size={15} /> <span className="wide-text">Tidy up</span></Button>
       <Button onClick={() => ui({ editing: false })}><Check size={16} /> Done</Button>
     </motion.div>
   )

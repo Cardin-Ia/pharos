@@ -29,6 +29,15 @@ export function OverviewPeek() {
   const on = useSettings((s) => !!s.overview)
   return <Box className="on-page" says={on ? 'Your day comes first, then the widgets.' : 'Only the widgets.'}>{on && <span className="peek-day"><b>Good morning</b><em>2 due today</em></span>}<Tiles list={[[1, 1, 3, 2], [4, 1, 3, 2]]} /></Box>
 }
+export function FreePeek() {
+  const on = useSettings(s => s.freePlacement)
+  return <Box className="on-page" says={on ? 'Place each widget where you want it.' : 'Widgets snap to the grid.'}>
+    <span className="peek-tiles" style={{ height: 56 }}>
+      <i style={{ gridArea: '1 / 1 / 3 / 3' }} />
+      <i style={{ gridArea: '1 / 3 / 2 / 6', transform: on ? 'translate(17%, 42%)' : undefined, background: 'var(--accent)' }} />
+    </span>
+  </Box>
+}
 export function SpacePeek() {
   const on = useSettings((s) => !!s.looseGrid)
   return <Box className="on-page" says={on ? 'An empty row stays empty.' : 'Widgets move up to fill a gap.'}><Tiles list={on ? [[1, 1, 3, 1], [4, 1, 3, 2], [1, 3, 3, 1]] : [[1, 1, 3, 1], [4, 1, 3, 2], [1, 2, 3, 1]]} /></Box>

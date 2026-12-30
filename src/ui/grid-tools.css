@@ -13,3 +13,6 @@
 .bulk-bar .swatches button { flex: none; display: grid; place-items: center; width: 28px; min-width: 0; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
 @media (max-width: 760px) { .bulk-bar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 @media (any-pointer: coarse) { .board:not(.editing) { touch-action: pan-y pinch-zoom; } .page:has(> .board) { overflow-x: clip; } .board:not(.editing) .card { -webkit-touch-callout: none; } }
+.free-board [data-resize] { touch-action: none; }
+.board .free-board .react-draggable-dragging .card { scale: 1; }
+.board .free-board .react-grid-item { transition: none; }

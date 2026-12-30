@@ -44,7 +44,7 @@ const shape = (o: Record<string, Check>): Check => (v) => !!v && typeof v === 'o
 
 /** Settings worth carrying to another computer, and what each may hold. Keys and tokens are never part of an export. */
 const CARRY = {
-  overview: flag, looseGrid: flag, sceneDetail: one('default', '2d', '3d'), buddyDetail: one('default', '2d', '3d'),
+  overview: flag, looseGrid: flag, freePlacement: flag, sceneDetail: one('default', '2d', '3d'), buddyDetail: one('default', '2d', '3d'),
   theme: text(60),
   autoTheme: shape({ on: flag, day: text(60), night: text(60), focus: text(60), from: whole(0, 23), to: whole(0, 23), profiles: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 50 && Object.values(v).every((x) => text(60)(x)) }),
   background: one(null, 'lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'none'),

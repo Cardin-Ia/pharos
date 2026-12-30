@@ -1,5 +1,6 @@
 import type { LayoutItem } from 'react-grid-layout'
 import { cleanSettings, type Settings, type Value } from '../core/options'
+import { readPositions, remember, type Positions } from '../core/free'
 import { firstFit, reflow, rise, step, tidy } from '../core/grid'
 import { heldToo } from '../core/things'
 import { saved, uid } from './persist'
@@ -11,7 +12,7 @@ export const BREAKPOINTS: Record<Bp, number> = { lg: 1180, md: 820, sm: 540, xs:
 export const COLS: Record<Bp, number> = { lg: 12, md: 8, sm: 6, xs: 4 }
 
 export interface WidgetRef { id: string; type: string; /** What the person set for this one. See widgets/options.ts. */ set?: Settings }
-export interface Item { id: string; widgets: WidgetRef[]; active: number; /** Only on a phone, or only on a wide screen. Everywhere when it is not set. */ on?: 'phone' | 'wide' }
+export interface Item { id: string; widgets: WidgetRef[]; active: number; free?: Positions; /** Only on a phone, or only on a wide screen. Everywhere when it is not set. */ on?: 'phone' | 'wide' }
 export type Layouts = Partial<Record<Bp, LayoutItem[]>>
 export interface Page { id: string; name: string; items: Item[]; layouts: Layouts }
 export interface Profile { id: string; name: string; icon: string; pages: Page[]; page: string }
@@ -114,8 +115,9 @@ interface LayoutState {
   lineUp: (bp: Bp, ids: string[], sizes?: Record<string, { w: number; h: number }>) => void
   /** Keeps a widget off the phone, or off the wide screen, without taking it away. */
   showOn: (item: string, on: Item['on']) => void
-  /** Closes the gaps on this page at the size on screen. */
-  tidy: (bp: Bp) => void
+  placeFreely: (page: string, bp: Exclude<Bp, 'xs'>, cells: readonly LayoutItem[], width: number) => void
+  /** Close grid gaps or reset the free positions for this screen size. */
+  tidy: (bp: Bp, free?: boolean) => void
   /** Takes these kinds of widgets off every page and closes the gaps. A page keeps at least one. */
   leaveOut: (types: ReadonlySet<string>) => void
   /** Puts a page back as it was, in whichever layout it is. */
@@ -265,6 +267,7 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       const id = uid()
       const from: [string, string][] = []
       const copy: Item = { ...structuredClone(it), id, widgets: it.widgets.map((w) => { const n = uid(); from.push([w.id, n]); return { ...structuredClone(w), id: n } }) }
+      delete copy.free
       useThings.setState((t) => heldToo(t, from))
       editPage((q) => {
         const layouts = Object.fromEntries((Object.keys(COLS) as Bp[]).map((bp) => {
@@ -320,7 +323,22 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
       return { ...p, layouts: { ...p.layouts, [bp]: rise(next) } }
     }),
     showOn: (item, on) => editPage((p) => ({ ...p, items: p.items.map((x) => { if (x.id !== item) return x; const { on: _, ...rest } = x; return on ? { ...rest, on } : rest }) })),
-    tidy: (bp) => editPage((p) => ({ ...p, layouts: { ...p.layouts, [bp]: tidy(p.layouts[bp] ?? [], COLS[bp]) } })),
+    placeFreely: (id, bp, cells, width) => editPage(p => {
+      const boxes = new Map(cells.map(c => [c.i, remember(c, width)]))
+      return { ...p, items: p.items.map(item => {
+        const box = boxes.get(item.id)
+        return box ? { ...item, free: { ...item.free, [bp]: box } } : item
+      }) }
+    }, id),
+    tidy: (bp, free) => editPage(p => {
+      if (!free || bp === 'xs') return { ...p, layouts: { ...p.layouts, [bp]: tidy(p.layouts[bp] ?? [], COLS[bp]) } }
+      return { ...p, items: p.items.map(item => {
+        if (!item.free?.[bp]) return item
+        const { free, ...rest } = item
+        const { [bp]: _, ...keep } = free
+        return Object.keys(keep).length ? { ...rest, free: keep } : rest
+      }) }
+    }),
     leaveOut: (types) => set((s) => ({
       profiles: s.profiles.map((p) => ({
         ...p,
@@ -368,7 +386,8 @@ export function cleanProfiles(x: unknown, copies: [string, string][] = []): Prof
         if (!widgets.length) continue
         const id = once(it.id)
         was.set(id, it.id)
-        items.push({ id, widgets, active: int(it.active, 0, widgets.length - 1, 0), ...((it.on === 'phone' || it.on === 'wide') && { on: it.on }) })
+        const free = readPositions(it.free)
+        items.push({ id, widgets, ...(free && { free }), active: int(it.active, 0, widgets.length - 1, 0), ...((it.on === 'phone' || it.on === 'wide') && { on: it.on }) })
       }
       const layouts: Layouts = {}
       for (const bp of Object.keys(COLS) as Bp[]) {

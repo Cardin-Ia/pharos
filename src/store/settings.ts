@@ -20,6 +20,7 @@ export interface Settings {
   lighthouseKeeper?: boolean
   overview?: boolean
   looseGrid?: boolean
+  freePlacement?: boolean
   batterySaver?: boolean
   sceneDetail?: 'default' | '2d' | '3d'
   buddyDetail?: 'default' | '2d' | '3d'

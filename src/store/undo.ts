@@ -92,7 +92,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const plain = (w: WidgetRef) => [w.id, w.type, (w as Part).size, Object.entries(w.set ?? {}).sort()]
 const sets = (a: WidgetRef[], b: WidgetRef[]) => same(a.map(plain), b.map(plain))
 /** The same page, in whatever order things are listed. */
-const alike = (a: Page, b: Page) => { const [x, y] = [a, b].map((p) => [p.items.map((i) => [i.id, i.on, i.active, i.widgets.map(plain)]).sort(), Object.entries(p.layouts).map(([bp, l]) => [bp, l.map((c) => [c.i, c.x, c.y, c.w, c.h]).sort()]).sort()]); return same(x, y) }
+const alike = (a: Page, b: Page) => { const [x, y] = [a, b].map((p) => [p.items.map((i) => [i.id, i.on, i.active, i.widgets.map(plain), i.free]).sort(), Object.entries(p.layouts).map(([bp, l]) => [bp, l.map((c) => [c.i, c.x, c.y, c.w, c.h]).sort()]).sort()]); return same(x, y) }
 const at = (p: Page, bp: Bp, id: string) => p.layouts[bp]?.find((c) => c.i === id)
 const hits = (a: LayoutItem, b: LayoutItem) => a.i !== b.i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -124,9 +124,10 @@ export function putBack({ page, after }: Step, here: Page): Page {
     const front = widgets.findIndex((w) => w.id === (is ?? x).widgets[(is ?? x).active]?.id)
     // Shown on a phone or not: the same rule again.
     const [was, then] = [page, after].map((p) => p.items.find((o) => o.id === x.id)?.on)
-    const { on: _, ...rest } = x
+    const { on: _, free: previous, ...rest } = x
+    const free = is ? blend(previous, after.items.find(o => o.id === x.id)?.free, is.free) : previous
     const on = !is ? was : was !== then && is.on === then ? was : is.on
-    return [{ ...rest, ...(on && { on }), widgets, active: Math.max(0, front) }]
+    return [{ ...rest, ...(free && Object.keys(free).length && { free }), ...(on && { on }), widgets, active: Math.max(0, front) }]
   })
   const layouts: Layouts = {}
   for (const bp of Object.keys({ ...page.layouts, ...here.layouts }) as Bp[]) {
