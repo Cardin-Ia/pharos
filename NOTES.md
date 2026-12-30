@@ -1,10 +1,10 @@
 # Work notes
 
-Heartbeat: 2026-12-30T00:42:10Z
+Heartbeat: 2026-12-30T00:50:04Z
 Status: IN PROGRESS
 
 ## Exact next step
-WAITING for the owner to publish the release v2.0.0 on GitHub (tag push gives 403 here). Then: check the release run and its installers, delete this scheduled task and wip/notes, final report. Optional after 04:01 UTC: B second look at fixes. Do not push to main meanwhile
+release v2.0.0 is published, run 52649005218 builds the installers; check the 5 files, then delete the scheduled task and wip/notes, final report
 
 ## Done
 - Version 1.0.0 is released and live. Its tag stays as it is. This work ships as v2.0.0, once, at the very end.
@@ -50,6 +50,7 @@ WAITING for the owner to publish the release v2.0.0 on GitHub (tag push gives 40
 - 4694a1b is live and checked at both sizes, web and Windows green, Mac failed one test, fixed
 - final build finished
 - gate passed on 4fa4d4c: web, Windows, Mac green, live checked, clean clone passed
+- owner published v2.0.0 on 4fa4d4c
 
 ## In progress
 - Phase 0. Owner: A. Reviewer: a second reader, then B when it is back.
