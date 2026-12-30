@@ -1,6 +1,6 @@
 import type { WidgetType } from '../store/layout'
 import { inView, seatOn, peekOver, type Point } from './heads-up'
-import type { Box } from './space'
+import { BODY_IN, FEET, type Box } from './space'
 
 /** What a buddy has to know about the page it lives on. The sums are in space and heads-up, this only looks. */
 
@@ -41,6 +41,14 @@ export function widgetInSight(type: WidgetType): HTMLElement | null {
   return best
 }
 
+/** The part of each card that shows below the bar, a hair smaller so that standing on its edge is not standing in front of it. */
+const cards = (bar: number): Box[] => [...document.querySelectorAll('.card, .blank')].map((x) => x.getBoundingClientRect()).filter(seen).map((r) => ({ left: r.left, right: r.right, top: Math.max(bar, r.top + 1), bottom: r.bottom })).filter((r) => r.bottom > r.top)
+/** Whether the way through the air from one place to another passes in front of a card. Both are the corners of a picture of this size. */
+export function crosses(a: Point, b: Point, size: number): boolean {
+  const way = { left: Math.min(a.x, b.x) + size * BODY_IN.left, right: Math.max(a.x, b.x) + size * BODY_IN.right, top: Math.min(a.y, b.y) - 46, bottom: Math.max(a.y, b.y) + size * FEET }
+  return cards(topOf()).some((c) => c.left < way.right && c.right > way.left && c.top < way.bottom && c.bottom > way.top)
+}
+
 const THINGS = 'button, a, input, textarea, select, summary, img, svg, canvas, video, iframe, progress, meter, [role=button], [role=img], [contenteditable]'
 /** Everything in this part of the page that somebody may want to read or press, piece by piece. What is left between them is really empty. */
 export function pieces(area: Box): Box[] {
@@ -69,14 +77,14 @@ const SIZES = [0.8, 0.65, 0.5, 0.42]
 /** Below this nobody could tell who it is. */
 const SMALLEST = 82
 /**
- * A place on top of this widget where it covers nothing but empty space: sitting when there is room for all of it, or else
- * only peeking over the edge. The lower it is in the picture that a thing gets in the way, the smaller it has to be.
+ * A place on top of this widget with nothing behind it but the open page: sitting when there is room for all of it, or else
+ * only peeking over the edge. An empty part of the card above is still that card, so it is no place to be. The lower it is in the picture that a thing gets in the way, the smaller it has to be.
  */
 export function perchOn(el: HTMLElement, full: number, o: { x?: number; peek?: boolean; /** Only this size. */ size?: number } = {}): Perch | null {
   const r = el.getBoundingClientRect()
   const bar = topOf()
   if (r.top <= bar || r.top > innerHeight) return null
-  const things = pieces({ left: r.left - full, right: r.right + full, top: r.top - full, bottom: r.top + 30 })
+  let things = cards(bar)
   // Below the bar it is free to sit. In front of the bar it would hide the way around.
   if (bar) things.push({ left: 0, right: innerWidth, top: -999, bottom: bar })
   const find = (peek: boolean) => {
@@ -87,5 +95,9 @@ export function perchOn(el: HTMLElement, full: number, o: { x?: number; peek?: b
     }
     return null
   }
-  return o.peek ? find(true) ?? find(false) : find(false) ?? find(true)
+  const best = () => (o.peek ? find(true) ?? find(false) : find(false) ?? find(true))
+  // Reading the page piece by piece takes a while, and between full rows of cards there is no room to begin with.
+  if (!best()) return null
+  things = [...things, ...pieces({ left: r.left - full, right: r.right + full, top: r.top - full, bottom: r.top + 30 })]
+  return best()
 }

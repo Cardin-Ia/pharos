@@ -27,3 +27,14 @@ export const under = (page) => page.evaluate((B) => {
   }
   return { docked: el.hasAttribute('data-docked'), inside: b.left >= -1 && b.right <= innerWidth + 1 && b.top >= -1 && b.bottom <= innerHeight + 10, size: Math.round(r.width), at: [b.left, b.top, b.right, b.bottom].map(Math.round), out }
 }, BODY)
+/** The widgets its body is in front of right now, an empty part of one as well. Standing with its feet on the edge of one is not in front of it. */
+export const infront = (page) => page.evaluate((B) => {
+  const el = document.querySelector('.buddy')
+  // In its place in the bar it is part of the bar, and out of sight it covers nothing.
+  if (!el || el.hasAttribute('data-docked') || el.hasAttribute('data-away')) return []
+  const r = el.getBoundingClientRect()
+  const cut = [...el.querySelectorAll('*')].map((n) => /^inset\(\S+ \S+ ([\d.]+)%/.exec(n.style?.clipPath ?? '')?.[1]).find(Boolean)
+  const low = Math.min(el.hasAttribute('data-up') ? 62 / 72 : B.bottom, cut ? 1 - cut / 100 : 1)
+  const b = { left: r.left + r.width * B.left, right: r.left + r.width * B.right, top: r.top + r.height * B.top, bottom: r.top + r.height * low }
+  return [...document.querySelectorAll('.board .card')].filter((n) => { const q = n.getBoundingClientRect(); return q.left < b.right - 3 && q.right > b.left + 3 && q.top < b.bottom - 3 && q.bottom > b.top + 3 }).map((n) => `${/w-(\w+)/.exec(n.className)?.[1]} ${el.dataset.mood}`)
+}, BODY)

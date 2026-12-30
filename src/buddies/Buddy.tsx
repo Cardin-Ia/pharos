@@ -7,7 +7,7 @@ import { Safe } from '../backgrounds/Backdrop'
 import { alone } from '../backgrounds/pace'
 import { heldBy } from '../core/notify'
 import { platform } from '../platform'
-import type { WidgetType } from '../store/layout'
+import { useLayout, type WidgetType } from '../store/layout'
 import { useNotifs } from '../store/notifs'
 import { settings, useSettings } from '../store/settings'
 import { hushed } from './habits'
@@ -22,7 +22,7 @@ import { whileSeen } from './awake'
 import { HushMark } from './Hush'
 import { aim, headsUp, inView, PEEK } from './heads-up'
 import { airOf, dayPart, type Facts } from './mind'
-import { boxes, perchOn, slotBox, taken, widgetInSight } from './page'
+import { boxes, crosses, perchOn, slotBox, taken, widgetInSight } from './page'
 import { BODY_IN, FEET, freeSpans, nearest } from './space'
 import { useTalk, type Body } from './useTalk'
 import Sprite from './Sprite'
@@ -164,6 +164,12 @@ export default function Buddy() {
     return () => { stop(); removeEventListener('pointermove', move) }
   }, [])
 
+  /** Jumps there, or is simply there when the way through the air would pass in front of a card. */
+  const jump = useCallback((x: number, y: number, then?: Parameters<typeof leapTo>[4]) => {
+    const b = brain.current, r = room.current, s = full(), up = ground() - s * FEET
+    leapTo(b, x, y, !own && crosses({ x: b.x, y: up - b.y }, { x, y: up - y }, s) ? { ...r, calm: true } : r, then)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full, own])
   /** Comes down from a widget: to the floor when there is room for it, and to its place in the bar if not. */
   const comeDown = useCallback(() => {
     const p = seat.current, b = brain.current, el = box.current
@@ -175,12 +181,12 @@ export default function Buddy() {
     if (b.mood === 'leap') b.mood = 'idle'
     const at = nearest(freeSpans(innerWidth, full(), ground() - full() * FEET, boxes()), b.home * room.current.width)
     const slot = slotBox()
-    if (at || !slot) { if (at) Object.assign(room.current, { from: at[0], to: at[1] }); setSmall(null); leapTo(b, at ? Math.min(at[1], Math.max(at[0], b.home * room.current.width)) : b.x, 0, room.current); return }
+    if (at || !slot) { if (at) Object.assign(room.current, { from: at[0], to: at[1] }); setSmall(null); jump(at ? Math.min(at[1], Math.max(at[0], b.home * room.current.width)) : b.x, 0); return }
     dock.current = slot
     homing.current = true
-    leapTo(b, slot.left + slot.width / 2 - full() / 2, Math.max(0, ground() - (slot.bottom + slot.height * 1.5 * (FEET - BODY_IN.bottom))), room.current)
+    jump(slot.left + slot.width / 2 - full() / 2, Math.max(0, ground() - (slot.bottom + slot.height * 1.5 * (FEET - BODY_IN.bottom))))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [full])
+  }, [full, jump])
   /** Goes up on a widget, if there is a place where it covers nothing. */
   const climb = useCallback((el: HTMLElement, o: { peek?: boolean; seconds: number; errand?: boolean }) => {
     const b = brain.current
@@ -196,10 +202,11 @@ export default function Buddy() {
     }
     seat.current = { el, size: p.size, left: p.x - el.getBoundingClientRect().left, peek: p.peek, on: p.peek, up: 0, going: false, until: performance.now() + o.seconds * 1000, errand: !!o.errand }
     setSmall(p.size)
-    if (p.peek) { b.goal = null; b.y = y; perform(b, 'peek') } else leapTo(b, p.x - (full() - p.size) / 2, y, room.current, { act: 'sit' })
+    if (p.peek) { b.goal = null; b.y = y; perform(b, 'peek') } else jump(p.x - (full() - p.size) / 2, y, { act: 'sit' })
     return true
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docked, full])
+  }, [docked, full, jump])
+  const seated = useRef(() => {})
   // Looks whether its seat is still a good one. Lists grow, cards change places and pages turn.
   useEffect(() => {
     if (own) return
@@ -212,6 +219,7 @@ export default function Buddy() {
       const same = ok && ok.peek === p.peek && Math.abs(ok.x - shown.left - p.left) < 6
       if (!same || taken() || calm || !settings().talk.sit || (performance.now() > p.until && !brain.current.carrying)) comeDown()
     }
+    seated.current = check
     return whileSeen(900, check)
   }, [own, calm, full, comeDown])
 
@@ -269,6 +277,7 @@ export default function Buddy() {
   }
   const { words, say, relay, close: quiet, react, first } = useTalk(id, card, top, body)
 
+  const around = useRef(() => {})
   // Keeps clear of the page. Things move under it when somebody scrolls, so it is looked at then and a few times a second.
   useEffect(() => {
     if (own) return
@@ -282,7 +291,8 @@ export default function Buddy() {
       const s = full()
       // Where the picture's top would be when it stands on the floor, whichever size it has now.
       const top = el.offsetTop + el.offsetHeight - s
-      const spans = freeSpans(innerWidth, s, top, boxes())
+      // While somebody moves widgets about there is no telling what stays free, so then it keeps to the bar.
+      const spans = document.querySelector('.board.editing') ? [] : freeSpans(innerWidth, s, top, boxes())
       const at = nearest(spans, docked ? b.home * room.current.width : b.x)
       const slot = slotBox()
       setAway(!at && !slot)
@@ -305,11 +315,17 @@ export default function Buddy() {
       } else if (!at) roomy = 0
     }
     // Up on a widget, or with an arrow drawn to one, it has to keep up with the page by itself.
-    const soon = () => { roomy = 0; raf ||= requestAnimationFrame(() => { check(); if (seat.current || lit.current) turn(0) }) }
+    const soon = () => { roomy = 0; raf ||= requestAnimationFrame(() => { check(); if (seat.current || lit.current) { turn(0); seated.current() } }) }
+    // Another page, or widgets that change places: they slide there, so it keeps looking until they have arrived.
+    let settled = 0, watching = 0
+    const watch = () => { check(); if (seat.current) seated.current(); watching = performance.now() < settled ? requestAnimationFrame(watch) : 0 }
+    const changed = () => { settled = performance.now() + 700; watching ||= requestAnimationFrame(watch) }
+    const offs = [useLayout.subscribe(changed), useUi.subscribe((s, was) => { if (s.editing !== was.editing) changed() }), useSettings.subscribe((s, was) => { if (s.mode !== was.mode || s.buddy !== was.buddy) changed() })]
+    around.current = check
     const stop = whileSeen(220, check)
     addEventListener('scroll', soon, { passive: true, capture: true })
     addEventListener('resize', soon)
-    return () => { stop(); cancelAnimationFrame(raf); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
+    return () => { stop(); for (const off of offs) off(); cancelAnimationFrame(raf); cancelAnimationFrame(watching); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
   }, [own, docked, full, turn])
 
   const shown = useRef<string | null>(null)
@@ -352,7 +368,8 @@ export default function Buddy() {
   const up = () => {
     const g = grab.current
     grab.current = null
-    if (g?.up) { drop(brain.current, room.current); save(); touch(); if (settings().talk.chat !== 'quiet' && Math.random() < 0.5) react('dropped') }
+    // Let go over a widget it does not fall past it, but goes straight to where there is room.
+    if (g?.up) { const b = brain.current, s = full(), top = ground() - s * FEET; const past = !own && crosses({ x: b.x, y: top - b.y }, { x: b.x, y: top }, s); drop(b, past ? { ...room.current, calm: true } : room.current); if (past) around.current(); save(); touch(); if (settings().talk.chat !== 'quiet' && Math.random() < 0.5) react('dropped') }
   }
   const hello = () => {
     poke(brain.current)
