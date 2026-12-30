@@ -12,7 +12,7 @@ import { Beam } from '../ui/Beam'
 import { Button, Empty, IconButton } from '../ui/kit'
 import { WidgetCard } from '../ui/WidgetCard'
 import { WIDGETS } from '../widgets'
-import { closeMe, heldIn, HERE, holds, Inside, popped, widgetOf, type Show } from './pops'
+import { closeMe, heldIn, HERE, holds, Inside, popped, sayDrawn, widgetOf, type Show } from './pops'
 
 const Buddy = lazy(() => import('../buddies/Buddy'))
 /** Parts of the app that are not widgets and can pop out too, by the name in `x:<name>`. */
@@ -70,6 +70,7 @@ const TOLD = `${PREFIX}pop-told`
 export default function PopWindow() {
   const what = useWhat(popped ?? 'x:none')
   const [told, setTold] = useState(() => heldIn !== 'window' || !!localStorage.getItem(TOLD))
+  useEffect(sayDrawn, [])
   useEffect(() => { document.title = what ? `${what.name} · Pharos` : 'Pharos' }, [what])
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && platform.pop && !e.defaultPrevented && !document.querySelector('.menu, dialog[open]')) closeMe() }

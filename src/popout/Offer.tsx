@@ -6,7 +6,7 @@ import type { Place } from '../store/contents'
 import type { Mode } from '../core/types'
 import { ui } from '../store/ui'
 import { Button, Dialog, Empty } from '../ui/kit'
-import { bringBack, popKind, popOut, showOf, usePopped, usePops } from './pops'
+import { bringBack, popKind, popOut, popPlain, showOf, usePopped, usePops } from './pops'
 
 const PopHere = lazy(() => import('./PopPage').then((m) => ({ default: m.PopHere })))
 
@@ -27,6 +27,7 @@ export function Offer({ place }: { place: 'island' | 'dock' }) {
     <section className="pop-offer" aria-label="Pop out">
       <div><b>{out ? `${name === 'Island' ? 'The island' : 'The side dock'} is in its own window` : kind === 'page' ? `Open ${PLACE_INFO[place].it} as a small dashboard` : `Take ${PLACE_INFO[place].it} with you`}</b><small>{out ? 'Everything in it is live, here and there.' : LIMITS[kind]}</small></div>
       <span className="btn-line">
+        {out && kind === 'top' && !caps.desktop && <button type="button" className="link" onClick={() => popPlain(show)}>It stays black</button>}
         {out ? <Button small onClick={() => bringBack(show)}><Undo2 size={14} /> Bring it back</Button> : <Button small tone="main" onClick={() => void popOut(show)}><PictureInPicture2 size={14} /> {kind === 'page' ? 'Open it' : 'Pop it out'}</Button>}
         <Button small onClick={() => ui({ sheet: 'modes', settingsTab: place })}><SlidersHorizontal size={14} /> Choose what is in it</Button>
       </span>

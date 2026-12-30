@@ -34,7 +34,18 @@ interface Pops { out: Out[]; /** Shown on the page itself, where no window can b
 export const usePops = create<Pops>(() => ({ out: [], here: null }))
 
 interface Floating { requestWindow(o: { width: number; height: number }): Promise<Window> }
-const floating = () => (window as { documentPictureInPicture?: Floating }).documentPictureInPicture
+const PLAIN = 'pharos:pop-plain'
+/** Whether this browser has shown that it cannot draw in a floating window. It gets ordinary ones from then on. */
+const plain = () => { try { return localStorage.getItem(PLAIN) === '1' } catch { return false } }
+const floating = () => (plain() ? undefined : (window as { documentPictureInPicture?: Floating }).documentPictureInPicture)
+/** From a click: closes the floating window that stays empty, and opens the same as an ordinary one, now and later. */
+export function popPlain(show: Show) {
+  try { localStorage.setItem(PLAIN, '1') } catch { /* Then it is asked again next time. */ }
+  if (mine) mine.w.close()
+  void popOut(show)
+}
+/** How long a floating window may take before it counts as empty. */
+const DRAWN = 6000
 /** What a pop-out can do here: stay on top, only be a window, or, on a phone, open on the page. */
 export const popKind = (): 'top' | 'window' | 'page' => (platform.pop || floating() ? 'top' : matchMedia('(pointer: coarse) and (hover: none)').matches ? 'page' : 'window')
 
@@ -89,6 +100,12 @@ export async function popOut(what: Show): Promise<boolean> {
       w.document.title = 'Pharos'
       for (const el of [w.document.documentElement, w.document.body]) Object.assign(el.style, { margin: '0', height: '100%', overflow: 'hidden', background: getComputedStyle(document.documentElement).getPropertyValue('--bg') })
       Object.assign(f.style, { display: 'block', width: '100%', height: '100%', border: '0' })
+      // Said by the page in it once something is on the screen. Without that word it may be nothing but black.
+      const late = setTimeout(() => { if (!w.closed) toast('The floating window stays empty in this browser.', 'bad', { label: 'Use an ordinary window', run: () => popPlain(show) }) }, DRAWN)
+      const drew = (e: MessageEvent) => { if (e.source === f.contentWindow && e.origin === location.origin && e.data?.popDrawn) clearTimeout(late) }
+      // The frame speaks to the window it is in.
+      w.addEventListener('message', drew)
+      w.addEventListener('pagehide', () => clearTimeout(late))
       w.document.body.append(f)
       mine = { show, w }
       w.addEventListener('pagehide', () => { if (mine?.w === w) mine = null; gone((o) => o.show === show) })
@@ -159,6 +176,8 @@ if (popped) {
 }
 /** The window around this page: the floating one, or this one. */
 const frame = () => (heldIn === 'top' ? window.parent : window)
+/** Tells the window around this page that it has been drawn. */
+export const sayDrawn = () => { if (heldIn === 'top') requestAnimationFrame(() => requestAnimationFrame(() => window.parent.postMessage({ popDrawn: true }, location.origin))) }
 export const closeMe = () => { if (platform.pop) platform.win('close'); else frame().close() }
 
 /** The tab a pop-out came from. The desktop app finds its main window by itself. */
