@@ -27,6 +27,7 @@ const load = async () => ({
 })
 type App = Awaited<ReturnType<typeof load>>
 let app: App
+let first: ReturnType<App['deck']['useDeck']['getState']>
 const button = (id: string, steps: Action['steps'], x: Partial<Action> = {}): Action => ({ id, label: id, icon: 'zap', color: '#ffffff', steps, ...x })
 const site = (id: string, x: Partial<Action> = {}) => button(id, [{ type: 'url', url: 'https://example.com/' }], x)
 const put = (a: Action) => app.deck.useDeck.getState().putSlot('home', { kind: 'action', id: a.id, action: a })
@@ -41,6 +42,10 @@ beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   app = await load()
   await app.persist.ready()
+  first = app.deck.useDeck.getState()
+  // The checks below put their own buttons on an empty deck.
+  app.deck.useDeck.setState({ pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } }, trusted: {} })
+  await app.persist.settled()
 })
 
 describe('only buttons the person made can run', () => {
@@ -68,10 +73,10 @@ describe('only buttons the person made can run', () => {
     put(button('later', [{ type: 'request', method: 'GET', url: 'https://example.com/', headers: 'Authorization: {{saved:later}}' }]))
     await app.persist.settled()
     const clear = vi.spyOn(app.platform.platform.secrets, 'clear')
-    const drop = IDBObjectStore.prototype.delete
-    const full = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
-      if (this.name === 'stores' && key === 'deck') throw new Error('Write failed')
-      return drop.call(this, key)
+    const write = IDBObjectStore.prototype.put
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...x: Parameters<typeof write>) {
+      if (this.name === 'stores' && x[1] === 'deck') throw new Error('Write failed')
+      return write.apply(this, x)
     })
     await expect(backup.restore(old.id)).rejects.toThrow('Write failed')
     full.mockRestore()
@@ -379,8 +384,18 @@ describe('changing a button while it is in use', () => {
     expect(d().trusted['d-t1']).toBeUndefined()
     expect(d().trusted['d-focus']).toBeTruthy()
   })
-  it('a new install has no buttons that nobody asked for', () => {
-    expect(allActions(app.deck.useDeck.getState())).toEqual([])
+  it('a new install comes with a few buttons that stay inside the app or open a website, and nothing else', () => {
+    const all = allActions(first)
+    expect(all.length).toBeGreaterThan(4)
+    expect(new Set(all.flatMap((a) => a.steps.map((s) => s.type)))).toEqual(new Set(['timer', 'dnd', 'sound', 'url', 'theme', 'profile']))
+    expect(all.filter((a) => app.actions.needsApproval(a) || first.trusted[a.id] !== app.actions.fingerprint(a) || a.phone)).toEqual([])
+  })
+  it('a deck that never had a button gets them once, and one with buttons or taken empty later is left alone', () => {
+    const read = (version: number, state: unknown) => allActions({ pages: ['home'], boards: {}, ...app.deck.useDeck.entry.read({ version, state } as any) } as any).map((a) => a.id)
+    const empty = { pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } }, trusted: {} }
+    expect(read(1, empty)).toContain('d-focus')
+    expect(read(2, empty)).toEqual([])
+    expect(read(1, { ...empty, boards: { home: { id: 'home', name: 'Home', slots: [{ kind: 'action', id: 'x', action: button('x', []) }] } } })).toEqual(['x'])
   })
 })
 

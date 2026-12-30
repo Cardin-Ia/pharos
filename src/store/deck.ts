@@ -6,7 +6,7 @@ import { saved, uid } from './persist'
 
 const act = (id: string, label: string, icon: string, color: string, steps: Action['steps']): Slot => ({ kind: 'action', id, action: { id, label, icon, color, steps } })
 
-/** Ready-made buttons, offered on the welcome screen and only added when the person says so. In-app and website steps only. */
+/** The buttons a new deck comes with. In-app and website steps only, so there is nothing in them to approve. */
 export const starterDeck = (): Deck => ({
   pages: ['home'],
   boards: {
@@ -43,7 +43,9 @@ export const starterDeck = (): Deck => ({
   },
 })
 
-const emptyDeck = (): Deck => ({ pages: ['home'], boards: { home: { id: 'home', name: 'Home', slots: [] } } })
+const firstDeck = () => { const d = starterDeck(); return { ...d, trusted: Object.fromEntries(allActions(d).map((a) => [a.id, fingerprint(a)])) } }
+/** Nothing was ever put on it. */
+const untouched = (d: Partial<Deck>) => { const b = Object.values(d.boards ?? {}); return b.length === 1 && b[0]!.id === 'home' && b[0]!.name === 'Home' && !b[0]!.slots?.length && !b[0]!.apps?.length }
 
 interface DeckState extends Deck {
   /** What each action did when the person approved it. Anything else must be reviewed first. */
@@ -78,8 +80,7 @@ export const useDeck = saved<DeckState>('deck', (set, get) => {
     return { boards: Object.fromEntries(Object.entries(s.boards).filter(([k]) => !gone.has(k))), trusted: Object.fromEntries(Object.entries(s.trusted).filter(([k]) => !ids.has(k))) }
   }
   return {
-    ...emptyDeck(),
-    trusted: {},
+    ...firstDeck(),
     putSlot: (board, slot) => set((s) => ({ boards: withSlot(s, board, slot) })),
     moveSlot: (board, from, to) => {
       // Told by neighbour and not by number, because another window may add or remove buttons in between.
@@ -127,6 +128,9 @@ export const useDeck = saved<DeckState>('deck', (set, get) => {
     }),
   }
 }, {
+  version: 2,
+  // The deck used to start empty. One that still is gets the first buttons this one time.
+  migrate: (old, from) => (from < 2 && untouched(old) ? { ...old, ...firstDeck() } : old),
   // A stored header value goes once the button it belonged to is gone from disk, and never before.
   after: (was, is) => {
     if (was.boards === is.boards) return

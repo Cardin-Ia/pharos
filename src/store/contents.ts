@@ -41,7 +41,10 @@ export function firstParts(place: Place, desktop = caps.desktop): Part[] {
     deck: ['@deck'],
     minimal: ['@clock', '@next', '@chips'],
   }
-  return types[place].map((type, i) => ({ id: `${place}-${i + 1}`, type, size: 'm' }))
+  const parts: Part[] = types[place].map((type, i) => ({ id: `${place}-${i + 1}`, type, size: 'm' }))
+  // Widgets go in front of the buttons, with ids of their own, so that the parts around them keep theirs.
+  if (place === 'dock') parts.splice(4, 0, ...(['weather', 'today', 'media'] as const).map((type): Part => ({ id: `dock-${type}`, type, size: 'm' })), { id: 'dock-line', type: '@line', size: 'm' })
+  return parts
 }
 
 export interface Contents {

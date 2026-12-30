@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { caps, platform } from '../platform'
 import { setDemo } from '../platform/storage'
 import { useBulk } from '../store/data'
-import { useDeck } from '../store/deck'
 import { defaultProfiles, useLayout, type WidgetType } from '../store/layout'
 import { useLive } from '../store/live'
 import { settled } from '../store/persist'
@@ -41,15 +40,12 @@ async function waiting() {
 export default function Welcome() {
   const { name, set, place } = useSettings()
   const { profiles, active, setProfile } = useLayout()
-  const boards = useDeck((s) => s.boards)
   const [step, setStep] = useState(0)
-  const [starters, setStarters] = useState(false)
   const [idle, setIdle] = useState<WidgetType[]>([])
   const [trim, setTrim] = useState(() => !useUi.getState().again)
   const top = useRef<HTMLParagraphElement>(null)
-  const has = Object.values(boards).some((b) => b.slots.length)
   useEffect(() => { if (step) top.current?.focus() }, [step])
-  const done = () => { if (starters && !has) useDeck.getState().addStarters(); set({ welcomed: true, name: name.trim() }) }
+  const done = () => { set({ welcomed: true, name: name.trim() }) }
   const last = step === STEPS.length - 1
   // Only what is really on a page counts, so nothing is offered twice when somebody goes through this again.
   const placed = new Set(profiles.flatMap((p) => p.pages.flatMap((g) => g.items.flatMap((i) => i.widgets.map((w) => w.type)))))
@@ -79,7 +75,7 @@ export default function Welcome() {
       {step === 3 && <><DepthRow /><Pick edit={() => {}} /></>}
       {step === 4 && <>
         <Radios className="plan-grid" label="Layout">{profiles.map((p) => <button key={p.id} type="button" role="radio" aria-checked={p.id === active} onClick={() => setProfile(p.id)}><Plan id={p.id} /><b>{p.name}</b><small>{FOR[p.id] ?? 'Your own layout'}</small></button>)}</Radios>
-        {!has && <label className="check"><input type="checkbox" checked={starters} onChange={(e) => setStarters(e.target.checked)} /> Put a few ready-made buttons on my deck: timers, looks, layouts and two websites.</label>}
+        <p className="fine">Your deck starts with a few buttons: timers, looks, layouts and two websites. Press Edit on it to change them.</p>
         {!!out.length && <label className="check"><input type="checkbox" checked={trim} onChange={(e) => setTrim(e.target.checked)} /> <span>Leave out widgets that have nothing to show yet: {names}. You can add them later with the pencil.</span></label>}
       </>}
     </Dialog>
