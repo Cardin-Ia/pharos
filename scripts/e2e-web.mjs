@@ -283,20 +283,22 @@ async function topleft() {
   const p = await open({ viewport: { width: 1360, height: 900 } }, true)
   await p.getByRole('button', { name: 'Edit layout' }).click(); await p.waitForTimeout(700)
   const cells = () => p.evaluate(() => [...document.querySelectorAll('[data-item]')].map((n) => { const r = n.getBoundingClientRect(); return { name: /w-(\w+)/.exec(n.querySelector('.card').className)[1], x: Math.round(r.left), y: Math.round(r.top + scrollY), r: Math.round(r.right), b: Math.round(r.bottom + scrollY) } }))
+  /** Where everything is once nothing moves any more. A slow computer takes its time over that. */
+  const settled = async () => { let last = '', same = 0; for (let k = 0; k < 40; k++) { const c = await cells(), s = JSON.stringify(c); same = s === last ? same + 1 : 0; if (same === 3) return c; last = s; await p.waitForTimeout(150) } return cells() }
   /** The open part of the page above the lowest card in every strip of 10 pixels, as a share of the page. The space between two cards belongs to both. */
   const open_ = (all) => { const l = Math.min(...all.map((c) => c.x)), r = Math.max(...all.map((c) => c.r)), t = Math.min(...all.map((c) => c.y)), b = Math.max(...all.map((c) => c.b)); let n = 0; for (let x = l + 5; x < r; x += 10) { const on = all.filter((c) => c.x - 9 <= x && c.r + 9 >= x); const low = Math.max(t, ...on.map((c) => c.b)); n += Math.max(0, low - t - on.reduce((s, c) => s + c.b - c.y + 16, -16)) * 10 } return n / ((r - l) * (b - t)) }
-  const was = await cells()
+  const was = await settled()
   const take = async () => { const g = await p.locator('.w-weather .card-move').boundingBox(); await p.mouse.move(g.x + 20, g.y + 10); await p.mouse.down(); for (let i = 1; i <= 12; i++) await p.mouse.move(g.x + 20 + ((40 - g.x) * i) / 12, g.y + 10 + 4 * Math.sin(i)); await p.waitForTimeout(500) }
   await take()
-  const held = (await cells()).filter((c) => c.name !== 'weather'); await shot(p, 'topleft-held')
+  const held = (await settled()).filter((c) => c.name !== 'weather'); await shot(p, 'topleft-held')
   // A card under the pointer lifts a little, so the pointer goes away first.
   await p.mouse.up(); await p.mouse.move(4, 600); await p.waitForTimeout(600)
-  const now = await cells(); await shot(p, 'topleft')
+  const now = await settled(); await shot(p, 'topleft')
   const w = now.find((c) => c.name === 'weather')
   check('weather goes to the top left and leaves no hole', w.x === Math.min(...was.map((c) => c.x)) && w.y === Math.min(...was.map((c) => c.y)) && open_(now) < 0.005, `${(open_(now) * 100).toFixed(1)}% open, ${(open_(was) * 100).toFixed(1)}% before, at ${w.x}, ${w.y}, the page starts at ${Math.min(...was.map((c) => c.x))}, ${Math.min(...was.map((c) => c.y))}`)
   check('the others already stood there while it was held', JSON.stringify(held) === JSON.stringify(now.filter((c) => c.name !== 'weather')))
-  await p.keyboard.press('Control+z'); await p.waitForTimeout(600); check('undo puts everything back', JSON.stringify(await cells()) === JSON.stringify(was))
-  await take(); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(600); const esc = await cells(); check('and so does Escape in the middle of it', JSON.stringify(esc) === JSON.stringify(was), JSON.stringify(esc.filter((c, i) => JSON.stringify(c) !== JSON.stringify(was[i]))))
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(600); check('undo puts everything back', JSON.stringify(await settled()) === JSON.stringify(was))
+  await take(); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(600); const esc = await settled(); check('and so does Escape in the middle of it', JSON.stringify(esc) === JSON.stringify(was), JSON.stringify(esc.filter((c, i) => JSON.stringify(c) !== JSON.stringify(was[i]))))
   await p.context().close()
 }
 async function scroll() {

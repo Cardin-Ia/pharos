@@ -21,7 +21,7 @@ it.runIf(process.platform === 'win32')('Windows can read a cover and look into i
 $s=New-Object IO.MemoryStream(,[Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='))
 $x=[System.IO.WindowsRuntimeStreamExtensions].GetMethods()|?{$_.Name -eq 'AsRandomAccessStream'}|select -First 1
 $R=[Windows.Storage.Streams.RandomAccessStreamReference,Windows.Storage.Streams,ContentType=WindowsRuntime]
-[Console]::Out.WriteLine((Cover ($R::CreateFromStream($x.Invoke($null,@($s))))))
+[Console]::Out.WriteLine((Cover ($R::CreateFromStream($x.Invoke($null,[object[]](,$s.PSObject.BaseObject))))))
 [Console]::Out.WriteLine($mix)
 try{[Console]::Out.WriteLine([Mixer]::Use('nothing-here',-1))}catch{[Console]::Out.WriteLine('no sound card: '+$_.Exception.InnerException.Message)}`
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 })

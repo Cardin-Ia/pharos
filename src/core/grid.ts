@@ -21,7 +21,14 @@ export function rise<T extends Cell>(all: T[]): T[] {
 
 /** The highest free place that fits, furthest left. */
 export function firstFit(all: Cell[], w: number, h: number, cols: number): { x: number; y: number } {
-  for (let y = 0; ; y++) for (let x = 0; x + w <= cols; x++) if (clear({ i: '', x, y, w, h }, all)) return { x, y }
+  // One number for each row, with a bit for each column that is taken.
+  const rows = new Int32Array(bottomOf(all) + h + 1)
+  for (const c of all) for (let y = Math.max(0, c.y), bits = ((1 << c.w) - 1) << c.x; y < c.y + c.h; y++) rows[y]! |= bits
+  for (let y = 0; ; y++) {
+    let taken = 0
+    for (let k = y; k < y + h && k < rows.length; k++) taken |= rows[k]!
+    for (let x = 0, bits = (1 << w) - 1; x + w <= cols; x++, bits <<= 1) if (!(taken & bits)) return { x, y }
+  }
 }
 
 /** Empty cells that have a card below them or beside them on the right: the gaps an eye notices. */
@@ -83,48 +90,55 @@ const HOLE = { move: 1.2, size: 4 }
  * one out takes no more than adding up. The card `id` is wanted at `to`, and may be `slack` columns off.
  */
 function close(all: Cell[], id: string, to: { x: number; y: number }, slack: number, hole: number, start: Map<string, Cell>, cols: number): { all: Cell[]; cost: number } {
+  // Kept as plain numbers by card, because this runs for every place a card is dragged over.
+  const n = all.length, row = Int32Array.from([...all.keys()].sort((a, b) => reading(all[a]!, all[b]!)))
+  const W = Int32Array.from(all, (c) => c.w), H = Int32Array.from(all, (c) => c.h), X = Int32Array.from(all, (c) => c.x)
+  const FX = Int32Array.from(all, (c) => start.get(c.i)!.x), FY = Int32Array.from(all, (c) => start.get(c.i)!.y)
+  const me = all.findIndex((c) => c.i === id)
   /** Drops one card onto the page, and says what that costs. */
-  const drop = (tops: Int32Array, c: Cell, from: Cell, x: number) => {
-    let y = 0, n = 0
-    const end = x + c.w
-    for (let k = x; k < end; k++) if (tops[k]! > y) y = tops[k]!
-    for (let k = x; k < end; k++) { n += (y - tops[k]!) * hole; tops[k] = y + c.h }
+  const drop = (tops: Int32Array, c: number, x: number) => {
+    const end = x + W[c]!
+    let y = 0, sum = 0
+    for (let k = x; k < end; k++) { const v = tops[k]!; sum += v; if (v > y) y = v }
+    const cost = (y * W[c]! - sum) * hole, floor = y + H[c]!
+    for (let k = x; k < end; k++) tops[k] = floor
     // Being pushed down, away from the pointer, is a little worse than rising, which every card does. While it is resized its corner stays.
-    if (c.i === id) return n + Math.abs(x - to.x) * 0.9 + Math.abs(y - to.y) * (!slack ? 50 : y > to.y ? 2 : 1.6)
-    const d = Math.abs(x - from.x) + Math.abs(y - from.y)
-    return d ? n + 0.6 + d * 0.22 : n
+    if (c === me) return cost + Math.abs(x - to.x) * 0.9 + Math.abs(y - to.y) * (!slack ? 50 : y > to.y ? 2 : 1.6)
+    const d = Math.abs(x - FX[c]!) + Math.abs(y - FY[c]!)
+    return d ? cost + 0.6 + d * 0.22 : cost
   }
-  const row = [...all].sort(reading)
-  const froms = row.map((c) => start.get(c.i)!)
   const tops = new Int32Array(cols), after = new Int32Array(cols)
-  let best = row.reduce((n, c, k) => n + drop(tops, c, froms[k]!, c.x), 0)
+  let best = 0
+  for (const c of row) best += drop(tops, c, X[c]!)
   for (let pass = 0, better = true; better && pass < 4; pass++) {
     better = false
-    for (const c of [...row].reverse()) {
-      const k = row.findIndex((o) => o.i === c.i)
-      const from = froms[k]!
+    for (const c of row.slice().reverse()) {
+      const k = row.indexOf(c), w = W[c]!
       // Only columns that line up with somebody, or with the side of the page, can close anything.
-      const xs = new Set([c.x])
-      for (const e of [0, cols, to.x, ...row.flatMap((o) => (o === c ? [] : [o.x, o.x + o.w]))]) for (const x of [e, e - c.w]) if (x >= 0 && x + c.w <= cols && (c.i !== id || Math.abs(x - to.x) <= slack)) xs.add(x)
-      row.splice(k, 1); froms.splice(k, 1)
-      let next = { x: c.x, at: k }
+      const xs = new Set([X[c]!])
+      const line = (e: number) => { for (const x of [e, e - w]) if (x >= 0 && x + w <= cols && (c !== me || Math.abs(x - to.x) <= slack)) xs.add(x) }
+      line(0); line(cols); line(to.x)
+      for (let o = 0; o < n; o++) if (o !== c) { line(X[o]!); line(X[o]! + W[o]!) }
+      row.copyWithin(k, k + 1)
+      let nextX = X[c]!, nextAt = k
       for (const x of xs) {
         tops.fill(0)
         let before = 0
         // What stands before it stays the same, so it is only counted once, and nothing later can make it less.
-        for (let at = 0; at <= row.length && before < best; at++) {
+        for (let at = 0; at < n && before < best; at++) {
           after.set(tops)
-          let v = before + drop(after, c, from, x)
-          for (let j = at; j < row.length && v < best; j++) v += drop(after, row[j]!, froms[j]!, row[j]!.x)
-          if (v < best - 1e-9) { best = v; next = { x, at }; better = true }
-          if (at < row.length) before += drop(tops, row[at]!, froms[at]!, row[at]!.x)
+          let v = before + drop(after, c, x)
+          for (let q = at; q < n - 1 && v < best; q++) v += drop(after, row[q]!, X[row[q]!]!)
+          if (v < best - 1e-9) { best = v; nextX = x; nextAt = at; better = true }
+          if (at < n - 1) before += drop(tops, row[at]!, X[row[at]!]!)
         }
       }
-      row.splice(next.at, 0, { ...c, x: next.x }); froms.splice(next.at, 0, from)
+      row.copyWithin(nextAt + 1, nextAt, n - 1)
+      row[nextAt] = c; X[c] = nextX
     }
   }
   tops.fill(0)
-  return { cost: best, all: row.map((c) => { const y = Math.max(...tops.subarray(c.x, c.x + c.w)); tops.fill(y + c.h, c.x, c.x + c.w); return { ...c, y } }) }
+  return { cost: best, all: Array.from(row, (k) => { const c = { ...all[k]!, x: X[k]! }, y = Math.max(...tops.subarray(c.x, c.x + c.w)); tops.fill(y + c.h, c.x, c.x + c.w); return { ...c, y } }) }
 }
 
 /**

@@ -95,8 +95,9 @@ $mix=$true}catch{$mix=$false}
 $open=[System.IO.WindowsRuntimeStreamExtensions].GetMethods()|?{$_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1}|select -First 1
 function Cover($ref){if($null -eq $ref){return ''}
 # The picture comes as an object without a type, so its method is called through the interface, and what it is shows in its first bytes.
-$r=Wait-For ($Pic.Invoke($ref,@())) $Kind
-$f=$open.Invoke($null,@($r));$b=New-Object IO.MemoryStream
+# What a function gives back is wrapped, and .NET takes only what is inside.
+$r=Wait-For ($Pic.Invoke($ref.PSObject.BaseObject,[object[]]@())) $Kind
+$f=$open.Invoke($null,[object[]](,$r.PSObject.BaseObject));$b=New-Object IO.MemoryStream
 try{$f.CopyTo($b);if($b.Length -eq 0 -or $b.Length -gt 3000000){return ''}
 $a=$b.ToArray();$t=switch($a[0]){0x89{'png'}0xFF{'jpeg'}0x47{'gif'}0x42{'bmp'}0x52{'webp'}default{''}}
 if(-not $t){return ''};return 'data:image/'+$t+';base64,'+[Convert]::ToBase64String($a)}finally{$f.Dispose();$b.Dispose()}}
