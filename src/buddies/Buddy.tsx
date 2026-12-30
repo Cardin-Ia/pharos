@@ -336,7 +336,7 @@ export default function Buddy() {
   }, [top, look, pose])
 
   const spoken = useUi((s) => s.spoken)
-  useEffect(() => { if (!spoken || spoken.n <= heard) return; heard = spoken.n; if (Date.now() - spoken.at > 10_000) return; look(); relay(spoken.text) }, [spoken, relay, look])
+  useEffect(() => { if (!spoken || spoken.n <= heard) return; heard = spoken.n; if (Date.now() - spoken.at > 60_000) return; look(); relay(spoken.text) }, [spoken, relay, look])
   // The words for it come from what was ticked off, if there is something to say about that.
   const cheered = useRef(cheers)
   useEffect(() => { if (cheers === cheered.current) return; cheered.current = cheers; cheer(brain.current, CHEERS[Math.floor(Math.random() * CHEERS.length)]!) }, [cheers])

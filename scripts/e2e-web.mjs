@@ -541,7 +541,9 @@ async function talk() {
   await r.context().close()
   // On a phone the widget is often further down. It asks before it goes there.
   const m = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' }, true)
-  await m.locator('.buddy').waitFor({ timeout: 20000 }); await until(async () => !(await m.locator('.brought').count()))
+  await m.locator('.buddy').waitFor({ timeout: 20000 })
+  // It brings a signal first, a moment after it is there, and does not chat with one in its hand.
+  await m.locator('.brought').first().waitFor({ timeout: 8000 }).catch(() => {}); await until(async () => !(await m.locator('.brought').count()), 20_000)
   await m.locator('.buddy-touch').tap(); await m.getByRole('button', { name: /^(My day|How was my day)/ }).tap(); await m.locator('.says-do').last().getByRole('button', { name: 'Next' }).tap({ timeout: 5000 })
   const show = m.getByRole('button', { name: 'Show me' }); const y = await m.evaluate(() => scrollY)
   check('on a phone it offers to go to the widget', await show.waitFor({ timeout: 5000 }).then(() => true, () => false)); await shot(m, 'talk-phone')
