@@ -183,3 +183,8 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - Keep the grid as the source for untouched cards. Store the most recent edit order and row spacing with each edited card. Calculate temporary displacement from scratch for both preview and drop. Scale the height including its trailing gap so whole rows still line up at larger text sizes.
 - Show the testing warning in the existing Gmail guide only for the shared registration. Google handles consent. The app registration form stays available.
 - Limit the packaged desktop test step to 12 minutes so a stalled Windows or Mac test reports a failure. Keep every test.
+
+**Scenes and desktop controls**
+
+- Keep the keeper and visits independent. Use a still reef for the preview, with the selected buddy only when visible. Include the new and existing scene choices in settings backups.
+- Preserve the Shelf drop behavior and row menus while routing explicit clipboard requests through the desktop permission check. Keep file paths in the desktop process.

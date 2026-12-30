@@ -48,7 +48,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 
 ## 6 Worlds
 - [x] Bedroom, reef, space station, rainy city, Japanese garden, cabin, floating islands, aquarium, harbor
-- [~] Optional lighthouse patrol in both styles. Buddy visits and the Lighthouse update are on worlds pending merge.
+- [x] Optional lighthouse patrol, cottage and signal buoy in both styles. Optional Buddy visits in nine scenes, with a preview in General. Merged from worlds.
 - [x] The Harbor: ships for tasks, buildings from focus, mail boats, departures, buildings that open widgets
 
 ## 7 Widgets
@@ -61,7 +61,8 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 8 Desktop
 - [~] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Never run on a real computer
 - [~] Clipboard tools, screenshot to a task, meeting mode and routines
-- [~] App layout rule template, local extraction from selected or copied text, daily routine prompts and Downloads category suggestions. Still open: sitting on other app windows and more file suggestions.
+- [~] App layout rule template, local extraction from selected or copied text, daily routine prompts and Downloads category suggestions. Still open: sitting on other app windows.
+- [x] File suggestions from recent downloads, copied local paths and recent opens, including project folders. Merged from desktop-features. Needs a native check.
 - [x] Reviewed the Electron additions since 1583376. Decisions and limits in PLAN.md.
 
 ## 9 Web and phone
@@ -83,6 +84,6 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] One 3D canvas for the crew, reserved places, history of what was done, connection health, older settings kept
 - [x] Adaptive quality and pixel fallback for software rendering.
 - [x] Battery saver, by one quality setting (`src/store/quality.ts`) that every animation and 3D scene follows. The switch was not tried in the desktop app on a real computer.
-- [~] Separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. Four more permissions and file suggestions are on desktop-features pending merge.
+- [x] Separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. Desktop now has switches for notifications, clipboard, file watching and window info. Merged from desktop-features. Needs a native check.
 - [!] Signed installers: need a paid certificate
 - [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person

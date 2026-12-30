@@ -45,10 +45,10 @@ const shape = (o: Record<string, Check>): Check => (v) => !!v && typeof v === 'o
 
 /** Settings worth carrying to another computer, and what each may hold. Keys and tokens are never part of an export. */
 const CARRY = {
-  overview: flag, looseGrid: flag, freePlacement: flag, phoneHome: flag, hand: one('off', 'left', 'right'), sceneDetail: one('default', '2d', '3d'), buddyDetail: one('default', '2d', '3d'),
+  sceneBuddy: flag, lighthouseKeeper: flag, overview: flag, looseGrid: flag, freePlacement: flag, phoneHome: flag, hand: one('off', 'left', 'right'), sceneDetail: one('default', '2d', '3d'), buddyDetail: one('default', '2d', '3d'),
   theme: text(60),
   autoTheme: shape({ on: flag, day: text(60), night: text(60), focus: text(60), from: whole(0, 23), to: whole(0, 23), profiles: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 50 && Object.values(v).every((x) => text(60)(x)) }),
-  background: one(null, 'lighthouse', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'none'),
+  background: one(null, 'lighthouse', 'bedroom', 'reef', 'station', 'city', 'garden', 'cabin', 'islands', 'aquarium', 'harbor', 'lens', 'aurora', 'contours', 'radar', 'flags', 'godrays', 'mesh', 'gradient', 'none'),
   backgroundDim: num(0, 0.8), gradient: shape({ from: hex, to: hex, angle: num(0, 360) }), performance: one('auto', 'high', 'low'), motion: one('system', 'full', 'reduced'),
   depth: one('3d', '2d'), tilt: flag, world: shape({ lamp: flag, weather: flag, focus: flag, day: flag }), clock24: flag, celsius: flag, buddy: shape({ on: flag, id: one(...BUDDIES.map((b) => b.id)), size: num(0.6, 1.8), x: num(0, 1) }),
   talk: shape({ chat: one('quiet', 'normal', 'chatty'), brief: flag, point: flag, sit: flag }), voice: (v) => { if (!v || typeof v !== 'object') return false; const { kind, own, offered, ...rest } = v; return shape({ on: flag, volume: num(0, 1), uri: (x) => x === null || text(300)(x) })(rest) && one(undefined, 'natural', 'system')(kind) && one(undefined, true)(offered) && (own === undefined || (!!own && typeof own === 'object' && Object.entries(own).every(([k, x]) => BUDDIES.some((b) => b.id === k) && text(30)(x)))) }, sound: shape({ on: flag, volume: num(0, 1) }), ring: flag,
