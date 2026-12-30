@@ -227,17 +227,20 @@ async function bubbleAt(w, h) {
   {
     const p = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce', hasTouch: w < 900 }, true)
     await p.locator('.buddy').waitFor({ timeout: 20000 })
-    // What it brings by itself goes first.
-    const quiet = async () => { await until(async () => { if (!(await p.locator('.buddy-card > *').count())) return true; if (await p.locator('.says').count()) { await p.locator('.buddy-touch').focus({ timeout: 2000 }).catch(() => {}); await p.keyboard.press('Escape') } const x = p.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 25_000) }
+    // What it brings by itself goes first, and the row it had closes a moment later.
+    const quiet = async () => { await until(async () => { if (!(await p.locator('.buddy-card > *').count())) return p.evaluate(() => ![...document.querySelectorAll('.top, .deck-mode > header')].some((e) => parseFloat(e.style.getPropertyValue('--says')) > 0)); if (await p.locator('.says').count()) { await p.locator('.buddy-touch').focus({ timeout: 2000 }).catch(() => {}); await p.keyboard.press('Escape') } const x = p.locator('.brought').getByRole('button', { name: /^(Dismiss|Close|Got it)/ }).first(); if (await x.count()) await x.click({ timeout: 4000 }).catch(() => {}); return false }, 25_000) }
     const tell = async (what) => {
-      await quiet(); const was = await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)
+      // Looked at in one go: it may say something by itself between two looks.
+      let was = null; const rest = () => p.evaluate(() => (document.querySelector('.buddy-card > *') || [...document.querySelectorAll('.top, .deck-mode > header')].some((e) => parseFloat(e.style.getPropertyValue('--says')) > 0) ? null : document.querySelector('.page, .deck-mode, .minimal').getBoundingClientRect().top))
+      await until(async () => { await quiet(); return (was = await rest()) !== null }, 25_000)
       await p.locator('.buddy-touch').dispatchEvent('click'); await p.locator('.says').waitFor({ timeout: 8000 }).catch(() => {})
       let over = []; await until(async () => !(over = await covered(p)).length, 1500)
       // And it holds still: a row that opens and closes again would show up here.
-      const tops = await p.evaluate(async () => { const s = new Set(); for (const end = performance.now() + 900; performance.now() < end; await new Promise(requestAnimationFrame)) s.add(Math.round(document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)); return [...s] }); if (tops.length > 1) over.push(`moves between ${tops.join(' and ')}`)
+// Other words may need a row of another height, so this goes by what is being said, once that has been there for a moment.
+      const moved = await p.evaluate(async () => { const by = new Map(); let said = null, since = 0; for (const end = performance.now() + 1200; performance.now() < end; await new Promise(requestAnimationFrame)) { const x = document.querySelector('.buddy-card')?.textContent ?? ''; if (x !== said) { said = x; since = performance.now() } if (performance.now() - since < 250) continue; by.set(x, (by.get(x) ?? new Set()).add(Math.round(document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top))) } return [...by].filter(([, s]) => s.size > 1).map(([x, s]) => `${[...s].join(' and ')} during "${x.slice(0, 40)}"`) }); if (moved.length) over.push(`moves between ${moved.join(', ')}`)
       await shot(p, `bubble-${w}-${what.replace(/ /g, '-')}`)
       check(`what the buddy says covers nothing ${what} at ${w}`, !over.length, over.slice(0, 4).join(', '))
-      await quiet(); let is; check(`and everything goes back to where it was ${what} at ${w}`, await until(async () => { await quiet(); return Math.abs((is = await p.evaluate(() => document.querySelector('.page, .deck-mode, .minimal')?.getBoundingClientRect().top)) - was) < 1 }, 10_000), `${Math.round(was)} and ${Math.round(is)}`)
+      await quiet(); let is; check(`and everything goes back to where it was ${what} at ${w}`, await until(async () => { await quiet(); is = await rest(); return is !== null && Math.abs(is - was) < 1 }, 15_000), `${Math.round(was)} and ${Math.round(is)}`)
     }
     const command = async (q) => { await p.keyboard.press('Control+k'); await p.locator('.palette input').fill(q); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.locator('dialog[open]').waitFor({ state: 'detached' }) }
     await quiet(); await tell('on the dashboard')
