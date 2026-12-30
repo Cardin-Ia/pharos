@@ -70,6 +70,9 @@ function Tool({ kind, side }: { kind: Wear['tool']; side: number }) {
 export function Worn({ top, r, ear, ears, side }: { top: P3; r: number; ear: P3; ears: [number, number, number]; side: number }) {
   const wear = useContext(WearNow)
   const neck = useRef<THREE.Group>(null), p = paint()
+  const outfit = wear?.outfit ?? 'none'
+  const fabric = outfit === 'hoodie' ? p.blue : outfit === 'raincoat' ? p.gold : outfit === 'pajamas' ? p.plum : p.green
+  const chest = ear[1] < 0.25 ? -0.48 : Math.max(0.32, ear[1] - 0.63)
   const kind = wear?.neck ?? 'none'
   const g = useMade(() => ({ medal: star(0.07, 0.02), band: new THREE.TorusGeometry(1, 0.05 / ears[0], 12, 44, Math.PI).scale(ears[0], ears[1], ears[0]) }), [ears[0], ears[1]]) // eslint-disable-line react-hooks/exhaustive-deps
   // Every body is another shape, so it feels for its own chest: straight at it from the front, a little below the face.
@@ -89,6 +92,18 @@ export function Worn({ top, r, ear, ears, side }: { top: P3; r: number; ear: P3;
   if (!wear) return null
   return (
     <>
+      {wear.backpack && <group position={[0, chest + 0.08, -side * 0.84]}>
+        <B at={[0, 0, 0]} s={[side * 1.45, .72, .36]} r={.1} m={p.green} />
+        <B at={[0, -.1, -.18]} s={[side * 1.15, .32, .14]} r={.05} m={p.navy} />
+        <B at={[0, .02, -.26]} s={[.12, .08, .025]} m={p.gold} />
+      </group>}
+      {outfit !== 'none' && <group position={[0, chest, 0]} scale={[side * 1.08, Math.min(.34, Math.abs(chest) * .8), side * 1.08]}>
+        <mesh material={fabric}><sphereGeometry args={[1, 28, 18]} /></mesh>
+        {outfit === 'hoodie' || outfit === 'raincoat' ? <>
+          <mesh material={fabric} position={[0, .7, -.42]} rotation-x={1.15}><torusGeometry args={[.76, .22, 12, 32]} /></mesh>
+          {[-1, 1].map((d) => <B key={d} at={[.16 * d, .2, .97]} s={[.04, .65, .04]} m={p.cream} />)}
+        </> : [-.35, .2].map((y) => <mesh key={y} position-y={y} material={p.cream} rotation-x={Math.PI / 2}><torusGeometry args={[Math.sqrt(1 - y*y), .055, 8, 32]} /></mesh>)}
+      </group>}
       {wear.hat !== 'none' && <group position={top}><Hat kind={wear.hat} r={r} /></group>}
       {wear.tool === 'headphones' && <group position={ear}><mesh geometry={g.band} material={p.dark} />{[-1, 1].map((s) => <mesh key={s} material={p.red} position={[s * ears[0], 0, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[ears[2], ears[2], ears[2] * 0.7, 26]} /></mesh>)}</group>}
       <group ref={neck}>

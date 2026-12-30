@@ -95,3 +95,26 @@ it('writes a local reply without using an address as a greeting', () => {
   expect(draftReply({ from: 'Sam Doe', subject: 'Re: Picnic' }, 'acknowledge')).toContain('Hi Sam,\n\nThanks for getting in touch about “Picnic”')
   expect(draftReply({ from: 'sender@example.com', subject: 'Test' }, 'details')).toMatch(/^Hello,/)
 })
+
+import { gait, walk } from '../src/buddies/gait'
+import { performShow, shows } from '../src/crew/perform'
+import { ACTS } from '../src/buddies/brain'
+
+it('gives each character its own walk with no movement at rest', () => {
+  expect(new Set(Object.values(gait).map((x) => x.join())).size).toBe(16)
+  for (const id of Object.keys(gait) as (keyof typeof gait)[]) {
+    expect(walk(id, 0.25, 0).lift).toBe(0)
+    expect(walk(id, 0.25, 1).lift).toBeGreaterThan(0)
+  }
+})
+
+it('uses short playable beats for performances and matches the tool', () => {
+  const seen = new Set<string>()
+  for (const beats of Object.values(shows)) {
+    seen.add(JSON.stringify(beats))
+    for (const [act, duration] of beats) { expect(ACTS[act]).toBeDefined(); expect(duration).toBeGreaterThan(0) }
+  }
+  expect(seen.size).toBe(Object.keys(shows).length)
+  expect(performShow('headphones', () => 0)[0]).toMatchObject({ act: 'listen' })
+  expect(performShow('rod', () => 0)[0]).toMatchObject({ act: 'sit' })
+})

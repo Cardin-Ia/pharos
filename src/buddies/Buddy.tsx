@@ -75,7 +75,7 @@ export default function Buddy() {
   const span = () => (docked && dock.current ? Math.round(dock.current.height * 1.5) : small ?? full())
   /** How high above the bottom of the window its feet are when it stands on the floor. */
   const ground = () => { const el = box.current!; return el.offsetTop + el.offsetHeight - full() * (1 - FEET) }
-  const pose = useMemo(newPose, [])
+  const pose = useMemo(() => ({ ...newPose(), id }), [id])
   const brain = useRef<Brain>(null!)
   brain.current ??= newBrain(home, Math.max(0, innerWidth - span()))
   const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })

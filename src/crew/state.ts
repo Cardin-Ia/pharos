@@ -20,7 +20,8 @@ export type Hat = 'none' | 'captain' | 'beanie' | 'crown' | 'wizard' | 'party' |
 export type Glasses = 'none' | 'round' | 'sun' | 'star'
 export type Neck = 'none' | 'bow' | 'scarf' | 'medal' | 'tag'
 export type Tool = 'none' | 'laptop' | 'mug' | 'rod' | 'headphones' | 'telescope' | 'clipboard' | 'pillow' | 'belt' | 'camera' | 'skateboard'
-export interface Wear { hat: Hat; glasses: Glasses; neck: Neck; tool: Tool }
+export type Outfit = 'none' | 'hoodie' | 'raincoat' | 'pajamas' | 'regatta'
+export interface Wear { outfit?: Outfit; backpack?: boolean; hat: Hat; glasses: Glasses; neck: Neck; tool: Tool }
 export type JobKind = 'day' | 'tasks' | 'builds' | 'breaks' | 'signals' | 'money' | 'habits' | 'deadlines' | 'notes' | 'music'
 export interface One { hours?: Hours; favorite?: Tone; memory?: { at: number; tone: Tone; energy: number }; nick?: string; job?: JobKind | null; wear?: Partial<Wear>; movement?: Movement; chatter?: Ways['chatter'] }
 export type Bond = 'new' | 'friends' | 'best' | 'rivals' | 'pranks' | 'guardian'

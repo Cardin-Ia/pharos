@@ -13,6 +13,7 @@ import { SCENES, type Tone } from './scenes'
 import { bond, BOND, JOBS, jobOf, matesOf, MOST, putOne, putWays, putWear, roomFor, toggleMate, useCrew, WAYS, wearOf, type JobKind, type Ways, type Wear } from './state'
 import { useNow, ago } from '../ui/kit'
 
+const PixelMirror = lazy(() => import('./PixelMirror'))
 const Mirror = lazy(() => import('./Mirror'))
 const HATS: Record<Wear['hat'], string> = { none: 'No hat', captain: 'Captain', beanie: 'Beanie', crown: 'Crown', wizard: 'Wizard', party: 'Party', santa: 'Winter', flower: 'Flower', helmet: 'Helmet', hood: 'Hood' }
 const GLASSES: Record<Wear['glasses'], string> = { none: 'None', round: 'Round', sun: 'Sunglasses', star: 'Stars' }
@@ -24,7 +25,7 @@ const opt = <T extends string>(o: Record<T, string>) => (Object.keys(o) as T[]).
 export function CrewSettings() {
   const s = useCrew(), main = useSettings((x) => x.buddy.id), on = useSettings((x) => x.buddy.on), ways: Ways = { ...WAYS, ...s.ways }
   const mates = matesOf(s, main), here = useNowCrew((x) => x.here), now = useNow(30_000)
-  const { depth } = useLook()
+  const { depth, low } = useLook()
   const [pick, setPick] = useState<BuddyId>(mates[0] ?? main)
   const who = BUDDIES.find((b) => b.id === pick)!, one = s.one[pick], wear = wearOf(s, pick), job = jobOf(s, pick), name = one?.nick || who.name
   const seen = new Set(s.seen)
@@ -43,7 +44,7 @@ export function CrewSettings() {
         <h3>Dress and train</h3>
         <div className="crew-tabs" role="group" aria-label="Who to change">{[main, ...mates].map((m) => <button key={m} type="button" aria-pressed={m === pick} onClick={() => setPick(m)}>{s.one[m]?.nick || BUDDIES.find((b) => b.id === m)!.name}</button>)}</div>
         <div className="crew-one">
-          <div className="crew-mirror" style={{ '--buddy': who.color } as React.CSSProperties}>{depth === '3d' && canDraw() ? <Suspense fallback={<img src={`./buddies/${pick}.webp`} alt="" />}><Mirror key={pick} id={pick} /></Suspense> : <><img src={`./buddies/${pick}.webp`} alt="" /><small>Clothes show in 3D.</small></>}</div>
+          <div className="crew-mirror" style={{ '--buddy': who.color } as React.CSSProperties}><Suspense fallback={<img src={`./buddies/${pick}.webp`} alt="" />}>{depth === '3d' && !low && canDraw() ? <Mirror key={pick} id={pick} /> : <PixelMirror key={pick} id={pick} />}</Suspense></div>
           <div>
             <Row title="Nickname"><input value={one?.nick ?? ''} maxLength={20} placeholder={who.name} aria-label={`Nickname for ${who.name}`} onChange={(e) => putOne(pick, { nick: e.target.value || undefined })} /></Row>
             {pick !== main && <><Row title="Job" hint={job ? JOBS[job].about : 'Just here for the company.'}><select aria-label={`Job for ${name}`} value={job ?? ''} onChange={(e) => putOne(pick, { job: (e.target.value || null) as JobKind | null })}><option value="">No job</option>{(Object.keys(JOBS) as JobKind[]).map((k) => <option key={k} value={k}>{JOBS[k].name}</option>)}</select></Row>
@@ -52,6 +53,12 @@ export function CrewSettings() {
               {(Object.keys(SCENES) as Tone[]).filter((t) => t !== 'party').map((t) => <option key={t} value={t}>{SCENES[t].name}</option>)}
             </select></Row>
             <Pick label={`Movement of ${name}`} of={{ '': 'Like the others', still: 'Still', relaxed: 'Relaxed', active: 'Active', energetic: 'Energetic' }} value={one?.movement ?? ''} set={(v) => putOne(pick, { movement: v || undefined })} /></>}
+            <Row title="Outfit" hint={seen.size < 3 ? 'Discover three different scenes to unlock the regatta shirt.' : 'Regatta shirt unlocked.'}>
+              <select aria-label="Outfit" value={wear.outfit ?? 'none'} onChange={(e) => putWear(pick, { outfit: e.target.value as Wear['outfit'] })}>
+                <option value="none">Original</option><option value="hoodie">Hoodie</option><option value="raincoat">Raincoat</option><option value="pajamas">Pajamas</option><option value="regatta" disabled={seen.size < 3}>Regatta shirt</option>
+              </select>
+            </Row>
+            <Row title="Backpack"><Switch label="Backpack" on={!!wear.backpack} set={(backpack) => putWear(pick, { backpack })} /></Row>
             <Pick label="Hat" of={HATS} value={wear.hat} set={(hat) => putWear(pick, { hat })} />
             <Pick label="Glasses" of={GLASSES} value={wear.glasses} set={(glasses) => putWear(pick, { glasses })} />
             <Pick label="Around the neck" of={NECK} value={wear.neck} set={(neck) => putWear(pick, { neck })} />

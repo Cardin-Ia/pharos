@@ -1,3 +1,6 @@
+import { useCrew } from '../crew/state'
+import { dress } from './pixelwear'
+import { walk } from './gait'
 import { useEffect, useRef, type RefObject } from 'react'
 import { useLook } from '../app/theme'
 import { pace } from '../backgrounds/pace'
@@ -31,6 +34,7 @@ function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
 export default function Sprite({ id, brain, pose, turn, least, still, cell }: { id: BuddyId; brain: RefObject<Brain>; pose: Pose; turn: (dt: number) => void; least: () => number; still: boolean; /** Told how big one cell is, so that the walk can move in whole cells. */ cell: RefObject<number> }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { theme } = useLook()
+  const wear = useCrew((s) => s.one[id]?.wear)
   const { dark } = theme
   useEffect(() => {
     const c = ref.current!
@@ -62,7 +66,8 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       // An act follows its own clock, which is also the one the mouth and the eyes go by.
       const n = played ? ACT_START[played] + actFrame(played, played === 'dream' ? since : b.age, still) : START[clip as Clip] + frameOf(clip as Clip, clip === 'poke' ? pose.age : since, pose.stride, still)
       const f = (played ? acts : faces)[n]!
-      const hop = !still && b.mood === 'deliver' && b.age < 0.55 ? Math.round(Math.sin((b.age / 0.55) * Math.PI) * 5) : 0
+      const lift = still ? 0 : Math.round(walk(id, pose.stride, pose.walking).lift * 16)
+      const hop = lift + (!still && b.mood === 'deliver' && b.age < 0.55 ? Math.round(Math.sin((b.age / 0.55) * Math.PI) * 5) : 0)
       const squash = Math.round(Math.sin(Math.min(1, pose.thud) * Math.PI) * 6)
       const up = pose.carrying > 0.1 ? Math.round((1 - pose.carrying) * 12) : -1
       const thing = THINGS.indexOf(THING[pose.kind])
@@ -94,6 +99,7 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       ctx.translate(0, -hop)
       ctx.drawImage(played ? more! : sheet, (n % COLUMNS) * CELLS, Math.floor(n / COLUMNS) * CELLS, CELLS, CELLS, 0, 0, CELLS, CELLS)
       drawFace(ctx, f, { look, eyes, joy: glad(pose), nap: pose.nap, said: mouth, brow }, id === 'pinch' ? '#ff7352' : undefined)
+      if (wear) dress(ctx, f, wear, id)
       ctx.restore()
       if (up >= 0 && things.complete) ctx.drawImage(things, wave * BOX, thing * BOX, BOX, BOX, held[0] - BOX / 2, held[1] - BOX / 2 + up - hop, BOX, BOX)
     }
@@ -106,6 +112,6 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
     size.observe(c.parentElement!)
     again()
     return () => { stop(); size.disconnect(); removeEventListener('resize', fit); sheet.removeEventListener('load', again); things.removeEventListener('load', again); more?.removeEventListener('load', again); cell.current = 0 }
-  }, [id, brain, pose, turn, least, still, dark, cell])
+  }, [id, brain, pose, turn, least, still, dark, cell, wear])
   return <div className="sprite"><canvas ref={ref} width={CELLS} height={CELLS} aria-hidden /></div>
 }

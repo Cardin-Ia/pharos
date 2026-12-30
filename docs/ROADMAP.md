@@ -30,13 +30,13 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Editable local replies to mail and jobs on chosen weekdays at a chosen time while Pharos runs.
 
 ## 3 Models and animation
-- [~] New 3D bodies with faces, blinking, breathing and hats that move
-- [ ] 50 to 70 animations (about 30 now), more expressions, a walk of its own for everybody
+- [x] New 3D bodies with faces, blinking, breathing and hats that move
+- [x] 54 actions, clips and short performances including combinations, new eye expressions and 16 walks
 
 ## 4 Wardrobe
 - [x] 9 hats, 3 glasses, 4 for the neck, 10 things to hold, hats by season
-- [~] Things to hold change what they do: only some
-- [ ] Outfits (hoodie, raincoat, pajamas), backpacks, clothes in pixel mode, things to unlock without penalties
+- [x] Each held item has a matching short performance for roaming crew members
+- [x] Outfits (hoodie, raincoat, pajamas), backpacks, clothes in pixel mode, things to unlock without penalties
 
 ## 5 Look and dashboard
 - [x] 8 new themes, themes by day, night, focus and profile

@@ -1,3 +1,4 @@
+import { performShow } from './perform'
 import { daylight, hourNow } from '../backgrounds/daylight'
 import { recall } from './rhythm'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -26,7 +27,7 @@ import { MateCard } from './MateCard'
 import { idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
 import { again, closest, ledgesOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
-import { bond, crew, jobOf, JOBS, lived, putOne, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
+import { bond, crew, jobOf, JOBS, lived, putOne, wearOf, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
 import { useWorld } from '../world/now'
 import type { Live } from './Stage3d'
 import './crew.css'
@@ -180,6 +181,8 @@ export function Crew() {
           const bar = to.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : to[Math.floor(Math.random() * to.length)]
           if (n?.hang) { m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }, { do: 'act', act: 'stretch', s: 5 + Math.random() * 3 }]; m.next = 0.1 }
           else if (n) { const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260)); m.todo = [Math.abs(n.y - l.y) > 120 && Math.random() < 0.5 && m.x > n.x0 && m.x < n.x1 ? { do: n.y < l.y ? 'climb' : 'slide', to: n } : { do: 'leap', x, to: n }]; m.energy -= 0.09 }
+        } else if (!calm && !c.quiet && me.movement !== 'still' && Math.random() < 0.65) {
+          m.todo = performShow(wearOf(crew(), m.id).tool)
         } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'sit' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
       }
       step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
@@ -208,6 +211,7 @@ export function Crew() {
       const el = dom.current.get(m.id)
       if (!el) continue
       const left = m.x - size / 2, top = m.y - size * FEET
+      m.pose.id = m.id
       feel(m.pose, m.b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - m.x) / 420)), y: Math.max(-1, Math.min(1, (top + size * 0.45 - pointer.current.y) / 420)) })
       el.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
       const move = m.todo[0]?.do

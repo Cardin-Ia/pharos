@@ -149,3 +149,8 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - Mail replies start with an editable local template. They use the displayed name and subject. The person copies the draft and sends it in their own mail app. There is no new mail permission.
 - Mood draws on recent scenes, energy and the existing job log. Remember only the latest activity and energy, never a transcript. Energy returns while Pharos is closed. Favorite activities change the chances of a scene. Sunset follows the weather location when available.
 - Important only reads high priority and urgent signals aloud. It respects quiet hours and leaves every other message on screen.
+
+**Movement and clothes**
+
+- The crew uses the existing 19 actions, nine basic sprite clips and 26 short performances. A performance joins existing poses with different timing. It is not a new set of hand-drawn frames. Each buddy has its own step rate, lift, roll and shoulder turn. Accessories make related performances more likely.
+- The dressing room shows the actual pixel sprite in flat and low power modes. Pixel hats, glasses, neckwear, outfits and backpacks follow the face. Keep a small shared wardrobe and unlock the regatta shirt after three different scenes. The count never falls for missing a day.

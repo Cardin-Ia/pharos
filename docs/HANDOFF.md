@@ -17,4 +17,5 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 ## After 3.0
 
 - Newer commits go to the website. The installers stay at 72a7759. Do not move the release tag.
-- The next batch covers crew preferences, energy, job schedules, sunset, voice filtering and local reply drafts. Test on physical phones and both desktop systems when available. See ROADMAP for remaining work.
+- Pages published 1e8e76d with crew preferences, energy, job schedules, sunset, voice filtering and local reply drafts.
+- The wardrobe batch adds walks, performances, pixel clothing, outfits and backpacks. Local type and build checks passed, 1156 tests passed with one skipped, and edit, buddy, looks and talk passed. Inspected both mirror styles. Test on physical phones and both desktop systems when available. See ROADMAP for remaining work.

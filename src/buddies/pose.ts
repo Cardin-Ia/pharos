@@ -1,8 +1,11 @@
+import type { BuddyId } from '../store/settings'
+import { gait, walk } from './gait'
 import type { NotifKind } from '../core/types'
 import { ACTS, type Act, type Brain, type Mood } from './brain'
 
 /** Everything a body needs to know for this frame. One object that changes in place, so nothing re-renders. */
 export interface Pose {
+  id?: BuddyId
   t: number
   dt: number
   mood: Mood
@@ -51,10 +54,11 @@ export function stance(pose: Pose, still: boolean) {
   const flat = Math.sin(Math.min(1, pose.thud) * Math.PI) * 0.24 + (pose.mood === 'poked' && !still ? Math.max(0, Math.sin(pose.age * 15)) * 0.13 * Math.max(0, 1 - pose.age * 1.4) : 0) + pose.nap * (0.04 + 0.02 * Math.sin(t * 1.5))
     + a.dance * (1 - beat) * 0.07 + a.sulk * 0.05 + a.worry * 0.03 + a.shiver * 0.04 - a.stretch * 0.1 * Math.sin(Math.min(1, still ? 0.5 : since / 2.6) * Math.PI)
   const breath = 0.012 * Math.sin(t * 2.2) * (1 - pose.hang)
-  return { hop, wide: 1 + flat * 0.5, tall: 1 - flat + breath + pose.hang * 0.05, lean: Math.sin(t * 5) * 0.12 * pose.hang + 0.05 * Math.sin(t * 13) * pose.alarm
+  const step = pose.id && !still ? walk(pose.id, pose.stride, pose.walking) : { lift: 0, roll: 0, turn: 0 }
+  return { hop: hop + step.lift, wide: 1 + flat * 0.5, tall: 1 - flat + breath + pose.hang * 0.05, lean: step.roll + Math.sin(t * 5) * 0.12 * pose.hang + 0.05 * Math.sin(t * 13) * pose.alarm
     + a.dance * 0.13 * Math.sin(t * 5.4) + a.shiver * 0.022 * Math.sin(t * 46) + a.dizzy * 0.13 * Math.sin(t * 4.6) + a.sleepy * (0.05 + 0.05 * Math.sin(t * 1.3)) - a.point * 0.06 * pose.dir + a.worry * 0.012 * Math.sin(t * 21) + a.wave * 0.035 * Math.sin(t * 10) + a.listen * 0.05 * Math.sin(t * 3.4) - a.think * 0.05,
     // How far it has turned round its own middle.
-    spin: (still ? 0 : a.twirl * turn(since, 1.4, 0.5)) + a.dance * 0.35 * Math.sin(t * 5.4) - a.sulk * 0.95 }
+    spin: step.turn + (still ? 0 : a.twirl * turn(since, 1.4, 0.5)) + a.dance * 0.35 * Math.sin(t * 5.4) - a.sulk * 0.95 }
 }
 /** How far the mouth is open: cheering, shouting, or a word when poked. */
 export const said = (p: Pose) => Math.max(p.joy, p.alarm * (0.6 + 0.4 * Math.sin(p.t * 17)), p.mood === 'poked' ? 1 - Math.min(1, p.age) : 0, p.hang * 0.7, p.talk * (0.35 + 0.45 * Math.sin(p.t * 19)) * (p.nap > 0.5 ? 0 : 1),
@@ -82,7 +86,7 @@ export function feel(pose: Pose, b: Brain, dt: number, calm: boolean, look: { x:
   pose.age = calm ? 9 : b.age
   const moving = !calm && b.goal !== null
   pose.walking = ease(pose.walking, moving)
-  if (moving) pose.stride += dt * (b.mood === 'urgent' ? 3.6 : Math.min(3.6, 1.55 * Math.sqrt(b.pace / 62)))
+  if (moving) pose.stride += dt * (pose.id ? gait[pose.id][0] : 1) * (b.mood === 'urgent' ? 3.6 : Math.min(3.6, 1.55 * Math.sqrt(b.pace / 62)))
   pose.carrying = ease(pose.carrying, !!b.carrying && b.mood !== 'celebrate' && b.mood !== 'act', 7)
   pose.alarm = ease(pose.alarm, b.mood === 'urgent')
   pose.joy = ease(pose.joy, b.mood === 'celebrate')
@@ -104,6 +108,12 @@ export function feel(pose: Pose, b: Brain, dt: number, calm: boolean, look: { x:
   // Two sines that rarely meet make blinks that never feel like a metronome.
   const blink = Math.sin(pose.t * 1.31) + Math.sin(pose.t * 2.17 + 1) > 1.93
   pose.eyes = calm ? (b.mood === 'sleep' ? 0.08 : 1) : near(pose.eyes, b.mood === 'sleep' ? 0.08 : b.mood === 'celebrate' || act === 'twirl' || act === 'dance' ? 0.25 : blink ? 0.06 : act === 'sleepy' ? (yawn(pose) > 0.5 ? 0.06 : HALF) : 1, blink ? 34 : 18, dt)
+  if (!calm) {
+    if (act === 'think') pose.eyes *= 0.78 + 0.15 * Math.sin(b.age * 3)
+    if (act === 'listen') pose.eyes *= 0.7 + 0.3 * Math.cos(b.age * 3.4)
+    if (act === 'sulk') pose.eyes *= 0.5
+    if (act === 'startle') pose.eyes *= 1 + 0.24 * Math.exp(-b.age * 3)
+  }
   if (calm && act) pose.eyes = act === 'sleepy' ? HALF : act === 'twirl' || act === 'dance' ? 0.25 : 1
 }
 /** Eyes that can hardly stay open. */
