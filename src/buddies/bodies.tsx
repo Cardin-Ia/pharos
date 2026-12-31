@@ -230,9 +230,9 @@ function Claw({ big, side }: { big: number; side: 1 | -1 }) {
   useFrame(() => {
     const up = Math.max(pose.joy * (1.5 + 0.3 * sin(pose.t * 13 + side)), pose.alarm * (1.2 + 0.3 * sin(pose.t * 18 + side)), pose.hang * 0.9, side > 0 ? pose.carrying * 1.05 : 0, lifted(pose, side) * 1.75)
     arm.current?.rotation.set(0, side * -0.3 * (1 - Math.min(1, up)), side * (-0.3 + 0.05 * sin(pose.t * 1.7 + side) + up * 0.52))
-    reach(arm.current, pose, { shoulder: [side * 0.36, 0.38, 0.3], hand: [side * 0.42, 0.1, 0.07], side, to: PINCH })
     // To point sideways the claw itself has to lie down.
     if (fist.current) fist.current.rotation.z = side * (0.14 - 1.75 * (pose.dir === side ? pose.do.point : 0) + 0.3 * pose.do.wave * sin(pose.t * 10))
+    reach(arm.current, pose, { shoulder: [side * 0.36, 0.38, 0.3], hand: [side * 0.42, 0.1, 0.07], side, to: PINCH })
     const snap = Math.max(pose.joy, pose.alarm, pose.do.dance, pose.do.twirl) * Math.abs(sin(pose.t * 10 + side)) + 0.35 * Math.max(0, sin(pose.t * 0.9 + side * 2)) ** 20
     if (thumb.current) thumb.current.rotation.z = side * (0.12 + 0.55 * snap)
   })
@@ -327,6 +327,23 @@ function Pinch() {
 }
 
 /* ---------- Bob, a buoy ---------- */
+/** Bob has a lifebuoy instead of arms. Two rope ends uncoil from the ring. */
+function Rope({ side }: { side: 1 | -1 }) {
+  const pose = usePose(), rope = useRef<THREE.Group>(null)
+  const cord = useClay('#f9e7b2'), knot = useClay('#e94a36')
+  useFrame(() => {
+    const g = rope.current!, m = pose.motion
+    g.visible = !!m && m.reach > .01 && !!(pose.dir === side ? m.near : m.far)
+    if (!g.visible) return
+    g.rotation.set(0, 0, 0)
+    reach(g, pose, { shoulder: [side * .66, .36, .25], hand: [0, .6, 0], side, to: {} })
+    g.scale.setScalar(m!.reach)
+  })
+  return <group ref={rope} visible={false}>
+    <mesh material={cord} position-y={.3}><cylinderGeometry args={[.045, .05, .6, 10]} /></mesh>
+    <mesh material={knot} position-y={.6}><sphereGeometry args={[.115, 12, 10]} /></mesh>
+  </group>
+}
 function Bob() {
   const pose = usePose()
   const red = useClay('#e8423a', 0.34, 0, 0.8)
@@ -371,6 +388,7 @@ function Bob() {
     <group>
       <mesh name="water" geometry={geo.water} material={water} position={[0, 0.02, 0]} />
       <group ref={all}>
+        <Rope side={-1} /><Rope side={1} />
         <mesh geometry={geo.hull} material={red} /><mesh geometry={geo.band} material={cream} /><mesh geometry={geo.top} material={red} />
         <mesh geometry={geo.ring} material={iron} position={[0, 0.34, 0]} />
         <Eyes at={{ r: 0.575, x: 0.2, y: 0.95, tilt: 0.3 }} size={0.105} />

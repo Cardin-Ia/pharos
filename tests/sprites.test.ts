@@ -1,8 +1,9 @@
+import sharp from 'sharp'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ACTS, arrive, newBrain, perform, step, type Act, type Mood, type Room } from '../src/buddies/brain'
-import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, ACT_START, actClip, actFrame, CELLS, CLIPS, clipOf, COLUMNS, frameOf, FRAMES, isMoreClip, MORE_CLIPS, MORE_FRAMES, MORE_ORDER, moreFrame, ORDER, START } from '../src/buddies/clips'
+import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, ACT_START, actClip, actFrame, CELLS, CLIPS, clipOf, COLUMNS, frameOf, FRAMES, isMoreClip, MORE_CLIPS, MORE_FRAMES, MORE_ORDER, MORE_START, moreFrame, ORDER, START } from '../src/buddies/clips'
 import faces from '../src/buddies/faces.json'
 import { feel, newPose, said, stance, type Pose } from '../src/buddies/pose'
 
@@ -139,4 +140,21 @@ describe('acts', () => {
     perform(b, 'think'); step(b, 1 / 60, r); feel(p, b, 1 / 60, false, { x: 0, y: 0 })
     expect(p.do.wave).toBeGreaterThan(0.7); expect(p.do.think).toBeLessThan(0.3)
   })
+})
+
+it.each(ALL_BUDDIES)('%s keeps every roll, hammer and faint frame inside its cell', async id => {
+  for (const clip of ['roll', 'hammer', 'faint'] as const) {
+    const sheet = clip === 'faint' ? 'gestures' : 'more'
+    const start = clip === 'faint' ? ACT_START.faint : MORE_START[clip]
+    const count = clip === 'faint' ? ACT_CLIPS.faint.n : MORE_CLIPS[clip].n
+    const { data, info } = await sharp(file(`${id}.${sheet}.png`)).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true })
+    for (let i = 0; i < count; i++) {
+      const x = (start + i) % COLUMNS * CELLS
+      const y = Math.floor((start + i) / COLUMNS) * CELLS
+      const alpha = (dx: number, dy: number) => data[(y + dy) * info.width + x + dx]!
+      let edge = 0
+      for (let j = 0; j < CELLS; j++) edge = Math.max(edge, alpha(j, 0), alpha(j, CELLS - 1), alpha(0, j), alpha(CELLS - 1, j))
+      expect(edge, `${id} ${clip} frame ${i}`).toBe(0)
+    }
+  }
 })

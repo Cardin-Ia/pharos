@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { accept, planDay, propose, splitTask, think, today, undoEntry } from '../src/crew/jobs'
-import { edgeTrip, glide, newMate, step, type Ledge, type Mate } from '../src/crew/move'
+import { dropOnClock, edgeTrip, glide, newMate, step, type Ledge, type Mate } from '../src/crew/move'
 import { choose, play, SCENES, type Tone } from '../src/crew/scenes'
 import { BANTER } from '../src/crew/banter'
 import { bond, crew, jobOf, matesOf, useCrew } from '../src/crew/state'
@@ -23,6 +23,17 @@ describe('the crew', () => {
       run(all, 90)
       for (const m of cast) { expect(m.todo, `${tone} ${m.id}`).toEqual([]); expect(m.scene).toBeNull(); expect(m.y).toBe(m.on!.y); expect(m.x).toBeGreaterThanOrEqual(m.on!.x0 - 1); expect(m.x).toBeLessThanOrEqual(m.on!.x1 + 1) }
     }
+  })
+  it('keeps a mate dropped below the top of dashboard digits seated there', () => {
+    const m = newMate('gus', 400, deck, 110)
+    const clock = { id: 'clock:dashboard:0', x0: 420, x1: 480, y: 310, clock: true }
+    m.b.mood = 'dragged'
+    m.y = 390
+    expect(dropOnClock(m, [deck, clock], 400, 355)).toBe(true)
+    run([m], 10)
+    expect(m.on).toBe(clock)
+    expect([m.x, m.y, m.b.act]).toEqual([420, 310, 'sit'])
+    expect(dropOnClock(m, [clock], 700, 355)).toBe(false)
   })
   it('lands on what is below it when it is thrown', () => {
     const m = newMate('gus', 400, deck, 110)

@@ -75,6 +75,9 @@ jobs:
       - run: npm run test:desktop
         timeout-minutes: 12
       - run: npm run ${{ matrix.script }}
+        env:
+          # mac.identity is "-" (local ad hoc signing, no signing secrets).
+          CSC_FOR_PULL_REQUEST: ${{ runner.os == 'macOS' }}
       # Installs what was just built, the way a person would get it, and sees whether it starts and stays up.
       - if: runner.os == 'Windows'
         shell: pwsh

@@ -10,6 +10,7 @@ import { yawn, type Pose } from './pose'
 
 type P3 = [number, number, number]
 const sin = Math.sin
+const extension = new THREE.Matrix4()
 const show = (o: THREE.Object3D | null, k: number) => { if (o) { o.visible = k > 0.03; o.scale.setScalar(Math.max(0.001, k)) } }
 const starShape = (R: number, depth: number) => {
   const s = new THREE.Shape()
@@ -30,14 +31,40 @@ export function reach(arm: THREE.Object3D | null, pose: Pose, { shoulder, hand, 
     const p = w > 0.01 ? to[k]!(pose, side) : null
     if (p) { all += w; C.addScaledVector(A.set(...p), w) }
   }
+  const motion = pose.motion
+  const target = motion && (pose.dir === side ? motion.near : motion.far)
+  if (motion && target && motion.reach > 0) {
+    const [x, y, z] = target
+    all += motion.reach
+    C.addScaledVector(A.set(x * pose.dir, y - (arm.parent?.position.y ?? 0), z), motion.reach)
+  }
   arm.position.set(...shoulder)
   arm.scale.setScalar(1)
+  for (const part of arm.children) part.matrixAutoUpdate = true
   if (!all) return
   const k = Math.min(1, all)
   C.multiplyScalar(1 / all).sub(A.set(...shoulder))
   B.set(...hand)
   const far = C.length(), long = B.length()
   arm.quaternion.slerp(Q.setFromUnitVectors(B.normalize(), A.copy(C).normalize()), k)
+  if (target && motion!.reach > 0) {
+    // Stretch along the limb, leaving its width and the shoulder attachment intact.
+    const stretch = 1 + (Math.max(.52, far / long) - 1) * k
+    // First mesh is the limb. Move the palm or claw with its tip without deforming it.
+    const { x, y, z } = B, d = stretch - 1
+    extension.set(
+      1 + d*x*x, d*x*y, d*x*z, 0,
+      d*y*x, 1 + d*y*y, d*y*z, 0,
+      d*z*x, d*z*y, 1 + d*z*z, 0,
+      0, 0, 0, 1)
+    for (const part of arm.children) {
+      part.updateMatrix()
+      part.matrixAutoUpdate = false
+      if (part === arm.children[0]) part.matrix.premultiply(extension)
+      else part.matrix.setPosition(A.copy(part.position).addScaledVector(B, long * d))
+    }
+    return
+  }
   const size = Math.min(1.25, Math.max(0.82, far / long))
   arm.scale.setScalar(1 + (size - 1) * k)
   arm.position.addScaledVector(C, (Math.max(0, far - long * size) / far) * k)

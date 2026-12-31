@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { rollPivot } from '../buddies/pivot'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useLook } from '../app/theme'
 import { pace, ratio } from '../backgrounds/pace'
@@ -11,7 +12,7 @@ import type { Mate } from './move'
 import { useCrew, wearOf } from './state'
 import { WearNow } from './Worn'
 
-export interface Live { m: Mate; canvas: HTMLCanvasElement | null; drawn: number }
+export interface Live { m: Mate; cell: { current: number }; canvas: HTMLCanvasElement | null; drawn: number }
 
 /** One picture maker for everybody. It draws them one after the other and copies each into its own small canvas, because a browser only allows a few canvases like this at a time. */
 function Prints({ all, still }: { all: Live[]; still: boolean }) {
@@ -33,8 +34,9 @@ function Prints({ all, still }: { all: Live[]; still: boolean }) {
       const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate' || m.b.thud > 0
       if (!g || !canvas || canvas.parentElement?.dataset.gone === '1' || now - l.drawn < (still ? 400 : quick ? 0 : 48)) continue
       l.drawn = now
-      const { hop, wide, tall, lean, spin, pitch } = stance(m.pose, still)
-      g.position.y = hop; g.scale.set(wide, tall, wide); g.rotation.set(pitch, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)
+      const { shift, hop, wide, tall, lean, spin, pitch } = stance(m.pose, still)
+      g.pivot = rollPivot(m.pose.do.roll)
+      g.position.set(shift, hop, 0); g.scale.set(wide, tall, wide); g.rotation.set(pitch, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)
       for (const o of groups.current.values()) o.visible = o === g
       gl.render(scene, camera)
       const px = Math.round(size.width * viewport.dpr)

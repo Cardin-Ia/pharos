@@ -3,8 +3,10 @@ import { Canvas, type RootState } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import * as THREE from 'three'
+import { rollPivot } from '../../src/buddies/pivot'
 import { BODY } from '../../src/buddies/bodies'
-import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, type ActClip, CLIPS, COLUMNS, FRAMES, MORE_CLIPS, MORE_FRAMES, MORE_ORDER, type MoreClip, ORDER, type Clip } from '../../src/buddies/clips'
+import { gesture, gestures, isGesture } from '../../src/buddies/gestures'
+import { GESTURE_FRAMES, ACT_CLIPS, ACT_FRAMES, ACT_ORDER, type ActClip, CLIPS, COLUMNS, FRAMES, MORE_CLIPS, MORE_FRAMES, MORE_ORDER, type MoreClip, ORDER, type Clip } from '../../src/buddies/clips'
 import { drawFace, type Face } from '../../src/buddies/face'
 import { Held, PoseNow } from '../../src/buddies/parts'
 import { doing, newPose, stance, type Pose } from '../../src/buddies/pose'
@@ -42,6 +44,10 @@ function poseForAct(clip: ActClip, i: number): Partial<Pose> & { face: number; b
   const breathe = 0.03 * Math.cos(swing * Math.PI)
   const act = (o: Partial<Pose> & { breathe?: number; shake?: number }, name = clip as keyof Pose['do']) => ({ face: TURN, mood: 'act' as const, age: 9, do: doing(name), ...o })
   const slow = { t: 0.3 + swing * 1.4, breathe }
+  if (isGesture(clip)) {
+    const since = i / ACT_CLIPS[clip].fps
+    return act({ t: since, since, motion: gesture(clip, since) })
+  }
   switch (clip) {
     case 'pointSide': return act({ t: swing * 0.78 - 0.39, dir: 1 }, 'point')
     case 'pointUp': return act({ t: swing * 0.78 - 0.39, dir: 0, breathe, look: { x: 0, y: 0.8 } }, 'point')
@@ -192,12 +198,12 @@ function find(px: Uint8Array, n: number, id: number): [number, number, number] |
   return [r(sx / c / SUB + 0.5 / SUB), r(n - sy / c / SUB - 0.5 / SUB), r((hi - lo + 1) / SUB)]
 }
 
-async function bakeBody(id: keyof typeof BODY, n: number, mode: boolean | 'more' = false) {
+async function bakeBody(id: keyof typeof BODY, n: number, mode: boolean | 'more' | 'gestures' = false) {
   const Body = BODY[id]
   await mount(<Body />)
   const paint = new Paint()
   const sheet = document.createElement('canvas')
-  const count = mode === 'more' ? MORE_FRAMES : mode ? ACT_FRAMES : FRAMES
+  const count = mode === 'gestures' ? GESTURE_FRAMES : mode === 'more' ? MORE_FRAMES : mode ? ACT_FRAMES : FRAMES
   sheet.width = n * COLUMNS; sheet.height = n * Math.ceil(count / COLUMNS)
   const ctx = sheet.getContext('2d')!
   const faces: Face[] = []
@@ -206,14 +212,17 @@ async function bakeBody(id: keyof typeof BODY, n: number, mode: boolean | 'more'
   const all = mode === 'more'
     ? MORE_ORDER.flatMap((clip) => Array.from({ length: MORE_CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: poseForMore(clip, i) })))
     : mode
-      ? ACT_ORDER.flatMap((clip) => Array.from({ length: ACT_CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: poseForAct(clip, i) })))
+      ? (mode === 'gestures' ? [...gestures] : ACT_ORDER).flatMap((clip) => Array.from({ length: ACT_CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: poseForAct(clip, i) })))
       : ORDER.flatMap((clip) => Array.from({ length: CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: { shake: 1, ...poseFor(clip, i) } })))
   for (const { clip, i, how } of all) {
     const { scene, advance, camera } = state!
     const { face, breathe = 0, shake = 1, ...p } = how
     Object.assign(pose, newPose(), { dt: 0 }, p)
     const s = stance(pose, false)
-    holder.position.y = s.hop; holder.scale.set(s.wide, s.tall + breathe, s.wide); holder.rotation.set(s.pitch, face * (0.6 + 0.45 * pose.walking) + s.spin, s.lean * shake)
+    holder.pivot = rollPivot(pose.do.roll)
+    // Leave room for the swinging tool and the full silhouette during turns and falls.
+    ;(camera as THREE.PerspectiveCamera).zoom = clip === 'hammer' ? 0.74 : clip === 'faint' || clip === 'roll' ? 0.84 : 1
+    holder.position.set(s.shift, s.hop, 0); holder.scale.set(s.wide, s.tall + breathe, s.wide); holder.rotation.set(s.pitch, face * (0.6 + 0.45 * pose.walking) + s.spin, s.lean * shake)
     advance(0)
     scene.updateMatrixWorld(true)
     const get = (name: string) => scene.getObjectByName(name)

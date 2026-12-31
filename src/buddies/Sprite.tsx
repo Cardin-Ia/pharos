@@ -6,6 +6,8 @@ import { useLook } from '../app/theme'
 import { pace } from '../backgrounds/pace'
 import type { BuddyId } from '../store/settings'
 import type { Brain } from './brain'
+import marks from './gestureFaces.json'
+import { isGesture } from './gestures'
 import { ACT_START, actClip, actFrame, CELLS, clipOf, COLUMNS, frameOf, isMoreClip, MORE_START, moreFrame, START, type ActClip, type Clip, type MoreClip } from './clips'
 import { drawFace, type Face } from './face'
 import data from './faces.json'
@@ -43,6 +45,7 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
     const { faces, acts, more: moreFaces, held } = FACES[id]
     let clip: Clip | ActClip | MoreClip = 'idle'
     // Fetched with the first act or extra animation.
+    let gestures: HTMLImageElement | null = null
     let more: HTMLImageElement | null = null
     let extra: HTMLImageElement | null = null
     let since = 0
@@ -61,10 +64,13 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       const b = brain.current
       const act = actClip(b)
       const isExtra = isMoreClip(act)
+      const special = !isExtra && !!act && isGesture(act)
+      if (special && !gestures) { gestures = picture(id + '.gestures'); gestures.addEventListener('load', again) }
       if (isExtra && !extra) { extra = picture(`${id}.more`); extra.addEventListener('load', again) }
-      else if (act && !isExtra && !more) { more = picture(`${id}.acts`); more.addEventListener('load', again) }
+      else if (act && !isExtra && !special && !more) { more = picture(`${id}.acts`); more.addEventListener('load', again) }
       const playedExtra = isExtra && extra?.naturalWidth && moreFaces?.length ? act : null
-      const playedAct = !isExtra && act && more?.naturalWidth ? act : null
+      const source = special ? gestures : more
+      const playedAct = !isExtra && act && source?.naturalWidth ? act : null
       const want = playedExtra ?? playedAct ?? clipOf(b.mood, b.goal !== null && !still)
       if (want !== clip) { clip = want; since = 0 } else since += dt
       // An act follows its own clock, which is also the one the mouth and the eyes go by.
@@ -73,8 +79,8 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
         : playedAct
           ? ACT_START[playedAct] + actFrame(playedAct, playedAct === 'dream' ? since : b.age, still)
           : START[clip as Clip] + frameOf(clip as Clip, clip === 'poke' ? pose.age : since, pose.stride, still)
-      const f = (playedExtra ? moreFaces! : playedAct ? acts : faces)[n]!
-      const src = playedExtra ? extra! : playedAct ? more! : sheet
+      const f = (playedExtra ? moreFaces! : playedAct ? special ? marks[id] : acts : faces)[n]! as Face
+      const src = playedExtra ? extra! : playedAct ? source! : sheet
       const lift = still ? 0 : Math.round(walk(id, pose.stride, pose.walking).lift * 16)
       const hop = lift + (!still && b.mood === 'deliver' && b.age < 0.55 ? Math.round(Math.sin((b.age / 0.55) * Math.PI) * 5) : 0)
       const squash = still ? 0 : Math.round(Math.sin(Math.min(1, pose.thud) * Math.PI) * 7)
@@ -87,7 +93,7 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       const eyes = pose.eyes < 0.45 ? 0 : pose.do.sleepy > 0.5 ? 0.6 : 1, brow = id === 'gus' ? 0 : fret(pose) > 0.4 ? 1 : pose.do.sulk > 0.5 ? -1 : 0, mouth = Math.round(said(pose) * 4) / 4
       const far = Math.min(3, Math.round(b.y / 50))
       const glow = Math.round((1 + 0.5 * pose.alarm * (Math.sin(pose.t * 14) > 0 ? 1 : -0.6) + 0.4 * glad(pose) - 0.35 * pose.do.sleepy - 0.75 * pose.nap) * 4) / 4
-      const key = [playedExtra ? 'more' : playedAct ? 'act' : '', n, brow, hop, squash, up, thing, wave, left, look.x, look.y, eyes, mouth, far, glow, src.complete, things.complete].join()
+      const key = [playedExtra ? 'more' : playedAct ?? '', n, brow, hop, squash, up, thing, wave, left, look.x, look.y, eyes, mouth, far, glow, src.complete, things.complete].join()
       if (key === shown) return
       shown = key
       ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -120,7 +126,7 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
     const size = new ResizeObserver(fit)
     size.observe(c.parentElement!)
     again()
-    return () => { stop(); size.disconnect(); removeEventListener('resize', fit); sheet.removeEventListener('load', again); things.removeEventListener('load', again); more?.removeEventListener('load', again); extra?.removeEventListener('load', again); cell.current = 0 }
+    return () => { stop(); size.disconnect(); removeEventListener('resize', fit); sheet.removeEventListener('load', again); things.removeEventListener('load', again); more?.removeEventListener('load', again); gestures?.removeEventListener('load', again); extra?.removeEventListener('load', again); cell.current = 0 }
   }, [id, brain, pose, turn, least, still, dark, cell, wear])
   return <div className="sprite"><canvas ref={ref} width={CELLS} height={CELLS} aria-hidden /></div>
 }

@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
+import { rollPivot } from './pivot'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useLook } from '../app/theme'
 import { pace, ratio } from '../backgrounds/pace'
@@ -35,8 +36,9 @@ function Rig({ brain, still, children }: { brain: RefObject<Brain>; still: boole
   useFrame(() => {
     const b = brain.current
     const g = all.current!
-    const { hop, wide, tall, lean, spin, pitch } = stance(pose, still)
-    g.position.y = hop
+    const { shift, hop, wide, tall, lean, spin, pitch } = stance(pose, still)
+    g.pivot = rollPivot(pose.do.roll)
+    g.position.set(shift, hop, 0)
     g.scale.set(wide, tall, wide)
     g.rotation.set(pitch, b.face * (0.6 + 0.45 * pose.walking) + spin, lean)
     const height = Math.min(1, b.y / 160 + hop * 0.8)

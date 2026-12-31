@@ -1,3 +1,4 @@
+import { CELLS } from '../buddies/clips'
 import { performShow } from './perform'
 import { daylight, hourNow } from '../backgrounds/daylight'
 import { recall } from './rhythm'
@@ -27,8 +28,8 @@ import { accept, decline, propose, think, today } from './jobs'
 import { company, join, leader, newCompany } from './lead'
 import { playNow, tell, useNowCrew } from './live'
 import { MateCard } from './MateCard'
-import { edgeTrip, glide, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
-import { again, clearSpot, freeOn, lane, ledgesOf, roomOf } from './places'
+import { dropOnClock, edgeTrip, glide, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
+import { again, clearSpot, clockSize, freeOn, gestureRoom, lane, ledgesOf, roomOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
 import { bond, crew, jobOf, JOBS, lived, putOne, wearOf, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
 import { useWorld } from '../world/now'
@@ -65,7 +66,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
     const was = kept.current.get(id)
     if (was) { was.m.size = size; return was }
     const x = innerWidth * (0.12 + (0.76 * (i + 0.5)) / here.length)
-    const l = { m: newMate(id, x, { id: 'deck', x0: 0, x1: innerWidth, y: innerHeight - 8 }, size), canvas: null, drawn: 0 }
+    const l = { m: newMate(id, x, { id: 'deck', x0: 0, x1: innerWidth, y: innerHeight - 8 }, size), canvas: null, cell: { current: 0 }, drawn: 0 }
     l.m.energy = recall(crew(), id, Date.now()).energy
     kept.current.set(id, l)
     return l
@@ -93,12 +94,19 @@ export function Crew({ perched = false }: { perched?: boolean }) {
   const floor = () => { const bar = document.querySelector('.phone-bar, .edit-bar')?.getBoundingClientRect(); return (bar?.height ? bar.top : innerHeight) - 5 }
 
   const begin = useCallback((tone: Tone, cast: Mate[]): boolean => {
-    // It plays wherever one of them has the most room.
-    const on = cast.map((m) => m.on).filter((l): l is Ledge => !!l).sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0))
+    if (cast.length < 2) return false
+    // A request can arrive just after a rotation, before the next placement pass.
+    // Paired gestures need both partners on the same clear span.
+    const size = cast[0]!.size
+    const paired = ['catch', 'fight', 'trade', 'chat'].includes(tone)
+    if (paired) ledges.current = ledgesOf({ width: document.documentElement.clientWidth, ground: floor(), size })
+    const on = paired ? [] : cast.map((m) => m.on).filter((l): l is Ledge => !!l).sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0))
     const c = clock.current, w = { ...WAYS, ...crew().ways }
+    // Pixel canvases round to whole device pixels. Hands meet at the drawn width.
+    const drawnSize = (kept.current.get(cast[0]!.id)?.cell.current ?? 0) * CELLS || size
     for (const ledge of [...on, ...[...ledges.current].sort((a, b) => b.x1 - b.x0 - (a.x1 - a.x0)).slice(0, 2)]) {
       if (![...kept.current.values()].some((l) => l.m.scene)) meet.current.clear()
-      if (!play(tone, cast, { ledge, ledges: ledges.current, put, rand: Math.random, talk: BANTER, bond: bond(crew(), cast[0]!.id, cast[1]!.id).kind, chatty: w.chatter !== 'silent' && !c.quiet && !c.busy })) continue
+      if (!play(tone, cast, { drawnSize, ledge, ledges: ledges.current, put, rand: Math.random, talk: BANTER, bond: bond(crew(), cast[0]!.id, cast[1]!.id).kind, chatty: w.chatter !== 'silent' && !c.quiet && !c.busy })) continue
       c.recent = [tone, ...c.recent].slice(0, 9)
       for (const m of cast) {
         m.energy = Math.min(1, Math.max(0, m.energy + (tone === 'nap' ? 0.55 : tone === 'sunset' ? 0.2 : ['race', 'tag', 'fight'].includes(tone) ? -0.22 : -0.06)))
@@ -258,7 +266,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
     if (!c.off && !scrolling && (c.scene -= dt) <= 0) {
       const pause = { off: 1e9, rare: 150, normal: 46, frequent: 17 }[w.social]
       c.scene = w.social === 'off' ? 30 : pause * (0.6 + Math.random() * 0.8)
-      const free = list.filter((m) => m.on && !m.scene && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'sleep' && useNowCrew.getState().menu !== m.id).sort(() => Math.random() - 0.5)
+      const free = list.filter((m) => m.on && !m.on.clock && !m.scene && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'sleep' && useNowCrew.getState().menu !== m.id).sort(() => Math.random() - 0.5)
       if (w.social !== 'off' && free.length > 1 && !calm && !q.still) {
         const [a, b] = free as [Mate, Mate], bondNow = bond(crew(), a.id, b.id).kind
         const light = daylight(hourNow(), sky?.sun)
@@ -290,12 +298,19 @@ export function Crew({ perched = false }: { perched?: boolean }) {
       m.pose.id = m.id
       feel(m.pose, m.b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - m.x) / 420)), y: Math.max(-1, Math.min(1, (top + size * 0.45 - pointer.current.y) / 420)) })
       el.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
+      const motion = m.pose.motion
+      const crop = motion ? gestureRoom(d.x, top + size, (kept.current.get(m.id)?.cell.current ?? 0) * CELLS || size, obstacles.current) : ''
+      if (el.style.getPropertyValue('--gesture-room') !== crop) el.style.setProperty('--gesture-room', crop)
       const move = m.todo[0]?.do
       const travel = !calm && (move === 'slide' || move === 'climb') ? move : ''
       if ((el.dataset.travel ?? '') !== travel) el.dataset.travel = travel
       const hang = m.on?.hang && m.b.mood === 'act' ? '1' : ''
       if ((el.dataset.hang ?? '') !== hang) el.dataset.hang = hang
       const onClock = m.on?.clock && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'fall' && m.b.mood !== 'leap' ? '1' : ''
+      if (onClock) {
+        el.style.transformOrigin = `50% ${FEET * 100}%`
+        el.style.transform += ` scale(${clockSize(size) / size})`
+      }
       if ((el.dataset.clock ?? '') !== onClock) el.dataset.clock = onClock
       if (sky && sky.snow > 0.05 && !calm && m.b.mood === 'walk' && Math.abs(m.x - (steps.current.get(m.id) ?? -99)) > size * 0.3) { steps.current.set(m.id, m.x); put('steps', { x: m.x, y: m.y }, 5) }
       const bodyBottom = onClock ? d.y - 1 : top + size * 0.94
@@ -360,7 +375,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
           const { m } = l, id = m.id, who = BUDDIES.find((b) => b.id === id)!, job = jobOf(crew(), id), wants = log.some((e) => e.who === id && e.state === 'offer'), told = words?.who === id ? words : null
           return (
             <div key={id} ref={(el) => { if (el) dom.current.set(id, el); else dom.current.delete(id) }} className="mate" data-mate={id} data-gone="1" style={{ width: size, height: size, '--buddy': who.color } as React.CSSProperties}>
-              {flat ? <Sprite id={id} brain={{ current: m.b }} pose={m.pose} turn={nothing} least={seldom} still={still} cell={{ current: 0 }} /> : <canvas ref={(c) => { l.canvas = c; l.drawn = 0 }} aria-hidden />}
+              {flat ? <Sprite id={id} brain={{ current: m.b }} pose={m.pose} turn={nothing} least={seldom} still={still} cell={l.cell} /> : <canvas ref={(c) => { l.canvas = c; l.drawn = 0 }} aria-hidden />}
               <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
               <p className="mate-says" hidden aria-hidden ref={(p) => { if (p) said.current.set(id, p); else said.current.delete(id) }} />
               {wants && !told && <b className="mate-wants" aria-hidden>!</b>}
@@ -379,9 +394,10 @@ export function Crew({ perched = false }: { perched?: boolean }) {
                   g.v = { x: g.v.x * 0.55 + ((x - m.x) / dt) * 0.45, y: g.v.y * 0.55 + ((y - m.y) / dt) * 0.45 }; g.at = now
                   m.b.face += (Math.sign(x - m.x || m.b.face) - m.b.face) * 0.3; m.x = x; m.y = y
                 }}
-                onPointerUp={() => {
+                onPointerUp={(e) => {
                   const g = grab.current
                   if (g?.up) {
+                    if (dropOnClock(m, ledges.current, e.clientX, e.clientY)) return
                     const old = performance.now() - g.at > 90
                     const move = waysOf(crew(), id).movement
                     const v = old ? { x: 0, y: 0 } : gentleThrow(g.v.x, g.v.y, move, calm)

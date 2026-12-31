@@ -8,6 +8,13 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - On main: the crew (17 buddies, up to 8 at once, jobs with yes and undo, scenes, clothes, friendships), nine new backgrounds, the Harbor, eight themes, about 30 new widgets, mail tabs, one press sign-in for Google, guides for the others, desktop roaming, clipboard tools, encrypted sync, the browser extension, grouped signals, activity history, the crew on the desktop overlay, voice input, everybody aboard, hanging from the top bar, play in rain and snow.
 - `docs/ROADMAP.md` is the full list, `docs/PLAN.md` has the decisions.
 
+## Crew gestures
+
+- Catch ends with a high-five, Play fight ends with a hug, and Trading starts with a handshake. A chat includes a whisper and a listening partner. Wick and Wisp still have their own fog watch scene.
+- Facepalm, applause and dramatic faint are in the crew's short solo performances. They run when an active buddy has time to spare. No new settings or saved data.
+- `src/buddies/gestures.ts` sets the paths, expressions and timing for both renderers. `src/crew/scenes.ts` brings pairs together and waits for both before contact. Sprite spacing uses the actual rounded width. Bob uses two rope ends from the ring.
+- Run `node scripts/make-sprites.mjs --gestures` after changing these movements. Commit all 17 gesture sheets and `src/buddies/gestureFaces.json` together. The normal sprite command also makes them. `tests/gestures.test.ts` checks frame coverage, timing on a phone ledge and clear space around controls.
+
 ## Wisp the harbor ghost
 
 - Choose Wisp under Looks > Buddy. Wisp handles signals and floats with a swinging bell. Reduced motion holds the pose still.

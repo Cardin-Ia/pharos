@@ -2,6 +2,8 @@ import { FEET, freeSpans, type Box } from '../buddies/space'
 import { boxes, clockDigits, clockObstacles, pieces } from '../buddies/page'
 import type { Ledge, Mate } from './move'
 
+export const clockSize = (size: number) => Math.min(size, 88)
+
 /** Where the crew can stand on this page: the floor, the top edge of widgets, and big clock digits wherever there is nothing to read or press behind it. */
 export function ledgesOf(o: { width: number; ground: number; size: number }): Ledge[] {
   const { width, ground, size } = o, half = size / 2, out: Ledge[] = []
@@ -25,15 +27,16 @@ export function ledgesOf(o: { width: number; ground: number; size: number }): Le
   for (const { el, r } of cards) if (r.top > under + size * 0.5 && r.top < ground - size * 0.4) add(el.dataset.item!, r.top + 2, r.left, r.right, things)
   // Big clock digits are ledges too; anything below the digit top is clipped so the time always stays readable.
   for (const d of clockDigits()) {
-    if (d.box.top <= under + size * 0.78 || d.box.top >= ground - 16) continue
+    const perch = clockSize(size), radius = perch / 2
+    if (d.box.top <= under + perch * 0.78 || d.box.top >= ground - 16) continue
     const area: Box = { left: d.box.left - size, right: d.box.right + size, top: d.box.top - size, bottom: d.box.bottom + 16 }
     const around = clockObstacles(d.root, area)
     if (me?.width) around.push({ left: me.left + me.width * 0.18, right: me.right - me.width * 0.18, top: me.top + me.height * 0.2, bottom: me.bottom })
-    const spans = freeSpans(width, size, d.box.top - size * FEET, around, 4, { left: 0.24, right: 0.76, top: 0.12, bottom: FEET - 0.01 })
+    const spans = freeSpans(width, perch, d.box.top - perch * FEET, around, 4, { left: 0.24, right: 0.76, top: 0.12, bottom: FEET - 0.01 })
     const mid = (d.box.left + d.box.right) / 2
     for (const [i, [a, b]] of spans.entries()) {
-      const lo = a + half, hi = b + half
-      const x0 = Math.max(lo, d.box.left + size * 0.22), x1 = Math.min(hi, d.box.right - size * 0.22)
+      const lo = a + radius, hi = b + radius
+      const x0 = Math.max(lo, d.box.left + perch * 0.22), x1 = Math.min(hi, d.box.right - perch * 0.22)
       if (x1 >= x0) out.push({ id: i ? `${d.id}~${i}` : d.id, x0, x1, y: d.box.top, clock: true })
       else if (mid >= lo && mid <= hi) out.push({ id: i ? `${d.id}~${i}` : d.id, x0: mid, x1: mid, y: d.box.top, clock: true })
     }
@@ -68,4 +71,24 @@ export function clearSpot(all: Ledge[], x: number, y: number, blocks: Box[], flo
   const many = (v: number) => blocks.filter((b) => inside(b, v, floor.y)).length
   const at = spots(floor, x, blocks).sort((a, b) => many(a) - many(b) || Math.abs(a - x) - Math.abs(b - x))[0]!
   return { to: { ...floor, x0: at, x1: at }, x: at }
+}
+
+/** A raised hand or a falling body can go past the usual standing space.
+ * Keep the largest clear side of each obstruction, even on a moving ledge. */
+export function gestureRoom(x: number, bottom: number, size: number, obstacles: Box[]) {
+  const left = x - size / 2, top = bottom - size
+  let l = left, r = left + size, t = top, b = bottom
+  for (const box of obstacles) {
+    if (box.left >= r || box.right <= l || box.top >= b || box.bottom <= t) continue
+    const before = (box.left - l) * (b - t), after = (r - box.right) * (b - t)
+    const above = (box.top - t) * (r - l), below = (b - box.bottom) * (r - l)
+    const best = Math.max(before, after, above, below)
+    if (best <= 0) return 'inset(50%)'
+    if (best === above) b = box.top
+    else if (best === below) t = box.bottom
+    else if (best === before) r = box.left
+    else l = box.right
+  }
+  if (l === left && r === left + size && t === top && b === bottom) return ''
+  return `inset(${Math.ceil(t - top)}px ${Math.ceil(left + size - r)}px ${Math.ceil(bottom - b)}px ${Math.ceil(l - left)}px)`
 }

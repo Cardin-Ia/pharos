@@ -66,6 +66,7 @@ export default function Buddy() {
   const [docked, setDocked] = useState(false)
   const dock = useRef<DOMRect | null>(null)
   /** No room on the floor and none in the bar: it steps out of sight, and still brings what comes in. */
+  const [behind, setBehind] = useState(false)
   const [away, setAway] = useState(false)
   /** Where the bar it sits in ends. What it brings hangs below that, not over the tabs. */
   const under = useRef(0)
@@ -162,6 +163,9 @@ export default function Buddy() {
     const snap = (v: number) => (c1 ? Math.round(v / c1) * c1 : v)
     el.style.transform = `translate3d(${snap(left).toFixed(2)}px, ${snap(down).toFixed(2)}px, 0)`
     el.dataset.mood = b.mood
+    // Keep the trajectory running behind cards, including after a bounce.
+    const point = { x: snap(left), y: el.offsetTop + snap(down) }
+    setBehind(!own && b.mood === 'fall' && crosses(point, point, s))
     if (skin.current) {
       if (p?.clock && p.on && seat.current && b.mood !== 'leap' && b.mood !== 'dragged' && b.mood !== 'fall') {
         const inkTop = digitInkBox(p.el)?.top ?? p.el.getBoundingClientRect().top
@@ -187,7 +191,7 @@ export default function Buddy() {
       c.style.translate = bar || y !== null ? '' : `0 ${Math.max(0, Math.round(8 - (el.offsetTop + down + s * 0.12 - c.offsetHeight)))}px`
       c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - at))}px`)
     }
-  }, [calm, docked, draw, full, look, pose])
+  }, [calm, docked, draw, full, look, own, pose])
   /** What draws it runs by itself, and must never go by the place it had a moment ago. */
   const latest = useRef(turn)
   latest.current = turn
@@ -238,7 +242,7 @@ export default function Buddy() {
     const b = brain.current
     if (seat.current || homing.current || b.carrying || b.mood === 'dragged' || b.mood === 'fall' || b.mood === 'leap') return false
     const isMinimalClock = el.matches('.minimal .clock')
-    const wantClock = o.clock || isMinimalClock || (!!el.querySelector('.clock-time') && Math.random() < 0.65)
+    const wantClock = o.clock || isMinimalClock
     const cp = wantClock ? perchOnClock(el, full()) : null
     const p = cp ?? (isMinimalClock ? null : perchOn(el, full(), { peek: o.peek }))
     const target = p?.target ?? el
@@ -571,7 +575,7 @@ export default function Buddy() {
   return (
     <>
     <div ref={arrow} className="buddy-arrow" data-flat={flat || undefined} hidden aria-hidden style={{ '--buddy': who.color } as React.CSSProperties} />
-    <div ref={box} className="buddy" data-carrier={id} data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
+    <div ref={box} className="buddy" data-carrier={id} data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || behind || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
       <div ref={skin} className="buddy-skin">{flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={frame} least={least} still={calm} /></Suspense></Safe>}</div>
       <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
       <button type="button" className="buddy-touch" aria-label={`${who.name}, ${who.what}. Press to say hello, arrow keys to move.`} onPointerDown={(e) => { dragged.current = false; down(e) }} onPointerMove={(e) => { move(e); if (grab.current?.up) dragged.current = true }} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!dragged.current) hello(); dragged.current = false }} onKeyDown={key} {...solid} />

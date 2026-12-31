@@ -2341,8 +2341,8 @@ async function company() {
 }
 /** The main buddy can be dropped onto the dashboard clock digits without hiding the time, and gently thrown visibly on the dashboard. */
 async function throwClock() {
-  const dragBuddy = async (p, toX, toY, fling = false) => {
-    const touch = p.locator('.buddy-touch')
+  const dragBuddy = async (p, toX, toY, fling = false, touch = p.locator('.buddy-touch')) => {
+    await touch.hover()
     const box = await touch.boundingBox()
     const sx = box.x + box.width / 2, sy = box.y + box.height / 2
     await p.mouse.move(sx, sy)
@@ -2399,6 +2399,16 @@ async function throwClock() {
   await dragBuddy(p, 760, 420, true)
   const arc = await thrown
   check('a gentle throw on the dashboard visibly arcs inside the screen', arc.fell && arc.spreadX > 40 && arc.minX >= -2 && arc.maxX <= 1362 && arc.minY >= -2, JSON.stringify({ fell: arc.fell, spreadX: arc.spreadX, minX: Math.round(arc.minX), maxX: Math.round(arc.maxX), minY: Math.round(arc.minY) }))
+
+  const mate = p.locator('.mate:not([data-gone="1"]):not([data-under="1"])').first()
+  await mate.waitFor({ timeout: 10000 })
+  const id = await mate.getAttribute('data-mate')
+  const dropped = p.locator(`.mate[data-mate="${id}"]`)
+  const time = await p.locator('.clock .clock-time > .roll').first().boundingBox()
+  await dragBuddy(p, time.x + time.width / 2, time.y + time.height / 2, false, dropped.locator('.mate-touch'))
+  await p.waitForTimeout(1500)
+  check('a small crew buddy stays seated after dropping onto dashboard digits',
+    await dropped.evaluate(el => el.dataset.clock === '1' && el.dataset.mood === 'act'))
   await p.context().close()
 
   // With reduced motion the buddy still sits cleanly on the clock and never arcs when flung.

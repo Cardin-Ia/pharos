@@ -50,6 +50,22 @@ export const idle = (m: Mate) => { m.b.goal = null; go(m, 'idle') }
 export function stop(m: Mate) { m.todo = []; m.t = 0; m.from = null; m.says = null; m.scene = null; if (m.b.mood !== 'dragged' && m.b.mood !== 'fall') idle(m) }
 const keep = (x: number, l: Ledge | null) => (l ? Math.min(l.x1, Math.max(l.x0, x)) : x)
 
+// A release over the digits can put the feet below the ledge already.
+export function dropOnClock(m: Mate, ledges: Ledge[], x: number, y: number) {
+  const seat = ledges.filter(l => l.clock && y >= l.y - m.size && y <= l.y + m.size &&
+    Math.abs(x - keep(x, l)) <= m.size / 2)
+    .sort((a, b) => Math.abs(x - keep(x, a)) - Math.abs(x - keep(x, b)))[0]
+  if (!seat) return false
+  m.on = seat
+  m.x = keep(x, seat)
+  m.y = seat.y
+  m.v = null
+  idle(m)
+  m.todo = [{ do: 'act', act: 'sit', s: 60 }]
+  m.t = 0
+  return true
+}
+
 /** Who stands on one of the keys, so that nobody starts before the others are there. */
 export type Meet = Map<string, Set<BuddyId>>
 export function step(m: Mate, dt: number, o: { calm: boolean; still?: boolean; meet: Meet; ledges: Ledge[]; floor: number; wide: number; speed: number }) {
