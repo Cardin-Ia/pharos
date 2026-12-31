@@ -10,12 +10,12 @@ import { dayPart } from '../buddies/mind'
 import { quietNow } from '../core/notify'
 import { nowOn } from '../engine/player'
 import { windowSeats } from '../core/roam'
-import { fidget, perform, type Room } from '../buddies/brain'
+import { fidget, gentleThrow, perform, type Room } from '../buddies/brain'
 import { hushed } from '../buddies/habits'
 import { BUDDIES } from '../buddies/list'
 import { pieces, taken } from '../buddies/page'
 import { feel } from '../buddies/pose'
-import { FEET, type Box } from '../buddies/space'
+import { BODY_IN, FEET, type Box } from '../buddies/space'
 import Sprite from '../buddies/Sprite'
 import { useData } from '../store/data'
 import { useQuality } from '../store/quality'
@@ -166,7 +166,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
     let eased = scrolling
     if (refresh.current || c.look <= dt || moved) {
       refresh.current = false
-      obstacles.current = pieces({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, '[data-item], .top, .overview, .guide, .buddy-card')
+      obstacles.current = pieces({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, '[data-item], .top, .overview, .guide, .buddy-card, .minimal .clock, .minimal-next')
     }
     if ((c.look -= dt) <= 0 && !scrolling) {
       c.look = 2.4; eased = true
@@ -226,9 +226,13 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         else if (r < 0.42 * much) { m.todo = [{ do: 'walk', x: from + Math.random() * (to - from), fast: 0.8 + Math.random() * 0.8 }]; m.energy -= 0.05 }
         else if (r < 0.66 * much) {
           const others = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !(n.hang && list.some((o) => o !== m && o.on?.id === n.id)) && (n.hang || freeOn(n, m.x, near) !== null))
-          const bar = others.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : others[Math.floor(Math.random() * others.length)]
+          const bar = others.find((q) => q.hang), clockLedge = others.find((q) => q.clock), n = bar && Math.random() < 0.3 ? bar : clockLedge && Math.random() < 0.45 ? clockLedge : others[Math.floor(Math.random() * others.length)]
           if (n?.hang) { m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }, { do: 'act', act: 'stretch', s: 5 + Math.random() * 3 }]; m.next = 0.1 }
-          else if (n) {
+          else if (n?.clock) {
+            const x = freeOn(n, m.x, near)!
+            m.todo = [{ do: 'leap', x, to: n }, { do: 'act', act: 'sit', s: 18 + Math.random() * 18 }]
+            m.energy -= 0.07
+          } else if (n) {
             const x = freeOn(n, m.x + (Math.random() - 0.5) * 260, near)!
             const side = !calm && Math.abs(n.y - l.y) > 120 && Math.random() < 0.5 && edgeTrip(l, n, m.x)
             m.todo = side || [{ do: 'leap', x, to: n }]
@@ -240,7 +244,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
       }
       const s = m.todo[0]?.do
       if (scrolling && !m.t && !m.v && (s === 'leap' || s === 'climb' || s === 'slide')) continue
-      step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
+      step(m, dt, { calm, still: me.movement === 'still', meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
     }
     if (!c.off && !scrolling && (c.scene -= dt) <= 0) {
       const pause = { off: 1e9, rare: 150, normal: 46, frequent: 17 }[w.social]
@@ -282,12 +286,15 @@ export function Crew({ perched = false }: { perched?: boolean }) {
       if ((el.dataset.travel ?? '') !== travel) el.dataset.travel = travel
       const hang = m.on?.hang && m.b.mood === 'act' ? '1' : ''
       if ((el.dataset.hang ?? '') !== hang) el.dataset.hang = hang
+      const onClock = m.on?.clock && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'fall' && m.b.mood !== 'leap' ? '1' : ''
+      if ((el.dataset.clock ?? '') !== onClock) el.dataset.clock = onClock
       if (sky && sky.snow > 0.05 && !calm && m.b.mood === 'walk' && Math.abs(m.x - (steps.current.get(m.id) ?? -99)) > size * 0.3) { steps.current.set(m.id, m.x); put('steps', { x: m.x, y: m.y }, 5) }
+      const bodyBottom = onClock ? d.y - 1 : top + size * 0.94
       const overlap = lead && lead.width && left + size * 0.85 > lead.left + lead.width * 0.16 &&
-        left + size * 0.15 < lead.right - lead.width * 0.16 && top + size * 0.96 > lead.top + lead.height * 0.1 &&
+        left + size * 0.15 < lead.right - lead.width * 0.16 && bodyBottom > lead.top + lead.height * 0.1 &&
         top + size * 0.1 < lead.bottom
       const blocked = obstacles.current.some((r) => left + size * 0.85 > r.left && left + size * 0.15 < r.right &&
-        top + size * 0.94 > r.top && top + size * 0.1 < r.bottom)
+        bodyBottom > r.top && top + size * 0.1 < r.bottom)
       const gone = c.off || carrier?.dataset.carrier === m.id ? '1' : ''
       if ((el.dataset.gone ?? '') !== gone) el.dataset.gone = gone
       // In front of something it stays in sight, on its way to a clear place, and a press goes to what is behind it.
@@ -355,11 +362,24 @@ export function Crew({ perched = false }: { perched?: boolean }) {
                   if (!g || g.id !== id) return
                   if (!g.up && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 6) { g.up = true; stop(m); m.v = null; m.on = null; m.b.mood = 'dragged'; m.b.age = 0 }
                   if (!g.up) return
-                  const now = performance.now(), dt = Math.max(8, now - g.at) / 1000, x = e.clientX - g.dx, y = e.clientY - g.dy
-                  g.v = { x: g.v.x * 0.6 + ((x - m.x) / dt) * 0.4, y: g.v.y * 0.6 + ((y - m.y) / dt) * 0.4 }; g.at = now
+                  const now = performance.now(), dt = Math.max(8, now - g.at) / 1000
+                  const pad = Math.min(innerWidth / 2, Math.max(20, size * (0.5 - BODY_IN.left)))
+                  const topPad = Math.max(20, size * (FEET - BODY_IN.top))
+                  const x = Math.min(innerWidth - pad, Math.max(pad, e.clientX - g.dx))
+                  const y = Math.min(floor(), Math.max(topPad, e.clientY - g.dy))
+                  g.v = { x: g.v.x * 0.55 + ((x - m.x) / dt) * 0.45, y: g.v.y * 0.55 + ((y - m.y) / dt) * 0.45 }; g.at = now
                   m.b.face += (Math.sign(x - m.x || m.b.face) - m.b.face) * 0.3; m.x = x; m.y = y
                 }}
-                onPointerUp={() => { const g = grab.current; if (g?.up) { const cap = (v: number) => Math.max(-1400, Math.min(1400, v)); const old = performance.now() - g.at > 90; m.b.mood = 'fall'; m.b.age = 0; m.v = calm || old ? { x: 0, y: 0 } : { x: cap(g.v.x), y: cap(g.v.y) } } else grab.current = null }}
+                onPointerUp={() => {
+                  const g = grab.current
+                  if (g?.up) {
+                    const old = performance.now() - g.at > 90
+                    const move = waysOf(crew(), id).movement
+                    const v = old ? { x: 0, y: 0 } : gentleThrow(g.v.x, g.v.y, move, calm)
+                    m.b.mood = 'fall'; m.b.age = 0; m.v = v
+                    if (calm) step(m, 0, { calm: true, still: true, meet: meet.current, ledges: ledges.current, floor: floor(), wide: innerWidth, speed: 0 })
+                  } else grab.current = null
+                }}
                 onPointerCancel={() => { if (grab.current?.up) { m.b.mood = 'fall'; m.v = { x: 0, y: 0 } } grab.current = null }}
                 onClick={() => { if (grab.current?.up) { grab.current = null; return } stop(m); m.todo = [{ do: 'act', act: 'wave', s: 1.6, face: 0 }]; m.next = 12; useNowCrew.setState({ menu: menu === id ? null : id, words: null }) }} />
               {told && <div className="mate-told" role="status" data-side={m.x > wide / 2 ? 'left' : 'right'}><p>{told.text}</p>{told.entry && log.some((e) => e.id === told.entry && e.state === 'offer') && <span className="btn-line"><button type="button" className="btn small main" onClick={() => { accept(told.entry!); useNowCrew.setState({ words: null }); m.todo = [{ do: 'cheer', s: 1.6 }] }}>Yes please</button><button type="button" className="btn small plain" onClick={() => { decline(told.entry!); useNowCrew.setState({ words: null }) }}>Not now</button></span>}</div>}

@@ -30,7 +30,7 @@ function Prints({ all, still }: { all: Live[]; still: boolean }) {
     // Standing about it needs fewer pictures than walking or falling. With this one spread out no frame has to draw them all.
     for (const l of all) {
       const { m, canvas } = l, g = groups.current.get(m)
-      const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate'
+      const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate' || m.b.thud > 0
       if (!g || !canvas || canvas.parentElement?.dataset.gone === '1' || now - l.drawn < (still ? 400 : quick ? 0 : 48)) continue
       l.drawn = now
       const { hop, wide, tall, lean, spin } = stance(m.pose, still)

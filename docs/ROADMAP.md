@@ -20,6 +20,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Relationships change greetings and activity choices
 - [x] Scenes: teasing, chat, argument, helping up, prank, photobomb, catch, tag, race, play fight, trading, fishing, working, dancing, nap, party
 - [x] Movement: walk on widgets, jump, get picked up and dropped, follow or flee the cursor, umbrella, snowman, footprints
+- [x] Gentle drag throw with an arc, landing squash in 3D and pixel, and screen bounds; sitting on big clock numbers without hiding the time. Both follow movement settings and stay still with reduced motion.
 - [x] The main buddy greets crew members who walk past and now and then joins a scene from where it stands.
 - [x] Hanging from the bar on request or spontaneously. Verified Pinch on screen with space under the bar.
 - [x] Climb and slide along a clear widget side, ride the move handle, watch the sunset and walk behind the lighthouse.

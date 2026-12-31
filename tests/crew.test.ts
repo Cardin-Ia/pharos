@@ -29,6 +29,32 @@ describe('the crew', () => {
     Object.assign(m, { y: 200, on: null, v: { x: 60, y: -200 } }); run([m], 6)
     expect(m.on?.id).toBe('a'); expect(m.y).toBe(420); expect(m.v).toBeNull()
   })
+  it('stays inside the screen, skips hang ledges, sits on clock ledges, and stops cleanly with reduced motion', () => {
+    const hang: Ledge = { id: 'bar', x0: 0, x1: 1360, y: 150, hang: true }
+    const clk: Ledge = { id: 'clock:minimal:0', x0: 300, x1: 600, y: 360, clock: true }
+    const meet = new Map()
+    const m = newMate('gus', 40, deck, 110)
+    Object.assign(m, { y: 120, on: null, v: { x: -600, y: -500 } })
+    let maxThud = 0
+    for (let i = 0; i < 180; i++) {
+      step(m, 1 / 60, { calm: false, meet, ledges: [deck, hang, clk], floor: 800, wide: 1360, speed: 66 })
+      expect(m.x).toBeGreaterThanOrEqual(37)
+      expect(m.x).toBeLessThanOrEqual(1360 - 37)
+      expect(m.y).toBeGreaterThanOrEqual(80)
+      maxThud = Math.max(maxThud, m.b.thud)
+    }
+    expect(maxThud).toBeGreaterThan(0.3)
+
+    const sitter = newMate('pinch', 420, deck, 110)
+    Object.assign(sitter, { y: 240, on: null, v: { x: 0, y: 0 } })
+    for (let i = 0; i < 120; i++) step(sitter, 1 / 60, { calm: false, meet, ledges: [deck, hang, clk], floor: 800, wide: 1360, speed: 66 })
+    expect(sitter.on?.id).toBe('clock:minimal:0'); expect(sitter.b.act).toBe('sit')
+
+    const calmMate = newMate('mochi', 420, deck, 110)
+    Object.assign(calmMate, { y: 200, on: null, v: { x: 400, y: -300 } })
+    step(calmMate, 1 / 60, { calm: true, meet, ledges: [deck, hang, clk], floor: 800, wide: 1360, speed: 66 })
+    expect(calmMate.y).toBe(360); expect(calmMate.v).toBeNull(); expect(calmMate.b.thud).toBe(0)
+  })
   it('keeps out of mischief when asked to, and only works while you focus', () => {
     const o = { bond: 'pranks', mischief: 'off', music: false, night: false, focus: false, recent: [], count: 3 } as const
     for (let i = 0; i < 300; i++) expect(['tease', 'prank', 'photobomb', 'fight']).not.toContain(choose(Math.random, { ...o, recent: [] }))
