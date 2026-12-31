@@ -7,6 +7,7 @@ import { Safe } from '../backgrounds/Backdrop'
 import { alone } from '../backgrounds/pace'
 import { heldBy } from '../core/notify'
 import { leader, type Lead } from '../crew/lead'
+import { useCrew, waysOf } from '../crew/state'
 import { platform } from '../platform'
 import { useLayout, type WidgetType } from '../store/layout'
 import { useNotifs } from '../store/notifs'
@@ -17,14 +18,14 @@ import { touch } from './facts'
 import { theSpeaker } from './speaker'
 import { ui, useUi } from '../store/ui'
 import { useArrivals } from '../ui/Beam'
-import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, walkTo, type Act, type Brain, type Room } from './brain'
+import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, gentleThrow, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, walkTo, type Act, type Brain, type Room } from './brain'
 import { BUDDIES } from './list'
 import { feel, newPose } from './pose'
 import { whileSeen } from './awake'
 import { HushMark } from './Hush'
 import { aim, headsUp, inView, PEEK } from './heads-up'
 import { airOf, dayPart, type Facts } from './mind'
-import { barAbove, inTheWayOfWords, boxes, crosses, perchOn, slotBox, taken, widgetInSight } from './page'
+import { barAbove, clockDigits, digitInkBox, inTheWayOfWords, boxes, crosses, perchOn, perchOnClock, slotBox, taken, widgetInSight } from './page'
 import { placeBubble, type Bubble } from './bubble'
 import { BODY_IN, FEET, freeSpans, nearest } from './space'
 import { useTalk, type Body } from './useTalk'
@@ -36,11 +37,12 @@ const Figure = lazy(() => import('./Figure'))
 
 /** The last thing it was asked to say. What was asked while it was still loading gets said once it is here. */
 let heard = 0
-/** Somewhere on top of a widget. `left` is from the widget's left edge. `up` runs from 0, hidden behind it, to 1. */
-interface Seat { el: HTMLElement; size: number; left: number; peek: boolean; on: boolean; up: number; going: boolean; until: number; errand: boolean }
+/** Somewhere on top of a widget or clock digit. `left` is from the element's left edge. `up` runs from 0, hidden behind it, to 1. */
+interface Seat { el: HTMLElement; size: number; left: number; peek: boolean; clock?: boolean; on: boolean; up: number; going: boolean; until: number; errand: boolean }
 interface Lit { el: HTMLElement; arrow: boolean; walked: boolean }
 /** Minutes between two trips onto a widget, for how lively it was asked to be. */
 const TRIPS = { quiet: 12, normal: 4, chatty: 1.5 }
+const TRIP_PACE = { still: Infinity, relaxed: 1.8, active: 1, energetic: 0.6 } as const
 
 /**
  * Lives along the bottom of the screen, brings new signals in person, and can be picked up.
@@ -64,6 +66,7 @@ export default function Buddy() {
   const [docked, setDocked] = useState(false)
   const dock = useRef<DOMRect | null>(null)
   /** No room on the floor and none in the bar: it steps out of sight, and still brings what comes in. */
+  const [behind, setBehind] = useState(false)
   const [away, setAway] = useState(false)
   /** Where the bar it sits in ends. What it brings hangs below that, not over the tabs. */
   const under = useRef(0)
@@ -90,7 +93,9 @@ export default function Buddy() {
     if (platform.role === 'buddy' && settings().roam?.area === 'window') perform(brain.current, 'sit')
   }
   const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })
-  const room = useRef<Room>({ width: 0, calm, rest: false, rand: Math.random })
+  const movement = useCrew((s) => waysOf(s, main).movement)
+  const room = useRef<Room>({ width: 0, calm, still: movement === 'still', rest: false, rand: Math.random })
+  const pendingSave = useRef(false)
   const top = list[0]
   const cell = useRef(0)
   /** When a finger or the mouse last pressed something, and whether it still does. */
@@ -99,10 +104,12 @@ export default function Buddy() {
   const spot = useRef<{ by: Bubble | null; apart: number | null }>({ by: null, apart: null })
 
   const look = useCallback(() => {
-    Object.assign(room.current, { width: Math.max(0, innerWidth - full()), calm })
+    const el = box.current
+    const ceil = el ? Math.max(0, el.offsetTop + el.offsetHeight - full() * (1 - FEET) - full() * (FEET - BODY_IN.top)) : Math.max(0, innerHeight - full())
+    Object.assign(room.current, { width: Math.max(0, innerWidth - full()), ceiling: ceil, calm, still: movement === 'still' })
     return span()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calm, size, docked, small])
+  }, [calm, movement, size, docked, small])
 
   /** The row of dots from its hand to the widget it means. */
   const draw = useCallback((left: number, top: number, s: number) => {
@@ -123,9 +130,10 @@ export default function Buddy() {
     const el = box.current
     const p = seat.current
     if (p && el && b.mood !== 'leap' && b.mood !== 'dragged') {
-      // It goes along with its widget when the page scrolls.
+      // It goes along with its widget or clock digit when the page scrolls or updates.
       p.on = true
-      const r = p.el.getBoundingClientRect()
+      const ink = p.clock ? digitInkBox(p.el) : null
+      const r = ink ?? p.el.getBoundingClientRect()
       if (p.peek) p.up = Math.max(0, Math.min(1, p.up + (p.going ? -dt : dt) / 0.45))
       const feet = r.top + (p.peek ? (FEET - PEEK + (1 - p.up * (2 - p.up)) * PEEK) * p.size : 0)
       b.y = Math.max(0.01, ground() - feet)
@@ -134,7 +142,13 @@ export default function Buddy() {
       else if (p.peek && b.mood === 'idle') perform(b, 'peek')
     }
     if (homing.current && b.mood !== 'leap') { homing.current = false; b.y = 0; b.x = b.home * room.current.width; setSmall(null); setDocked(true) }
+    const wasFall = b.mood === 'fall'
     step(b, dt, room.current)
+    if (wasFall && b.mood !== 'fall' && pendingSave.current) {
+      pendingSave.current = false
+      useSettings.getState().set({ buddy: { ...settings().buddy, x: b.home } })
+      around.current()
+    }
     const bar = docked ? dock.current : null
     // Where its picture is: on the floor, or with its feet on the bottom edge of its place in the bar.
     // Its feet stay where they are whichever size it has. The middle of its picture does as well.
@@ -149,7 +163,19 @@ export default function Buddy() {
     const snap = (v: number) => (c1 ? Math.round(v / c1) * c1 : v)
     el.style.transform = `translate3d(${snap(left).toFixed(2)}px, ${snap(down).toFixed(2)}px, 0)`
     el.dataset.mood = b.mood
-    if (skin.current) skin.current.style.clipPath = p?.peek && p.on && seat.current ? `inset(-30% -30% ${(100 * Math.max(0, 1 - (p.el.getBoundingClientRect().top - el.offsetTop - down) / s)).toFixed(1)}% -30%)` : ''
+    // Keep the trajectory running behind cards, including after a bounce.
+    const point = { x: snap(left), y: el.offsetTop + snap(down) }
+    setBehind(!own && b.mood === 'fall' && crosses(point, point, s))
+    if (skin.current) {
+      if (p?.clock && p.on && seat.current && b.mood !== 'leap' && b.mood !== 'dragged' && b.mood !== 'fall') {
+        const inkTop = digitInkBox(p.el)?.top ?? p.el.getBoundingClientRect().top
+        skin.current.style.clipPath = `inset(-30% -30% ${(100 * Math.max(1 - FEET, 1 - (inkTop - el.offsetTop - down) / s)).toFixed(1)}% -30%)`
+      } else if (p?.peek && p.on && seat.current) {
+        skin.current.style.clipPath = `inset(-30% -30% ${(100 * Math.max(0, 1 - (p.el.getBoundingClientRect().top - el.offsetTop - down) / s)).toFixed(1)}% -30%)`
+      } else {
+        skin.current.style.clipPath = ''
+      }
+    }
     at.current = { left, top: el.offsetTop + down, s }
     draw(left, at.current.top, s)
     const c = card.current
@@ -165,7 +191,7 @@ export default function Buddy() {
       c.style.translate = bar || y !== null ? '' : `0 ${Math.max(0, Math.round(8 - (el.offsetTop + down + s * 0.12 - c.offsetHeight)))}px`
       c.style.setProperty('--tip', `${Math.max(22, Math.min(w - 22, cx - at))}px`)
     }
-  }, [calm, docked, draw, full, look, pose])
+  }, [calm, docked, draw, full, look, own, pose])
   /** What draws it runs by itself, and must never go by the place it had a moment ago. */
   const latest = useRef(turn)
   latest.current = turn
@@ -173,8 +199,8 @@ export default function Buddy() {
   // Changing places happens in one go and not a picture later.
   useLayoutEffect(() => turn(0), [turn])
   const least = useCallback(() => {
-    const { mood, act } = brain.current
-    return calm ? 200 : Math.max(low ? 60 : 0, mood === 'sleep' ? 120 : mood === 'idle' ? 30 : mood === 'act' && (act === 'sit' || act === 'read' || act === 'think') ? 45 : 0)
+    const { mood, act, thud } = brain.current
+    return calm ? 200 : thud > 0 || mood === 'fall' ? 0 : Math.max(low ? 60 : 0, mood === 'sleep' ? 120 : mood === 'idle' ? 30 : mood === 'act' && (act === 'sit' || act === 'read' || act === 'think') ? 45 : 0)
   }, [calm, low])
   useLayoutEffect(() => { turn(0) }, [turn])
 
@@ -197,7 +223,8 @@ export default function Buddy() {
   const comeDown = useCallback(() => {
     const p = seat.current, b = brain.current, el = box.current
     if (!p || !el || p.going) return
-    nextTrip.current = performance.now() + TRIPS[settings().talk.chat] * 60_000 * (0.7 + Math.random() * 0.6)
+    const wait = TRIP_PACE[movement]
+    nextTrip.current = performance.now() + (Number.isFinite(wait) ? TRIPS[settings().talk.chat] * 60_000 * wait * (0.7 + Math.random() * 0.6) : 1e9)
     if (p.peek) { p.going = true; if (room.current.calm) p.up = 0; return }
     seat.current = null
     b.seat = false
@@ -209,12 +236,16 @@ export default function Buddy() {
     homing.current = true
     jump(slot.left + slot.width / 2 - full() / 2, Math.max(0, ground() - (slot.bottom + slot.height * 1.5 * (FEET - BODY_IN.bottom))))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [full, jump])
-  /** Goes up on a widget, if there is a place where it covers nothing. */
-  const climb = useCallback((el: HTMLElement, o: { peek?: boolean; seconds: number; errand?: boolean }) => {
+  }, [full, jump, movement])
+  /** Goes up on a widget or clock digit, if there is a place where it covers nothing. */
+  const climb = useCallback((el: HTMLElement, o: { peek?: boolean; seconds: number; errand?: boolean; clock?: boolean }) => {
     const b = brain.current
     if (seat.current || homing.current || b.carrying || b.mood === 'dragged' || b.mood === 'fall' || b.mood === 'leap') return false
-    const p = perchOn(el, full(), { peek: o.peek })
+    const isMinimalClock = el.matches('.minimal .clock')
+    const wantClock = o.clock || isMinimalClock
+    const cp = wantClock ? perchOnClock(el, full()) : null
+    const p = cp ?? (isMinimalClock ? null : perchOn(el, full(), { peek: o.peek }))
+    const target = p?.target ?? el
     const y = p && ground() - (p.y + p.size * FEET)
     if (!p || !y || y <= 0) return false
     if (docked && dock.current) {
@@ -223,7 +254,8 @@ export default function Buddy() {
       b.y = Math.max(0, ground() - (d.bottom + d.height * 1.5 * (FEET - BODY_IN.bottom)))
       setDocked(false)
     }
-    seat.current = { el, size: p.size, left: p.x - el.getBoundingClientRect().left, peek: p.peek, on: p.peek, up: 0, going: false, until: performance.now() + o.seconds * 1000, errand: !!o.errand }
+    const baseLeft = p.clock ? (digitInkBox(target)?.left ?? target.getBoundingClientRect().left) : target.getBoundingClientRect().left
+    seat.current = { el: target, size: p.size, left: p.x - baseLeft, peek: p.peek, clock: p.clock, on: p.peek, up: 0, going: false, until: performance.now() + o.seconds * 1000, errand: !!o.errand }
     setSmall(p.size)
     if (p.peek) { b.goal = null; b.y = y; perform(b, 'peek') } else jump(p.x - (full() - p.size) / 2, y, { act: 'sit' })
     return true
@@ -236,11 +268,13 @@ export default function Buddy() {
     const check = () => {
       const p = seat.current
       if (!p || !p.on || p.going || brain.current.mood === 'dragged') return
-      const shown = p.el.isConnected && p.el.getBoundingClientRect()
+      const shown = p.el.isConnected && (p.clock ? digitInkBox(p.el) : p.el.getBoundingClientRect())
       if (!shown) { seat.current = null; brain.current.seat = false; brain.current.y = 0; rest(brain.current, room.current); setSmall(null); return }
-      const ok = perchOn(p.el, full(), { peek: p.peek, x: shown.left + p.left, size: p.size })
-      const same = ok && ok.peek === p.peek && Math.abs(ok.x - shown.left - p.left) < 6
-      if (!same || taken() || calm || !settings().talk.sit || (performance.now() > p.until && !brain.current.carrying)) comeDown()
+      const ok = p.clock
+        ? perchOnClock(p.el.closest<HTMLElement>('.clock') ?? p.el, full(), { digit: p.el, x: shown.left + p.left, size: p.size })
+        : perchOn(p.el, full(), { peek: p.peek, x: shown.left + p.left, size: p.size })
+      const same = ok && !!ok.clock === !!p.clock && ok.peek === p.peek && Math.abs(ok.x - shown.left - p.left) < 10
+      if (!same || taken() || (!p.clock && calm) || !settings().talk.sit || (performance.now() > p.until && !brain.current.carrying)) comeDown()
     }
     seated.current = check
     return whileSeen(900, check)
@@ -290,10 +324,12 @@ export default function Buddy() {
     live: (f: Facts, still) => {
       const r = room.current
       const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
-      Object.assign(r, { hush: focusing, night: dayPart(f.now) === 'night', music: !!f.media?.data?.playing, air: airOf(f) })
-      if (own || still || calm || !quality().trips || away || r.rest || seat.current || !settings().talk.sit || performance.now() < nextTrip.current) return
-      nextTrip.current = performance.now() + TRIPS[settings().talk.chat] * 60_000 * (0.7 + Math.random() * 0.6)
-      const all = [...document.querySelectorAll<HTMLElement>('[data-item]')].sort(() => Math.random() - 0.5)
+      const wait = TRIP_PACE[movement]
+      Object.assign(r, { hush: focusing, night: dayPart(f.now) === 'night', music: !!f.media?.data?.playing, air: airOf(f), still: movement === 'still' })
+      if (own || still || calm || r.still || !quality().trips || away || r.rest || seat.current || !settings().talk.sit || performance.now() < nextTrip.current) return
+      nextTrip.current = performance.now() + TRIPS[settings().talk.chat] * 60_000 * wait * (0.7 + Math.random() * 0.6)
+      const clocks = [...document.querySelectorAll<HTMLElement>('.minimal .clock')]
+      const all = [...clocks, ...[...document.querySelectorAll<HTMLElement>('[data-item]')].sort(() => Math.random() - 0.5)]
       // While somebody concentrates it only keeps the timer company. Music is best heard from close by.
       const first = focusing ? widgetInSight('focus') : r.music && Math.random() < 0.6 ? widgetInSight('media') : null
       for (const el of focusing ? (first ? [first] : []) : [...(first ? [first] : []), ...all]) if (climb(el, { peek: Math.random() < 0.3, seconds: focusing ? (f.timer!.endsAt! - f.now) / 1000 : 45 + Math.random() * 45 })) return
@@ -451,30 +487,73 @@ export default function Buddy() {
   useEffect(() => () => { dark(); theSpeaker().stop() }, [dark])
 
   const save = () => useSettings.getState().set({ buddy: { ...settings().buddy, x: brain.current.home } })
-  const grab = useRef<{ x: number; y: number; dx: number; dy: number; up: boolean } | null>(null)
+  const grab = useRef<{ x: number; y: number; dx: number; dy: number; up: boolean; v: { x: number; y: number }; at: number } | null>(null)
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const b = brain.current
-    grab.current = { x: e.clientX, y: e.clientY, dx: e.clientX - b.x, dy: innerHeight - e.clientY - b.y, up: false }
+    pendingSave.current = false
+    grab.current = { x: e.clientX, y: e.clientY, dx: e.clientX - b.x, dy: innerHeight - e.clientY - b.y, up: false, v: { x: 0, y: 0 }, at: performance.now() }
   }
   const move = (e: PointerEvent) => {
     const g = grab.current
     if (!g) return
+    const b = brain.current
     if (!g.up && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 6) {
       g.up = true
       if (docked) { const s = full(); setDocked(false); g.dx = s / 2; g.dy = s * -0.5 - (innerHeight - (box.current!.offsetTop + box.current!.offsetHeight)) }
       seat.current = null; homing.current = false; setSmall(null)
-      quiet(); lift(brain.current)
+      quiet(); lift(b)
       if (settings().talk.chat === 'chatty') react('dragged')
+      carry(b, e.clientX - g.dx, innerHeight - e.clientY - g.dy, room.current)
+      g.v = { x: 0, y: 0 }
+      g.at = performance.now()
+      return
     }
-    if (g.up) carry(brain.current, e.clientX - g.dx, innerHeight - e.clientY - g.dy, room.current)
+    if (!g.up) return
+    const now = performance.now(), dt = Math.max(8, now - g.at) / 1000
+    const wasX = b.x, wasY = b.y
+    carry(b, e.clientX - g.dx, innerHeight - e.clientY - g.dy, room.current)
+    // Track clamped pointer speed in screen coordinates (y down).
+    g.v = { x: g.v.x * 0.55 + ((b.x - wasX) / dt) * 0.45, y: g.v.y * 0.55 + ((wasY - b.y) / dt) * 0.45 }
+    g.at = now
   }
   const up = () => {
     const g = grab.current
     grab.current = null
-    // Let go over a widget it does not fall past it, but goes straight to where there is room.
-    if (g?.up) { const b = brain.current, s = full(), top = ground() - s * FEET; const past = !own && crosses({ x: b.x, y: top - b.y }, { x: b.x, y: top }, s); drop(b, past ? { ...room.current, calm: true } : room.current); if (past) around.current(); save(); touch(); if (settings().talk.chat !== 'quiet' && Math.random() < 0.5) react('dropped') }
+    if (!g?.up) return
+    const b = brain.current, s = full(), top = ground() - s * FEET
+    // Check whether it was let go on or above a clock number so it can sit right on the time.
+    const feetY = top - b.y + s * FEET
+    const cx = b.x + s / 2
+    if (!own && settings().talk.sit && !b.carrying) {
+      const target = clockDigits().find((d) => cx >= d.box.left - 32 && cx <= d.box.right + 32 && feetY <= d.box.bottom + 24 && feetY >= d.box.top - 220)
+      const perched = target && perchOnClock(target.root, s, { digit: target.el })
+      if (perched && target) {
+        const py = ground() - (perched.y + perched.size * FEET)
+        if (py > 0) {
+          seat.current = { el: target.el, size: perched.size, left: perched.x - target.box.left, peek: false, clock: true, on: true, up: 0, going: false, until: performance.now() + 60_000, errand: false }
+          setSmall(perched.size)
+          b.x = perched.x - (s - perched.size) / 2
+          b.y = py
+          b.mood = 'idle'; b.vx = 0; b.vy = 0; b.seat = true; b.thud = calm ? 0 : 0.45
+          perform(b, 'sit')
+          touch()
+          return
+        }
+      }
+    }
+    const old = performance.now() - g.at > 90
+    const v = old ? { x: 0, y: 0 } : gentleThrow(g.v.x, g.v.y, movement, calm)
+    const upV = -v.y
+    const thrown = v.x !== 0 || upV !== 0
+    // Let an intentional gentle throw arc and squash visibly on the dashboard; non-thrown drops still skip cards.
+    const past = !own && !thrown && crosses({ x: b.x, y: top - b.y }, { x: b.x, y: top }, s)
+    const dropRoom = past ? { ...room.current, calm: true } : room.current
+    drop(b, dropRoom, { x: v.x, y: upV })
+    pendingSave.current = b.mood === 'fall'
+    if (past) around.current()
+    save(); touch(); if (settings().talk.chat !== 'quiet' && Math.random() < 0.5) react('dropped')
   }
   const hello = () => {
     poke(brain.current)
@@ -496,7 +575,7 @@ export default function Buddy() {
   return (
     <>
     <div ref={arrow} className="buddy-arrow" data-flat={flat || undefined} hidden aria-hidden style={{ '--buddy': who.color } as React.CSSProperties} />
-    <div ref={box} className="buddy" data-carrier={id} data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
+    <div ref={box} className="buddy" data-carrier={id} data-docked={docked || undefined} data-up={small !== null || undefined} data-away={away || behind || undefined} style={{ width: s, height: s, '--buddy': who.color } as React.CSSProperties}>
       <div ref={skin} className="buddy-skin">{flat ? sprite : <Safe instead={sprite}><Suspense fallback={<div />}><Figure key={id} id={id} brain={brain} pose={pose} turn={frame} least={least} still={calm} /></Suspense></Safe>}</div>
       <i className="zzz" aria-hidden><b>z</b><b>z</b><b>z</b></i>
       <button type="button" className="buddy-touch" aria-label={`${who.name}, ${who.what}. Press to say hello, arrow keys to move.`} onPointerDown={(e) => { dragged.current = false; down(e) }} onPointerMove={(e) => { move(e); if (grab.current?.up) dragged.current = true }} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!dragged.current) hello(); dragged.current = false }} onKeyDown={key} {...solid} />

@@ -122,11 +122,11 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       if (st.bond === 'best') { for (const m of [a, b]) to(m, act('dance', 2, m)) }
       if (st.bond === 'pranks') { to(a, act('peek', 1.2, a)); to(b, act('startle', 1.2, b)) }
       pair('whisper', .8, 'hearSecret'); say(); to(a, act('think', 1.6, a)); to(b, { do: 'cheer', s: 1.2 }); break
-    case 'argue': together(); say(); to(a, act('sulk', 4)); to(b, act('sulk', 4)); meet('calm'); to(a, act('look', 1.4, a)); to(b, act('look', 1.4, b)); to(a, act('wave', 1.6, a)); to(b, act('wave', 1.6, b)); break
+    case 'argue': together(); say(); to(a, act('sulk', 4)); to(b, act('sulk', 4)); meet('calm'); to(a, act('confused', 1.8, a)); to(b, act('confused', 1.8, b)); to(a, act('wave', 1.6, a)); to(b, act('wave', 1.6, b)); break
     case 'tease': {
       together(); to(a, { do: 'call', run: () => put('hat', { x: a.x, y: foot - a.size }, 5, { x: side(a) > 0 ? ledge.x0 : ledge.x1, y: foot - a.size }) }); to(b, act('startle', 0.8, b))
       const away = side(a) > 0 ? ledge.x0 : ledge.x1
-      to(a, { do: 'walk', x: away, fast: 3.4 }); to(b, { do: 'walk', x: away - Math.sign(away - mid) * gap, fast: 3 }); meet('caught'); say(); to(a, { do: 'cheer', s: 1.4 }); to(b, act('sulk', 2)); break
+      to(a, { do: 'walk', x: away, fast: 3.4 }); to(b, { do: 'walk', x: away - Math.sign(away - mid) * gap, fast: 3 }); meet('caught'); say(); to(a, { do: 'cheer', s: 1.4 }); to(b, act('embarrassed', 2.4)); break
     }
     case 'fight': together(); say(); meet('go'); to(a, { do: 'walk', x: mid - 4, fast: 3 }, { do: 'call', run: () => put('dust', { x: mid, y: foot }, 3.2) }, act('dizzy', 3.2)); to(b, { do: 'walk', x: mid + 4, fast: 3 }, act('dizzy', 3.3)); meet('done'); pair('hug', .72); break
     case 'tag': {
@@ -139,7 +139,7 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       const [from, end] = left ? [ledge.x0, ledge.x1] : [ledge.x1, ledge.x0], first = rand() < 0.5 ? a : b, d = Math.sign(end - from)
       for (const [i, m] of cast.entries()) { come(m, from + d * i * gap * 0.55, 1.8); to(m, { do: 'face', to: d }) }
       meet('line'); say(); meet('set')
-      for (const [i, m] of cast.entries()) to(m, { do: 'walk', x: end - d * (m === first ? 0 : gap * (0.6 + i * 0.4)), fast: m === first ? 4.4 : 3.9 - i * 0.15 }, m === first ? { do: 'cheer', s: 2.2 } : act('stretch', 2))
+      for (const [i, m] of cast.entries()) to(m, { do: 'walk', x: end - d * (m === first ? 0 : gap * (0.6 + i * 0.4)), fast: m === first ? 4.4 : 3.9 - i * 0.15 }, m === first ? act('proud', 2.6) : act('stretch', 2))
       break
     }
     case 'catch': {
@@ -155,7 +155,7 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       const x = Math.min(up.x1 - gap, Math.max(up.x0, mid))
       to(a, { do: 'leap', x, to: up }, act('look', 1.2)); to(b, { do: 'wait', s: 1.4 }); say(); to(b, { do: 'leap', x: x + gap, to: up, high: 20 }, act('dizzy', 1)); to(a, act('stretch', 1.6)); meet('up'); to(a, act('wave', 1.6)); to(b, act('wave', 1.6)); to(a, act('sit', 6)); to(b, act('sit', 6)); break
     }
-    case 'prank': come(a, side(a) > 0 ? ledge.x0 : ledge.x1, 1.6); to(a, act('peek', 2.6)); to(b, act('read', 4)); meet('hid'); to(a, { do: 'walk', x: b.x - side(a) * gap * 0.8, fast: 3.4 }, { do: 'cheer', s: 1 }); to(b, { do: 'wait', s: 0.5 }, act('startle', 1.1), act('worry', 1.2)); say(); break
+    case 'prank': come(a, side(a) > 0 ? ledge.x0 : ledge.x1, 1.6); to(a, act('peek', 2.6)); to(b, act('read', 4)); meet('hid'); to(a, { do: 'walk', x: b.x - side(a) * gap * 0.8, fast: 3.4 }, { do: 'cheer', s: 1 }); to(b, { do: 'wait', s: 0.5 }, act('startle', 1.1), act('embarrassed', 2.2)); say(); break
     case 'photobomb': {
       const c = cast[2]
       if (!c) return false
@@ -165,8 +165,8 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
     case 'fish': come(a, ledge.x1, 1); to(a, act('sit', 13)); come(b, ledge.x1 - gap, 1); to(b, { do: 'wait', s: 1 }); say(); to(b, act('look', 3, b)); to(b, act('sit', 5)); to(a, { do: 'call', run: () => put('fish', { x: a.x + 14, y: foot }, 1.6, { x: a.x, y: foot - a.size }) }, { do: 'cheer', s: 2 }); to(b, { do: 'cheer', s: 1.5 }); break
     case 'work': for (const [i, m] of cast.entries()) { come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap * 1.1))); to(m, { do: 'face', to: i % 2 ? -0.6 : 0.6 }) } meet('desk'); to(a, { do: 'call', run: () => put('desk', { x: mid, y: foot }, 16) }); say(); for (const m of cast) to(m, act('read', 9 + rand() * 5)); break
     case 'dance': for (const [i, m] of cast.entries()) come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap))); meet('floor'); say(); meet('beat'); for (const m of cast) to(m, act('dance', 7), act('twirl', 2.8)); break
-    case 'nap': for (const [i, m] of cast.entries()) { come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap * 0.8)), 0.8); to(m, act('sleepy', 3 + i)) } say(); for (const m of cast) to(m, { do: 'sleep', s: 22 }, act('stretch', 2.6)); break
-    case 'party': for (const [i, m] of cast.entries()) { come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap)), 3); to(m, { do: 'cheer', s: 2.6 }, act(i % 2 ? 'twirl' : 'dance', 2.8)) } to(a, { do: 'call', run: () => put('confetti', { x: mid, y: foot }, 2) }); break
+    case 'nap': for (const [i, m] of cast.entries()) { come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap * 0.8)), 0.8); to(m, act('sleepy', 3 + i)) } say(); for (const m of cast) to(m, act('snore', 5.2), { do: 'sleep', s: 16 }, act('wakeup', 2.4)); break
+    case 'party': for (const [i, m] of cast.entries()) { come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap)), 3); to(m, { do: 'cheer', s: 2.6 }, act(i % 2 ? 'twirl' : 'gaming', 3.2)) } to(a, { do: 'call', run: () => put('confetti', { x: mid, y: foot }, 2) }); break
   }
   for (const [m, l] of list) { m.todo = l; m.t = 0; m.from = null; m.says = null; m.scene = tone }
   return true

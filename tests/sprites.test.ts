@@ -1,8 +1,9 @@
+import sharp from 'sharp'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ACTS, arrive, newBrain, perform, step, type Act, type Mood, type Room } from '../src/buddies/brain'
-import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, ACT_START, actClip, actFrame, CELLS, CLIPS, clipOf, COLUMNS, frameOf, FRAMES, ORDER, START } from '../src/buddies/clips'
+import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, ACT_START, actClip, actFrame, CELLS, CLIPS, clipOf, COLUMNS, frameOf, FRAMES, isMoreClip, MORE_CLIPS, MORE_FRAMES, MORE_ORDER, MORE_START, moreFrame, ORDER, START } from '../src/buddies/clips'
 import faces from '../src/buddies/faces.json'
 import { feel, newPose, said, stance, type Pose } from '../src/buddies/pose'
 
@@ -10,6 +11,7 @@ const file = (name: string) => readFileSync(fileURLToPath(new URL(`../public/bud
 /** Width and height from a PNG's own header. */
 const size = (name: string) => { const b = file(name); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
 const BUDDIES = ['wick', 'gus', 'pinch', 'bob', 'wisp'] as const
+const ALL_BUDDIES = ['wick', 'gus', 'pinch', 'bob', 'otto', 'pip', 'finn', 'mochi', 'pearl', 'rusty', 'skipper', 'nova', 'inky', 'pebble', 'echo', 'barnaby', 'wisp'] as const
 
 describe('sprite clips', () => {
   it('never asks for a picture outside its clip, however long it runs', () => {
@@ -84,7 +86,9 @@ describe('acts', () => {
   it('have a clip for each, except looking about, which is only the eyes', () => {
     for (const act of Object.keys(ACTS) as Act[]) for (const dir of ['left', 'right', 'up']) {
       const c = actClip({ mood: 'act', act, dir, night: false })
-      if (act === 'look') expect(c).toBeNull(); else expect(ACT_CLIPS[c!], act).toBeDefined()
+      if (act === 'look') expect(c).toBeNull()
+      else if (isMoreClip(c)) expect(MORE_CLIPS[c], act).toBeDefined()
+      else expect(ACT_CLIPS[c!], act).toBeDefined()
     }
     expect(actClip({ mood: 'sleep', act: null, dir: 'up', night: true })).toBe('dream')
     expect(actClip({ mood: 'sleep', act: null, dir: 'up', night: false })).toBeNull()
@@ -98,12 +102,24 @@ describe('acts', () => {
       const rest = new Set([0, 1, 2.3, 9].map((t) => actFrame(c, t, true)))
       expect(rest.size).toBe(1); expect([...rest][0]).toBeLessThan(ACT_CLIPS[c].n)
     }
+    for (const c of MORE_ORDER) {
+      const seen = new Set(Array.from({ length: 3000 }, (_, i) => moreFrame(c, i * 0.01, false)))
+      expect([...seen].sort((a, b) => a - b), c).toEqual(Array.from({ length: MORE_CLIPS[c].n }, (_, i) => i))
+      const rest = new Set([0, 1, 2.3, 9].map((t) => moreFrame(c, t, true)))
+      expect(rest.size).toBe(1); expect([...rest][0]).toBeLessThan(MORE_CLIPS[c].n)
+    }
   })
   it.each(BUDDIES)('%s has a picture and a face for every frame of them', (id) => {
     expect(size(`${id}.acts.png`)).toEqual([CELLS * COLUMNS, CELLS * Math.ceil(ACT_FRAMES / COLUMNS)])
     expect(faces[id].acts).toHaveLength(ACT_FRAMES)
     for (const c of ['pointSide', 'pointUp', 'wave', 'think', 'read', 'sit', 'peek', 'listen', 'umbrella'] as const) for (let i = 0; i < ACT_CLIPS[c].n; i++) expect(faces[id].acts[ACT_START[c] + i]!.eyes.filter(Boolean), `${c} ${i}`).toHaveLength(2)
     expect(file(`${id}.acts.png`).length).toBeLessThan(40_000)
+  })
+  it.each(ALL_BUDDIES)('%s has a .more.png sheet and face data for all extra animations', (id) => {
+    expect(size(`${id}.more.png`)).toEqual([CELLS * COLUMNS, CELLS * Math.ceil(MORE_FRAMES / COLUMNS)])
+    expect((faces[id] as { more?: unknown[] }).more).toHaveLength(MORE_FRAMES)
+    for (const c of ['embarrassed', 'proud', 'confused', 'suspicious', 'wakeup', 'snore', 'gaming'] as const) expect(MORE_CLIPS[c]).toBeDefined()
+    expect(file(`${id}.more.png`).length).toBeLessThan(40_000)
   })
   it('shows the pose at once and without movement when motion is reduced', () => {
     for (const act of Object.keys(ACTS) as Act[]) {
@@ -124,4 +140,21 @@ describe('acts', () => {
     perform(b, 'think'); step(b, 1 / 60, r); feel(p, b, 1 / 60, false, { x: 0, y: 0 })
     expect(p.do.wave).toBeGreaterThan(0.7); expect(p.do.think).toBeLessThan(0.3)
   })
+})
+
+it.each(ALL_BUDDIES)('%s keeps every roll, hammer and faint frame inside its cell', async id => {
+  for (const clip of ['roll', 'hammer', 'faint'] as const) {
+    const sheet = clip === 'faint' ? 'gestures' : 'more'
+    const start = clip === 'faint' ? ACT_START.faint : MORE_START[clip]
+    const count = clip === 'faint' ? ACT_CLIPS.faint.n : MORE_CLIPS[clip].n
+    const { data, info } = await sharp(file(`${id}.${sheet}.png`)).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true })
+    for (let i = 0; i < count; i++) {
+      const x = (start + i) % COLUMNS * CELLS
+      const y = Math.floor((start + i) / COLUMNS) * CELLS
+      const alpha = (dx: number, dy: number) => data[(y + dy) * info.width + x + dx]!
+      let edge = 0
+      for (let j = 0; j < CELLS; j++) edge = Math.max(edge, alpha(j, 0), alpha(j, CELLS - 1), alpha(0, j), alpha(CELLS - 1, j))
+      expect(edge, `${id} ${clip} frame ${i}`).toBe(0)
+    }
+  }
 })

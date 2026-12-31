@@ -1,14 +1,16 @@
 import { FEET, freeSpans, type Box } from '../buddies/space'
-import { boxes, pieces } from '../buddies/page'
+import { boxes, clockDigits, clockObstacles, pieces } from '../buddies/page'
 import type { Ledge, Mate } from './move'
 
-/** Where the crew can stand on this page: the floor, and the top edge of every widget, wherever there is nothing to read or press behind it. */
+export const clockSize = (size: number) => Math.min(size, 88)
+
+/** Where the crew can stand on this page: the floor, the top edge of widgets, and big clock digits wherever there is nothing to read or press behind it. */
 export function ledgesOf(o: { width: number; ground: number; size: number }): Ledge[] {
   const { width, ground, size } = o, half = size / 2, out: Ledge[] = []
   const bar = document.querySelector('.top')?.getBoundingClientRect(), under = bar && bar.bottom > 0 ? bar.bottom : 0
   const cards = [...document.querySelectorAll<HTMLElement>('.stage [data-item]')].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width > size && r.bottom > 0 && r.top < innerHeight)
   const things: Box[] = pieces({ left: 0, right: width, top: 0, bottom: innerHeight })
-  for (const guide of document.querySelectorAll('.overview, .guide')) things.push(guide.getBoundingClientRect())
+  for (const guide of document.querySelectorAll('.overview, .guide, .minimal-next')) things.push(guide.getBoundingClientRect())
   if (bar && under) things.push({ left: 0, right: width, top: -99, bottom: under })
   const me = document.querySelector('.buddy')?.getBoundingClientRect()
   if (me?.width) things.push({ left: me.left + me.width * 0.18, right: me.right - me.width * 0.18, top: me.top + me.height * 0.2, bottom: me.bottom })
@@ -23,6 +25,22 @@ export function ledgesOf(o: { width: number; ground: number; size: number }): Le
   // The bar at the top is something to hang from. The feet are where they would be with the hands on its edge.
   if (under) { const n = out.length; add('bar', under + size * (FEET - 0.1), 0, width, things.filter((b) => b.bottom > under + 2)); for (const l of out.slice(n)) l.hang = true }
   for (const { el, r } of cards) if (r.top > under + size * 0.5 && r.top < ground - size * 0.4) add(el.dataset.item!, r.top + 2, r.left, r.right, things)
+  // Big clock digits are ledges too; anything below the digit top is clipped so the time always stays readable.
+  for (const d of clockDigits()) {
+    const perch = clockSize(size), radius = perch / 2
+    if (d.box.top <= under + perch * 0.78 || d.box.top >= ground - 16) continue
+    const area: Box = { left: d.box.left - size, right: d.box.right + size, top: d.box.top - size, bottom: d.box.bottom + 16 }
+    const around = clockObstacles(d.root, area)
+    if (me?.width) around.push({ left: me.left + me.width * 0.18, right: me.right - me.width * 0.18, top: me.top + me.height * 0.2, bottom: me.bottom })
+    const spans = freeSpans(width, perch, d.box.top - perch * FEET, around, 4, { left: 0.24, right: 0.76, top: 0.12, bottom: FEET - 0.01 })
+    const mid = (d.box.left + d.box.right) / 2
+    for (const [i, [a, b]] of spans.entries()) {
+      const lo = a + radius, hi = b + radius
+      const x0 = Math.max(lo, d.box.left + perch * 0.22), x1 = Math.min(hi, d.box.right - perch * 0.22)
+      if (x1 >= x0) out.push({ id: i ? `${d.id}~${i}` : d.id, x0, x1, y: d.box.top, clock: true })
+      else if (mid >= lo && mid <= hi) out.push({ id: i ? `${d.id}~${i}` : d.id, x0: mid, x1: mid, y: d.box.top, clock: true })
+    }
+  }
   return out
 }
 /** The same ledge on the newest list, or what is left of it at this spot. */

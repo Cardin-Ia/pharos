@@ -19,7 +19,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 - Choose Wisp under Looks > Buddy. Wisp handles signals and floats with a swinging bell. Reduced motion holds the pose still.
 - A chat with Wick plays their fog watch scene. Bob is a fishing friend and Gus is a partner in pranks. Wisp has 185 lines across 37 situations.
-- The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames and 106 action frames. The buddy browser check selects Wisp with reduced motion on.
+- The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames, 106 action frames, and 90 extra frames in the lazy `.more.png` sheet (typing, hammering, drawing, cleaning glasses, crawl, slip, roll, sleepwalk, embarrassed, proud, confused, suspicious, waking up, snoring, playing a game). The buddy browser check selects Wisp with reduced motion on.
 
 ## Published
 
@@ -184,3 +184,20 @@ Mac window riding and hiding behind the Dock remain open. The Mac helper in elec
 - `Buddy.tsx` puts what it allows in `leader.now` and `Crew.tsx` asks. Alerts, its own words, being picked up and being pressed end a greeting or a joined scene. So do focus, quiet hours, a hush, a dialog, layout editing and social set to off. With reduced motion or the battery saver neither happens.
 - A hello is never read aloud and never opens a row on the page. Without a free place for it, it is dropped.
 - Checked with unit tests in `tests/crew.test.ts` and the browser part `company` (greeting and a dialog). A joined scene, a real phone and the desktop overlay were not watched on screen. Left for later: lines between the main buddy and one certain crew member, and running along in tag or catch.
+
+## Gentle throw and clock perches
+
+- Branch `feat/throw-and-clock-perch` (kept off `main` as requested).
+- `gentleThrow` in `src/buddies/brain.ts` scales and caps pointer velocity by `movement` (`still`, `relaxed`, `active`, `energetic`) and zeroes it under reduced motion (`calm`). Both the main buddy (`src/buddies/Buddy.tsx`, `src/buddies/brain.ts`) and the crew (`src/crew/Crew.tsx`, `src/crew/move.ts`) now clamp dragged and thrown positions inside the viewport bounds (horizontal edges and top ceiling), arc gently with shared gravity (`THROW_GRAVITY = 2200`), bounce softly off walls, skip hang ledges when falling, and squash on landing.
+- In 3D (`src/buddies/pose.ts`, `src/crew/Stage3d.tsx`) and pixel (`src/buddies/Sprite.tsx`), landing squash widens horizontally while compressing vertically and is disabled under reduced motion (`still`). Frame rate stays smooth while `thud > 0`.
+- `clockSeat` in `src/buddies/heads-up.ts` plus `digitInkBox`, `clockDigits`, `clockObstacles`, and `perchOnClock` in `src/buddies/page.ts` measure the visible ink top of big clock numbers (`.clock .clock-time > .roll`, excluding compact clocks) in both Dashboard and Minimal mode. Crew ledges (`src/crew/places.ts`) and the main buddy (`src/buddies/Buddy.tsx`) can sit on the digits with feet on the ink top and anything below clipped away (`data-clock` in `src/crew/crew.css`, `skin.current.style.clipPath` in `Buddy.tsx`) so no strokes of the time are hidden. Dropping the main buddy or a crew member above a clock digit seats them there. Minimal mode clock digits stay protected in crew `obstacles`.
+- Spontaneous trips and throws follow the movement settings (`still` stays put, `calm` holds completely still with no arc, bounce, or squash). Saved layouts, settings, and connections are unchanged.
+
+## Hand-made animations
+
+- Branch `feat/hand-made-animations` adds eight new hand-made animations in 3D and pixel for all 17 buddies: `typing`, `hammer`, `draw`, `polish` (cleaning glasses), `crawl`, `slip`, `roll`, and `sleepwalk`.
+- Each has its own stance/pitch/roll motion, arm reach targets (`src/buddies/bodies.tsx`, `src/buddies/mates.tsx`), foot choreography (`src/buddies/parts.tsx`), eyes/gaze (`src/buddies/pose.ts`), and 3D props in `HandKit` / `HeadKit` (`src/buddies/props.tsx`): laptop for `typing`, wooden mallet for `hammer`, sketchpad and pencil for `draw`, glasses and wiping cloth for `polish`, and nightcap for `sleepwalk`.
+- `src/buddies/clips.ts` places them in a separate lazy sheet (`MORE_CLIPS`, `public/buddies/<id>.more.png`, `faces[id].more` in `src/buddies/faces.json`) so existing `.acts.png` sheets stay compact on phones. `src/buddies/Sprite.tsx` loads `<id>.more.png` only when one of those eight plays. Run `ONLY_MORE=1 node scripts/make-sprites.mjs` to bake just the extra sheets.
+- Triggers: crew jobs during focus play `typing` (`builds`), `hammer` (`tasks`/`deadlines`), `draw` (`notes`/`day`), and `polish` (`signals`). Sideways throw landings trigger `roll`; hard vertical landings trigger `slip` (and `crawl` recovery for crew). Nighttime/low-energy sleep occasionally starts with `sleepwalk`, and `fidget()` includes `polish`, `draw`, and nighttime `sleepwalk`. Tool performances in `src/crew/perform.ts` also use them. Reduced motion (`calm` / `still`) holds each pose still with no looping or sway.
+
+

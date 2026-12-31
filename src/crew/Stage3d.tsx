@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { rollPivot } from '../buddies/pivot'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useLook } from '../app/theme'
 import { pace, ratio } from '../backgrounds/pace'
@@ -30,11 +31,12 @@ function Prints({ all, still }: { all: Live[]; still: boolean }) {
     // Standing about it needs fewer pictures than walking or falling. With this one spread out no frame has to draw them all.
     for (const l of all) {
       const { m, canvas } = l, g = groups.current.get(m)
-      const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate'
+      const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate' || m.b.thud > 0
       if (!g || !canvas || canvas.parentElement?.dataset.gone === '1' || now - l.drawn < (still ? 400 : quick ? 0 : 48)) continue
       l.drawn = now
-      const { shift, hop, wide, tall, lean, spin } = stance(m.pose, still)
-      g.position.set(shift, hop, 0); g.scale.set(wide, tall, wide); g.rotation.set(0, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)
+      const { shift, hop, wide, tall, lean, spin, pitch } = stance(m.pose, still)
+      g.pivot = rollPivot(m.pose.do.roll)
+      g.position.set(shift, hop, 0); g.scale.set(wide, tall, wide); g.rotation.set(pitch, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)
       for (const o of groups.current.values()) o.visible = o === g
       gl.render(scene, camera)
       const px = Math.round(size.width * viewport.dpr)

@@ -64,10 +64,10 @@ export interface Thought {
 
 /** What the body does along with the words. `cheer` is one of CHEERS in the brain, null means it just talks. */
 export const PLAY: Record<Situation, Act | 'cheer' | null> = {
-  helloMorning: 'stretch', helloAfternoon: 'wave', helloEvening: 'wave', helloNight: 'sleepy', back: 'wave', poked: null, pokedLots: null, ignored: 'sulk', dragged: null, dropped: null,
-  taskDone: 'cheer', allDone: 'cheer', deadlineNear: 'worry', deadlineDone: 'cheer', overdue: 'worry', eventSoon: 'point', reminderRang: 'point', focusStarted: 'read', focusEnded: 'cheer', longFocus: 'stretch', breakOver: 'point',
+  helloMorning: 'wakeup', helloAfternoon: 'wave', helloEvening: 'wave', helloNight: 'sleepy', back: 'wave', poked: null, pokedLots: null, ignored: 'sulk', dragged: null, dropped: null,
+  taskDone: 'cheer', allDone: 'cheer', deadlineNear: 'worry', deadlineDone: 'proud', overdue: 'worry', eventSoon: 'point', reminderRang: 'point', focusStarted: 'read', focusEnded: 'cheer', longFocus: 'stretch', breakOver: 'point',
   rainSoon: 'umbrella', snowSoon: 'shiver', snow: 'shiver', veryHot: 'worry', veryCold: 'shiver', buildFailed: 'worry', buildFixed: 'cheer', newMail: 'point', newSong: 'listen',
-  lateNight: 'sleepy', weekend: 'dance', streakKept: 'cheer', streakAtRisk: 'worry', nothingDue: 'stretch', briefing: 'read', wrapUp: 'read',
+  lateNight: 'sleepy', weekend: 'gaming', streakKept: 'proud', streakAtRisk: 'worry', nothingDue: 'stretch', briefing: 'read', wrapUp: 'read',
 }
 
 const MIN = 60e3

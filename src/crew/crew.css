@@ -3,6 +3,7 @@
 .mate { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity 260ms; }
 .mate > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mate[data-hang='1'] > :is(canvas, .sprite) { transform-origin: 50% 10%; animation: mate-swing 1.7s ease-in-out infinite alternate; }
+.mate[data-clock='1'] > :is(canvas, .sprite) { clip-path: inset(-30% -30% 13.9% -30%); }
 @keyframes mate-swing { from { rotate: -7deg; } to { rotate: 7deg; } }
 .mate .sprite { position: absolute; inset: 0; }
 .mate[data-gone='1'] { opacity: 0; visibility: hidden; transition: none; }

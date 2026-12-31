@@ -74,6 +74,23 @@ export function peekOver(s: Scene): (Point & { clip: string }) | null {
   return x === null ? null : { x, y, clip: `inset(0 0 ${Math.round((1 - PEEK) * 100)}% 0)` }
 }
 
+/**
+ * A seat right on top of clock digits. Feet rest on `digit.top` and anything below it is clipped,
+ * so the visible body stays strictly above the time and clear of every other obstacle.
+ */
+export function clockSeat(digit: Box, view: Scene['view'], size: number, things: Box[], want?: number): (Point & { clip: string }) | null {
+  if (!inView(digit, view)) return null
+  const y = digit.top - size * FEET
+  if (y + size * BODY_IN.top < 0 || digit.top > view.height) return null
+  const shape: Box = { ...BODY_IN, bottom: FEET - 0.01 }
+  // Keep the buddy's feet on the digit group rather than drifting off into empty space.
+  const from = Math.min(digit.left - size * 0.2, (digit.left + digit.right - size) / 2)
+  const to = Math.max(digit.right - size * 0.8, (digit.left + digit.right - size) / 2)
+  const spans = freeSpans(view.width, size, y, things, 4, shape).map(([a, b]): Span => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b >= a)
+  const x = settleAt(spans, want ?? (digit.left + digit.right - size) / 2)
+  return x === null ? null : { x, y, clip: `inset(-30% -30% ${((1 - FEET) * 100).toFixed(1)}% -30%)` }
+}
+
 const closest = (b: Box, p: Point): Point => ({ x: clamp(p.x, b.left, b.right), y: clamp(p.y, b.top, b.bottom) })
 /** Being at this place: which way is the widget, and from where to where does it point? */
 export function aim(seen: Box, x: number, y: number, size: number, who: BuddyId): Pick<Spot, 'dir' | 'from' | 'to'> {
