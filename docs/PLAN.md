@@ -199,3 +199,7 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 - On Windows add an opt-in area to Where they walk. The existing helper reads just the front window rectangle for this option. Only draw above a captioned window on a selected screen with at least 400 by 240 points free. Keep the overlay transparent until Windows puts it behind apps, pass clicks through and stop when Window info is off. The main buddy uses the existing sitting pose.
 - Leave Mac perching open. The Mac workspace helper runs on demand and can require Accessibility consent. It cannot safely give a continuously updated place behind other windows.
+
+**Dragging between widgets**
+
+- Include the finished drag-between-widgets branch. Keep its shared drop and menu actions with undo. The combined build keeps Kanban task placement separate from Custom board placement.

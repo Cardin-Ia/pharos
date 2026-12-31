@@ -140,3 +140,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 - On Windows, choose On a window under Where they walk. This needs Window info and a hidden Pharos window. The main buddy sits in the strip above the front app. It waits out of sight if there is no room. The overlay stays behind applications and passes clicks through. Check real window stacking, DPI, display changes, full screen, permission changes and the hide shortcut on a PC. Mac window perching remains open.
 - Window tools passed 1209 tests with one skipped. The perch change passed the targeted roam, desktop permission and music tests with one Windows-only skip. Web and Electron builds passed, as did peeks, buddy and looks. No physical desktop or phone checks.
+
+## Combined checks
+
+- Merged drag-between-widgets through be8b7c4. The combined web build and 1254 tests passed with one skipped. The across, across2, rows and landing2 browser checks passed. The earlier phase branches and wip/notes were left alone.
