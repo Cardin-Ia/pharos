@@ -702,3 +702,16 @@ describe('phone deck', () => {
     expect(await phone.info()).toBeNull()
   })
 })
+
+it('retains unreadable 3.1.0 pairings across saves until revoked or erased', async () => {
+  const store = memory()
+  const saved = JSON.parse((await import('node:fs')).readFileSync('tests/fixtures/phones.json', 'utf8'))
+  store.save(saved)
+  const a = await setup({ store, vault: { ...vault, decrypt() { throw Error('locked') } } })
+  await a.phone.revoke(saved[0].id)
+  expect(store.load()).toEqual(saved.slice(1))
+  const b = await setup({ store })
+  expect((await b.phone.info())?.devices[0].id).toBe(saved[1].id)
+  a.phone.erase()
+  expect(store.load()).toEqual([])
+})

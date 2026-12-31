@@ -1,0 +1,1167 @@
+{
+  "settings": {
+    "rev": "7628961b-9c88-429e-9fd8-1909f99ea595",
+    "version": 1,
+    "state": {
+      "textSize": "normal",
+      "welcomed": true,
+      "name": "Harbor",
+      "mode": "dashboard",
+      "theme": "night-watch",
+      "autoTheme": {
+        "on": false,
+        "day": "",
+        "night": "",
+        "focus": "",
+        "profiles": {},
+        "from": 7,
+        "to": 19
+      },
+      "customThemes": [],
+      "background": null,
+      "backgroundDim": 0.15,
+      "gradient": {
+        "from": "#0b3a40",
+        "to": "#ffcb70",
+        "angle": 160
+      },
+      "performance": "auto",
+      "motion": "system",
+      "depth": "3d",
+      "tilt": true,
+      "world": {
+        "lamp": true,
+        "weather": true,
+        "focus": true,
+        "day": true
+      },
+      "clock24": false,
+      "celsius": false,
+      "place": null,
+      "githubUser": "",
+      "xaiTeam": "",
+      "mailQuery": "newer_than:30d (internship OR intern OR application OR interview OR recruiter) -category:promotions",
+      "buddy": {
+        "on": true,
+        "id": "wick",
+        "size": 1,
+        "x": 0.86
+      },
+      "roam": {
+        "area": "bottom",
+        "screens": [],
+        "parts": [
+          3,
+          4,
+          5
+        ],
+        "makeWay": true,
+        "key": "",
+        "hidden": false,
+        "alone": false,
+        "aware": false
+      },
+      "talk": {
+        "chat": "normal",
+        "brief": true,
+        "point": true,
+        "sit": true
+      },
+      "voice": {
+        "on": false,
+        "volume": 0.8,
+        "uri": null
+      },
+      "lyrics": false,
+      "mini": false,
+      "sound": {
+        "on": false,
+        "volume": 0.5
+      },
+      "sounds": {
+        "signals": true,
+        "done": true,
+        "focus": true,
+        "deck": true,
+        "panels": true,
+        "sea": false
+      },
+      "ring": true,
+      "dnd": false,
+      "quiet": {
+        "enabled": true,
+        "from": 60,
+        "to": 420
+      },
+      "urgentBreaksThrough": true,
+      "sources": {},
+      "eventLead": 10,
+      "brief": true,
+      "budget": {
+        "on": false,
+        "amount": 100,
+        "period": "month"
+      },
+      "prices": [],
+      "codexFast": false,
+      "focus": {
+        "work": 25,
+        "short": 5,
+        "long": 15
+      },
+      "keys": {},
+      "paletteKey": "CommandOrControl+Shift+Space",
+      "showKey": "CommandOrControl+Shift+P",
+      "shotKey": "",
+      "deckColumns": 4,
+      "dockSide": "right"
+    }
+  },
+  "layout": {
+    "rev": "67fbecda-e0a8-480f-8cfd-2dc63d6ecdfb",
+    "version": 3,
+    "state": {
+      "profiles": [
+        {
+          "id": "work",
+          "name": "Work",
+          "icon": "briefcase",
+          "pages": [
+            {
+              "id": "first-17",
+              "name": "Today",
+              "items": [
+                {
+                  "id": "first-1",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-2",
+                      "type": "clock"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-3",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-4",
+                      "type": "weather"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-5",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-6",
+                      "type": "focus"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-7",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-8",
+                      "type": "deadlines"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-9",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-10",
+                      "type": "calendar"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-11",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-12",
+                      "type": "tasks"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-13",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-14",
+                      "type": "deck"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-15",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-16",
+                      "type": "tokens"
+                    }
+                  ]
+                }
+              ],
+              "layouts": {
+                "lg": [
+                  {
+                    "i": "first-1",
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-3",
+                    "x": 6,
+                    "y": 0,
+                    "w": 3,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-5",
+                    "x": 9,
+                    "y": 0,
+                    "w": 3,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-7",
+                    "x": 0,
+                    "y": 4,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-9",
+                    "x": 4,
+                    "y": 4,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-11",
+                    "x": 8,
+                    "y": 4,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-13",
+                    "x": 0,
+                    "y": 9,
+                    "w": 5,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-15",
+                    "x": 5,
+                    "y": 9,
+                    "w": 7,
+                    "h": 4
+                  }
+                ],
+                "md": [
+                  {
+                    "i": "first-1",
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-3",
+                    "x": 0,
+                    "y": 4,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-5",
+                    "x": 4,
+                    "y": 4,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-7",
+                    "x": 0,
+                    "y": 8,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-9",
+                    "x": 4,
+                    "y": 8,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-11",
+                    "x": 0,
+                    "y": 13,
+                    "w": 8,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-13",
+                    "x": 0,
+                    "y": 18,
+                    "w": 8,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-15",
+                    "x": 0,
+                    "y": 22,
+                    "w": 8,
+                    "h": 4
+                  }
+                ],
+                "sm": [
+                  {
+                    "i": "first-1",
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-3",
+                    "x": 0,
+                    "y": 4,
+                    "w": 3,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-5",
+                    "x": 3,
+                    "y": 4,
+                    "w": 3,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-7",
+                    "x": 0,
+                    "y": 8,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-9",
+                    "x": 0,
+                    "y": 13,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-11",
+                    "x": 0,
+                    "y": 18,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-13",
+                    "x": 0,
+                    "y": 23,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-15",
+                    "x": 0,
+                    "y": 27,
+                    "w": 6,
+                    "h": 4
+                  }
+                ],
+                "xs": [
+                  {
+                    "i": "first-1",
+                    "x": 0,
+                    "y": 0,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-3",
+                    "x": 0,
+                    "y": 4,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-5",
+                    "x": 0,
+                    "y": 8,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-7",
+                    "x": 0,
+                    "y": 12,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-9",
+                    "x": 0,
+                    "y": 17,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-11",
+                    "x": 0,
+                    "y": 22,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-13",
+                    "x": 0,
+                    "y": 27,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-15",
+                    "x": 0,
+                    "y": 31,
+                    "w": 4,
+                    "h": 4
+                  }
+                ]
+              }
+            },
+            {
+              "id": "first-29",
+              "name": "Build",
+              "items": [
+                {
+                  "id": "first-18",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-19",
+                      "type": "tokens"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-20",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-21",
+                      "type": "github"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-22",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-23",
+                      "type": "deck"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-24",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-25",
+                      "type": "stats"
+                    },
+                    {
+                      "id": "first-26",
+                      "type": "media"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-27",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-28",
+                      "type": "notes"
+                    }
+                  ]
+                }
+              ],
+              "layouts": {
+                "lg": [
+                  {
+                    "i": "first-18",
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-20",
+                    "x": 8,
+                    "y": 0,
+                    "w": 4,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-22",
+                    "x": 0,
+                    "y": 6,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-24",
+                    "x": 4,
+                    "y": 6,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-27",
+                    "x": 8,
+                    "y": 6,
+                    "w": 4,
+                    "h": 4
+                  }
+                ],
+                "md": [
+                  {
+                    "i": "first-18",
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-20",
+                    "x": 0,
+                    "y": 6,
+                    "w": 4,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-22",
+                    "x": 4,
+                    "y": 6,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-24",
+                    "x": 4,
+                    "y": 10,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-27",
+                    "x": 0,
+                    "y": 12,
+                    "w": 4,
+                    "h": 4
+                  }
+                ],
+                "sm": [
+                  {
+                    "i": "first-18",
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-20",
+                    "x": 0,
+                    "y": 6,
+                    "w": 6,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-22",
+                    "x": 0,
+                    "y": 12,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-24",
+                    "x": 0,
+                    "y": 16,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-27",
+                    "x": 0,
+                    "y": 20,
+                    "w": 6,
+                    "h": 4
+                  }
+                ],
+                "xs": [
+                  {
+                    "i": "first-18",
+                    "x": 0,
+                    "y": 0,
+                    "w": 4,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-20",
+                    "x": 0,
+                    "y": 6,
+                    "w": 4,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-22",
+                    "x": 0,
+                    "y": 12,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-24",
+                    "x": 0,
+                    "y": 16,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-27",
+                    "x": 0,
+                    "y": 20,
+                    "w": 4,
+                    "h": 4
+                  }
+                ]
+              }
+            },
+            {
+              "id": "a914b1afd1k6",
+              "name": "Kitchen",
+              "items": [],
+              "layouts": {
+                "lg": [],
+                "md": [],
+                "sm": [],
+                "xs": []
+              }
+            }
+          ],
+          "page": "a914b1afd1k6"
+        },
+        {
+          "id": "school",
+          "name": "School",
+          "icon": "graduation-cap",
+          "pages": [
+            {
+              "id": "first-42",
+              "name": "Classes",
+              "items": [
+                {
+                  "id": "first-30",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-31",
+                      "type": "clock"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-32",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-33",
+                      "type": "deadlines"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-34",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-35",
+                      "type": "calendar"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-36",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-37",
+                      "type": "tasks"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-38",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-39",
+                      "type": "focus"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-40",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-41",
+                      "type": "inbox"
+                    }
+                  ]
+                }
+              ],
+              "layouts": {
+                "lg": [
+                  {
+                    "i": "first-30",
+                    "x": 0,
+                    "y": 0,
+                    "w": 5,
+                    "h": 3
+                  },
+                  {
+                    "i": "first-32",
+                    "x": 5,
+                    "y": 0,
+                    "w": 7,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-34",
+                    "x": 0,
+                    "y": 3,
+                    "w": 5,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-36",
+                    "x": 5,
+                    "y": 6,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-38",
+                    "x": 9,
+                    "y": 6,
+                    "w": 3,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-40",
+                    "x": 0,
+                    "y": 9,
+                    "w": 5,
+                    "h": 4
+                  }
+                ],
+                "md": [
+                  {
+                    "i": "first-30",
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 3
+                  },
+                  {
+                    "i": "first-32",
+                    "x": 0,
+                    "y": 3,
+                    "w": 8,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-34",
+                    "x": 0,
+                    "y": 9,
+                    "w": 8,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-36",
+                    "x": 0,
+                    "y": 15,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-38",
+                    "x": 4,
+                    "y": 15,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-40",
+                    "x": 0,
+                    "y": 20,
+                    "w": 8,
+                    "h": 4
+                  }
+                ],
+                "sm": [
+                  {
+                    "i": "first-30",
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 3
+                  },
+                  {
+                    "i": "first-32",
+                    "x": 0,
+                    "y": 3,
+                    "w": 6,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-34",
+                    "x": 0,
+                    "y": 9,
+                    "w": 6,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-36",
+                    "x": 0,
+                    "y": 15,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-38",
+                    "x": 0,
+                    "y": 20,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-40",
+                    "x": 0,
+                    "y": 25,
+                    "w": 6,
+                    "h": 4
+                  }
+                ],
+                "xs": [
+                  {
+                    "i": "first-30",
+                    "x": 0,
+                    "y": 0,
+                    "w": 4,
+                    "h": 3
+                  },
+                  {
+                    "i": "first-32",
+                    "x": 0,
+                    "y": 3,
+                    "w": 4,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-34",
+                    "x": 0,
+                    "y": 9,
+                    "w": 4,
+                    "h": 6
+                  },
+                  {
+                    "i": "first-36",
+                    "x": 0,
+                    "y": 15,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-38",
+                    "x": 0,
+                    "y": 20,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-40",
+                    "x": 0,
+                    "y": 25,
+                    "w": 4,
+                    "h": 4
+                  }
+                ]
+              }
+            }
+          ],
+          "page": "first-42"
+        },
+        {
+          "id": "chill",
+          "name": "Chill",
+          "icon": "sofa",
+          "pages": [
+            {
+              "id": "first-54",
+              "name": "Evening",
+              "items": [
+                {
+                  "id": "first-43",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-44",
+                      "type": "clock"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-45",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-46",
+                      "type": "weather"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-47",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-48",
+                      "type": "media"
+                    },
+                    {
+                      "id": "first-49",
+                      "type": "streak"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-50",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-51",
+                      "type": "notes"
+                    }
+                  ]
+                },
+                {
+                  "id": "first-52",
+                  "active": 0,
+                  "widgets": [
+                    {
+                      "id": "first-53",
+                      "type": "deck"
+                    }
+                  ]
+                }
+              ],
+              "layouts": {
+                "lg": [
+                  {
+                    "i": "first-43",
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-45",
+                    "x": 8,
+                    "y": 0,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-47",
+                    "x": 0,
+                    "y": 5,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-50",
+                    "x": 4,
+                    "y": 5,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-52",
+                    "x": 8,
+                    "y": 5,
+                    "w": 4,
+                    "h": 4
+                  }
+                ],
+                "md": [
+                  {
+                    "i": "first-43",
+                    "x": 0,
+                    "y": 0,
+                    "w": 8,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-45",
+                    "x": 0,
+                    "y": 5,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-47",
+                    "x": 4,
+                    "y": 5,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-50",
+                    "x": 4,
+                    "y": 9,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-52",
+                    "x": 0,
+                    "y": 10,
+                    "w": 4,
+                    "h": 4
+                  }
+                ],
+                "sm": [
+                  {
+                    "i": "first-43",
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-45",
+                    "x": 0,
+                    "y": 5,
+                    "w": 6,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-47",
+                    "x": 0,
+                    "y": 10,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-50",
+                    "x": 0,
+                    "y": 14,
+                    "w": 6,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-52",
+                    "x": 0,
+                    "y": 18,
+                    "w": 6,
+                    "h": 4
+                  }
+                ],
+                "xs": [
+                  {
+                    "i": "first-43",
+                    "x": 0,
+                    "y": 0,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-45",
+                    "x": 0,
+                    "y": 5,
+                    "w": 4,
+                    "h": 5
+                  },
+                  {
+                    "i": "first-47",
+                    "x": 0,
+                    "y": 10,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-50",
+                    "x": 0,
+                    "y": 14,
+                    "w": 4,
+                    "h": 4
+                  },
+                  {
+                    "i": "first-52",
+                    "x": 0,
+                    "y": 18,
+                    "w": 4,
+                    "h": 4
+                  }
+                ]
+              }
+            }
+          ],
+          "page": "first-54"
+        }
+      ],
+      "trial": null,
+      "active": "work"
+    }
+  },
+  "links": {
+    "rev": "7e67b87b-f6dc-4e76-be5e-965cb04eabdd",
+    "version": 1,
+    "state": {
+      "links": [
+        {
+          "id": "test",
+          "source": "ics",
+          "on": true,
+          "keys": [
+            "fake-calendar"
+          ],
+          "added": 123,
+          "set": {}
+        }
+      ]
+    }
+  }
+}

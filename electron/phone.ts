@@ -114,6 +114,7 @@ export function createErrands(send: (x: Errand) => void, patience = 4000) {
 export function createPhone({ page, act, store, vault, allow, joined, gone, watching, sites = [], icon, host, now = Date.now, timeoutMs = 5000, retryMs = 5000 }: Options) {
   const policy = pagePolicy(page)
   let old = 0
+  const retained = new Map<string, SavedDevice>()
   let devices = restore(store.load())
   let state: Hub = cleanHub(null)
   let sent = frames(state)
@@ -133,14 +134,23 @@ export function createPhone({ page, act, store, vault, allow, joined, gone, watc
       const { id, name, kind, lastSeen, key, hash } = record(item)
       if (typeof id !== 'string' || !id || !count(lastSeen)) continue
       if (typeof hash === 'string') { old++; continue }
-      try { out.push({ id, name: deviceName(name), kind: kind === 'web' || kind === 'phone' ? kind : undefined, lastSeen, key: toBytes(vault.decrypt(Buffer.from(String(key), 'base64')), 32) }) } catch { /* Its key cannot be read here, so it has to pair again. */ }
+      if (typeof key === "string") retained.set(id, item as SavedDevice)
+      try { out.push({ id, name: deviceName(name), kind: kind === 'web' || kind === 'phone' ? kind : undefined, lastSeen, key: toBytes(vault.decrypt(Buffer.from(String(key), 'base64')), 32) }) } catch { /* Keep the encrypted record for a later startup. */ }
     }
     return out
   }
   function save(next: Device[]) {
     // Without a safe place for keys nothing is written down, and pairing lasts until Pharos is closed.
     // Whatever is written is the whole list, so a removal that waited is in it too.
-    store.save(vault.available() ? next.map(({ key, ...d }) => ({ ...d, key: vault.encrypt(toText(key)).toString('base64') })) : [])
+    const records = new Map(retained)
+    if (vault.available()) {
+      for (const { key, ...d } of next) {
+        const sealed = retained.get(d.id)?.key ?? vault.encrypt(toText(key)).toString('base64')
+        records.set(d.id, { ...d, key: sealed })
+      }
+    }
+    store.save([...records.values()])
+    for (const [id, record] of records) retained.set(id, record)
     clearTimeout(retry)
     retry = undefined
   }
@@ -319,6 +329,8 @@ export function createPhone({ page, act, store, vault, allow, joined, gone, watc
     // Stop access immediately even if the disk write fails. Then it is tried again, and the caller hears of it.
     const left = (d: Device) => id === null || d.id === id
     cut(left)
+    if (id === null) retained.clear()
+    else retained.delete(id)
     devices = devices.filter(d => !left(d))
     for (const k of hits.keys()) if (id === null || k.endsWith(` ${id}`)) hits.delete(k)
     try { save(devices) } catch (e) { saveLater(); throw e }
