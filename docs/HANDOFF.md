@@ -1,6 +1,11 @@
 # Handoff
 
-Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of this repository.
+## Version 3.1.0
+
+- [Changes since 3.0.0](releases/v3.1.0.md). The release starts from main at aba7d12. Build 52918138751 passed including Pages. All three animation branches are in that commit. Keep the existing sprite sheets.
+- Use the [main runs](https://github.com/Cardin-Ia/pharos/actions/workflows/build.yml?query=branch%3Amain) to check Pages. Settings shows the deployed version. The [3.1.0 release](https://github.com/Cardin-Ia/pharos/releases/tag/v3.1.0) should have the notes and five unsigned downloads. Check the tag run separately. Never move an existing tag.
+- Native checks below remain open. Also try phone drag handles, voice and pairing on hardware, real sign-in and alerts, and battery use on a laptop. The earlier run numbers and installer versions below are historical.
+- Calendar test timing: just before midnight Pacific on December 30, 2026, tests/calendars.test.ts counted 90 days instead of 91 across the spring clock change. All 15 calendar tests passed after midnight Pacific. The test rounds elapsed hours to days while plusDays uses local midnight. Check this boundary separately.
 
 ## Where it stands
 
@@ -21,7 +26,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - A chat with Wick plays their fog watch scene. Bob is a fishing friend and Gus is a partner in pranks. Wisp has 185 lines across 37 situations.
 - The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames, 106 action frames, and 90 extra frames in the lazy `.more.png` sheet (typing, hammering, drawing, cleaning glasses, crawl, slip, roll, sleepwalk, embarrassed, proud, confused, suspicious, waking up, snoring, playing a game). The buddy browser check selects Wisp with reduced motion on.
 
-## Published
+## Published at 3.0.0
 
 - Main 72a7759 passed the full build and Pages in run 52760109016. Verified the live bundle. The desktop review and its changes are in this commit.
 - v3.0.0 was tagged there. The drag preview check passed on the single rerun in 52761819929. Release notes, Windows x64 EXE, and Mac arm64 and x64 DMG and ZIP files are published and verified in the release listing.
@@ -29,7 +34,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## After 3.0
 
-- Newer commits go to the website. The installers stay at 72a7759. Do not move the release tag.
+- Main pushes update the website. The 3.0.0 installers stay at 72a7759. Do not move the release tag.
 - Pages published 1e8e76d with crew preferences, energy, job schedules, sunset, voice filtering and local reply drafts.
 - The wardrobe batch adds walks, performances, pixel clothing, outfits and backpacks. Local type and build checks passed, 1156 tests passed with one skipped, and edit, buddy, looks and talk passed. Inspected both mirror styles. Test on physical phones and both desktop systems when available. See ROADMAP for remaining work.
 - Run 52765517250 passed on all platforms. Wardrobe went to main at 1c195ed. The next batch covers optional dashboard controls, widget presets, crew pop-out, source messengers and permissions. Checked the overview at 390 and 1280 pixels and three companions in the pop-out. No physical device retest.
@@ -187,7 +192,7 @@ Mac window riding and hiding behind the Dock remain open. The Mac helper in elec
 
 ## Gentle throw and clock perches
 
-- Branch `feat/throw-and-clock-perch` (kept off `main` as requested).
+- Merged into main. Use a large Dashboard or Minimal clock with room above the digits. Compact clocks are excluded.
 - `gentleThrow` in `src/buddies/brain.ts` scales and caps pointer velocity by `movement` (`still`, `relaxed`, `active`, `energetic`) and zeroes it under reduced motion (`calm`). Both the main buddy (`src/buddies/Buddy.tsx`, `src/buddies/brain.ts`) and the crew (`src/crew/Crew.tsx`, `src/crew/move.ts`) now clamp dragged and thrown positions inside the viewport bounds (horizontal edges and top ceiling), arc gently with shared gravity (`THROW_GRAVITY = 2200`), bounce softly off walls, skip hang ledges when falling, and squash on landing.
 - In 3D (`src/buddies/pose.ts`, `src/crew/Stage3d.tsx`) and pixel (`src/buddies/Sprite.tsx`), landing squash widens horizontally while compressing vertically and is disabled under reduced motion (`still`). Frame rate stays smooth while `thud > 0`.
 - `clockSeat` in `src/buddies/heads-up.ts` plus `digitInkBox`, `clockDigits`, `clockObstacles`, and `perchOnClock` in `src/buddies/page.ts` measure the visible ink top of big clock numbers (`.clock .clock-time > .roll`, excluding compact clocks) in both Dashboard and Minimal mode. Crew ledges (`src/crew/places.ts`) and the main buddy (`src/buddies/Buddy.tsx`) can sit on the digits with feet on the ink top and anything below clipped away (`data-clock` in `src/crew/crew.css`, `skin.current.style.clipPath` in `Buddy.tsx`) so no strokes of the time are hidden. Dropping the main buddy or a crew member above a clock digit seats them there. Minimal mode clock digits stay protected in crew `obstacles`.
@@ -195,9 +200,12 @@ Mac window riding and hiding behind the Dock remain open. The Mac helper in elec
 
 ## Hand-made animations
 
-- Branch `feat/hand-made-animations` adds eight new hand-made animations in 3D and pixel for all 17 buddies: `typing`, `hammer`, `draw`, `polish` (cleaning glasses), `crawl`, `slip`, `roll`, and `sleepwalk`.
+- Main includes eight new hand-made animations in 3D and pixel for all 17 buddies: `typing`, `hammer`, `draw`, `polish` (cleaning glasses), `crawl`, `slip`, `roll`, and `sleepwalk`.
 - Each has its own stance/pitch/roll motion, arm reach targets (`src/buddies/bodies.tsx`, `src/buddies/mates.tsx`), foot choreography (`src/buddies/parts.tsx`), eyes/gaze (`src/buddies/pose.ts`), and 3D props in `HandKit` / `HeadKit` (`src/buddies/props.tsx`): laptop for `typing`, wooden mallet for `hammer`, sketchpad and pencil for `draw`, glasses and wiping cloth for `polish`, and nightcap for `sleepwalk`.
-- `src/buddies/clips.ts` places them in a separate lazy sheet (`MORE_CLIPS`, `public/buddies/<id>.more.png`, `faces[id].more` in `src/buddies/faces.json`) so existing `.acts.png` sheets stay compact on phones. `src/buddies/Sprite.tsx` loads `<id>.more.png` only when one of those eight plays. Run `ONLY_MORE=1 node scripts/make-sprites.mjs` to bake just the extra sheets.
+- `src/buddies/clips.ts` places them in a separate lazy sheet (`MORE_CLIPS`, `public/buddies/<id>.more.png`, `faces[id].more` in `src/buddies/faces.json`) so existing `.acts.png` sheets stay compact on phones. `src/buddies/Sprite.tsx` loads `<id>.more.png` when one of the 15 extra actions plays. Run `ONLY_MORE=1 node scripts/make-sprites.mjs` to bake just the extra sheets.
 - Triggers: crew jobs during focus play `typing` (`builds`), `hammer` (`tasks`/`deadlines`), `draw` (`notes`/`day`), and `polish` (`signals`). Sideways throw landings trigger `roll`; hard vertical landings trigger `slip` (and `crawl` recovery for crew). Nighttime/low-energy sleep occasionally starts with `sleepwalk`, and `fidget()` includes `polish`, `draw`, and nighttime `sleepwalk`. Tool performances in `src/crew/perform.ts` also use them. Reduced motion (`calm` / `still`) holds each pose still with no looping or sway.
 
+## Expressions, sleep and games
 
+- The same extra sheets include embarrassed, proud, confused, suspicious, wakeup, snore and gaming for all 17 buddies. Look in `src/crew/scenes.ts` for tag, race, prank, nap and party, and `src/buddies/brain.ts` for idle choices. Pixel and 3D share the action names.
+- Check paired gestures in the roaming crew with space for two. Static previews, compact views and the desktop overlay do not show every scene. Reduced motion holds poses still.

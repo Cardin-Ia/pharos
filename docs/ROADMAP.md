@@ -1,6 +1,6 @@
 # Roadmap: Pharos 3
 
-Everything asked for, and where it stands. Whoever continues (a person or an agent) starts here. Marks were reviewed on 2026-12-31 by looking at the code and the checks. What only runs on the desktop was never tried on a real computer.
+See the [3.1.0 release notes](releases/v3.1.0.md) for changes since 3.0.0. A check means the feature is in the code. Desktop automation does not cover real accounts, hardware or permission prompts.
 `[x]` done, `[~]` partly, `[ ]` open, `[!]` blocked by something outside the code.
 
 Rules that hold for all of it: usable without an account or AI. Nothing is sent, deleted, bought or run without a yes. No guilt, no streak penalties. Buddies never cover text, buttons or a field being typed in. Reduced motion is respected. One assistant system behind all buddies, never one AI request per buddy. Connecting something takes one sign-in, without keys or links.
@@ -20,7 +20,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Relationships: friends, best friends, rivals, partners in mischief, guardians, grown from what they did together. Relationships change greetings and activity choices
 - [x] Scenes: teasing, chat, argument, helping up, prank, photobomb, catch, tag, race, play fight, trading, fishing, working, dancing, nap, party
 - [x] Movement: walk on widgets, jump, get picked up and dropped, follow or flee the cursor, umbrella, snowman, footprints
-- [x] Gentle drag throw with an arc, landing squash in 3D and pixel, and screen bounds; sitting on big clock numbers without hiding the time. Both follow movement settings and stay still with reduced motion.
+- [x] Gentle drag throw with an arc, landing squash in 3D and pixel, and screen bounds; sitting on large Dashboard and Minimal clock digits when clear. Compact clocks have no seats. Both follow movement settings and stay still with reduced motion.
 - [x] The main buddy greets crew members who walk past and now and then joins a scene from where it stands.
 - [x] Hanging from the bar on request or spontaneously. Verified Pinch on screen with space under the bar.
 - [x] Climb and slide along a clear widget side, ride the move handle, watch the sunset and walk behind the lighthouse.
@@ -37,9 +37,9 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 3 Models and animation
 - [x] All 17 buddies have new 3D and pixel movements. High-five in Catch, hug in Play fight, handshake in Trading and whisper in A chat. Facepalm, applause and dramatic faint are solo performances. Reduced motion keeps the buddies still.
 - [x] New 3D bodies with faces, blinking, breathing and hats that move
-- [x] 54 actions, clips and short performances including combinations, new eye expressions and 16 walks
+- [x] Individual walks, eye expressions and short performances that combine actions and clips
 - [x] Eight new hand-made animations for all 17 buddies in 3D and pixel (typing, hammering, drawing, cleaning glasses, crawl, slip, roll, sleepwalk) in a lazy `.more.png` sprite sheet, tied to jobs, focus, throws, and sleep.
-- [x] Seven more hand-made animations for all 17 buddies in 3D and pixel (embarrassed, proud, confused, suspicious, waking up, snoring, playing a game) in `.more.png`, tied to existing scenes, conversations, focus jobs, and sleep transitions.
+- [x] Seven more hand-made animations for all 17 buddies in 3D and pixel (embarrassed, proud, confused, suspicious, waking up, snoring, playing a game) in `.more.png`, during scenes, idle moments and sleep transitions.
 
 ## 4 Wardrobe
 - [x] 9 hats, 3 glasses, 4 for the neck, 10 things to hold, hats by season
@@ -98,5 +98,5 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Adaptive quality and pixel fallback for software rendering.
 - [x] Battery saver, by one quality setting (`src/store/quality.ts`) that every animation and 3D scene follows. The switch was not tried in the desktop app on a real computer.
 - [x] Separate scene and buddy detail and controls for voice questions, location lookup, clipboard transformations and task pictures. Desktop now has switches for notifications, clipboard, file watching and window info. Merged from desktop-features. Needs a native check.
-- [!] Signed installers: need a paid certificate
+- [!] The 3.1.0 installers are unsigned. Signing is outside this release.
 - [!] Real accounts: most connections were only tested with stand-ins. Several services need an app registered by the person

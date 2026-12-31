@@ -14,12 +14,18 @@ There is no account and no server. What you put in stays on your device.
 
 ## Get the desktop app
 
-Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The installers are not signed with a paid certificate, so the first start shows a warning.
+Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The installers are unsigned. Your system may show a warning on first launch.
 
 - **Windows:** in the blue box, choose *More info*, then *Run anyway*.
 - **Mac:** open it once, then go to System Settings, Privacy & Security, and choose *Open Anyway*. Use the arm64 file for Apple chips and x64 for Intel.
 
-## New in version 3
+## New in 3.1.0
+
+Meet Wisp and try a gentle throw. Drop a buddy above a large clock digit in Dashboard or Minimal view. Watch two crew members finish Catch with a high-five. All 17 buddies have new gestures, work movements and expressions in pixel and 3D modes.
+
+Drag a task onto a day or use its menu. Find old Kanban boards under Custom board > Shared task board. Try free placement on wide screens, one-handed controls on phones and Battery saver in Settings. The [3.1.0 notes](docs/releases/v3.1.0.md) cover desktop window controls, platform limits and checks still needed on real devices.
+
+## New in 3.0.0
 
 Choose a crew of up to eight buddies, give them jobs and save routines. Try the new backgrounds, widgets, larger text and layout previews. See the [release notes](docs/releases/v3.0.0.md) for setup and desktop details.
 
