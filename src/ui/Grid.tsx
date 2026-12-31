@@ -123,12 +123,6 @@ export function Dashboard() {
     const [from, long] = [g.from * (b + gap), (g.to - g.from) * (b + gap) - gap]
     return g.along === 'x' ? { left: at, top: from, height: long } : { top: at, left: from, width: long }
   }
-  const save = useCallback((_l: Layout, all: Partial<Record<string, Layout>>) => {
-    // In the middle of a drag this is only a preview. It is kept once the card is let go.
-    if (!useUi.getState().editing || held.current) return
-    // Only the size on screen. The others may have been changed in another window, and this one has an old copy of them.
-    if (all[bp]) setLayouts(page.id, { [bp]: all[bp].map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) })
-  }, [page.id, bp, setLayouts])
   /** The card in the hand, and how the page was when it was picked up. */
   const held = useRef<{ id: string; start: LayoutItem[]; page: Page; off?: boolean } | null>(null)
   // Escape in the middle of a drag puts the card back and stays in the editor.
@@ -155,6 +149,8 @@ export function Dashboard() {
     },
   }), [])
   const pick = (l: Layout, it: LayoutItem | null) => { last.current = null; held.current = it && { id: it.i, start: l.map((c) => ({ ...c })), page: activePage(useLayout.getState()) } }
+  // Keyboard edits write directly to the layout. Only save pointer edits on release.
+  // onLayoutChange can report an earlier size after the next key has already resized the card.
   const letGo = (what: string) => (l: Layout) => {
     const h = held.current
     held.current = null
@@ -181,7 +177,7 @@ export function Dashboard() {
                 <Responsive key={anew}
                   width={width} breakpoints={BREAKPOINTS} cols={COLS} layouts={page.layouts} rowHeight={tall} margin={bp === 'xs' ? [12, 12] : [16, 16]} containerPadding={[0, 0]}
                   compactor={loose && bp !== 'xs' ? noCompactor : compactor} dragConfig={{ enabled: editing, bounded: false, handle: '.card-move', threshold: 3 }} resizeConfig={{ enabled: editing, handles: ['se', 'sw', 'e', 's'] }}
-                  positionStrategy={strategy} onDragStart={pick} onDrag={drag} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')} onLayoutChange={save}>
+                  positionStrategy={strategy} onDragStart={pick} onDrag={drag} onResize={guide} onDragStop={letGo('Move')} onResizeStart={pick} onResizeStop={letGo('Resize')}>
                   {items.map((it) => <div key={it.id} data-item={it.id} className={classFor(it)}>{card(it)}</div>)}
                 </Responsive>
               ) : <div className="blank"><Empty title="An empty stretch of sea" action={<Button tone="main" onClick={() => ui({ sheet: 'widgets', editing: true })}><Plus size={16} /> Add a widget</Button>}>{page.items.length ? 'The widgets of this page are set to show only on the other size of screen. Arrange this page, under More, brings them back.' : 'This page has no widgets yet.'}</Empty></div>}

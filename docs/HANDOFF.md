@@ -150,3 +150,9 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 ## Grid timing
 
 - The 60 ms drag limit now uses the original full-page fixture even in isolation, one warm-up and three timed batches. See PLAN for the algorithm change. All 17 grid tests passed and the edit browser part passed at SLOW=3. The drag-between-widgets work also reached main independently at be8b7c4.
+
+## Shortcuts deck resize
+
+- Rapid Shift+ArrowUp presses could make the grid save an older height over a newer one. The deck kept switching between two and three rows until React stopped the page with error #185.
+- Keyboard edits already update the layout. Grid.tsx now saves pointer changes on release and leaves the grid's layout reports out of the save path. The saved format is unchanged.
+- Run `node scripts/e2e-web.mjs deckResize` to check six quick presses on the move button at 1440x900 and 1920x1080, retained focus and growing the deck again.

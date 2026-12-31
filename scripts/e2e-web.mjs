@@ -545,6 +545,33 @@ async function freePlacement() {
   await d.context().close()
 }
 
+async function deckResize() {
+  for (const [width, height] of [[1440, 900], [1920, 1080]]) {
+    const p = await open({ viewport: { width, height }, reducedMotion: 'reduce' }, true)
+    await p.getByRole('button', { name: 'Edit layout' }).click()
+    const deck = p.locator('.board [data-item]').filter({ has: p.locator('.w-deck') }).first()
+    const handle = deck.locator('.card-move')
+    await handle.scrollIntoViewIfNeeded()
+    await handle.focus()
+    const size = () => deck.evaluate(el => el.offsetHeight)
+    const start = await size()
+    // No waits between keys. The grid can still be reporting the previous height.
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Shift+ArrowUp')
+    await p.waitForTimeout(500)
+    const alive = await handle.count() === 1 && await handle.evaluate(el => el === document.activeElement)
+    check(`the deck keeps keyboard focus at ${width} by ${height}`, alive && !await p.locator('.mishap').count())
+    if (alive) {
+      const small = await size()
+      await p.keyboard.press('Shift+ArrowDown')
+      const middle = await until(async () => await size() > small && await size() < start, 3000)
+      await p.keyboard.press('Shift+ArrowDown')
+      check(`the deck shrinks from four rows to two and grows back at ${width} by ${height}`,
+        small < start && middle && await until(async () => await size() === start, 3000), start + ' to ' + small)
+    }
+    await p.context().close()
+  }
+}
+
 async function edit() {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
   check('demo data is labeled', await d.locator('.demo-label').isVisible())
@@ -2228,7 +2255,7 @@ async function mates() {
   await fromMenu(p, 'Settings'); check('an open dialog still sends them away', await until(async () => await inSight() === 0, 5000)); await p.keyboard.press('Escape'); check('and they come back', await until(async () => await inSight() === 6, 5000))
   await p.getByRole('button', { name: 'Edit layout' }).click(); check('so does editing the layout', await until(async () => await inSight() === 0, 5000)); await p.context().close()
 }
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, deckResize }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)
