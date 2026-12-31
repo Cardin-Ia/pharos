@@ -1,3 +1,5 @@
+import { OverSign } from '../widgets/OverSign'
+import { PutBox } from '../widgets/put'
 import { Guides } from '../ui/Guides'
 import { Routines } from '../ui/Routines'
 import { MotionConfig } from 'motion/react'
@@ -90,7 +92,7 @@ function Sheets() {
   }, [])
   return (
     <>
-      <WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
+      <OverSign /><PutBox /><WidgetSheet /><WidgetOptions /><ConnectSheet /><SignalCenter /><TokenSheet />
       <Guard instead={(again) => <Missing close={() => { ui({ sheet: 'none', palette: false, editSlot: null }); again() }} again={again} />}><Suspense>
         {sheet === 'routines' && <Routines />}{sheet === 'ask' && <AskPhone />}{palette && <Palette />}{sheet === 'settings' && <SettingsSheet />}{sheet === 'themes' && <ThemeSheet />}{sheet === 'numbers' && <NumbersSheet />}{sheet === 'crew' && <CrewSheet />}{sheet === 'harbor' && <HarborSheet />}{sheet === 'rules' && <RulesSheet />}{sheet === 'modes' && <ContentsSheet />}{sheet === 'today' && <Today />}{sheet === 'share' && <Share />}{sheet === 'shortcuts' && <Shortcuts />}
         {linked && <LinkedView />}{editSlot && <DeckEditor />}{sheet === 'review' && <ReviewSheet />}

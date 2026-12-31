@@ -2119,7 +2119,66 @@ async function hanging() {
   await p.context().close()
 }
 
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging }
+/** Rows that go from one widget to another: with the mouse, over its handle, and from their menu. */
+async function across() {
+  const d = await bare(['Weekly planner', 'Kanban board', 'Priority matrix', 'Photo frame', 'Notes', 'Checklist']); d.setDefaultTimeout(9000)
+  const card = (t) => last(d, t), tasks = d.locator('.board .card.w-tasks').first(), says = () => d.locator('.toasts p').last().innerText(), undo = () => d.getByRole('button', { name: 'Undo', exact: true }).last().click()
+  await tasks.locator('form input, input').first().fill('Essay'); await d.keyboard.press('Enter'); const essay = tasks.locator('li', { hasText: 'Essay' }); await essay.waitFor()
+  const middle = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
+  /** Takes hold of one thing and goes to another, wherever that is on the page. */
+  const lift = async (from, to) => {
+    await from.evaluate((e) => e.scrollIntoView({ block: 'center' })); await d.waitForTimeout(80); await d.mouse.move(...await middle(from)); await d.mouse.down(); await d.mouse.move(...(await middle(from)).map((n) => n + 12))
+    await to.evaluate((e) => e.scrollIntoView({ block: 'center' })); await d.waitForTimeout(80); await d.mouse.move(...await middle(to), { steps: 3 }); await d.waitForTimeout(60)
+  }
+  const week = card('weekplan'), days = week.locator('[data-day]:not([data-day=""])'), at = days.nth(6), on = (l) => l.locator('.l-card', { hasText: 'Essay' }).count()
+  await lift(essay.locator('.task-text'), at); await shot(d, 'across-day')
+  check('a task held over a day of the weekly planner lights that day up', await d.locator('[data-lands]').count() === 1 && await at.getAttribute('data-lands') === 'yes' && /Drop to do it on/.test(await d.locator('.stack-ghost').innerText()))
+  await d.mouse.up(); check('letting go puts it on that day', await until(async () => await on(at) === 1 && !await d.locator('[data-lands], .stack-ghost').count(), 3000)); check('and that is said', /It is on .+ now/.test(await says()))
+  check('it is not opened by that', await essay.locator('input').count() === 0)
+  await undo(); check('and undone', await until(async () => await on(at) === 0 && await on(week.locator('.wk-tray')) === 1, 3000))
+  await lift(essay.locator('.task-text'), at); await d.keyboard.press('Escape'); await d.mouse.up(); check('Escape lets go of it where it was', await on(at) === 0 && !await d.locator('.stack-ghost').count())
+  const doing = card('kanban').locator('[data-col]').nth(1); await lift(essay.locator('.task-text'), doing); await d.mouse.up(); check('a task goes into a column', await until(async () => await on(doing) === 1, 3000)); await undo(); check('and back', await until(async () => await on(doing) === 0, 3000))
+  const quad = card('eisenhower').locator('[data-quad="1"]'); await lift(card('kanban').locator('.l-card .grip').first(), quad); await d.mouse.up(); check('a card goes from the board to the matrix by its handle', await until(async () => await on(quad) === 1, 3000)); await undo()
+  const frame = card('photos'); await lift(essay.locator('.task-text'), frame); const no = frame.locator('.landing'); await shot(d, 'across-no')
+  check('a frame says why a task cannot go there', await no.getAttribute('data-no') !== null && /Only pictures/.test(await no.innerText())); await d.mouse.up(); check('and says it again when it is let go', await until(async () => /Only pictures/.test(await says()) && !await no.count(), 3000))
+  const notes = d.locator('.board .card.w-notes').last(); await lift(essay.locator('.task-text'), notes); await shot(d, 'across-card'); check('the whole card of the notes shows a drop', /make a note/.test(await notes.locator('.landing').innerText())); await d.mouse.up()
+  const memo = notes.locator('.note:not(.add)', { hasText: 'Essay' }); check('and a note comes of it', await memo.waitFor().then(() => true, () => false))
+  const list = card('checklist'); await lift(memo, list); await d.mouse.up(); const line = list.locator('li', { hasText: 'Essay' }); check('a note goes on a checklist', await line.waitFor().then(() => true, () => false)); check('and stays a note, not opened', await memo.count() === 1)
+  await undo(); check('that is undone as well', await until(async () => await line.count() === 0, 3000))
+  // Without a pointer.
+  await essay.locator('.task-text').focus(); await d.waitForTimeout(400); await d.keyboard.press('Shift+F10'); const menu = d.getByRole('menu'); await menu.waitFor(); await menu.getByRole('menuitem', { name: 'Put it in another widget' }).focus(); await d.keyboard.press('Enter')
+  const box = d.getByRole('dialog', { name: /Put "Essay" in/ }); await box.waitFor(); await shot(d, 'across-menu')
+  check('the menu of the row leads to the same places', await box.getByRole('group', { name: 'Weekly planner' }).isVisible() && await box.getByRole('button', { name: 'Checklist' }).isVisible()); check('and only to ones that would take it', await box.getByText('Photo frame').count() === 0 && await box.getByRole('button', { name: 'Tasks', exact: true }).count() === 0)
+  await box.getByRole('group', { name: 'Kanban board' }).getByRole('button', { name: 'Doing' }).focus(); await d.keyboard.press('Enter'); check('all with the keyboard', await until(async () => await on(doing) === 1 && !await box.count(), 3000)); await undo(); check('and undone the same way', await until(async () => await on(doing) === 0, 3000))
+  await d.context().close()
+}
+/** The calendar and the focus timer of the demo, then the same by hand on a phone. */
+async function across2() {
+  const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true), card = (t) => d.locator(`.board .card.w-${t}`).first(); d.setDefaultTimeout(9000)
+  const tasks = card('tasks'), cal = card('calendar'), says = () => d.locator('.toasts p').last().innerText(); await cal.locator('.cal').waitFor(); await tasks.locator('.task-text').first().waitFor()
+  const row = tasks.locator('li:not(.done)').first(), name = await row.locator('.task-text').innerText()
+  const middle = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
+  const lift = async (from, to) => { await from.evaluate((e) => e.scrollIntoView({ block: 'center' })); await d.waitForTimeout(80); await d.mouse.move(...await middle(from)); await d.mouse.down(); await d.mouse.move(...(await middle(from)).map((n) => n + 12)); await to.evaluate((e) => e.scrollIntoView({ block: 'center' })); await d.waitForTimeout(80); await d.mouse.move(...await middle(to), { steps: 3 }); await d.waitForTimeout(60) }
+  const days = cal.locator('.week button[data-day]'), n = await days.evaluateAll((l) => { const i = l.findIndex((x) => x.classList.contains('today')); return i === 6 ? 5 : 6 }), day = days.nth(n)
+  check('the calendar does not show tasks before', await cal.locator('.cal-task').count() === 0)
+  await lift(row.locator('.task-text'), day); await shot(d, 'across-calendar'); check('a task held over a day of the calendar lights it up', await day.getAttribute('data-lands') === 'yes' && /Drop to do it on/.test(await d.locator('.stack-ghost').innerText()))
+  await d.mouse.up(); check('dropping says that the calendar shows tasks now', await until(async () => /shows your tasks as well/.test(await says()), 3000), await says()); await day.click()
+  const there = cal.locator('.cal-task', { hasText: name }); check('and the task is on that day', await there.waitFor().then(() => true, () => false)); await shot(d, 'across-calendar-task')
+  await d.getByRole('button', { name: 'Undo', exact: true }).last().click(); check('undo takes both back', await until(async () => await cal.locator('.cal-task').count() === 0, 3000))
+  const focus = card('focus'); if (await focus.getByRole('button', { name: 'Stop', exact: true }).count()) await focus.getByRole('button', { name: 'Stop', exact: true }).click()
+  await lift(row.locator('.task-text'), focus); await d.mouse.up(); check('a task on the focus timer starts it', await until(async () => (await focus.innerText()).includes(name) && await focus.getByRole('button', { name: 'Pause' }).count() === 1, 3000))
+  await lift(row.locator('.task-text'), focus); check('a second one is refused in words', /already on/.test(await focus.locator('.landing[data-no]').innerText())); await d.mouse.up()
+  await d.context().close()
+
+  const p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' }, true); p.setDefaultTimeout(9000)
+  const t = p.locator('.board .card.w-tasks').first(); await t.waitFor(); await t.scrollIntoViewIfNeeded(); await p.waitForTimeout(500)
+  const cdp = await p.context().newCDPSession(p), hold = holder(p, cdp), r = t.locator('li:not(.done)').first()
+  await hold(r.locator('.task-text')); const menu = p.getByRole('menu'); await menu.waitFor(); await menu.getByRole('menuitem', { name: 'Put it in another widget' }).tap(); const box = p.getByRole('dialog', { name: /^Put / }); await box.waitFor(); await p.waitForTimeout(400); await shot(p, 'across-phone')
+  const fit = await box.evaluate((x) => ({ wide: x.scrollWidth <= x.clientWidth + 1, tall: [...x.querySelectorAll('.put-in, .put-spot')].every((b) => b.getBoundingClientRect().height >= 38) })); check('on a phone the places are easy to hit and fit', fit.wide && fit.tall, JSON.stringify(fit))
+  await box.getByRole('button', { name: 'Deadlines', exact: true }).tap(); check('and one press puts it there', await until(async () => /Deadline added/.test(await p.locator('.toasts p').last().innerText()), 3000))
+  await p.context().close()
+}
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2 }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

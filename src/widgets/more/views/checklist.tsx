@@ -19,7 +19,7 @@ export default function Checklist() {
   const [editing, setEditing] = useState<string | null>(null)
   const put = (fn: (x: Item[]) => Item[]) => write(id, 'check', (p) => ({ items: fn(p.items) }))
   const move = (a: string, b: string) => put((x) => moved(x, a, b))
-  const carry = useCarry('data-row', move)
+  const carry = useCarry('data-row', move, (x) => { const i = items.find((y) => y.id === x); return i ? { kind: 'text', title: i.text } : null })
   const done = items.filter((i) => i.done)
   const shown = o.done === 'stay' ? items : [...items.filter((i) => !i.done), ...(o.done === 'end' ? done : [])]
   // Several lines pasted at once become several entries.
@@ -32,7 +32,7 @@ export default function Checklist() {
     <div className="tasks checklist" onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t.trim().includes('\n') && !editing) { e.preventDefault(); add(t) } }}>
       <AddLine hint={items.length ? 'Add to the list' : 'Add the first thing'} label="Add to the list" add={add} />
       <ul>{shown.map((i) => (
-        <HeldRow name={i.text} menu={() => [{ label: i.done ? 'Not done yet' : 'Done', icon: <Check size={16} />, run: () => tick(i) }, changeLine(() => setEditing(i.id)), 'line', removeLine(() => remove(i))]} key={i.id} data-row={i.id} className={cx(i.done && 'done', carry.held?.id === i.id && 'held', carry.held?.over === i.id && carry.held.id !== i.id && 'over')}>
+        <HeldRow name={i.text} menu={() => [{ label: i.done ? 'Not done yet' : 'Done', icon: <Check size={16} />, run: () => tick(i) }, changeLine(() => setEditing(i.id)), 'line', removeLine(() => remove(i))]} give={() => ({ kind: 'text', title: i.text })} key={i.id} data-row={i.id} className={cx(i.done && 'done', carry.held?.id === i.id && 'held', carry.held?.over === i.id && carry.held.id !== i.id && 'over')}>
           <button type="button" className="tick" role="checkbox" aria-checked={i.done} aria-label={i.text} onClick={() => tick(i)}><Check size={13} strokeWidth={3} /></button>
           {editing === i.id
             ? <input autoFocus defaultValue={i.text} aria-label="Change it" maxLength={500} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== i.text) put((x) => x.map((y) => (y.id === i.id ? { ...y, text: v } : y))); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />

@@ -16,6 +16,7 @@ import { options as weekOptions } from '../weekplan'
 import { AddLine, DayInput, Edit, F, Tints, useBox, useCarry } from './bits'
 import { arrows, useEvents } from './life-bits'
 import { HeldRow } from '../../../ui/HeldRow'
+import { intoColumn, QUADS, taskThing } from '../../across'
 import { taskMenu, type Moves } from '../../rowmenu'
 
 const data = useData.getState
@@ -27,7 +28,7 @@ function Card({ t, now, h24, held, grab, keys, say, moves }: { /** Where else it
   const [open, setOpen] = useState(false)
   const size = useLife((s) => s.sizes[t.id])
   return (
-    <HeldRow name={t.title} menu={() => taskMenu(t.id, { change: () => setOpen(true), moves })} className={cx('l-card', t.done && 'done', held && 'held')} onPointerDown={grab(true)}>
+    <HeldRow name={t.title} menu={() => taskMenu(t.id, { change: () => setOpen(true), moves })} give={() => taskThing(t.id)} className={cx('l-card', t.done && 'done', held && 'held')} onPointerDown={grab(true)}>
       <button type="button" className="l-tick" role="checkbox" aria-checked={t.done} aria-label={`${t.title} is done`} onPointerDown={(e) => e.stopPropagation()} onClick={() => tick(t.id)}>{t.done && <Check size={11} strokeWidth={3.5} />}</button>
       <button type="button" className="l-open" onClick={() => setOpen(true)}><b>{t.title}</b>{(t.due || size) && !t.done && <small className={cx(!!t.due && t.due < now && (!t.dueDay || dayKey(t.due) < dayKey(now)) && 'late')}>{[t.due && dueText(t.due, now, { h24, allDay: t.dueDay }), size && hoursText(size)].filter(Boolean).join(' · ')}</small>}</button>
       <button type="button" className="icon-btn grip" data-grip={t.id} aria-label={`Move ${t.title}, now ${say}. Drag it, or use the arrow keys.`} title="Drag to move" onPointerDown={(e) => { e.stopPropagation(); grab()(e) }} onKeyDown={keys}><GripVertical size={13} aria-hidden /></button>
@@ -70,11 +71,10 @@ export function Kanban() {
   const place = (id: string, to: string) => {
     const [t, c] = [tasks.find((x) => x.id === id), columns.find((x) => x.id === to)]
     if (!t || !c || columnOf(t, cards, columns) === to) return
-    write('cards', id, to)
-    if (t.done !== !!c.done) { if (c.done) tick(id); else data().toggleTask(id) }
+    intoColumn(id, c)
     setTold(`${t.title}: ${c.title}`)
   }
-  const carry = useCarry('data-col', place)
+  const carry = useCarry('data-col', place, taskThing)
   const add = (to: string) => (text: string) => { const id = addTask(text); const c = columns.find((x) => x.id === to)!; write('cards', id, to); if (c.done) data().toggleTask(id) }
   if (!tasks.length && !own && !adding && !form) return (
     <div className="life"><Empty title="Where does everything stand?" action={<span className="btn-line"><Button small onClick={() => setAdding(columns[0]!.id)}><Plus size={14} /> Add a task</Button><Button small onClick={() => setForm({ c: fresh({ title: '', tint: columns.length % 6 }), old: false })}>Add a column</Button></span>}>Your tasks as cards, in columns for to do, doing and done. Drag a card along as you get on with it. These are the same tasks as in the Tasks widget.</Empty></div>
@@ -115,7 +115,6 @@ function ColumnForm({ c, old, columns, close }: { c: Column; old: boolean; colum
   )
 }
 
-const QUADS = [{ id: 1, name: 'Do now', hint: 'Urgent and important' }, { id: 2, name: 'Plan it', hint: 'Important, not urgent' }, { id: 3, name: 'Keep it short', hint: 'Urgent, less important' }, { id: 4, name: 'Later', hint: 'Neither' }]
 export function Matrix() {
   const tasks = useData((s) => s.tasks)
   const quads = useLife((s) => s.quads)
@@ -124,7 +123,7 @@ export function Matrix() {
   const [told, setTold] = useState('')
   const [to, setTo] = useState(1)
   const go = (id: string, q: string) => { write('quads', id, +q); setTold(`${tasks.find((t) => t.id === id)?.title}: ${QUADS[+q - 1]!.name}`) }
-  const carry = useCarry('data-quad', go)
+  const carry = useCarry('data-quad', go, taskThing)
   const open = tasks.filter((t) => !t.done)
   return (
     <div className="life mat">
@@ -162,7 +161,7 @@ export function WeekPlan() {
     data().editTask(id, day ? onDay(t, day) : { due: undefined, dueDay: undefined })
     setTold(`${t.title}: ${day ? new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long' }) : 'No day'}`)
   }
-  const carry = useCarry('data-day', go)
+  const carry = useCarry('data-day', go, taskThing)
   const places = ['', ...days.map((d) => dayKey(d))]
   const card = (t: Task, at: string) => <Card key={t.id} t={t} now={now} h24={h24} held={carry.held?.id === t.id} grab={(m) => carry.start(t.id, t.title, m)} say={at ? new Date(`${at}T12:00`).toLocaleDateString(undefined, { weekday: 'long' }) : 'without a day'} keys={arrows(places, at, (x) => go(t.id, x), `[data-grip="${t.id}"]`)} />
   const loose = tasks.filter((t) => !t.done && (!t.due || (off === 0 && dayKey(t.due) < places[1]!))).sort(byDue)

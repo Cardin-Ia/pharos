@@ -30,7 +30,7 @@ export const OPTIONS = {
   clock: { size: pick('Size', 'standard', [{ id: 'compact', name: 'Compact' }, { id: 'standard', name: 'Standard' }, { id: 'cinematic', name: 'Cinematic' }], 'Compact goes on one line. Cinematic fills all the room it has.'), hello: onOff('Say hello', true), date: onOff('Date', true), seconds: onOff('Seconds', false) },
   weather: { hours: amount('Hours ahead', 24, 6, 24, 6, HOURS), days: amount('Days ahead', 5, 0, 5, 1, DAYS) },
   deadlines: { boat: onOff('Boat', true, 'Sails toward the date as it comes closer.'), rest: amount('Others below it', 20, 0, 20) },
-  calendar: { week: onOff('Week above the day', true), past: onOff('What is over', true), allDay: onOff('All day events', true) },
+  calendar: { week: onOff('Week above the day', true), past: onOff('What is over', true), allDay: onOff('All day events', true), tasks: onOff('Your tasks', false, 'Tasks with a date show on their day. Dropping a task on the calendar turns this on.') },
   tasks: { order: pick('Order', 'mine', [{ id: 'mine', name: 'As added' }, { id: 'due', name: 'By date' }]), done: onOff('Finished tasks', true), add: onOff('Box to add one', true) },
   notes: { size: pick('Text', 'normal', [{ id: 'small', name: 'Small' }, { id: 'normal', name: 'Normal' }, { id: 'large', name: 'Large' }]) },
   focus: { ask: onOff('Ask on what', true) },

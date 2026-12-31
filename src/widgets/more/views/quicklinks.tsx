@@ -28,7 +28,7 @@ export default function QuickLinks() {
   const [adding, setAdding] = useState(false)
   const put = (fn: (x: Shortcut[]) => Shortcut[]) => write(id, 'links', (p) => ({ links: fn(p.links) }))
   const move = (a: string, b: string) => put((x) => moved(x, a, b))
-  const carry = useCarry('data-row', move)
+  const carry = useCarry('data-row', move, (x) => { const l = links.find((y) => y.id === x); return l ? { kind: 'link', title: l.title, url: l.url } : null })
   const add = (text: string, dropped = false) => {
     // "Canvas bcourses.berkeley.edu" or only the address.
     const parts = text.trim().split(/\s+/)
@@ -53,7 +53,7 @@ export default function QuickLinks() {
       {!links.length && <><div className="empty"><b>Pages you open a lot</b><p>Keep the pages you use most here, one press away. Type an address below to add the first one.<span className="by-mouse"> You can also drop a link here.</span></p></div><AddLine hint="example.com" label="Add a link" add={add} /><LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'links'); if (old) { put(() => old.links); remove('papers', [from]) } }} bin={(x) => remove('papers', [x])} /></>}
       {links.length > 0 && <ul>
         {links.map((l) => (
-          <HeldRow name={l.title} menu={() => [{ label: 'Open', icon: <ExternalLink size={16} />, run: () => void platform.openUrl(l.url) }, { label: 'Copy the link', icon: <LinkIcon size={16} />, run: () => void copy(l.url, 'Link copied') }, changeLine(() => setForm(l)), 'line', removeLine(() => bin(l))]} key={l.id} data-row={l.id} className={cx(carry.held?.id === l.id && 'held', carry.held?.over === l.id && carry.held.id !== l.id && 'over')}>
+          <HeldRow name={l.title} menu={() => [{ label: 'Open', icon: <ExternalLink size={16} />, run: () => void platform.openUrl(l.url) }, { label: 'Copy the link', icon: <LinkIcon size={16} />, run: () => void copy(l.url, 'Link copied') }, changeLine(() => setForm(l)), 'line', removeLine(() => bin(l))]} give={() => ({ kind: 'link', title: l.title, url: l.url })} key={l.id} data-row={l.id} className={cx(carry.held?.id === l.id && 'held', carry.held?.over === l.id && carry.held.id !== l.id && 'over')}>
             <a href={l.url} target="_blank" rel="noreferrer" draggable={false} title={hostOf(l.url)} onPointerDown={carry.start(l.id, l.title, true)} onClick={(e) => { e.preventDefault(); platform.openUrl(l.url) }}><i data-tint={color(l.url) + 1} aria-hidden>{[...l.title][0]!.toUpperCase()}</i><span><b>{l.title}</b>{list && <small>{hostOf(l.url)}</small>}</span></a>
             <IconButton label={`Change ${l.title}`} onClick={() => setForm(l)}><Pencil size={13} /></IconButton>
           </HeldRow>

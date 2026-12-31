@@ -7,6 +7,8 @@ import { everyWidget, useContents } from '../../../store/contents'
 import { useLayout } from '../../../store/layout'
 import { toast } from '../../../store/ui'
 import { Button, cx, Dialog, IconButton, Radios } from '../../../ui/kit'
+import type { Thing } from '../../across'
+import { pickUp } from '../../carry'
 import { ThisWidget } from '../../options'
 
 /** The id of this widget. What it holds goes by it. */
@@ -58,42 +60,28 @@ export function AddLine({ hint, label, add, focus }: { hint: string; label: stri
 
 /**
  * Carries something to another place with the mouse, a finger or a pen. Places are marked with the attribute. Escape lets
- * go of it where it was. The keyboard has its own way, see Grip and the board of applications.
+ * go of it where it was. The keyboard has its own way, see Grip and the board of applications. The pointer is in carry.
  */
-export function useCarry(attr: string, land: (id: string, onto: string) => void) {
+export function useCarry(attr: string, land: (id: string, onto: string) => void, /** What another widget can make something of, so it can be carried there as well. */ thing?: (id: string) => Thing | null) {
   const [held, set] = useState<{ id: string; over: string | null } | null>(null)
   const latest = useRef(land)
   latest.current = land
+  const what = useRef(thing)
+  what.current = thing
   const start = (id: string, name: string, /** A finger on the card itself scrolls, so only its handle carries. */ mouse = false) => (e: Press<HTMLElement>) => {
     if (e.button || (mouse && e.pointerType !== 'mouse')) return
-    const [x0, y0] = [e.clientX, e.clientY]
     const root = e.currentTarget.closest('.card-body') ?? document
-    let ghost: HTMLElement | null = null
     let over: string | null = null
-    const move = (x: PointerEvent) => {
-      if (!ghost) {
-        if (Math.hypot(x.clientX - x0, x.clientY - y0) < 6) return
-        ghost = document.createElement('div'); ghost.className = 'stack-ghost'; ghost.textContent = name; document.body.append(ghost)
-        set({ id, over: null })
-      }
-      ghost.style.transform = `translate(${x.clientX}px, ${x.clientY}px)`
-      const hit = document.elementFromPoint(x.clientX, x.clientY)?.closest(`[${attr}]`)
-      const to = hit && root.contains(hit) ? hit.getAttribute(attr) : null
-      if (to !== over) { over = to; set({ id, over }) }
-    }
-    const end = (ok: boolean) => {
-      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', off); removeEventListener('keydown', esc, true)
-      if (!ghost) return
-      ghost.remove(); set(null)
-      // Letting go is not a click on what is under the pointer.
-      const eat = (c: Event) => { c.stopPropagation(); c.preventDefault() }
-      addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 60)
-      if (ok && over !== null) latest.current(id, over)
-    }
-    const up = () => end(true)
-    const off = () => end(false)
-    const esc = (k: globalThis.KeyboardEvent) => { if (k.key === 'Escape' && ghost) { k.stopImmediatePropagation(); k.preventDefault(); off() } }
-    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', off); addEventListener('keydown', esc, true)
+    pickUp(e, name, {
+      begin: () => set({ id, over: null }),
+      over: (x) => {
+        const hit = document.elementFromPoint(x.clientX, x.clientY)?.closest(`[${attr}]`)
+        const to = hit && root.contains(hit) ? hit.getAttribute(attr) : null
+        if (to !== over) { over = to; set({ id, over }) }
+        return to !== null
+      },
+      end: (ok) => { set(null); if (ok && over !== null) latest.current(id, over) },
+    }, what.current && (() => what.current?.(id) ?? null))
   }
   return { held, start }
 }
