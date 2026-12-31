@@ -1,6 +1,6 @@
 # Roadmap: Pharos 3
 
-Everything asked for, and where it stands. Whoever continues (a person or an agent) starts here. Marks were set on 2026-12-30 by looking at the code and the checks. What only runs on the desktop was never tried on a real computer.
+Everything asked for, and where it stands. Whoever continues (a person or an agent) starts here. Marks were reviewed on 2026-12-31 by looking at the code and the checks. What only runs on the desktop was never tried on a real computer.
 `[x]` done, `[~]` partly, `[ ]` open, `[!]` blocked by something outside the code.
 
 Rules that hold for all of it: usable without an account or AI. Nothing is sent, deleted, bought or run without a yes. No guilt, no streak penalties. Buddies never cover text, buttons or a field being typed in. Reduced motion is respected. One assistant system behind all buddies, never one AI request per buddy. Connecting something takes one sign-in, without keys or links.
@@ -55,12 +55,14 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Everyday: kanban, projects, Eisenhower, time tracker, weekly planner, workload, wheel, meetings, garden
 - [x] Development: GitHub center, deployments, AI forecast, model comparison, service status, snippets
 - [x] Personal: aquarium, mood, sleep, water and meals, subscriptions, finance, reading, backlog, packages, sounds, vinyl, journal, milestones, desk toys, crew
-- [~] Desktop: clipboard history, network, storage, graphics card, batteries, app time, downloads, local servers. Never run on a real computer
-- [~] Windows app volume and groups of Pharos pop-outs on Windows and Mac. Need native tests, Mac per-app control and workspaces for other windows.
+- [x] Desktop: clipboard history, network, storage, graphics card, batteries, app time, downloads, local servers. Hands-on desktop checks pending.
+- [x] Windows app volume and saved Pharos pop-out groups on Windows and Mac. Hands-on checks pending.
+- [~] App volume on Mac controls Music and Spotify separately. Other apps are outside this player integration. Try both players and Automation consent on a Mac.
+- [x] Window workspaces can remember other open apps until Pharos quits. Windows uses main windows. Mac uses apps with one standard window. Check on native systems, including permission denial and screen changes.
 
 ## 8 Desktop
-- [~] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Never run on a real computer
-- [~] Clipboard tools, screenshot to a task, meeting mode and routines
+- [x] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Hands-on desktop checks pending.
+- [x] Clipboard tools, screenshot to a task, meeting mode and routines. Hands-on desktop checks pending.
 - [~] App layout rule template, local extraction from selected or copied text, daily routine prompts and Downloads category suggestions. Still open: sitting on other app windows.
 - [x] File suggestions from recent downloads, copied local paths and recent opens, including project folders. Merged from desktop-features. Needs a native check.
 - [x] Reviewed the Electron additions since 1583376. Decisions and limits in PLAN.md.
@@ -75,7 +77,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 10 Everyday
 - [x] Search everything, shortcut list, activity history, duplicate a widget, context menus
 - [x] Text size, pinned and recent, trying out a layout, tutorial by the buddy. Reviewed the tutorial, routines and larger text at 390 and 1360 pixels.
-- [~] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks, Notes, Photos, Quick links and Shelf light up as a whole while something is held over them, say what a drop does or why it cannot land, and say what they are for while empty. The deck does the same for its own buttons, on the key where one lands. That is every widget that takes drops. Of the widgets that take none, Checklist, Time tracker and Focus streak say what they are for and what to do first while empty. So do Reminders, Timers, World clock, Your day, Signals, Kanban board, Priority matrix, Weekly planner, Journal, Scratchpad, Sticky note, Mood tracker, Sleep schedule, Water and meals, and Focus garden. Every widget that waits for something of yours now has an empty state. The Custom board is new: columns you name, with cards of its own, your tasks, or both. The Kanban board stays as it was, only for tasks, and whether the two should become one is open.
+- [x] Saved widget settings. Import shows included, replaced and skipped sections before confirmation. Tasks, Notes, Photos, Quick links and Shelf light up as a whole while something is held over them, say what a drop does or why it cannot land, and say what they are for while empty. The deck does the same for its own buttons, on the key where one lands. That is every widget that takes drops. Of the widgets that take none, Checklist, Time tracker and Focus streak say what they are for and what to do first while empty. So do Reminders, Timers, World clock, Your day, Signals, Kanban board, Priority matrix, Weekly planner, Journal, Scratchpad, Sticky note, Mood tracker, Sleep schedule, Water and meals, and Focus garden. Every widget that waits for something of yours now has an empty state. The Custom board is new: columns you name, with cards of its own, your tasks, or both. The Kanban board stays as it was, only for tasks, so existing shared columns and individual Custom boards keep their different behavior.
 - [x] Signals: piles, why this came, a task from a signal, summary after focus, urgent ones that come back
 - [x] Messenger per signal source, alongside the existing sound and mute settings.
 - [x] Who brings what: a buddy for each kind of alert (builds, code, deadlines, tasks, reminders, calendar, mail, weather, focus, token spending) and a default for the rest, in Settings, Alerts. It brings the alert in its own words and voice. Not heard with a real voice, and real mail, build and calendar alerts were not tried.

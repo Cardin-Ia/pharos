@@ -188,3 +188,9 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 - Keep the keeper and visits independent. Use a still reef for the preview, with the selected buddy only when visible. Include the new and existing scene choices in settings backups.
 - Preserve the Shelf drop behavior and row menus while routing explicit clipboard requests through the desktop permission check. Keep file paths in the desktop process.
+
+**Window tools after the desktop merge**
+
+- The Mac mixer controls Music and Spotify with the same player controls used by Now playing. Only playing apps qualify. Apply changes one player and checks the level. No system audio capture or driver.
+- Keep named Pharos pop-out groups as they are. A separate session snapshot of up to 32 other app windows stays in the main process. Save only on request. Do not store titles, relaunch apps or restore across display changes. Windows matches the process start time and main window handle. Mac matches the running app by process and launch time and skips multiple windows. Ask in a native dialog before moving anything. Forget the snapshot when Window info is revoked, data is erased or the app quits.
+- Keep Kanban and Custom board separate. Kanban shares task positions and columns across copies. Custom board keeps columns and card positions per widget. Merging them would change existing layouts.

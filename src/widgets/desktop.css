@@ -36,3 +36,6 @@
 .desk-kinds .check { min-width: 0; }
 .desk-kinds .check > span { display: grid; min-width: 0; }
 .desk-kinds small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk.window-groups { overflow-y: auto; scrollbar-width: thin; }
+.desk.window-groups > * { flex: none; }
+.desk.window-groups > ul { overflow-y: visible; }

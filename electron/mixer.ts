@@ -61,18 +61,48 @@ public class AppLevel {
 `
 const key = (v: unknown): v is string => typeof v === 'string' && /^[1-9]\d{0,9}-\d{1,19}$/.test(v)
 const level = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100
-export function mixerInput(v: unknown) {
+const players = ['Music', 'Spotify']
+/** The same two scriptable players as Now playing, addressed separately.
+ * The only arguments are an allowed player name and a whole percentage. */
+export const MAC_MIXER = `function run([target, level]) {
+  const rows = []
+  let refused = false
+  for (const name of ['Music', 'Spotify']) {
+    let player
+    try {
+      player = Application(name)
+      if (!player.running()) continue
+    } catch (e) { continue }
+    try {
+      if (player.playerState() !== 'playing') continue
+      if (target === name) player.soundVolume = Number(level)
+      rows.push({ id: name, name, level: player.soundVolume() })
+    } catch (e) { refused = true }
+  }
+  return JSON.stringify({ rows, refused })
+}`
+
+export function mixerInput(v: unknown, mac = false) {
   if (v === undefined) return { id: '', level: 0 }
-  if (!v || typeof v !== 'object' || !('id' in v) || !('level' in v) || !key(v.id) || !level(v.level)) return null
+  if (!v || typeof v !== 'object' || !('id' in v) || !('level' in v) || typeof v.id !== 'string' || !(mac ? players.includes(v.id) : key(v.id)) || !level(v.level)) return null
   return { id: v.id, level: v.level }
 }
 
 let pending = false
 export async function appSounds(change: unknown): Promise<Result<AppSound[]>> {
-  const cmd = mixerInput(change)
-  if (!cmd || pending || process.platform !== 'win32') return { ok: false, error: 'The mixer is unavailable.' }
+  const mac = process.platform === 'darwin'
+  const cmd = mixerInput(change, mac)
+  if (!cmd || pending || (!mac && process.platform !== 'win32')) return { ok: false, error: 'The mixer is unavailable.' }
   pending = true
   try {
+    if (mac) {
+      const { stdout } = await promisify(execFile)('/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC_MIXER, cmd.id, String(cmd.level)], { timeout: 12000 })
+      const { rows, refused } = JSON.parse(stdout)
+      const data: AppSound[] = rows.filter((s: AppSound) => players.includes(s?.id) && s.id === s.name && level(s.level))
+      if (refused && (!data.length || (cmd.id && !data.some(s => s.id === cmd.id)))) return { ok: false, error: 'Check Automation access for Pharos in Mac Privacy & Security settings.' }
+      if (cmd.id && !data.some(s => s.id === cmd.id && s.level === cmd.level)) return { ok: false, error: 'The player stopped or its level changed. Refresh and try again.' }
+      return { ok: true, data }
+    }
     const exe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     const script = program + `ConvertTo-Json -Compress -InputObject @([AppLevel]::Query('${cmd.id}',${cmd.level}))`
     const { stdout } = await promisify(execFile)(exe, ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 12000, maxBuffer: 128 * 1024 })
@@ -81,6 +111,6 @@ export async function appSounds(change: unknown): Promise<Result<AppSound[]>> {
     const data: AppSound[] = all.filter((s) => key(s?.id) && level(s.level) && typeof s.name === 'string').slice(0, 100)
     if (cmd.id && !data.some((s) => s.id === cmd.id && s.level === cmd.level)) return { ok: false, error: 'That app changed or stopped playing. Refresh to check its level.' }
     return { ok: true, data }
-  } catch { return { ok: false, error: 'Windows could not read the playing apps.' } }
+  } catch { return { ok: false, error: mac ? 'The Mac players did not answer.' : 'Windows could not read the playing apps.' } }
   finally { pending = false }
 }

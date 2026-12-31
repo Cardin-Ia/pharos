@@ -135,6 +135,7 @@ export interface Via { kind: 'phone' | 'hotkey'; press: number }
 export interface AppSound { id: string; name: string; level: number }
 export interface Platform {
   workspace?: {
+    other(action: 'save' | 'restore' | 'count'): Promise<Result<number>>
     snapshot(): Promise<import('../core/workspaces').PanelBox[]>
     restore(boxes: import('../core/workspaces').PanelBox[]): Promise<boolean>
   }

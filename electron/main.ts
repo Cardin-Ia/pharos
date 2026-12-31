@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join, normalize, sep } from 'node:path'
 import { app, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, systemPreferences, Tray } from 'electron'
+import { appWindows } from './app-windows'
 import { appSounds } from './mixer'
 import { fetchGitHub } from '../src/core/github'
 import { parseICal } from '../src/core/ical'
@@ -95,6 +96,15 @@ function start() {
     } catch { return { ok: false, error: 'That address could not be reached.' } }
   }
 
+  const otherWindows = appWindows(
+    () => settings.windowInfo,
+    () => JSON.stringify(screen.getAllDisplays().map(d => [d.id, d.workArea, d.scaleFactor])),
+    async count => (await dialog.showMessageBox({
+      type: 'question', title: 'Pharos', message: 'Restore positions for up to ' + count + ' windows in other apps?',
+      detail: 'This moves and resizes windows in apps that are still open. Nothing will open or close.',
+      buttons: ['Restore positions', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+    })).response === 0,
+  )
   const follow = () => parts.system.watch(settings.windowInfo && (asked.front || settings.appTime), settings.windowInfo && asked.ending)
   const clips = createClips({
     readText: () => clipboard.readText(), writeText: t => clipboard.writeText(t), has: f => clipboard.has(f),
@@ -202,6 +212,7 @@ function start() {
       suggestions.clear()
     }
     if (!next.windowInfo && previous?.windowInfo) {
+      otherWindows.clear()
       parts.system.stop()
       windows.tell('front', '')
       windows.cover(false)
@@ -277,11 +288,12 @@ function start() {
     drives: () => parts.local.drives(), gpu: () => parts.local.gpu(), servers: () => parts.local.servers(), blue: () => parts.local.blue(),
   }
   const mainOnly: Record<string, Handler> = {
+    'workspace.other': (_, action) => otherWindows.use(action),
     'workspace.snapshot': () => windows.snapshot(),
     'workspace.restore': (_, boxes) => windows.restore(boxes),
     appSounds: (_, change) => appSounds(change),
     floating: (_, s) => windows.setLook({ buddy: s?.buddy === true, dock: s?.dock === 'right' ? 'right' : 'left', roam: s?.roam }),
-    erase: async () => { links.stop(); await school.leave(); gmail.forget(); github.cancel(); clips.drop(); suggestions.clear(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
+    erase: async () => { links.stop(); await school.leave(); gmail.forget(); github.cancel(); clips.drop(); suggestions.clear(); otherWindows.clear(); deck.erase(); windows.forget(); await parts.erase(); await change(defaults) },
     // Keys of a connection come in through `keep` alone, which ties them to their hosts.
     'secrets.set': (_, name, value) => (String(name).startsWith('link.') ? { ok: false, error: 'That key cannot be saved.' } : parts.secrets.set(name, value)),
     signIn: (_, link, source, client, secret) => links.signIn(link, source, client, secret),

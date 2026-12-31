@@ -110,3 +110,10 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Merged worlds (64ca973). Buddy visits is off by default. The nine backgrounds use the main buddy when visible. The lighthouse has its own keeper switch, cottage and buoy. VisitsPeek shows a reef in General. Backups now carry both switches and the nine backgrounds.
 - Merged desktop-features (287e300). Settings > Desktop controls notifications, clipboard, file watching and window info. Clipboard history and app time still need separate opt-in. File suggestions uses Downloads, paths in clipboard history and recent opens. The main process checks the item again and asks before opening a file.
 - The web and Electron builds passed, 1206 tests passed and one was skipped. Browser parts peeks, landing2, looks, world, signin and file passed. Real Windows and Mac checks for permissions, file suggestions and window behavior are outstanding. These changes do not replace the v3.0.0 installers.
+
+## Window tools
+
+- Pages published the worlds and desktop merges at 0f7cf11. The older phase branches and wip/notes were left alone.
+- App volume now handles Music and Spotify independently on Mac. Window workspaces keeps the old named Pharos groups. Save positions makes a temporary group of other open applications. Restore positions asks in the main process. Window info must be on. See electron/app-windows.ts.
+- The helper tests cover permission changes, refusal, display changes and player selection with stand-ins. Try a real Mac with Automation and Accessibility allowed and denied, and Windows with two displays. Test closed, minimized and maximized apps. There is no general Mac audio mixer.
+- The desktop widgets, routine and meeting actions, clipboard tools and screenshot tasks already exist. Check them on hardware. Keep the two board widgets separate for their different sharing behavior.
