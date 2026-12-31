@@ -44,7 +44,8 @@ const things = useThings.getState
 export const optionsOf = (w: WidgetRef) => valuesOf(optionsFor(w.type), w.set)
 export const nameOf = (w: WidgetRef) => (typeof w.set?.title === 'string' && w.set.title.trim()) || WIDGETS[w.type as WidgetType]?.name || 'This widget'
 const boardOf = (id: string) => paper(things(), id, 'board')
-export const columnsOf = (w: WidgetRef): Column[] => { const own = w.type === 'ownboard' ? boardOf(w.id)?.columns : useLife.getState().columns; return own?.length ? own : COLUMNS }
+const sharedBoard = (w: WidgetRef) => w.type === 'ownboard' && w.set?.from === 'shared'
+export const columnsOf = (w: WidgetRef): Column[] => { const own = sharedBoard(w) ? useLife.getState().columns : boardOf(w.id)?.columns; return own?.length ? own : COLUMNS }
 export const QUADS = [{ id: 1, name: 'Do now', hint: 'Urgent and important' }, { id: 2, name: 'Plan it', hint: 'Important, not urgent' }, { id: 3, name: 'Keep it short', hint: 'Urgent, less important' }, { id: 4, name: 'Later', hint: 'Neither' }]
 export const dayWords = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
 
@@ -72,7 +73,7 @@ function onADay(x: Thing, day: string): Would {
   const name = dayWords(day)
   return { says: t ? `Drop to do it on ${name}` : `Drop to make a task for ${name}`, done: `It is on ${name} now.`, run: () => toDay(x, day) }
 }
-/** Puts a task in a column of the Kanban board. */
+/** Puts a task in a column of the shared task board. */
 export function intoColumn(id: string, to: Column): Back {
   const was = useLife.getState().cards[id], done = !!data().tasks.find((t) => t.id === id)?.done
   writeLife('cards', id, to.id); setDone(id, !!to.done)
@@ -137,13 +138,6 @@ export const TAKES: Record<string, Takes> = {
     return { ...is, done: shown ? is.done : `${is.done} The calendar shows your tasks as well.`, run: () => { const back = is.run!(); if (!shown) show(true); return () => { back(); if (!shown) show(false) } } }
   },
   today: (x) => { const is = x.kind === 'picture' ? no('Pictures cannot go on a day') : onADay(x, dayKey(Date.now())); return is.run ? { ...is, says: 'Drop to do it today', done: 'It is for today now.' } : is },
-  kanban: (x, w, spot) => {
-    const cols = columnsOf(w), to = cols.find((c) => c.id === spot), t = theTask(x)
-    if (x.kind === 'picture') return no('Pictures cannot become tasks')
-    if (!to) return no('Drop it on one of the columns')
-    if (t && columnOf(t, useLife.getState().cards, cols) === to.id) return no(`It is in ${to.title} already`)
-    return { says: `Drop to put it in ${to.title}`, done: `It is in ${to.title} now.`, run: () => { const k = asTask(x), back = intoColumn(k.id, to); return () => { back(); k.back() } } }
-  },
   eisenhower: (x, _w, spot) => {
     const q = QUADS.find((y) => String(y.id) === spot), t = theTask(x)
     if (x.kind === 'picture') return no('Pictures cannot become tasks')
@@ -158,6 +152,10 @@ export const TAKES: Record<string, Takes> = {
     if (!to) return no('Drop it on one of the columns')
     const says = { says: `Drop to put it in ${to.title}`, done: `It is in ${to.title} now.` }
     const put = (fn: (p: Extract<Paper, { kind: 'board' }>) => Partial<Extract<Paper, { kind: 'board' }>>) => write(w.id, 'board', fn)
+    if (from === 'shared') {
+      if (t && columnOf(t, useLife.getState().cards, cols) === to.id) return no(`It is in ${to.title} already`)
+      return { ...says, run: () => { const k = asTask(x), back = intoColumn(k.id, to); return () => { back(); k.back() } } }
+    }
     if (from === 'tasks' || (t && from === 'both')) {
       if (t && columnOf(t, b?.at ?? {}, cols) === to.id) return no(`It is in ${to.title} already`)
       return { ...says, run: () => {
@@ -206,12 +204,12 @@ export const TAKES: Record<string, Takes> = {
 /** Places inside a widget, for the menu. Null when the widget is one place. */
 export function spotsOf(w: WidgetRef): Spot[] | null {
   if (w.type === 'weekplan' || w.type === 'calendar') return Array.from({ length: 7 }, (_, i) => dayKey(plusDays(Date.now(), i))).map((d, i) => ({ key: d, name: i ? dayWords(d) : 'Today' }))
-  if (w.type === 'kanban' || w.type === 'ownboard') return columnsOf(w).map((c) => ({ key: c.id, name: c.title }))
+  if (w.type === 'ownboard') return columnsOf(w).map((c) => ({ key: c.id, name: c.title }))
   return w.type === 'eisenhower' ? QUADS.map((q) => ({ key: String(q.id), name: q.name })) : null
 }
 /** The place in a widget that this part of it stands for. */
 export function spotAt(w: WidgetRef, el: Element | null): { key: string | null; box: HTMLElement | null } {
-  const [at, cut] = w.type === 'weekplan' || w.type === 'calendar' ? ['data-day', 0] : w.type === 'kanban' ? ['data-col', 0] : w.type === 'eisenhower' ? ['data-quad', 0] : w.type === 'ownboard' ? ['data-spot^="c:"', 2] : ['', 0]
+  const [at, cut] = w.type === 'weekplan' || w.type === 'calendar' ? ['data-day', 0] : w.type === 'eisenhower' ? ['data-quad', 0] : w.type === 'ownboard' ? ['data-spot^="c:"', 2] : ['', 0]
   const box = at ? el?.closest<HTMLElement>(`[${at}]`) ?? null : null
   // A board that is still empty has no places to show, so the whole of it stands for the first.
   if (at && !box && w.type !== 'calendar' && !el?.closest('.card')?.querySelector(`[${at}]`)) return { box, key: spotsOf(w)![0]!.key }
@@ -230,16 +228,17 @@ export function put(x: Thing, w: WidgetRef, spot: string | null) {
 }
 
 /** Two widgets that keep their things in the same place are one place to put something. */
-const SHARED = new Set(['tasks', 'notes', 'shelf', 'today', 'kanban', 'eisenhower', 'focus', 'reminders', 'deadlines', 'weekplan'])
+const SHARED = new Set(['tasks', 'notes', 'shelf', 'today', 'eisenhower', 'focus', 'reminders', 'deadlines', 'weekplan'])
 /** Where on this page something can go, also in a widget that lies under another one. */
 export function placesFor(x: Thing, own?: string): { w: WidgetRef; name: string; spots: Spot[] | null }[] {
   const seen = new Set<string>()
   return activePage(useLayout.getState()).items.flatMap((i) => i.widgets.map((w) => ({ w, item: i.id }))).flatMap(({ w, item }) => {
-    if (w.id === own || !Object.hasOwn(TAKES, w.type) || (SHARED.has(w.type) && seen.has(w.type))) return []
+    const key = sharedBoard(w) ? 'shared-board' : SHARED.has(w.type) ? w.type : undefined
+    if (w.id === own || !Object.hasOwn(TAKES, w.type) || (key && seen.has(key))) return []
     if (w.type === 'calendar' && !document.querySelector(`[data-item="${CSS.escape(item)}"] .cal`)) return []
     const all = spotsOf(w), spots = all && all.filter((s) => would(x, w, s.key).run)
     if (all ? !spots!.length : !would(x, w, null).run) return []
-    seen.add(w.type)
+    if (key) seen.add(key)
     return [{ w, name: nameOf(w), spots }]
   })
 }

@@ -4,14 +4,14 @@ import { dayKey, plusDays } from '../src/core/numbers'
 import { EMPTY_LIFE } from '../src/core/life'
 import { EMPTY } from '../src/core/things'
 import { useData } from '../src/store/data'
-import { activePage, useLayout, type WidgetRef } from '../src/store/layout'
+import { activePage, useLayout, upgradeBoard, type WidgetRef } from '../src/store/layout'
 import { useLife } from '../src/store/life'
 import { useThings } from '../src/store/things'
 import { useUi } from '../src/store/ui'
 import { WIDGETS } from '../src/widgets'
 import { placesFor, put, spotsOf, TAKES, taskThing, webThing, would, type Thing } from '../src/widgets/across'
 
-const w = (type: string, set?: WidgetRef['set']): WidgetRef => ({ id: `my-${type}`, type, ...(set && { set }) })
+const w = (type: string, set?: WidgetRef['set']): WidgetRef => upgradeBoard({ id: `my-${type}`, type, ...(set && { set }) })
 const data = useData.getState
 const day = (n: number) => dayKey(plusDays(Date.now(), n))
 /** All that a drop may change, without what only says when it was touched. */

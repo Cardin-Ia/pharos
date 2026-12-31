@@ -75,15 +75,15 @@ export function buildExport(withContent: boolean) {
   deck = { ...deck, boards: Object.fromEntries(Object.entries(deck.boards).map(([k, b]) => [k, { ...b, slots: b.slots.map((s) => (s.kind === 'action' && s.action.shows?.of === 'link' ? { ...s, action: { ...s.action, shows: { of: 'link' as const, id: nth(s.action.shows.id) } } } : s)) }])) }
   // The settings of a widget can hold an address that opens something for whoever has it.
   const plain = (v: unknown) => { if (typeof v !== 'string') return v; if (looksPrivate(v)) { removed++; return '' } if (/^https?:\/\/\S+$/.test(v)) return v; const b = blankText(v); removed += b.found; return b.text }
-  const outward = (set: NonNullable<WidgetRef['set']>) => Object.fromEntries(Object.entries(set).map(([k, v]) => [k, plain(k === 'from' && typeof v === 'string' ? nth(v) : v)])) as typeof set
-  const profiles = l.profiles.map((p) => ({ ...p, pages: p.pages.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, widgets: i.widgets.map((w) => (w.set ? { ...w, set: outward(w.set) } : w)) })) })) }))
+  const outward = (set: NonNullable<WidgetRef['set']>, type: string) => Object.fromEntries(Object.entries(set).map(([k, v]) => [k, plain(type !== 'ownboard' && k === 'from' && typeof v === 'string' ? nth(v) : v)])) as typeof set
+  const profiles = l.profiles.map((p) => ({ ...p, pages: p.pages.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, widgets: i.widgets.map((w) => (w.set ? { ...w, set: outward(w.set, w.type) } : w)) })) })) }))
   // Pictures stay on this device. What was copied may well hold a password.
   const t = useThings.getState()
   const clips = t.clips.flatMap((c) => { if (c.kind === 'picture' || !withContent) return []; const b = blankText(c.text); removed += b.found; return [{ ...c, text: b.text }] })
   const things = Object.fromEntries((Object.keys(CARRIED) as (keyof typeof CARRIED)[]).map((k) => [k, k === 'clips' ? clips : t[k]]))
   const { fedAt: _, ...life } = useLife.getState()
   const snippets = withContent ? life.snippets.map((x) => { const b = blankText(x.text); removed += b.found; return { ...x, text: b.text } }) : []
-  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: outward(w.set) } : w))]))
+  const modes = Object.fromEntries(Object.entries(useContents.getState().by).map(([place, list]) => [place, list!.map((w) => (w.set ? { ...w, set: outward(w.set, w.type) } : w))]))
   const file = {
     app: 'pharos', version: 1, made: new Date().toISOString(),
     // Your own picture or video stays on this device, so a background that needs it is left out too.
@@ -284,7 +284,7 @@ export function planImport(j: any): Plan {
   for (const w of [...(profiles ?? []).flatMap((p) => p.pages).flatMap((p) => p.items).flatMap((i) => i.widgets), ...Object.values(modes ?? {}).flat()] as WidgetRef[]) {
     const { page, from } = w.set ?? {}
     if ((w.type === 'deck' || w.type === '@keys') && typeof page === 'string' && got?.places.has(page)) w.set = { ...w.set, page: got.places.get(page)! }
-    if (typeof from === 'string' && linkIds.has(from)) w.set = { ...w.set, from: now(linkIds, from) }
+    if (w.type !== 'ownboard' && typeof from === 'string' && linkIds.has(from)) w.set = { ...w.set, from: now(linkIds, from) }
   }
   if (!has.length) throw new Error('There is nothing in that file Pharos can use.')
   return { settings: patch as Partial<Settings>, themes, prices: [...prices.values()], layouts, copies, modes, deck: got?.deck ?? null, content, things, life, plans, rules: news, links: more, has, replaces, left }

@@ -193,7 +193,7 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 - The Mac mixer controls Music and Spotify with the same player controls used by Now playing. Only playing apps qualify. Apply changes one player and checks the level. No system audio capture or driver.
 - Keep named Pharos pop-out groups as they are. A separate session snapshot of up to 32 other app windows stays in the main process. Save only on request. Do not store titles, relaunch apps or restore across display changes. Windows matches the process start time and main window handle. Mac matches the running app by process and launch time and skips multiple windows. Ask in a native dialog before moving anything. Forget the snapshot when Window info is revoked, data is erased or the app quits.
-- Keep Kanban and Custom board separate. Kanban shares task positions and columns across copies. Custom board keeps columns and card positions per widget. Merging them would change existing layouts.
+- Custom board now includes the shared task view described below.
 
 **Sitting on other windows**
 
@@ -202,9 +202,14 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 **Dragging between widgets**
 
-- Include the finished drag-between-widgets branch. Keep its shared drop and menu actions with undo. The combined build keeps Kanban task placement separate from Custom board placement.
+- Include the finished drag-between-widgets branch. Keep its shared drop and menu actions with undo. Shared task positions remain separate from each widget’s own positions.
 
 **Grid timing on shared runners**
 
 - Run 52869330446 measured 89 ms per move against 60 on Mac. The retry passed that check. Keep the same 40-card page by setting its original seed explicitly. Warm it once, then use the median of three complete ten-move batches. A single scheduling pause cannot decide the result. Two slow batches still fail at 60 ms per move. Report every batch on failure.
 - Profiling showed most time in close and drop. Reuse the heights and costs before each insertion across all horizontal positions. Swapping the insertion past a card in disjoint columns leaves heights and costs unchanged, so score only the first such position. Track placed IDs in a set. Compared 200 seeded moves and resizes against the previous implementation with identical outputs.
+
+**One board widget**
+
+- Upgrade Kanban references to Custom board with Cards set to Shared task board. Keep the original shared task data in the life store. Copying it into individual board papers would split shared views and could truncate boards with more than 12 columns.
+- Upgrade saved layouts and mode contents when read, and recognize the old type before filtering imported widgets. Keep the task order, time estimates and done columns. Existing Custom boards continue to use their own papers. Switching between choices never clears either store.

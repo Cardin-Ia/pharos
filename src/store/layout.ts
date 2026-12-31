@@ -12,6 +12,12 @@ export const BREAKPOINTS: Record<Bp, number> = { lg: 1180, md: 820, sm: 540, xs:
 export const COLS: Record<Bp, number> = { lg: 12, md: 8, sm: 6, xs: 4 }
 
 export interface WidgetRef { id: string; type: string; /** What the person set for this one. See widgets/options.ts. */ set?: Settings }
+/** Old Kanban widgets share one set of task columns across layouts and modes.
+ * Change only the reference. The columns and placements stay in the life store. */
+export function upgradeBoard<T extends WidgetRef>(w: T): T {
+  return w.type === 'kanban' ? { ...w, type: 'ownboard', set: { ...w.set, from: 'shared' } } : w
+}
+
 export interface Item { id: string; widgets: WidgetRef[]; active: number; free?: Positions; /** Only on a phone, or only on a wide screen. Everywhere when it is not set. */ on?: 'phone' | 'wide' }
 export type Layouts = Partial<Record<Bp, LayoutItem[]>>
 export interface Page { id: string; name: string; items: Item[]; layouts: Layouts }
@@ -351,7 +357,13 @@ export const useLayout = saved<LayoutState>('layout', (set, get) => {
     })),
     putPage: (old) => set((s) => ({ profiles: s.profiles.map((p) => ({ ...p, pages: p.pages.map((x) => (x.id === old.id ? old : x)) })) })),
   }
-}, { version: 2, migrate: (old) => ({ ...old, ...(Array.isArray(old?.profiles) && { profiles: ownPages(old.profiles) }) }) })
+}, { version: 3, migrate: (old, version) => {
+  if (!Array.isArray(old?.profiles)) return old
+  const profiles: Profile[] = version < 2 ? ownPages(old.profiles) : old.profiles
+  return { ...old, profiles: profiles.map(p => ({ ...p, pages: p.pages.map(g => ({
+    ...g, items: g.items.map(i => ({ ...i, widgets: i.widgets.map(upgradeBoard) })),
+  })) })) }
+} })
 
 /** More than anybody makes by hand, so only a file that is broken or a trap is ever cut short. */
 export const ROOM = { layouts: 200, pages: 200, items: 500, widgets: 60, tall: 400, far: 20_000 }
@@ -381,7 +393,7 @@ export function cleanProfiles(x: unknown, copies: [string, string][] = []): Prof
       /** What an item was called in the file. Its place there goes by that. */
       const was = new Map<string, unknown>()
       for (const it of g.items.slice(0, ROOM.items)) {
-        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => isWidget(w?.type)).slice(0, ROOM.widgets).map((w: any) => { const set = cleanSettings(w.set); return { id: once(w.id, (a, b) => copies.push([a, b])), type: w.type as string, ...(set && { set }) } })
+        const widgets = (Array.isArray(it?.widgets) ? it.widgets : []).filter((w: any) => w?.type === 'kanban' || isWidget(w?.type)).slice(0, ROOM.widgets).map((w: any) => { const set = cleanSettings(w.set); return upgradeBoard({ id: once(w.id, (a, b) => copies.push([a, b])), type: w.type as string, ...(set && { set }) }) })
         if (!widgets.length) continue
         const id = once(it.id)
         was.set(id, it.id)

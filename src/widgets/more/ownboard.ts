@@ -2,7 +2,7 @@ import { onOff, pick } from '../../core/options'
 import { extra } from '../extra'
 
 export const options = {
-  from: pick('Cards', 'own', [{ id: 'own', name: 'Its own' }, { id: 'tasks', name: 'My tasks' }, { id: 'both', name: 'Both' }], 'My tasks shows what is in the Tasks widget. A change here is a change there too.'),
+  from: pick('Cards', 'own', [{ id: 'own', name: 'Its own' }, { id: 'tasks', name: 'My tasks' }, { id: 'both', name: 'Both' }, { id: 'shared', name: 'Shared task board' }], 'Shared task board uses the same columns and task positions everywhere, including your old Kanban boards. Other choices keep columns on this widget.'),
   done: onOff('Finished cards', true),
   count: onOff('How many are in each column', true),
 }

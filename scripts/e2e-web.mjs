@@ -136,8 +136,25 @@ async function bare(names) {
   const d = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
   await d.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
   await d.getByRole('button', { name: 'Edit layout' }).click(); await d.getByRole('button', { name: 'Add a widget' }).click()
-  for (const w of names) { await d.getByLabel('Find a widget').fill(w); await d.locator('.picker button').filter({ has: d.locator('b', { hasText: new RegExp(`^${w}$`) }) }).first().click({ timeout: 4000 }); await d.waitForTimeout(150) }
-  await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' }); await d.getByRole('button', { name: 'Done', exact: true }).click()
+  for (const name of names) {
+    const w = name === 'Shared task board' ? 'Custom board' : name
+    await d.getByLabel('Find a widget').fill(w)
+    await d.locator('.picker button').filter({ has: d.locator('b', { hasText: new RegExp(`^${w}$`) }) }).first().click({ timeout: 4000 })
+    await d.waitForTimeout(150)
+  }
+  if (names.includes('Shared task board')) {
+    await d.getByLabel('Find a widget').fill('Kanban')
+    check('Kanban finds one Custom board and no old board', await d.locator('.picker button b').allTextContents().then(names => names.filter(n => n === 'Custom board').length === 1 && !names.includes('Kanban board')))
+  }
+  await d.keyboard.press('Escape'); await d.locator('dialog[open]').waitFor({ state: 'detached' })
+  if (names.includes('Shared task board')) {
+    await last(d, 'ownboard').getByRole('button', { name: /^Options for/ }).click()
+    await d.getByRole('menuitem', { name: 'Change this widget' }).click()
+    const box = d.getByRole('dialog', { name: 'Custom board' })
+    await box.getByLabel('Cards', { exact: true }).selectOption('shared')
+    await box.getByRole('button', { name: 'Done' }).click()
+  }
+  await d.getByRole('button', { name: 'Done', exact: true }).click()
   return d
 }
 /** The words of an empty widget are there, whole, and inside its card. */
@@ -161,9 +178,9 @@ async function empties2() {
 }
 /** The boards that sort tasks. */
 async function empties3() {
-  const d = await bare(['Kanban board', 'Priority matrix', 'Weekly planner'])
-  const [kan, mat, week] = ['kanban', 'eisenhower', 'weekplan'].map((w) => last(d, w))
-  await tells(d, 'empties3', { 'Kanban board': kan, 'Priority matrix': mat, 'Weekly planner': week })
+  const d = await bare(['Shared task board', 'Priority matrix', 'Weekly planner'])
+  const [kan, mat, week] = ['ownboard', 'eisenhower', 'weekplan'].map((w) => last(d, w))
+  await tells(d, 'empties3', { 'Shared task board': kan, 'Priority matrix': mat, 'Weekly planner': week })
   await kan.getByRole('button', { name: 'Add a task' }).click(); await d.keyboard.type('Essay'); await d.keyboard.press('Enter')
   check('the first task goes in the first column', await until(async () => await kan.locator('.kan-col').first().locator('.l-card').count() === 1, 3000))
   check('and brings the other boards out', await until(async () => await mat.locator('.l-card').count() === 1 && await week.locator('.l-card').count() === 1 && !await mat.locator('.empty').count(), 3000))
@@ -200,9 +217,9 @@ const holder = (m, cdp) => async (l) => {
   const at = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await m.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(150) }
 /** Holding a row inside a widget. */
 async function rows() {
-  const m = await bare(['Kanban board', 'Checklist', 'Quick links', 'Timers']); m.setDefaultTimeout(9000)
+  const m = await bare(['Shared task board', 'Checklist', 'Quick links', 'Timers']); m.setDefaultTimeout(9000)
   const cdp = await m.context().newCDPSession(m), hold = holder(m, cdp), menu = m.getByRole('menu'), pick = async (n) => { await menu.getByRole('menuitem', { name: n, exact: true }).click(); await menu.waitFor({ state: 'detached' }) }
-  const tasks = m.locator('.board .card.w-tasks').first(), kan = last(m, 'kanban'), list = last(m, 'checklist'), links = last(m, 'quicklinks'), time = last(m, 'timers')
+  const tasks = m.locator('.board .card.w-tasks').first(), kan = last(m, 'ownboard'), list = last(m, 'checklist'), links = last(m, 'quicklinks'), time = last(m, 'timers')
   await kan.getByRole('button', { name: 'Add a task' }).click(); await m.keyboard.type('Essay'); await m.keyboard.press('Enter')
   await list.getByRole('textbox').fill('Socks'); await m.keyboard.press('Enter'); await links.getByRole('textbox').fill('Harbor example.com'); await m.keyboard.press('Enter'); await time.getByRole('textbox').fill('tea 4 min'); await m.keyboard.press('Enter')
   await m.setViewportSize({ width: 390, height: 844 }); await m.waitForTimeout(700)
@@ -344,8 +361,8 @@ async function ownboard() {
 }
 /** The same board, filled from the tasks. */
 async function owntasks() {
-  const d = await bare(['Custom board', 'Kanban board'])
-  const b = last(d, 'ownboard'), kan = last(d, 'kanban'), tasks = d.locator('.board .card.w-tasks').first()
+  const d = await bare(['Custom board', 'Shared task board'])
+  const b = d.locator('.board .card.w-ownboard').first(), kan = last(d, 'ownboard'), tasks = d.locator('.board .card.w-tasks').first()
   await kan.getByRole('button', { name: 'Add a task' }).click(); await d.keyboard.type('Essay'); await d.keyboard.press('Enter')
   await b.getByRole('button', { name: 'Use my tasks' }).click(); const card = b.locator('.l-card', { hasText: 'Essay' })
   check('the board takes in the tasks', await card.waitFor({ timeout: 3000 }).then(() => true, () => false))
@@ -2125,7 +2142,7 @@ async function hanging() {
 
 /** Rows that go from one widget to another: with the mouse, over its handle, and from their menu. */
 async function across() {
-  const d = await bare(['Weekly planner', 'Kanban board', 'Priority matrix', 'Photo frame', 'Notes', 'Checklist']); d.setDefaultTimeout(9000)
+  const d = await bare(['Weekly planner', 'Shared task board', 'Priority matrix', 'Photo frame', 'Notes', 'Checklist']); d.setDefaultTimeout(9000)
   const card = (t) => last(d, t), tasks = d.locator('.board .card.w-tasks').first(), says = () => d.locator('.toasts p').last().innerText(), undo = () => d.getByRole('button', { name: 'Undo', exact: true }).last().click()
   await tasks.locator('form input, input').first().fill('Essay'); await d.keyboard.press('Enter'); const essay = tasks.locator('li', { hasText: 'Essay' }); await essay.waitFor()
   const middle = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
@@ -2141,8 +2158,8 @@ async function across() {
   check('it is not opened by that', await essay.locator('input').count() === 0)
   await undo(); check('and undone', await until(async () => await on(at) === 0 && await on(week.locator('.wk-tray')) === 1, 3000))
   await lift(essay.locator('.task-text'), at); await d.keyboard.press('Escape'); await d.mouse.up(); check('Escape lets go of it where it was', await on(at) === 0 && !await d.locator('.stack-ghost').count())
-  const doing = card('kanban').locator('[data-col]').nth(1); await lift(essay.locator('.task-text'), doing); await d.mouse.up(); check('a task goes into a column', await until(async () => await on(doing) === 1, 3000)); await undo(); check('and back', await until(async () => await on(doing) === 0, 3000))
-  const quad = card('eisenhower').locator('[data-quad="1"]'); await lift(card('kanban').locator('.l-card .grip').first(), quad); await d.mouse.up(); check('a card goes from the board to the matrix by its handle', await until(async () => await on(quad) === 1, 3000)); await undo()
+  const doing = card('ownboard').locator('.kan-col').nth(1); await lift(essay.locator('.task-text'), doing); await d.mouse.up(); check('a task goes into a column', await until(async () => await on(doing) === 1, 3000)); await undo(); check('and back', await until(async () => await on(doing) === 0, 3000))
+  const quad = card('eisenhower').locator('[data-quad="1"]'); await lift(card('ownboard').locator('.l-card .grip').first(), quad); await d.mouse.up(); check('a card goes from the board to the matrix by its handle', await until(async () => await on(quad) === 1, 3000)); await undo()
   const frame = card('photos'); await lift(essay.locator('.task-text'), frame); const no = frame.locator('.landing'); await shot(d, 'across-no')
   check('a frame says why a task cannot go there', await no.getAttribute('data-no') !== null && /Only pictures/.test(await no.innerText())); await d.mouse.up(); check('and says it again when it is let go', await until(async () => /Only pictures/.test(await says()) && !await no.count(), 3000))
   const notes = d.locator('.board .card.w-notes').last(); await lift(essay.locator('.task-text'), notes); await shot(d, 'across-card'); check('the whole card of the notes shows a drop', /make a note/.test(await notes.locator('.landing').innerText())); await d.mouse.up()
@@ -2153,7 +2170,7 @@ async function across() {
   await essay.locator('.task-text').focus(); await d.waitForTimeout(400); await d.keyboard.press('Shift+F10'); const menu = d.getByRole('menu'); await menu.waitFor(); await menu.getByRole('menuitem', { name: 'Put it in another widget' }).focus(); await d.keyboard.press('Enter')
   const box = d.getByRole('dialog', { name: /Put "Essay" in/ }); await box.waitFor(); await shot(d, 'across-menu')
   check('the menu of the row leads to the same places', await box.getByRole('group', { name: 'Weekly planner' }).isVisible() && await box.getByRole('button', { name: 'Checklist' }).isVisible()); check('and only to ones that would take it', await box.getByText('Photo frame').count() === 0 && await box.getByRole('button', { name: 'Tasks', exact: true }).count() === 0)
-  await box.getByRole('group', { name: 'Kanban board' }).getByRole('button', { name: 'Doing' }).focus(); await d.keyboard.press('Enter'); check('all with the keyboard', await until(async () => await on(doing) === 1 && !await box.count(), 3000)); await undo(); check('and undone the same way', await until(async () => await on(doing) === 0, 3000))
+  await box.getByRole('group', { name: 'Custom board' }).getByRole('button', { name: 'Doing' }).focus(); await d.keyboard.press('Enter'); check('all with the keyboard', await until(async () => await on(doing) === 1 && !await box.count(), 3000)); await undo(); check('and undone the same way', await until(async () => await on(doing) === 0, 3000))
   await d.context().close()
 }
 /** The calendar and the focus timer of the demo, then the same by hand on a phone. */

@@ -1,6 +1,6 @@
 import { cleanSettings, type Value } from '../core/options'
 import { caps } from '../platform'
-import { isWidget, useLayout, type WidgetRef } from './layout'
+import { isWidget, upgradeBoard, useLayout, type WidgetRef } from './layout'
 import { saved } from './persist'
 
 /** The modes that can be filled. The dashboard has its own pages, see ./layout. */
@@ -94,7 +94,9 @@ export const useContents = saved<Contents>('contents', (set) => {
     setPart: (id, patch) => { const place = placeOf(id); if (place) edit(place, (l) => l.map((x) => (x.id === id ? patched(x, patch) : x))) },
     put: (place, list) => set((s) => { const { [place]: _, ...rest } = s.by; return { by: list ? { ...rest, [place]: list } : rest } }),
   }
-})
+}, { version: 2, migrate: old => ({
+  ...old, by: Object.fromEntries(Object.entries<Part[]>(old.by ?? {}).map(([place, parts]) => [place, parts.map(upgradeBoard)])),
+}) })
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.slice(0, 40) : '')
 /** Rebuilds the contents of modes from a file nobody has checked yet. `lost` counts what this version cannot use. */
@@ -108,12 +110,12 @@ export function cleanContents(x: unknown, newId: () => string, taken: ReadonlySe
     if (!Object.hasOwn(x, place) || !Array.isArray(list)) continue
     const out: Part[] = []
     for (const w of list as any[]) {
-      if (!w || typeof w !== 'object' || out.length >= MOST || !fitsIn(w.type, place) || (single(w.type) && out.some((p) => p.type === w.type))) { lost++; continue }
+      if (!w || typeof w !== 'object' || out.length >= MOST || (w.type !== 'kanban' && !fitsIn(w.type, place)) || (single(w.type) && out.some((p) => p.type === w.type))) { lost++; continue }
       const given = str(w.id)
       const id = given && !used.has(given) ? given : newId()
       used.add(id)
       const set = cleanSettings(w.set)
-      out.push({ id, type: w.type, size: w.size === 's' || w.size === 'l' ? w.size : 'm', ...(set && { set }) })
+      out.push(upgradeBoard<Part>({ id, type: w.type, size: w.size === 's' || w.size === 'l' ? w.size : 'm', ...(set && { set }) }))
     }
     // An emptied mode is a choice as well, but a list of which nothing could be used is not.
     if (out.length || !list.length) by[place] = out

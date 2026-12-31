@@ -1,22 +1,22 @@
-import { Check, ChevronLeft, ChevronRight, GripVertical, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, GripVertical, Pencil } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { parseWhen } from '../../../core/capture'
-import { columnOf, COLUMNS, onDay, quadOf, workload, type Column } from '../../../core/life'
+import { onDay, quadOf, workload } from '../../../core/life'
 import { dayKey, hoursText, plusDays } from '../../../core/numbers'
 import type { Task } from '../../../core/types'
 import { dueText } from '../../../core/when'
 import { useData } from '../../../store/data'
-import { alter, fresh, put, shift, useLife, write } from '../../../store/life'
+import { useLife, write } from '../../../store/life'
 import { useSettings } from '../../../store/settings'
 import { cheer, toast } from '../../../store/ui'
-import { chartKeys, cx, Dialog, Button, Empty, IconButton, Switch, timeOf, useNow } from '../../../ui/kit'
+import { chartKeys, cx, Dialog, Button, Empty, IconButton, timeOf, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
 import { options as loadOptions } from '../workload'
 import { options as weekOptions } from '../weekplan'
-import { AddLine, DayInput, Edit, F, Tints, useBox, useCarry } from './bits'
+import { AddLine, DayInput, Edit, F, useBox, useCarry } from './bits'
 import { arrows, useEvents } from './life-bits'
 import { HeldRow } from '../../../ui/HeldRow'
-import { intoColumn, QUADS, taskThing } from '../../across'
+import { QUADS, taskThing } from '../../across'
 import { taskMenu, type Moves } from '../../rowmenu'
 
 const data = useData.getState
@@ -36,6 +36,9 @@ function Card({ t, now, h24, held, grab, keys, say, moves }: { /** Where else it
     </HeldRow>
   )
 }
+export function TaskSize({ min, setMin }: { min: number; setMin: (v: number) => void }) {
+  return <F name="How long it takes"><select value={min} onChange={(e) => setMin(+e.target.value)}><option value={0}>Not sure</option>{[...new Set([...SIZES, ...(min ? [min] : [])])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{hoursText(m)}</option>)}</select></F>
+}
 export function TaskForm({ t, size, close }: { t: Task; size?: number; close: () => void }) {
   const [title, setTitle] = useState(t.title)
   const [day, setDay] = useState(t.due ? dayKey(t.due) : undefined)
@@ -48,72 +51,13 @@ export function TaskForm({ t, size, close }: { t: Task; size?: number; close: ()
     <Edit title="Task" onClose={close} can={!!title.trim()} onSave={save} onDelete={() => { const { tasks, reminders } = data(); data().removeTask(t.id); toast(`${t.title} is gone.`, 'info', { label: 'Undo', run: () => useData.setState((s) => (s.tasks.some((x) => x.id === t.id) ? {} : { tasks: [...s.tasks, tasks.find((x) => x.id === t.id)!], reminders: [...s.reminders, ...reminders.filter((r) => r.before?.id === t.id)], doneLog: s.doneLog.filter((d) => d.id !== t.id) })) }) }}>
       <F name="Task" wide><input data-first value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} /></F>
       <F name="Day"><DayInput value={day} set={setDay} /></F>
-      <F name="How long it takes"><select value={min} onChange={(e) => setMin(+e.target.value)}><option value={0}>Not sure</option>{[...new Set([...SIZES, ...(min ? [min] : [])])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{hoursText(m)}</option>)}</select></F>
+      <TaskSize min={min} setMin={setMin} />
     </Edit>
   )
 }
-const byDue = (a: Task, b: Task) => Number(a.done) - Number(b.done) || (a.due ?? Infinity) - (b.due ?? Infinity) || b.createdAt - a.createdAt
+export const byDue = (a: Task, b: Task) => Number(a.done) - Number(b.done) || (a.due ?? Infinity) - (b.due ?? Infinity) || b.createdAt - a.createdAt
 /** Reads "friday" and the like out of what was typed. */
 function addTask(text: string) { const w = parseWhen(text); return data().addTask(w?.rest || text, w?.rest ? w.at : undefined, !!w && !w.timed) }
-
-export function Kanban() {
-  const tasks = useData((s) => s.tasks)
-  const { cards } = useLife()
-  const saved = useLife((s) => s.columns)
-  const columns = saved.length ? saved : COLUMNS
-  const now = useNow(60e3)
-  const h24 = useSettings((s) => s.clock24)
-  const [form, setForm] = useState<{ c: Column; old: boolean } | null>(null)
-  const [adding, setAdding] = useState<string | null>(null)
-  const [told, setTold] = useState('')
-  // Somebody who made columns of their own knows what a board is.
-  const own = columns.length !== COLUMNS.length || columns.some((c, i) => c.id !== COLUMNS[i]!.id || c.title !== COLUMNS[i]!.title)
-  const place = (id: string, to: string) => {
-    const [t, c] = [tasks.find((x) => x.id === id), columns.find((x) => x.id === to)]
-    if (!t || !c || columnOf(t, cards, columns) === to) return
-    intoColumn(id, c)
-    setTold(`${t.title}: ${c.title}`)
-  }
-  const carry = useCarry('data-col', place, taskThing)
-  const add = (to: string) => (text: string) => { const id = addTask(text); const c = columns.find((x) => x.id === to)!; write('cards', id, to); if (c.done) data().toggleTask(id) }
-  if (!tasks.length && !own && !adding && !form) return (
-    <div className="life"><Empty title="Where does everything stand?" action={<span className="btn-line"><Button small onClick={() => setAdding(columns[0]!.id)}><Plus size={14} /> Add a task</Button><Button small onClick={() => setForm({ c: fresh({ title: '', tint: columns.length % 6 }), old: false })}>Add a column</Button></span>}>Your tasks as cards, in columns for to do, doing and done. Drag a card along as you get on with it. These are the same tasks as in the Tasks widget.</Empty></div>
-  )
-  return (
-    <div className="life kan">
-      <span className="sr" aria-live="polite">{told}</span>
-      <div className="kan-board">
-        {columns.map((c) => {
-          const list = tasks.filter((t) => columnOf(t, cards, columns) === c.id).sort(byDue)
-          return (
-            <section key={c.id} data-col={c.id} data-tint={c.tint} className={cx('kan-col', carry.held && 'open', carry.held?.over === c.id && 'over')} aria-label={`${c.title}, ${list.length}`}>
-              <header><i aria-hidden /><h3>{c.title}</h3><b>{list.length}</b><IconButton label={`Change ${c.title}`} onClick={() => setForm({ c, old: true })}><SlidersHorizontal size={13} /></IconButton><IconButton label={`Add to ${c.title}`} onClick={() => setAdding(adding === c.id ? null : c.id)}><Plus size={14} /></IconButton></header>
-              {adding === c.id && <AddLine focus hint="New task, maybe friday" label={`Add to ${c.title}`} add={add(c.id)} />}
-              <ul>{list.slice(0, 80).map((t) => <Card key={t.id} t={t} now={now} h24={h24} held={carry.held?.id === t.id} grab={(mouse) => carry.start(t.id, t.title, mouse)} moves={columns.filter((x) => x.id !== c.id).map((x) => [x.title, () => place(t.id, x.id)])} say={c.title} keys={arrows(columns.map((x) => x.id), c.id, (to) => place(t.id, to), `[data-grip="${t.id}"]`)} />)}
-                {!list.length && <li className="quiet none">Drop a task here.</li>}</ul>
-            </section>
-          )
-        })}
-        <button type="button" className="kan-new" onClick={() => setForm({ c: fresh({ title: '', tint: columns.length % 6 }), old: false })}><Plus size={15} aria-hidden /><span>Column</span></button>
-      </div>
-      {form && <ColumnForm {...form} columns={columns} close={() => setForm(null)} />}
-    </div>
-  )
-}
-function ColumnForm({ c, old, columns, close }: { c: Column; old: boolean; columns: Column[]; close: () => void }) {
-  const [x, set] = useState(c)
-  const i = columns.findIndex((o) => o.id === c.id)
-  // Tasks of a column that goes away fall back to the first one.
-  const gone = columns.length > 1 ? () => useLife.setState((s) => ({ columns: (s.columns.length ? s.columns : COLUMNS).filter((o) => o.id !== c.id) })) : undefined
-  return (
-    <Edit title={old ? 'Column' : 'New column'} onClose={close} can={!!x.title.trim()} onSave={() => { if (old) alter('columns', c.id, { ...x, title: x.title.trim() }); else put('columns', { ...x, title: x.title.trim() }, true) }} onDelete={old ? gone : undefined}>
-      <F name="Name" wide><input data-first value={x.title} maxLength={40} placeholder="Waiting" onChange={(e) => set({ ...x, title: e.target.value })} /></F>
-      <div className="f all"><span>Color</span><Tints value={x.tint} set={(tint) => set({ ...x, tint })} /></div>
-      <div className="f all l-row"><span>What lands here is done</span><Switch label="What lands here is done" on={!!x.done} set={(done) => set({ ...x, done })} /></div>
-      {old && <div className="btn-line all"><Button small disabled={i < 1} onClick={() => shift('columns', c.id, columns[i - 1]!.id)}><ChevronLeft size={14} /> Move left</Button><Button small disabled={i >= columns.length - 1} onClick={() => shift('columns', c.id, columns[i + 1]!.id)}>Move right <ChevronRight size={14} /></Button></div>}
-    </Edit>
-  )
-}
 
 export function Matrix() {
   const tasks = useData((s) => s.tasks)

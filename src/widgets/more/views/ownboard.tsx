@@ -3,12 +3,14 @@ import { Check, ChevronLeft, ChevronRight, GripVertical, Plus, SlidersHorizontal
 import { useState, type KeyboardEvent } from 'react'
 import { parseWhen } from '../../../core/capture'
 import { columnOf, COLUMNS, onDay, type Column } from '../../../core/life'
-import { dayKey } from '../../../core/numbers'
+import { dayKey, hoursText } from '../../../core/numbers'
 import type { BoardCard, Paper } from '../../../core/things'
 import type { Task } from '../../../core/types'
 import { dueText } from '../../../core/when'
 import { useData } from '../../../store/data'
-import { useLayout } from '../../../store/layout'
+import { setWidget } from '../../../store/contents'
+import { useLife, write as writeLife } from '../../../store/life'
+import { byDue, TaskSize } from './life-boards'
 import { useSettings } from '../../../store/settings'
 import { drop, moved, paper, putBack, uid, useThings, write } from '../../../store/things'
 import { cheer, toast } from '../../../store/ui'
@@ -19,7 +21,7 @@ import { options } from '../ownboard'
 import { AddLine, DayInput, Edit, F, LeftOver, Tints, useAllWidgets, useCarry, useWidgetId } from './bits'
 import { focusSoon } from './life-bits'
 import { HeldRow } from '../../../ui/HeldRow'
-import { taskThing, type Thing } from '../../across'
+import { intoColumn, taskThing, type Thing } from '../../across'
 import { changeLine, removeLine, taskMenu, type Moves } from '../../rowmenu'
 
 type Board = Extract<Paper, { kind: 'board' }>
@@ -31,7 +33,11 @@ const data = useData.getState
 export default function OwnBoard() {
   const o = useMine(options)
   const id = useWidgetId('ownboard')
-  const b = useThings((s) => paper(s, id, 'board'))
+  const shared = o.from === 'shared'
+  const local = useThings(s => shared ? null : paper(s, id, 'board'))
+  const sharedColumns = useLife(s => shared ? s.columns : null)
+  const sharedPlaces = useLife(s => shared ? s.cards : null)
+  const sizes = useLife(s => shared ? s.sizes : null)
   const papers = useThings((s) => s.papers)
   const here = useAllWidgets()
   const tasks = useData((s) => s.tasks)
@@ -41,15 +47,21 @@ export default function OwnBoard() {
   const [form, setForm] = useState<{ c: Column; old: boolean } | null>(null)
   const [open, setOpen] = useState<Lies | null>(null)
   const [told, setTold] = useState('')
-  const columns = b?.columns.length ? b.columns : COLUMNS
-  const cards = b?.cards ?? []
-  const [own, theirs] = [o.from !== 'tasks', o.from !== 'own']
+  const saved = sharedColumns ?? local?.columns
+  const columns = saved?.length ? saved : COLUMNS
+  const at = sharedPlaces ?? local?.at ?? {}
+  const cards = local?.cards ?? []
+  const [own, theirs] = [!shared && o.from !== 'tasks', o.from !== 'own']
   const put = (fn: (p: Board) => Partial<Board>) => write(id, 'board', fn)
+  const changeColumns = (fn: (columns: Column[]) => Column[]) => {
+    if (shared) useLife.setState(s => ({ columns: fn(s.columns.length ? s.columns : COLUMNS) }))
+    else put(p => ({ columns: fn(p.columns.length ? p.columns : COLUMNS) }))
+  }
   // A card whose column went away falls back to the first one.
   const colOf = (c: BoardCard) => columns.find((x) => x.id === c.col) ?? columns[0]!
   const all: Lies[] = [
     ...(own ? cards.map((c): Lies => ({ id: c.id, title: c.title, col: colOf(c).id, done: !!colOf(c).done, card: c })) : []),
-    ...(theirs ? tasks.map((t): Lies => ({ id: t.id, title: t.title, col: columnOf(t, b?.at ?? {}, columns), done: t.done, task: t })) : []),
+    ...(theirs ? (shared ? [...tasks].sort(byDue) : tasks).map((t): Lies => ({ id: t.id, title: t.title, col: columnOf(t, at, columns), done: t.done, task: t })) : []),
   ]
   const tick = (t: string) => { if (data().toggleTask(t)) cheer() }
 
@@ -60,6 +72,7 @@ export default function OwnBoard() {
       put((p) => { const c = p.cards.find((y) => y.id === x.id); return c ? { cards: [...p.cards.filter((y) => y !== c), { ...c, col: to.id }] } : {} })
       return () => put((p) => { const c = p.cards.find((y) => y.id === x.id); return c ? { cards: putBack(p.cards.filter((y) => y !== c), { ...c, col: x.card.col }, was) } : {} })
     }
+    if (shared) return intoColumn(x.id, to)
     const set = (col: string, done: boolean) => {
       put((p) => ({ at: { ...p.at, [x.id]: col } }))
       const t = data().tasks.find((y) => y.id === x.id)
@@ -96,8 +109,10 @@ export default function OwnBoard() {
       return () => put((p) => ({ cards: p.cards.filter((c) => !now.some((n) => n.id === c.id)) }))
     }
     const ids = texts.map((t) => { const w = /^https?:/.test(t) ? null : parseWhen(t); const k = data().addTask(w?.rest || t, w?.rest ? w.at : undefined, !!w && !w.timed); if (to.done) data().toggleTask(k); return k })
-    put((p) => ({ at: { ...p.at, ...Object.fromEntries(ids.map((k) => [k, to.id])) } }))
-    return () => ids.forEach((k) => data().removeTask(k))
+    const places = Object.fromEntries(ids.map(k => [k, to.id]))
+    if (shared) useLife.setState(s => ({ cards: { ...s.cards, ...places } }))
+    else put(p => ({ at: { ...p.at, ...places } }))
+    return () => ids.forEach(k => { data().removeTask(k); if (shared) writeLife('cards', k, undefined) })
   }
   const { ref, sign } = useLanding(
     (d) => (hasFiles(d) ? { says: 'Only text and links can become cards', no: true } : hasText(d) ? { says: `Drop to add a card to ${columns[0]!.title} for each line` } : null),
@@ -133,18 +148,19 @@ export default function OwnBoard() {
   }
   const newColumn = () => setForm({ c: { id: uid(), title: '', tint: columns.length % 6 }, old: false })
 
-  const lost = b ? [] : papers.flatMap((p) => (p.kind === 'board' && p.cards.length && !here.has(p.id) ? [{ id: p.id, name: p.cards.map((c) => c.title).join(', ').slice(0, 80) }] : []))
+  const lost = shared || local ? [] : papers.flatMap((p) => (p.kind === 'board' && p.cards.length && !here.has(p.id) ? [{ id: p.id, name: p.cards.map((c) => c.title).join(', ').slice(0, 80) }] : []))
   const sheet = <>
-    {form && <ColumnForm {...form} columns={columns} put={put} close={() => setForm(null)} />}
-    {open && <CardForm x={open} columns={columns} close={() => setOpen(null)} remove={() => remove(open)} put={put} go={(to) => place(open, to)} />}
+    {form && <ColumnForm {...form} columns={columns} change={changeColumns} close={() => setForm(null)} />}
+    {open && <CardForm x={open} size={sizes?.[open.id] ?? 0} shared={shared} columns={columns} close={() => setOpen(null)} remove={() => remove(open)} put={put} go={(to) => place(open, to)} />}
   </>
-  if (!all.length && !b?.columns.length && !adding) return (
+  const customColumns = shared ? columns.length !== COLUMNS.length || columns.some((c, i) => c.id !== COLUMNS[i]?.id || c.title !== COLUMNS[i]?.title) : !!saved?.length
+  if (!all.length && !customColumns && !adding) return (
     <div className="life ownb none-yet" ref={ref}>
       <Empty title="What are you working through?" action={<span className="btn-line">
-        <Button small onClick={() => setAdding(columns[0]!.id)}><Plus size={14} /> Add a card</Button>
+        <Button small onClick={() => setAdding(columns[0]!.id)}><Plus size={14} /> {own ? 'Add a card' : 'Add a task'}</Button>
         <Button small onClick={newColumn}>Add a column</Button>
-        {!theirs && tasks.length > 0 && <Button small onClick={() => useLayout.getState().setWidget(id, { from: 'tasks' })}>Use my tasks</Button>}
-      </span>}>A board with columns you name, like ideas, this week and done. Add a card, then drag it along as you get on with it.<span className="by-mouse"> You can also drop text here, one card for each line.</span></Empty>
+        {!theirs && tasks.length > 0 && <Button small onClick={() => setWidget(id, { from: 'tasks' })}>Use my tasks</Button>}
+      </span>}>{shared ? 'These are your tasks. Moving one changes its column on every shared task board.' : 'A board with columns you name, like ideas, this week and done. Add a card, then drag it along as you get on with it.'}<span className="by-mouse"> You can also drop text here, one card for each line.</span></Empty>
       <LeftOver list={lost} use={(from) => { const old = paper(useThings.getState(), from, 'board'); if (old) { put(() => ({ columns: old.columns, cards: old.cards, at: old.at })); drop('papers', [from]) } }} bin={(x) => drop('papers', [x])} />
       {sheet}{sign}
     </div>
@@ -166,7 +182,7 @@ export default function OwnBoard() {
                   return x.task ? taskMenu(x.id, { change: () => setOpen(x), moves, remove: () => remove(x) }) : [changeLine(() => setOpen(x)), ...(moves.length ? ['line' as const] : []), ...moves.map(([n, run]) => ({ label: `Move to ${n}`, run })), 'line', removeLine(() => remove(x))]
                 }} give={() => thingOf(x)} key={x.id} data-spot={`k:${x.id}`} data-tint={x.card?.tint} className={cx('l-card', x.done && 'done', held?.id === x.id && 'held', over === `k:${x.id}` && held?.card && x.card && held.id !== x.id && held.col === c.id && 'before')} onPointerDown={carry.start(x.id, x.title, true)}>
                   {x.task && <button type="button" className="l-tick" role="checkbox" aria-checked={x.done} aria-label={`${x.title} is done`} onPointerDown={(e) => e.stopPropagation()} onClick={() => tick(x.id)}>{x.done && <Check size={11} strokeWidth={3.5} />}</button>}
-                  <button type="button" className="l-open" onClick={() => setOpen(x)}><b>{x.title}</b>{x.task?.due && !x.done ? <small className={cx(x.task.due < now && (!x.task.dueDay || dayKey(x.task.due) < dayKey(now)) && 'late')}>{dueText(x.task.due, now, { h24, allDay: x.task.dueDay })}</small> : x.card?.note && <small className="own-note">{x.card.note}</small>}</button>
+                  <button type="button" className="l-open" onClick={() => setOpen(x)}><b>{x.title}</b>{x.task && (x.task.due || sizes?.[x.id]) && !x.done ? <small className={cx(!!x.task.due && x.task.due < now && (!x.task.dueDay || dayKey(x.task.due) < dayKey(now)) && 'late')}>{[x.task.due && dueText(x.task.due, now, { h24, allDay: x.task.dueDay }), sizes?.[x.id] && hoursText(sizes[x.id]!)].filter(Boolean).join(' · ')}</small> : x.card?.note && <small className="own-note">{x.card.note}</small>}</button>
                   <button type="button" className="icon-btn grip" data-grip={x.id} aria-label={`Move ${x.title}, now ${c.title}. Drag it, or use the arrow keys.`} title="Drag to move" onPointerDown={(e) => { e.stopPropagation(); carry.start(x.id, x.title)(e) }} onKeyDown={keys(x, shown)}><GripVertical size={13} aria-hidden /></button>
                 </HeldRow>
               ))}
@@ -176,17 +192,16 @@ export default function OwnBoard() {
             </section>
           )
         })}
-        {columns.length < COLS && <button type="button" className="kan-new" onClick={newColumn}><Plus size={15} aria-hidden /><span>Column</span></button>}
+        {(shared || columns.length < COLS) && <button type="button" className="kan-new" onClick={newColumn}><Plus size={15} aria-hidden /><span>Column</span></button>}
       </div>
       {sheet}{sign}
     </div>
   )
 }
 
-function ColumnForm({ c, old, columns, put, close }: { c: Column; old: boolean; columns: Column[]; put: (fn: (p: Board) => Partial<Board>) => void; close: () => void }) {
+function ColumnForm({ c, old, columns, change, close }: { c: Column; old: boolean; columns: Column[]; change: (fn: (l: Column[]) => Column[]) => void; close: () => void }) {
   const [x, set] = useState(c)
   const i = columns.findIndex((y) => y.id === c.id)
-  const change = (fn: (l: Column[]) => Column[]) => put((p) => ({ columns: fn(p.columns.length ? p.columns : COLUMNS) }))
   const save = () => { const next = { ...x, title: x.title.trim() }; change((l) => (old ? l.map((y) => (y.id === c.id ? next : y)) : [...l, next])) }
   // Its cards keep the name of the column, so they are back in it when this is undone.
   const gone = () => { change((l) => l.filter((y) => y.id !== c.id)); toast(`"${c.title}" deleted. Its cards are in the first column.`, 'info', { label: 'Undo', run: () => change((l) => putBack(l, c, i)) }) }
@@ -201,8 +216,9 @@ function ColumnForm({ c, old, columns, put, close }: { c: Column; old: boolean; 
 }
 
 /** The column is in here too, as on a phone the next one is often off the screen. */
-function CardForm({ x, columns, close, remove, put, go }: { x: Lies; columns: Column[]; close: () => void; remove: () => void; put: (fn: (p: Board) => Partial<Board>) => void; go: (to: Column) => void }) {
+function CardForm({ x, columns, close, remove, put, go, shared, size }: { x: Lies; shared: boolean; size: number; columns: Column[]; close: () => void; remove: () => void; put: (fn: (p: Board) => Partial<Board>) => void; go: (to: Column) => void }) {
   const [title, setTitle] = useState(x.title)
+  const [min, setMin] = useState(size)
   const [col, setCol] = useState(x.col)
   const [note, setNote] = useState(x.card?.note ?? '')
   const [tint, setTint] = useState(x.card?.tint ?? 0)
@@ -211,6 +227,7 @@ function CardForm({ x, columns, close, remove, put, go }: { x: Lies; columns: Co
   const save = () => {
     if (x.card) put((p) => ({ cards: p.cards.map((c) => (c.id === x.id ? { id: c.id, col: c.col, title: title.trim(), ...(note.trim() && { note: note.trim() }), ...(tint && { tint }) } : c)) }))
     else data().editTask(x.id, { title: title.trim(), ...(day !== was && (day ? onDay(x.task, day) : { due: undefined, dueDay: undefined })) })
+    if (shared && min !== size) writeLife('sizes', x.id, min || undefined)
     const to = columns.find((c) => c.id === col)
     if (to && col !== x.col) go(to)
   }
@@ -218,6 +235,7 @@ function CardForm({ x, columns, close, remove, put, go }: { x: Lies; columns: Co
     <Edit title={x.card ? 'Card' : 'Task'} onClose={close} can={!!title.trim()} onSave={save} onDelete={remove}>
       <F name={x.card ? 'Card' : 'Task'} wide><input data-first value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} /></F>
       <F name="Column"><select value={col} onChange={(e) => setCol(e.target.value)}>{columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></F>
+      {shared && <TaskSize min={min} setMin={setMin} />}
       {x.task ? <F name="Day"><DayInput value={day} set={setDay} /></F> : <>
         <div className="f"><span>Color</span><Tints value={tint} set={setTint} /></div>
         <F name="Note" wide><textarea rows={3} maxLength={5000} value={note} onChange={(e) => setNote(e.target.value)} /></F></>}

@@ -79,7 +79,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 - Everything here is for screens up to 760px (`useSmall`). `src/phone/Home.tsx` is the simple home. It stands in place of the widget board, not on top of it, so layouts are never touched. `phoneHome` turns it on, `ui.home` says whether it or a page shows right now, `useSimple` puts both together. Only the setup on a new phone turns it on by itself. `reveal` and arranging leave it.
 - Long press is `useMenuAt` everywhere. Its second argument is for buttons. On a phone every such menu comes up from below. Holding Home lists the pages, plus gives a quick start, Signals gives do not disturb and read all, a page name gives what the editor has for it.
-- Rows inside widgets use `HeldRow` (`src/ui/HeldRow.tsx`), and what their menus hold is in `src/widgets/rowmenu.tsx`. It covers tasks everywhere they show (Tasks, Your day, Kanban, Eisenhower, Week plan, Custom board, the simple home), deadlines, notes, reminders, checklists, habits, links, the shelf, timers, countdowns, mail, news and assignments. A row takes the press, so the widget around it does not ask as well. Boards have "Move to" there, which spares a drag. Rows of other widgets, like finance, reading and projects, still open their form with a press and have no menu of their own.
+- Rows inside widgets use `HeldRow` (`src/ui/HeldRow.tsx`), and what their menus hold is in `src/widgets/rowmenu.tsx`. It covers tasks everywhere they show (Tasks, Your day, Eisenhower, Week plan, Custom board, the simple home), deadlines, notes, reminders, checklists, habits, links, the shelf, timers, countdowns, mail, news and assignments. A row takes the press, so the widget around it does not ask as well. Boards have "Move to" there, which spares a drag. Rows of other widgets, like finance, reading and projects, still open their form with a press and have no menu of their own.
 - The Deck in one hand: pages, Edit and the buttons of the mode stand under the keys (`.deck-reach`, `useHand`). The keys keep their order. The buddy's place in the header of the Deck was hidden on every phone by a rule for the words next to it, and is back.
 - One hand is `hand` in the settings and `data-hand` on the page, nearly all of it in `phone.css`. Page names move into the bottom bar, and titles with their cross go to the bottom of a sheet. Any sheet also closes by pulling its top down (`src/ui/pull.ts`), with or without it.
 - The assistant is `src/phone/Ask.tsx` on top of `answer` in `src/crew/talk.ts`, the same one as when a buddy is pressed. It now also finds things, adds up, converts and ticks off after a yes. Without a connection a question for the model is not sent, and it says so. `src/crew/Reply.tsx` is shared by both.
@@ -87,8 +87,10 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 ## Custom board
 
-- `src/widgets/more/ownboard.ts` and its view. What it holds is a paper of the kind `board` in `src/core/things.ts`, by the id of the widget, so every board has its own columns and it is part of backups and copied layouts. An older version leaves such a paper out and counts it.
-- The setting Cards says whether it shows its own cards, the tasks, or both. For a task the board only keeps the column (`at`), so the places on the Kanban board, which are the same for all of those, are not touched. A column can be marked as done, and that ticks the task.
+- Custom board is the only board widget for tasks and cards. Searching for Kanban finds it. To see the old Kanban columns on another page, choose Change this widget, then Cards, then Shared task board.
+- The layout and mode stores upgrade saved Kanban widgets in place, including widgets inside stacks. Import uses the same `upgradeBoard` helper. Presets also follow the new name. IDs, settings and geometry stay with each widget.
+- Shared task board reads and writes `life.columns` and `life.cards` directly. Existing views still share changes, including boards with more than 12 columns. The other three choices keep their per-widget columns and positions in a board paper in `src/core/things.ts`. Changing the choice leaves both sets of data intact. Full backups carry both. Layout-only exports still exclude task content.
+- `tests/kanban-import.test.tsx` loads a saved stack and dock, renders a 15-column board, moves a task and undoes it, then checks an old backup and a fresh export. The browser parts `empties3`, `rows` and `across` select the shared option.
 - A card of a deleted column falls back to the first one and keeps the old name of the column, so Undo puts it back.
 - Dragging goes through `useCarry`, with `Sign` on the column. Text from elsewhere goes through `useLanding`. On a phone the form of a card has the column in it, as the next one is often off the screen.
 - Browser checks `ownboard` and `owntasks`, unit test `tests/ownboard.test.ts`. A drag with a real finger was not tried.
@@ -99,7 +101,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
   | From | To |
   | --- | --- |
-  | Tasks, and tasks on any board, planner, calendar or Your day | Weekly planner (a day, or no day), Calendar (a day), Your day (today), Kanban board and Custom board (a column), Priority matrix (a box), Focus timer (starts it), Reminders and Deadlines (needs a date), Notes, Checklist, Shelf |
+  | Tasks, and tasks on any board, planner, calendar or Your day | Weekly planner (a day, or no day), Calendar (a day), Your day (today), Custom board (a column), Priority matrix (a box), Focus timer (starts it), Reminders and Deadlines (needs a date), Notes, Checklist, Shelf |
   | Deadlines, notes, checklist lines, reminders, cards of a Custom board | The same places, and Tasks. On a day or a task board they become a task |
   | Mail, news, assignments, Quick links, links on the Shelf | The same places, with the address kept in Notes, Checklist, Shelf, Custom board and Quick links |
   | A picture on the Shelf | Photo frame only |
@@ -134,7 +136,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Pages published the worlds and desktop merges at 0f7cf11. The older phase branches and wip/notes were left alone.
 - App volume now handles Music and Spotify independently on Mac. Window workspaces keeps the old named Pharos groups. Save positions makes a temporary group of other open applications. Restore positions asks in the main process. Window info must be on. See electron/app-windows.ts.
 - The helper tests cover permission changes, refusal, display changes and player selection with stand-ins. Try a real Mac with Automation and Accessibility allowed and denied, and Windows with two displays. Test closed, minimized and maximized apps. There is no general Mac audio mixer.
-- The desktop widgets, routine and meeting actions, clipboard tools and screenshot tasks already exist. Check them on hardware. Keep the two board widgets separate for their different sharing behavior.
+- The desktop widgets, routine and meeting actions, clipboard tools and screenshot tasks already exist. Check them on hardware.
 
 ## On a window
 

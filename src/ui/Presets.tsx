@@ -4,7 +4,10 @@ import type { WidgetRef } from '../store/layout'
 import type { Settings, Value, Options } from '../core/options'
 import { Button } from './kit'
 interface Preset { id: string; name: string; type: string; values: Settings }
-const usePresets = saved<{ items: Preset[] }>('widgetPresets', () => ({ items: [] }))
+const usePresets = saved<{ items: Preset[] }>('widgetPresets', () => ({ items: [] }), {
+  version: 2, migrate: old => ({ items: old.items.map((p: Preset) => p.type === 'kanban'
+    ? { ...p, type: 'ownboard', values: { ...p.values, from: 'shared' } } : p) }),
+})
 
 export function Presets({ w, options, apply }: { options: Options; w: WidgetRef; apply: (p: Record<string, Value | undefined>) => void }) {
   const keep = (key: string) => {
