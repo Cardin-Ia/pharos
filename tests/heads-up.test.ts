@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { headsUp, inView, PEEK, peekOver, seatOn, type Scene } from '../src/buddies/heads-up'
+import { clockSeat, headsUp, inView, PEEK, peekOver, seatOn, type Scene } from '../src/buddies/heads-up'
 import { BODY_IN, FEET, type Box } from '../src/buddies/space'
 
 const box = (left: number, top: number, w: number, h: number): Box => ({ left, top, right: left + w, bottom: top + h })
@@ -86,5 +86,25 @@ describe('sitting on a widget and peeking over it', () => {
     const w = box(300, 400, 800, 300)
     const s = seatOn(scene(w, [box(900, 200, 300, 190)], { x: 950 }))!
     expect(s.x + S * BODY_IN.right).toBeLessThanOrEqual(900)
+  })
+})
+
+describe('sitting on clock numbers', () => {
+  it('seats right above the digit ink and clips below the feet so time stays clear', () => {
+    const digit = box(300, 360, 260, 220)
+    const s = 120
+    const p = clockSeat(digit, view, s, [digit])!
+    expect(p).not.toBeNull()
+    expect(p.y + s * FEET).toBeCloseTo(digit.top)
+    expect(p.clip).toContain('inset(-30% -30%')
+    expect(p.x + s * BODY_IN.left).toBeGreaterThanOrEqual(0)
+    expect(p.x + s * BODY_IN.right).toBeLessThanOrEqual(view.width)
+  })
+  it('returns null when the clock is too close to the top or blocked by text', () => {
+    const high = box(300, 60, 260, 200)
+    expect(clockSeat(high, view, 120, [high])).toBeNull()
+    const mid = box(300, 360, 260, 220)
+    const header = box(0, 200, 1400, 140)
+    expect(clockSeat(mid, view, 120, [mid, header])).toBeNull()
   })
 })

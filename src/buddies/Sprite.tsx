@@ -68,7 +68,7 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       const f = (played ? acts : faces)[n]!
       const lift = still ? 0 : Math.round(walk(id, pose.stride, pose.walking).lift * 16)
       const hop = lift + (!still && b.mood === 'deliver' && b.age < 0.55 ? Math.round(Math.sin((b.age / 0.55) * Math.PI) * 5) : 0)
-      const squash = Math.round(Math.sin(Math.min(1, pose.thud) * Math.PI) * 6)
+      const squash = still ? 0 : Math.round(Math.sin(Math.min(1, pose.thud) * Math.PI) * 7)
       const up = pose.carrying > 0.1 ? Math.round((1 - pose.carrying) * 12) : -1
       const thing = THINGS.indexOf(THING[pose.kind])
       const wave = still ? 0 : ((at) => (at < 4 ? at : 6 - at))(Math.floor(pose.t * 5) % 6)
@@ -94,8 +94,8 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
       if (id !== 'bob') { ctx.fillStyle = dark ? 'rgb(0 8 14 / 0.42)' : 'rgb(20 32 44 / 0.2)'; const w = 24 - far * 5 - hop; row(ctx, 36, FLOOR - 1, w - 4); row(ctx, 36, FLOOR, w); row(ctx, 36, FLOOR + 1, w - 4) }
       if (!sheet.complete || !sheet.naturalWidth) return
       ctx.save()
-      // Landing squashes it towards the floor.
-      if (squash) { ctx.translate(0, FLOOR); ctx.scale(1, 1 - squash / 48); ctx.translate(0, -FLOOR) }
+      // Landing squashes and widens it towards the floor.
+      if (squash) { ctx.translate(36, FLOOR); ctx.scale(1 + squash / 60, 1 - squash / 42); ctx.translate(-36, -FLOOR) }
       ctx.translate(0, -hop)
       ctx.drawImage(played ? more! : sheet, (n % COLUMNS) * CELLS, Math.floor(n / COLUMNS) * CELLS, CELLS, CELLS, 0, 0, CELLS, CELLS)
       drawFace(ctx, f, { look, eyes, joy: glad(pose), nap: pose.nap, said: mouth, brow }, id === 'pinch' ? '#ff7352' : undefined)
@@ -106,8 +106,8 @@ export default function Sprite({ id, brain, pose, turn, least, still, cell }: { 
     fit()
     sheet.addEventListener('load', again); things.addEventListener('load', again)
     addEventListener('resize', fit)
-    // Standing still it needs few pictures. Walking across the page has to stay smooth.
-    const stop = pace((_, dt) => { turn(dt); draw(dt) }, undefined, () => { const { mood, goal } = brain.current; return Math.max(least(), goal !== null || mood === 'dragged' || mood === 'fall' ? 0 : 50) })
+    // Standing still it needs few pictures. Walking, falling or squashing has to stay smooth.
+    const stop = pace((_, dt) => { turn(dt); draw(dt) }, undefined, () => { const { mood, goal, thud } = brain.current; return Math.max(least(), goal !== null || mood === 'dragged' || mood === 'fall' || thud > 0 ? 0 : 50) })
     const size = new ResizeObserver(fit)
     size.observe(c.parentElement!)
     again()

@@ -1,10 +1,11 @@
-import { newBrain, type Act, type Brain, type Dir } from '../buddies/brain'
+import { newBrain, THROW_GRAVITY, type Act, type Brain, type Dir } from '../buddies/brain'
 import { newPose, type Pose } from '../buddies/pose'
+import { BODY_IN, FEET } from '../buddies/space'
 import type { BuddyId } from '../store/settings'
 
 /** How the crew gets about. Places are in pixels of the page, `y` is where the feet are. No page in here. */
 /** Something to stand on, from one side to the other. */
-export interface Ledge { id: string; x0: number; x1: number; y: number; hang?: boolean; edges?: number[] }
+export interface Ledge { id: string; x0: number; x1: number; y: number; hang?: boolean; clock?: boolean; edges?: number[] }
 export type Step =
   | { do: 'walk'; x: number; fast?: number }
   | { do: 'leap'; x: number; to: Ledge | null; high?: number }
@@ -47,30 +48,43 @@ const go = (m: Mate, mood: Brain['mood'], act: Act | null = null) => { if (m.b.m
 export const idle = (m: Mate) => { m.b.goal = null; go(m, 'idle') }
 /** Forgets its plans, and stands where it is. */
 export function stop(m: Mate) { m.todo = []; m.t = 0; m.from = null; m.says = null; m.scene = null; if (m.b.mood !== 'dragged' && m.b.mood !== 'fall') idle(m) }
-const PULL = 2400
 const keep = (x: number, l: Ledge | null) => (l ? Math.min(l.x1, Math.max(l.x0, x)) : x)
 
 /** Who stands on one of the keys, so that nobody starts before the others are there. */
 export type Meet = Map<string, Set<BuddyId>>
-export function step(m: Mate, dt: number, o: { calm: boolean; meet: Meet; ledges: Ledge[]; floor: number; wide: number; speed: number }) {
+export function step(m: Mate, dt: number, o: { calm: boolean; still?: boolean; meet: Meet; ledges: Ledge[]; floor: number; wide: number; speed: number }) {
   const { b } = m
   b.age += dt
   b.talk = Math.max(0, b.talk - dt)
-  b.thud = Math.max(0, b.thud - dt * 3.2)
+  b.thud = o.calm ? 0 : Math.max(0, b.thud - dt * 3.2)
   b.y = m.on?.id === 'deck' ? 0 : 1
   if (b.mood === 'dragged') return
   if (m.v) {
-    // Thrown or let go: it falls to whatever is below it, and bounces once.
-    m.v.y += PULL * dt
+    const pad = Math.min(o.wide / 2, Math.max(20, m.size * (0.5 - BODY_IN.left)))
+    const topPad = Math.max(20, m.size * (FEET - BODY_IN.top))
+    if (o.calm) {
+      m.x = Math.min(o.wide - pad, Math.max(pad, m.x))
+      const below = o.ledges.filter((l) => !l.hang && l.y >= m.y - 1 && m.x > l.x0 - 8 && m.x < l.x1 + 8).sort((p, q) => p.y - q.y)[0]
+      m.y = below?.y ?? o.floor; b.thud = 0; m.v = null; m.on = below ?? null; idle(m)
+      return
+    }
+    // Thrown or let go: it arcs gently inside the screen, lands below it, and bounces once.
+    m.v.y += THROW_GRAVITY * dt
     const was = m.y
-    m.x = Math.min(o.wide - 20, Math.max(20, m.x + m.v.x * dt)); m.y += m.v.y * dt
-    if (m.x <= 21 || m.x >= o.wide - 21) m.v.x *= -0.5
-    const land = m.v.y > 0 ? o.ledges.filter((l) => was <= l.y + 1 && m.y >= l.y && m.x > l.x0 - 8 && m.x < l.x1 + 8).sort((p, q) => p.y - q.y)[0] : undefined
+    m.x += m.v.x * dt
+    if (m.x < pad) { m.x = pad; m.v.x = Math.abs(m.v.x) * 0.45 }
+    else if (m.x > o.wide - pad) { m.x = o.wide - pad; m.v.x = -Math.abs(m.v.x) * 0.45 }
+    m.y += m.v.y * dt
+    if (m.y < topPad) { m.y = topPad; if (m.v.y < 0) m.v.y *= -0.3 }
+    if (Math.abs(m.v.x) > 30) b.face += (Math.sign(m.v.x) - b.face) * Math.min(1, dt * 8)
+    const land = m.v.y > 0 ? o.ledges.filter((l) => !l.hang && was <= l.y + 1 && m.y >= l.y && m.x > l.x0 - 8 && m.x < l.x1 + 8).sort((p, q) => p.y - q.y)[0] : undefined
     const hit = land?.y ?? (m.y >= o.floor ? o.floor : null)
     if (hit === null) return
-    m.y = hit; b.thud = Math.min(1, m.v.y / 1100)
-    if (m.v.y > 420 && !o.calm) { m.v.y *= -0.34; m.v.x *= 0.5; return }
+    m.y = hit
+    b.thud = Math.max(b.thud, Math.min(0.95, Math.max(0.32, m.v.y / 860)))
+    if (m.v.y > 360 && !o.still) { m.v.y *= -0.32; m.v.x *= 0.55; return }
     m.v = null; m.on = land ?? null; idle(m)
+    if (land?.clock) { b.act = 'sit'; b.seat = true; b.mood = 'act'; b.until = 45 }
     return
   }
   const s = m.todo[0]

@@ -51,7 +51,7 @@ export function stance(pose: Pose, still: boolean) {
   const beat = Math.abs(Math.sin(t * 5.4))
   const acted = still ? 0 : a.twirl * leapt(since % 1.4, 0.7) * 0.34 + a.dance * beat * 0.16 + a.toss * leapt((since % 1.5) - 0.2, 0.4) * 0.12 + a.startle * leapt(since, 0.38) * 0.4 + a.listen * Math.abs(Math.sin(t * 3.4)) * 0.05
   const hop = acted + Math.max(pose.joy * Math.abs(Math.sin(t * 6.6)) * 0.42, pose.alarm * Math.abs(Math.sin(t * 11)) * 0.17, start)
-  const flat = Math.sin(Math.min(1, pose.thud) * Math.PI) * 0.24 + (pose.mood === 'poked' && !still ? Math.max(0, Math.sin(pose.age * 15)) * 0.13 * Math.max(0, 1 - pose.age * 1.4) : 0) + pose.nap * (0.04 + 0.02 * Math.sin(t * 1.5))
+  const flat = (still ? 0 : Math.sin(Math.min(1, pose.thud) * Math.PI) * 0.26) + (pose.mood === 'poked' && !still ? Math.max(0, Math.sin(pose.age * 15)) * 0.13 * Math.max(0, 1 - pose.age * 1.4) : 0) + pose.nap * (0.04 + 0.02 * Math.sin(t * 1.5))
     + a.dance * (1 - beat) * 0.07 + a.sulk * 0.05 + a.worry * 0.03 + a.shiver * 0.04 - a.stretch * 0.1 * Math.sin(Math.min(1, still ? 0.5 : since / 2.6) * Math.PI)
   const breath = 0.012 * Math.sin(t * 2.2) * (1 - pose.hang)
   const step = pose.id && !still ? walk(pose.id, pose.stride, pose.walking) : { lift: 0, roll: 0, turn: 0 }

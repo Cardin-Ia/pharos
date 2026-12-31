@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ACTS, arrive, carry, celebrate, chat, cheer, CHEERS, delivered, drop, fidget, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, rise, sit, step, walkTo, type Act, type Brain, type Room } from '../src/buddies/brain'
+import { ACTS, arrive, carry, celebrate, chat, cheer, CHEERS, delivered, drop, fidget, gentleThrow, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, rise, sit, step, THROW_CAP, THROW_SCALE, walkTo, type Act, type Brain, type Room } from '../src/buddies/brain'
+import { newPose, stance } from '../src/buddies/pose'
 import { daylight } from '../src/backgrounds/daylight'
 
 const room = (o: Partial<Room> = {}): Room => ({ width: 1000, calm: false, rest: false, rand: () => 0.9, ...o })
@@ -36,6 +37,51 @@ describe('buddy', () => {
     drop(b, r); run(b, r, 0.2); expect(b.y).toBeGreaterThan(0); expect(b.y).toBeLessThan(400)
     run(b, r, 3); expect(b.y).toBe(0); expect(b.home).toBe(0.25); expect(b.mood).toBe('idle')
   })
+  it('throws gently in an arc, squashes on landing, and never leaves the screen', () => {
+    const r = room({ width: 500, ceiling: 320 }); const b = newBrain(0.5, r.width)
+    lift(b); carry(b, 100, 900, r); expect(b.y).toBe(320)
+    carry(b, 100, 120, r)
+    const v = gentleThrow(2000, -2000, 'active', false)
+    expect(v.x).toBeCloseTo(THROW_CAP.x * THROW_SCALE.active)
+    expect(v.y).toBeCloseTo(-THROW_CAP.up * THROW_SCALE.active)
+    drop(b, r, { x: v.x, y: -v.y })
+    let apex = 0, maxThud = 0
+    for (let i = 0; i < 180; i++) {
+      step(b, 1 / 60, r)
+      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x).toBeLessThanOrEqual(500)
+      expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y).toBeLessThanOrEqual(320)
+      apex = Math.max(apex, b.y)
+      maxThud = Math.max(maxThud, b.thud)
+    }
+    expect(apex).toBeGreaterThan(150)
+    expect(maxThud).toBeGreaterThan(0.3)
+    expect(b.y).toBe(0); expect(b.vx).toBe(0); expect(b.vy).toBe(0)
+    expect(b.home).toBeCloseTo(b.x / 500)
+  })
+  it('scales gentle throw by movement setting and stays still with reduced motion', () => {
+    const calmV = gentleThrow(900, -900, 'energetic', true)
+    const stillV = gentleThrow(900, -900, 'still', false)
+    const relaxedV = gentleThrow(900, -900, 'relaxed', false)
+    const activeV = gentleThrow(900, -900, 'active', false)
+    const energeticV = gentleThrow(900, -900, 'energetic', false)
+    expect(calmV).toEqual({ x: 0, y: 0 })
+    expect(stillV).toEqual({ x: 0, y: 0 })
+    expect(relaxedV.x).toBeLessThan(activeV.x)
+    expect(activeV.x).toBeLessThan(energeticV.x)
+
+    const p = newPose(); p.thud = 0.5
+    expect(stance(p, false).tall).toBeLessThan(1)
+    expect(stance(p, false).wide).toBeGreaterThan(1)
+    expect(stance(p, true).tall).toBeCloseTo(1)
+    expect(stance(p, true).wide).toBeCloseTo(1)
+
+    const r = room({ still: true }); const b = newBrain(0.5, r.width)
+    lift(b); carry(b, 300, 120, r); drop(b, r, { x: 400, y: 300 }); run(b, r, 2)
+    expect(b.x).toBe(300); expect(b.y).toBe(0)
+    const cr = room({ calm: true }); const cb = newBrain(0.5, cr.width)
+    lift(cb); carry(cb, 300, 120, cr); drop(cb, cr, { x: 400, y: 300 })
+    expect([cb.x, cb.y, cb.thud]).toEqual([300, 0, 0])
+  })
   it('keeps hold of a signal that lands while it is being carried about, or while it cheers or is poked', () => {
     const r = room(); const b = newBrain(0.5, r.width)
     lift(b); arrive(b, 'high', r); expect(b.mood).toBe('dragged')
@@ -62,7 +108,7 @@ describe('buddy', () => {
     expect(b.x).toBe(x); expect(b.mood).toBe('urgent')
     lift(b); carry(b, 400, 300, r); r.calm = false; drop(b, r); step(b, 1 / 60, r)
     r.calm = true; step(b, 1 / 60, r)
-    expect(b.y).toBe(0)
+    expect(b.y).toBe(0); expect(b.thud).toBe(0)
   })
   it('keeps its place when the window shrinks and grows again', () => {
     const r = room({ width: 1240 }); const b = newBrain(0.86, r.width); const x = b.x
