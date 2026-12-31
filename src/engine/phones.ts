@@ -9,7 +9,7 @@ import { caps, platform } from '../platform'
 import { type DataState, useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { useKeys, useSystem } from '../store/keys'
-import { useLinks, useBrought } from '../store/links'
+import { broughtBy, useLinks, useBrought } from '../store/links'
 import { useLive } from '../store/live'
 import { useNotifs } from '../store/notifs'
 import { transact, uid } from '../store/persist'
@@ -189,13 +189,32 @@ export function servePhones() {
     const profile = layout.profiles.find(p => p.id === layout.active) ?? layout.profiles[0]
     const widgets = profile.pages.flatMap(p => p.items.flatMap(item => item.widgets))
     const ids = new Set(widgets.map(w => w.id))
+    const types = new Set(widgets.map(w => w.type))
+    const visible = (...names: string[]) => names.some(name => types.has(name))
+    const sources: Record<string, string[]> = {
+      feed: ['news'], builds: ['builds', 'deploys', 'ghcenter'], ghnotices: ['ghcenter'],
+      canvas: ['assignments', 'grades'], bart: ['transit'], markets: ['markets', 'finance'],
+      sports: ['matches'], valorant: ['matches'], discord: ['discord'],
+    }
+    const connections = useLinks.getState().links.flatMap(({ id, name, source, on }) =>
+      on && Object.hasOwn(sources, source) && visible(...sources[source]) ? [{ id, name, source, feed: broughtBy(id) }] : [])
     const things = useThings.getState()
+    const life = useLife.getState()
     platform.mirror?.publish(project({
       layout: { active: profile.id, profiles: [profile] },
       settings: { ...settings(), theme: themeNow() }, data: useData.getState(),
       live: { ...live, calendar: { ...live.calendar, data: calendar || events.length ? { ...calendar, events } : null } },
       things: { ...things, papers: things.papers.filter(p => ids.has(p.id)) },
-      life: useLife.getState(), notifs: { list: useNotifs.getState().list.filter(n => !n.dismissedAt) },
+      connections,
+      life: {
+        ...life,
+        money: visible('finance') ? life.money : [],
+        subs: visible('finance', 'subs') ? life.subs : [],
+        books: visible('reading', 'shelf') ? life.books : [],
+        parcels: visible('packages') ? life.parcels : [],
+        projects: visible('projects', 'workload') ? life.projects : [],
+      },
+      notifs: { list: useNotifs.getState().list.filter(n => !n.dismissedAt) },
       crew: useCrew.getState(), pages, boards: Object.values(boards),
     }))
   }

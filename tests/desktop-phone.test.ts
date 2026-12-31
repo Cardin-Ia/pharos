@@ -730,12 +730,15 @@ it('isolates the mirror, rejects writes and projects only display fields on each
   const stream = m.hear(session)
   await vi.waitFor(() => expect(stream.parts()).toHaveLength(1))
   m.phone.publish({
+    connections: [{ id: 'test', source: 'canvas', keys: ['fake-key'], set: { token: 'fake-token' },
+      feed: { data: { courses: [{ id: 'math', name: 'Math', url: 'https://private.example' }], token: 'hidden' } } }],
     settings: { theme: 'night', key: 'fake-token', webhook: 'fake-hook' },
     boards: [{ slots: [{ action: { label: 'Home', command: 'fake-command', path: '/home/secret', url: 'https://private.example' } }] }],
     data: { tasks: [{ title: 'Lunch', picture: '/home/secret' }] },
   })
   await vi.waitFor(() => expect(stream.parts()).toHaveLength(2))
   expect(stream.parts()[1]).toEqual({ now: expect.any(Number), screen: {
+    connections: [{ id: 'test', source: 'canvas', feed: { data: { courses: [{ id: 'math', name: 'Math' }] } } }],
     settings: { theme: 'night' }, boards: [{ slots: [{ action: { label: 'Home' } }] }],
     data: { tasks: [{ title: 'Lunch' }] },
   } })

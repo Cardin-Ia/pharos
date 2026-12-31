@@ -17,6 +17,7 @@ import { useLive } from '../store/live'
 import { useLife } from '../store/life'
 import { useThings } from '../store/things'
 import { useNotifs } from '../store/notifs'
+import { useLinks, useBrought } from '../store/links'
 import { useDeck } from '../store/deck'
 
 document.documentElement.dataset.role = 'main'
@@ -53,6 +54,7 @@ function display(value: unknown) {
     live: ReturnType<typeof useLive.getState>
     data: ReturnType<typeof useData.getState>
     crew: ReturnType<typeof useCrew.getState>
+    connections: { id: string; name?: string; source: string; feed: ReturnType<typeof useBrought.getState>[string] }[]
     things: ReturnType<typeof useThings.getState>
     life: ReturnType<typeof useLife.getState>
     notifs: ReturnType<typeof useNotifs.getState>
@@ -72,6 +74,8 @@ function display(value: unknown) {
     s.live.tokens.data.errors = []
     for (const bucket of s.live.tokens.data.buckets) bucket.project = ""
   }
+  useLinks.setState({ links: s.connections.map(({ id, name, source }) => ({ id, name, source, on: true, added: 0, keys: [], set: {} })) })
+  useBrought.setState(Object.fromEntries(s.connections.map(c => [c.id, c.feed])), true)
   useLive.setState(s.live)
   useCrew.setState({ ...s.crew, ways: { ...useCrew.getState().ways, ...s.crew.ways } })
   for (const board of s.boards) for (const slot of board.slots) {

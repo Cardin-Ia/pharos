@@ -411,9 +411,10 @@ function Mirror() {
     load()
   }
   return <>
-    <Row title="Mirror to another screen" hint="Read-only access to your dashboard pages including private notes, tasks, calendar, and button labels. Custom photos and videos may show a placeholder. Use only on trusted Wi-Fi."><Switch label="Mirror to another screen" on={!!option?.enabled} set={change} /></Row>
+    <Row title="Mirror to another screen" hint="Read-only access to your dashboard pages including private notes, mail, notifications, finances, tasks, calendar and button labels. Custom photos and videos may show a placeholder. Use only on trusted Wi-Fi."><Switch label="Mirror to another screen" on={!!option?.enabled} set={change} /></Row>
     {option?.enabled && info && <>
       <div className="pair"><img src={img} alt="Pair a mirror" /><div>Scan or open <code>{info.url}</code> and enter <b className="pair-code">{info.code}</b></div></div>
+      {!info.safe && <p className="warn">Pairing lasts only until Pharos quits because secure key storage is unavailable.</p>}
       <ul className="plain">{info.devices.map(x => <li key={x.id}><span>{x.name}<small>{x.here ? 'Connected now' : new Date(x.lastSeen).toLocaleString()}</small></span><Button small onClick={() => void bridge.revoke(x.id).then(load).catch(() => toast('Could not save removal', 'bad'))}>Remove</Button></li>)}</ul>
     </>}
   </>

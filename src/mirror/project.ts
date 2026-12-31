@@ -20,6 +20,21 @@ const schema: Schema = {
     fonts: fields('display body displayWeight stretch upper'),
   }], buddy: fields('on id size x'), place: fields('name') },
   crew: { mates: [true], ways: { on: true } },
+  connections: [{
+    id: true, source: true, name: true,
+    feed: feed({
+      title: true, entries: [fields('id title at about by')],
+      builds: [fields('id repo name state at took branch title again')], empty: [true],
+      notices: [fields('id title course at repo reason')],
+      assignments: [fields('id title course at done late points')],
+      courses: [fields('id name code score grade')],
+      station: true, trains: [fields('id to at color platform cars late')], alerts: [fields('id text')],
+      quotes: [{ ...fields('symbol name price before at coin currency'), line: [true] }], missing: [true],
+      games: [{ ...fields('id at state detail of'), sides: [fields('name short score won')] }],
+      name: true, online: true, people: [fields('id name status game')],
+      rooms: [{ id: true, name: true, people: [fields('id name status muted')] }],
+    }),
+  }],
   notifs: { list: [fields('id title body source kind priority ts read snoozedUntil dismissedAt')] },
   things: {
     classes: [{ ...fields('id title room from to start end tint'), days: [true] }],
