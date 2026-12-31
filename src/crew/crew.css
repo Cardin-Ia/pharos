@@ -7,6 +7,7 @@
 .mate .sprite { position: absolute; inset: 0; }
 .mate[data-gone='1'] { opacity: 0; visibility: hidden; transition: none; }
 .mate-touch { position: absolute; left: 20%; top: 22%; width: 60%; height: 64%; border-radius: 45%; pointer-events: auto; cursor: grab; touch-action: none; }
+.mate[data-under='1'] .mate-touch { pointer-events: none; }
 .mate[data-mood='dragged'] { z-index: 2; }
 .mate[data-mood='dragged'] .mate-touch { cursor: grabbing; }
 .mate[data-mood='sleep'] .zzz { opacity: 0.9; }

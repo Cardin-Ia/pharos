@@ -14,7 +14,7 @@ import { hushed } from '../buddies/habits'
 import { BUDDIES } from '../buddies/list'
 import { pieces, taken } from '../buddies/page'
 import { feel } from '../buddies/pose'
-import { FEET } from '../buddies/space'
+import { FEET, type Box } from '../buddies/space'
 import Sprite from '../buddies/Sprite'
 import { useData } from '../store/data'
 import { useQuality } from '../store/quality'
@@ -26,7 +26,7 @@ import { accept, decline, propose, think, today } from './jobs'
 import { playNow, tell, useNowCrew } from './live'
 import { MateCard } from './MateCard'
 import { edgeTrip, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
-import { again, closest, ledgesOf } from './places'
+import { again, clearSpot, freeOn, lane, ledgesOf, roomOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
 import { bond, crew, jobOf, JOBS, lived, putOne, wearOf, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
 import { useWorld } from '../world/now'
@@ -52,7 +52,6 @@ export function Crew() {
   const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
   const size = Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
   const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
-  const crowded = useRef(new Map<BuddyId, number>())
   const steps = useRef(new Map<BuddyId, number>())
   const dom = useRef(new Map<BuddyId, HTMLDivElement>())
   const said = useRef(new Map<BuddyId, HTMLParagraphElement>())
@@ -110,6 +109,18 @@ export function Crew() {
 
   const turn = useCallback((dt: number) => {
     const c = clock.current, w = { ...WAYS, ...crew().ways }, list = [...kept.current.values()].map((l) => l.m)
+    const carrier = document.querySelector<HTMLElement>('.buddy'), lead = carrier?.getBoundingClientRect(), gap = size * 0.72, ground = floor()
+    /** Where this one should not stand: next to the others, or in front of the main buddy. */
+    const blocks = (m: Mate): Box[] => [...list.filter((o) => o !== m && o.b.mood !== 'dragged' && !o.v && !o.on?.hang).map((o) => roomOf(o, gap)),
+      ...(lead?.width ? [{ left: lead.left + lead.width * 0.16 - size * 0.3 - 6, right: lead.right - lead.width * 0.16 + size * 0.3 + 6, top: lead.top + lead.height * 0.1, bottom: lead.bottom + size * 0.7 }] : [])]
+    const clear = (m: Mate) => clearSpot(ledges.current, m.x, m.y, blocks(m), { id: 'deck', x0: size / 2, x1: innerWidth - size / 2, y: ground })
+    /** Off to the nearest clear place, unless this is it. */
+    const settle = (m: Mate, fast = 1) => {
+      const { to, x } = clear(m)
+      if (Math.abs(x - m.x) < 4 && Math.abs(to.y - m.y) < 4) { m.on = to; return }
+      stop(m)
+      m.todo = [to.id === m.on?.id && Math.abs(to.y - m.y) < 4 && to.x1 > to.x0 ? { do: 'walk', x, fast } : { do: 'leap', x, to }]
+    }
     // A widget that scrolls takes along whoever stands on it.
     const moved = scrollY - c.scroll
     if (moved) { c.scroll = scrollY; c.look = Math.min(c.look, 0.18); for (const l of ledges.current) if (l.id !== 'deck') l.y -= moved; for (const m of list) if (m.on && m.on.id !== 'deck' && m.b.mood !== 'dragged') { m.y -= moved; if (m.from) m.from.y -= moved } }
@@ -123,68 +134,59 @@ export function Crew() {
       c.busy = t?.kind === 'work' && !!t.endsAt; c.quiet = hushed(s, Date.now()) || !!quietNow(s, new Date()); c.night = dayPart(Date.now()) === 'night'; c.music = !!nowOn()?.playing
       c.off = taken() || (c.busy && w.focus === 'hide')
       if (!c.off) {
-        ledges.current = ledgesOf({ width: document.documentElement.clientWidth, ground: floor(), size })
+        ledges.current = ledgesOf({ width: document.documentElement.clientWidth, ground, size })
         for (const m of list) {
           if (m.b.mood === 'dragged' || m.v) continue
           const same = again(m.on, ledges.current, m.x)
           if (same && m.x > same.x0 - 30 && m.x < same.x1 + 30) { m.on = same; if (m.b.mood !== 'leap' && m.b.goal === null) { m.y = same.y; m.x = Math.min(same.x1, Math.max(same.x0, m.x)) } continue }
           // What it stood on is gone or somebody needs the place, so it finds another.
-          const to = closest(ledges.current, m.x, m.y)
-          stop(m)
-          if (to) m.todo = [{ do: 'leap', x: Math.min(to.x1, Math.max(to.x0, m.x)), to }]
-          else m.on = null
+          settle(m)
         }
       }
     }
-    const carrier = !c.off ? document.querySelector<HTMLElement>('.buddy') : null
-    const lead = carrier?.getBoundingClientRect()
     // The main buddy goes first. Whoever is in its place makes room at once.
     if (!c.off && (c.main -= dt) <= 0) {
       c.main = 0.2
       const r = lead
       if (r?.width) for (const m of list) {
         const near = size * 0.3, from = r.left + r.width * 0.16 - near, to = r.right - r.width * 0.16 + near
-        if (m.x < from || m.x > to || m.y - size * 0.7 > r.bottom || m.y < r.top + r.height * 0.1 || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap') { crowded.current.delete(m.id); continue }
-        // Whoever cannot get away in time is out of sight until it has.
-        crowded.current.set(m.id, (crowded.current.get(m.id) ?? 0) + 0.2)
-        const out = (l: Ledge, x: number) => x >= l.x0 && x <= l.x1, a = from - 6, b = to + 6, l = m.on
-        const x = l ? [a, b].filter((q) => out(l, q)).sort((p, q) => Math.abs(p - m.x) - Math.abs(q - m.x))[0] : undefined
+        if (m.x < from || m.x > to || m.y - size * 0.7 > r.bottom || m.y < r.top + r.height * 0.1 || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap') continue
         const going = m.todo[0]?.do === 'walk' && (m.todo[0].x <= from || m.todo[0].x >= to)
-        if (going) continue
-        stop(m)
-        if (x !== undefined) m.todo = [{ do: 'walk', x, fast: 3.4 }]
-        else { const q = ledges.current.filter((n) => n !== l && (n.x0 < from || n.x1 > to || Math.abs(n.y - r.bottom) > r.height)).sort((p, n) => Math.abs(p.y - m.y) - Math.abs(n.y - m.y))[0]; if (q) m.todo = [{ do: 'leap', x: q.x0 < from ? Math.min(from, q.x1) : Math.max(to, q.x0), to: q }] }
+        if (!going) settle(m, 3.4)
+      }
+      // Two that ended up in the same place: one of them moves on. Whoever is in a scene, asleep or being talked to stays.
+      for (const m of list) {
+        if (!m.on || m.on.hang || m.scene || m.v || m.b.mood === 'dragged' || m.b.mood === 'sleep' || useNowCrew.getState().menu === m.id || (m.todo[0] && m.todo[0].do !== 'act')) continue
+        if (list.some((o) => o !== m && o.on && !o.on.hang && !o.v && o.b.mood !== 'dragged' && Math.abs(o.x - m.x) < gap - 4 && Math.abs(o.y - m.y) < gap - 4 && (o.todo[0]?.do !== 'walk' && o.todo[0]?.do !== 'leap'))) settle(m)
       }
     }
     // A pointer that rushes past gives the shy ones a fright.
     const p = pointer.current, rush = !calm && p.fast > 1.6 && performance.now() - p.at < 80
     if (rush && !c.off) for (const m of list) if (SHY.includes(m.id) && m.on && !m.on.hang && !m.scene && !m.todo.length && m.b.mood !== 'sleep' && Math.hypot(p.x - m.x, p.y - (m.y - size / 2)) < size) m.todo = [{ do: 'act', act: 'startle', s: 0.6 }, { do: 'walk', x: Math.min(m.on.x1, Math.max(m.on.x0, m.x + (Math.sign(m.x - p.x) || 1) * size * 2.2)), fast: 3.2 }]
     const sky = useWorld.getState().sky
-    const lost = (m: Mate) => c.off || (crowded.current.get(m.id) ?? 0) > 0.7 || (!m.on && !m.v && m.b.mood !== 'dragged' && !m.todo.length)
     const speed = { still: 40, relaxed: 48, active: 66, energetic: 92 }
-    const down = floor()
+    const down = ground
     if (!c.off) for (const m of list) {
       const me = waysOf(crew(), m.id)
       if (!m.todo.length && !m.v && m.b.mood !== 'dragged' && (m.next -= dt) <= 0) {
         const r = Math.random(), l = m.on, much = { still: 0, relaxed: 0.45, active: 1, energetic: 1.7 }[me.movement] * (q.lively)
         m.next = (5 + Math.random() * 11) / Math.max(0.5, much)
         if (!l) continue
-        const crowd = list.find((o) => o !== m && o.on?.id === l.id && Math.abs(o.x - m.x) < size * 0.55)
-        if (l.hang) { const n = closest(ledges.current.filter((q) => !q.hang), m.x, m.y); if (n) m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }]; continue }
+        const near = blocks(m), [from, to] = lane(l, m.x, near)
+        if (l.hang) { m.todo = [{ do: 'leap', ...clear(m), high: 6 }]; continue }
         if (c.busy && w.focus === 'sleep') { m.b.mood = 'sleep'; m.b.age = 0; m.next = 30; continue }
-        if (crowd) m.todo = [{ do: 'walk', x: Math.min(l.x1, Math.max(l.x0, m.x + (m.x >= crowd.x ? 1 : -1) * size)) }]
-        else if (c.busy) m.todo = [{ do: 'act', act: 'read', s: 14 }]
+        if (c.busy) m.todo = [{ do: 'act', act: 'read', s: 14 }]
         else if (sky && sky.snow > 0.05 && !calm && r < 0.12) { const side = m.x > (l.x0 + l.x1) / 2 ? -1 : 1, x = m.x + side * size * 0.62; if (x > l.x0 && x < l.x1) m.todo = [{ do: 'face', to: side }, { do: 'act', act: 'stretch', s: 2.4, dir: side > 0 ? 'right' : 'left' }, { do: 'call', run: () => put('snowman', { x, y: l.y }, 45) }, { do: 'cheer', s: 1.4 }] }
         else if (sky && sky.rain > 0.05 && r < 0.3) m.todo = [{ do: 'act', act: 'umbrella', s: 9 }]
-        else if (!SHY.includes(m.id) && !calm && r < 0.12 * much && performance.now() - p.at < 4000 && Math.abs(p.x - m.x) < 620 && Math.abs(p.y - m.y) < 320) m.todo = [{ do: 'walk', x: Math.min(l.x1, Math.max(l.x0, p.x)), fast: 1.5 }, { do: 'act', act: 'look', s: 2.4, dir: 'up' }]
+        else if (!SHY.includes(m.id) && !calm && r < 0.12 * much && performance.now() - p.at < 4000 && Math.abs(p.x - m.x) < 620 && Math.abs(p.y - m.y) < 320) m.todo = [{ do: 'walk', x: Math.min(to, Math.max(from, p.x)), fast: 1.5 }, { do: 'act', act: 'look', s: 2.4, dir: 'up' }]
         else if (m.energy < 0.25 || (c.night && r < 0.3)) { m.b.mood = 'sleep'; m.b.age = 0; m.next = 25; m.energy = Math.min(1, m.energy + 0.6) }
-        else if (r < 0.42 * much) { m.todo = [{ do: 'walk', x: l.x0 + Math.random() * (l.x1 - l.x0), fast: 0.8 + Math.random() * 0.8 }]; m.energy -= 0.05 }
+        else if (r < 0.42 * much) { m.todo = [{ do: 'walk', x: from + Math.random() * (to - from), fast: 0.8 + Math.random() * 0.8 }]; m.energy -= 0.05 }
         else if (r < 0.66 * much) {
-          const to = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !list.some((o) => o !== m && o.on?.id === n.id && n.x1 - n.x0 < size))
-          const bar = to.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : to[Math.floor(Math.random() * to.length)]
+          const others = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !(n.hang && list.some((o) => o !== m && o.on?.id === n.id)) && (n.hang || freeOn(n, m.x, near) !== null))
+          const bar = others.find((q) => q.hang), n = bar && Math.random() < 0.3 ? bar : others[Math.floor(Math.random() * others.length)]
           if (n?.hang) { m.todo = [{ do: 'leap', x: Math.min(n.x1, Math.max(n.x0, m.x)), to: n, high: 6 }, { do: 'act', act: 'stretch', s: 5 + Math.random() * 3 }]; m.next = 0.1 }
           else if (n) {
-            const x = Math.min(n.x1, Math.max(n.x0, m.x + (Math.random() - 0.5) * 260))
+            const x = freeOn(n, m.x + (Math.random() - 0.5) * 260, near)!
             const side = !calm && Math.abs(n.y - l.y) > 120 && Math.random() < 0.5 && edgeTrip(l, n, m.x)
             m.todo = side || [{ do: 'leap', x, to: n }]
             m.energy -= 0.09
@@ -228,14 +230,16 @@ export function Crew() {
       const hang = m.on?.hang && m.b.mood === 'act' ? '1' : ''
       if ((el.dataset.hang ?? '') !== hang) el.dataset.hang = hang
       if (sky && sky.snow > 0.05 && !calm && m.b.mood === 'walk' && Math.abs(m.x - (steps.current.get(m.id) ?? -99)) > size * 0.3) { steps.current.set(m.id, m.x); put('steps', { x: m.x, y: m.y }, 5) }
-      // Walking away takes time. Keep the other button out of the way even during a leap.
       const overlap = lead && lead.width && left + size * 0.85 > lead.left + lead.width * 0.16 &&
         left + size * 0.15 < lead.right - lead.width * 0.16 && top + size * 0.96 > lead.top + lead.height * 0.1 &&
         top + size * 0.1 < lead.bottom
       const blocked = obstacles.current.some((r) => left + size * 0.85 > r.left && left + size * 0.15 < r.right &&
         top + size * 0.94 > r.top && top + size * 0.1 < r.bottom)
-      const gone = carrier?.dataset.carrier === m.id || lost(m) || blocked || (overlap && m.b.mood !== 'dragged') ? '1' : ''
+      const gone = c.off || carrier?.dataset.carrier === m.id ? '1' : ''
       if ((el.dataset.gone ?? '') !== gone) el.dataset.gone = gone
+      // In front of something it stays in sight, on its way to a clear place, and a press goes to what is behind it.
+      const under = (blocked || overlap) && m.b.mood !== 'dragged' ? '1' : ''
+      if ((el.dataset.under ?? '') !== under) el.dataset.under = under
       if (el.dataset.mood !== m.b.mood) el.dataset.mood = m.b.mood
       const p = said.current.get(m.id)
       if (p) {

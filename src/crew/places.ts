@@ -1,6 +1,6 @@
 import { FEET, freeSpans, type Box } from '../buddies/space'
 import { boxes, pieces } from '../buddies/page'
-import type { Ledge } from './move'
+import type { Ledge, Mate } from './move'
 
 /** Where the crew can stand on this page: the floor, and the top edge of every widget, wherever there is nothing to read or press behind it. */
 export function ledgesOf(o: { width: number; ground: number; size: number }): Ledge[] {
@@ -28,4 +28,29 @@ export function ledgesOf(o: { width: number; ground: number; size: number }): Le
 /** The same ledge on the newest list, or what is left of it at this spot. */
 export const again = (l: Ledge | null, all: Ledge[], x: number) => { if (!l) return null; const id = l.id.split('~')[0]; return all.filter((n) => n.id.split('~')[0] === id).sort((a, b) => gap(a, x) - gap(b, x))[0] ?? null }
 const gap = (l: Ledge, x: number) => Math.max(l.x0 - x, x - l.x1, 0)
-export const closest = (all: Ledge[], x: number, y: number) => all.reduce<Ledge | null>((best, l) => { const d = (n: Ledge) => gap(n, x) + Math.abs(n.y - y); return !best || d(l) < d(best) ? l : best }, null)
+
+/** Feet do not belong inside one of these: next to somebody else, or in front of the main buddy. */
+const inside = (b: Box, x: number, y: number) => x > b.left && x < b.right && y > b.top && y < b.bottom
+/** Where somebody is or is on the way to, with the room it needs. */
+export function roomOf(m: Mate, gap: number): Box {
+  const s = m.todo[0], leap = s?.do === 'leap', to = s && (s.do === 'walk' || s.do === 'leap') ? s.x : m.x, y = leap && s.to ? s.to.y : m.y
+  return { left: Math.min(leap ? to : m.x, to) - gap, right: Math.max(leap ? to : m.x, to) + gap, top: y - gap, bottom: y + gap }
+}
+const spots = (l: Ledge, x: number, blocks: Box[]) => [Math.min(l.x1, Math.max(l.x0, x)), l.x0, l.x1, ...blocks.flatMap((b) => [b.left, b.right])].filter((v) => v >= l.x0 && v <= l.x1)
+/** The free place on this ledge that is closest to here. */
+export const freeOn = (l: Ledge, x: number, blocks: Box[]) => spots(l, x, blocks).filter((v) => !blocks.some((b) => inside(b, v, l.y))).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0] ?? null
+/** How far it can walk from here without coming close to anybody. */
+export function lane(l: Ledge, x: number, blocks: Box[]): [from: number, to: number] {
+  let [a, b] = [l.x0, l.x1]
+  for (const o of blocks) if (l.y > o.top && l.y < o.bottom) { if ((o.left + o.right) / 2 < x) a = Math.max(a, o.right); else b = Math.min(b, o.left) }
+  return a <= b ? [a, b] : [x, x]
+}
+/** The nearest clear place to stand. With none left it is a single spot on the floor, where the fewest others are. */
+export function clearSpot(all: Ledge[], x: number, y: number, blocks: Box[], floor: Ledge): { to: Ledge; x: number } {
+  const best = all.filter((l) => !l.hang).flatMap((to) => { const v = freeOn(to, x, blocks); return v === null ? [] : [{ to, x: v }] })
+    .sort((a, b) => Math.hypot(a.x - x, a.to.y - y) - Math.hypot(b.x - x, b.to.y - y))[0]
+  if (best) return best
+  const many = (v: number) => blocks.filter((b) => inside(b, v, floor.y)).length
+  const at = spots(floor, x, blocks).sort((a, b) => many(a) - many(b) || Math.abs(a - x) - Math.abs(b - x))[0]!
+  return { to: { ...floor, x0: at, x1: at }, x: at }
+}

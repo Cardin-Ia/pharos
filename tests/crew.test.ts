@@ -140,3 +140,36 @@ it('uses the same open edge to climb and slide and skips blocked sides', () => {
   expect(edgeTrip(card, deck, 230)).toEqual([{ do: 'walk', x: top.x0 }, { do: 'slide', to: deck }])
   expect(edgeTrip({ ...deck, x0: 300, x1: 600 }, card, 450)).toBeNull()
 })
+
+import { clearSpot, freeOn, lane, roomOf } from '../src/crew/places'
+
+describe('where they stand', () => {
+  const gap = 80, floor: Ledge = { id: 'deck', x0: 55, x1: 1305, y: 890 }
+  const at = (x: number, on = deck) => newMate('gus', x, on, 110)
+  it('goes to the nearest clear place, away from the others and the main buddy', () => {
+    expect(clearSpot([deck, top], 400, 450, [], floor)).toEqual({ to: top, x: 400 })
+    const next = clearSpot([deck, top], 400, 420, [roomOf(at(420, top), gap)], floor)
+    expect(next).toEqual({ to: top, x: 340 })
+    const lead = { left: 100, right: 800, top: 300, bottom: 500 }
+    const away = clearSpot([deck, top], 400, 420, [lead], floor); expect(away).toEqual({ to: deck, x: 400 })
+  })
+  it('falls back to one spot on the floor, and never to nowhere', () => {
+    expect(clearSpot([], 400, 420, [], floor)).toEqual({ to: { ...floor, x0: 400, x1: 400 }, x: 400 })
+    const bar: Ledge = { id: 'bar', x0: 0, x1: 1300, y: 160, hang: true }
+    expect(clearSpot([bar], 400, 160, [], floor).to.id).toBe('deck')
+    expect(clearSpot([], 400, 420, [roomOf(at(400, floor), gap)], floor).x).toBe(320)
+    const full = { left: -1, right: 2000, top: 0, bottom: 2000 }
+    expect(clearSpot([deck], 400, 800, [full], floor).x).toBe(400)
+  })
+  it('walks only as far as the next one, so two after the pointer stop apart', () => {
+    const a = at(200), b = at(900), to = (m: Mate, o: Mate) => { const [x0, x1] = lane(deck, m.x, [roomOf(o, gap)]); return Math.min(x1, Math.max(x0, 600)) }
+    a.todo = [{ do: 'walk', x: to(a, b) }]; b.todo = [{ do: 'walk', x: to(b, a) }]
+    run([a, b], 20)
+    expect(a.x).toBe(600); expect(b.x).toBe(680)
+    expect(lane(deck, 300, [roomOf(at(310), gap)])).toEqual([deck.x0, 230])
+  })
+  it('leaves somebody on another level out of it, and says when a ledge is full', () => {
+    expect(freeOn(deck, 420, [roomOf(at(420, top), gap)])).toBe(420)
+    expect(freeOn({ ...top, x1: 260 }, 230, [roomOf(at(230, top), gap)])).toBeNull()
+  })
+})

@@ -2199,7 +2199,36 @@ async function across2() {
   await box.getByRole('button', { name: 'Deadlines', exact: true }).tap(); check('and one press puts it there', await until(async () => /Deadline added/.test(await p.locator('.toasts p').last().innerText()), 3000))
   await p.context().close()
 }
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2 }
+/** Everybody of the crew stays in sight: next to each other, behind the main buddy, and out of the way of a press. */
+async function mates() {
+  const p = await open({ viewport: { width: 1360, height: 900 } }, true); await p.locator('.mate').first().waitFor({ state: 'attached' })
+  await fromMenu(p, 'Settings'); const set = p.locator('dialog[open]'); await set.getByRole('button', { name: 'Crew', exact: true }).first().click(); const pick = set.locator('.crew-pick button'); await pick.first().waitFor()
+  for (let i = 0; i < 20 && await set.locator('.crew-pick button[aria-pressed="true"]').count() < 6; i++) await set.locator('.crew-pick button[aria-pressed="false"]').first().click()
+  await set.getByRole('group', { name: 'How much they move' }).getByRole('button', { name: 'Active' }).click().catch(() => {}); await p.keyboard.press('Escape'); await set.waitFor({ state: 'detached' })
+  const all = p.locator('.mate'); check('six of them are aboard', await until(async () => await all.count() === 6, 9000), `${await all.count()}`)
+  const inSight = () => p.evaluate(() => [...document.querySelectorAll('.mate')].filter((m) => m.dataset.gone !== '1').length); await until(async () => await inSight() === 6, 9000); await p.waitForTimeout(3000)
+  // Every frame of a while, also while the page moves away under their feet.
+  const seen = await p.evaluate(() => new Promise((done) => {
+    const out = { least: 99, frames: 0, under: 0, caught: 0, off: {}, close: {} }, from = performance.now()
+    const look = () => {
+      const t = performance.now() - from, l = [...document.querySelectorAll('.mate')]
+      if (t > 3000 && t < 3100) scrollTo(0, 420); if (t > 6000 && t < 6100) scrollTo(0, 0)
+      out.frames++; out.least = Math.min(out.least, l.filter((m) => m.dataset.gone !== '1' && getComputedStyle(m).visibility === 'visible').length)
+      const at = l.map((m) => { const r = m.getBoundingClientRect(); return { r, x: r.left + r.width / 2, y: r.top + r.height * 0.86, m } })
+      for (const { r, x, m } of at) { const o = out.off[m.dataset.mate] ??= { most: 0 }; o.since = x < 0 || x > innerWidth || r.top > innerHeight || r.bottom < 0 ? o.since ?? t : undefined; o.most = Math.max(o.most, o.since === undefined ? 0 : t - o.since); if (m.dataset.under === '1') { out.under++; if (getComputedStyle(m.querySelector('.mate-touch')).pointerEvents !== 'none') out.caught++ } }
+      for (const a of at) for (const b of at) if (a.m.dataset.mate < b.m.dataset.mate) { const k = `${a.m.dataset.mate} ${b.m.dataset.mate}`, both = [a, b].every(({ m }) => m.dataset.mood === 'idle' || m.dataset.mood === 'act') && Math.abs(a.x - b.x) < a.r.width * 0.6 && Math.abs(a.y - b.y) < 40; const c = out.close[k] ??= { now: 0, most: 0 }; c.since = both ? c.since ?? t : undefined; c.most = Math.max(c.most, both ? t - c.since : 0) }
+      if (t < 10000) requestAnimationFrame(look); else done({ ...out, off: Math.max(...Object.values(out.off).map((c) => c.most)), close: Math.max(...Object.values(out.close).map((c) => c.most)) })
+    }
+    look()
+  })); await shot(p, 'mates')
+  check('none of them ever goes out of sight', seen.least === 6, JSON.stringify(seen)); check('and when the page moves they are soon back on the screen', seen.off < 2000, `${Math.round(seen.off)} ms`)
+  check('a press goes through whoever stands in front of something', !seen.caught)
+  check('two that stand still are soon apart', seen.close < 1500, `${Math.round(seen.close)} ms`)
+  check('they are drawn behind the main buddy', await p.evaluate(() => +getComputedStyle(document.querySelector('.crew')).zIndex < +getComputedStyle(document.querySelector('.buddy')).zIndex))
+  await fromMenu(p, 'Settings'); check('an open dialog still sends them away', await until(async () => await inSight() === 0, 5000)); await p.keyboard.press('Escape'); check('and they come back', await until(async () => await inSight() === 6, 5000))
+  await p.getByRole('button', { name: 'Edit layout' }).click(); check('so does editing the layout', await until(async () => await inSight() === 0, 5000)); await p.context().close()
+}
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

@@ -118,7 +118,7 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 
 **Pharos 3, decided along the way**
 
-- *The crew* is the chosen buddy and up to seven others: two on a phone, four on a small window, seven on a wide one. All of them are drawn in 3D by one hidden canvas, one after the other, and copied to a small picture each. They walk on the top edges of widgets, stand in front of empty places only, and make room for the main buddy.
+- *The crew* is the chosen buddy and up to seven others: two on a phone, four on a small window, seven on a wide one. All of them are drawn in 3D by one hidden canvas, one after the other, and copied to a small picture each. They walk on the top edges of widgets, keep apart, and make room for the main buddy. They stay in sight while they do: somebody in front of a thing goes to the nearest clear place (`clearSpot` in `src/crew/places.ts`), or to one spot on the floor when there is none, stays behind the main buddy, and lets presses through. They are only hidden while the main buddy carries one, while the layout is edited or a dialog is open, and during focus when that is set to hide them.
 - *Their jobs* are worked out on the device. Nothing changes before a yes, everything they did is in a list, and undoing leaves alone what was changed by hand since. An offer that no longer fits the day is refused and has to be asked for again.
 - *Clothes, names and friendships* are kept in a store of their own, so older settings stay as they were.
 - *Signing in.* Google works with one press, and so does a school's Canvas in the desktop app. Where a service only talks to a registered app, there is a guide with numbered steps next to the fields.
