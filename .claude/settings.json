@@ -1,0 +1,15 @@
+{
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/agent-setup.sh\"" } ] }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push origin main)"
+    ]
+  }
+}

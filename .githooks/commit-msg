@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Removes AI attribution lines from every commit message.
+ai='claude|anthropic|codex|openai|chatgpt|gemini|antigravity|copilot'
+tmp="$(mktemp)"
+grep -v -i -E "^co-authored-by:.*($ai)|^claude-session:|generated (with|by).*($ai)" "$1" > "$tmp"
+cat "$tmp" > "$1"
+rm -f "$tmp"

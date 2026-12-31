@@ -1,0 +1,21 @@
+name: Authorship
+on: pull_request
+permissions: { contents: read }
+jobs:
+  no-ai-attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Fail on AI authors or trailers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ai='claude|anthropic|codex|openai|chatgpt|gemini|antigravity|copilot'
+          who="$(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..$HEAD")"
+          msg="$(git log --format='%B' "$BASE..$HEAD")"
+          if echo "$who" | grep -i -E "$ai"; then echo "AI listed as author or committer"; exit 1; fi
+          if echo "$msg" | grep -i -E "^co-authored-by:.*($ai)|^claude-session:|generated (with|by).*($ai)"; then
+            echo "AI attribution in a commit message"; exit 1
+          fi
