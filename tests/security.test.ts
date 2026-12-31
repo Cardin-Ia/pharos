@@ -34,13 +34,21 @@ const put = (a: Action) => app.deck.useDeck.getState().putSlot('home', { kind: '
 const everything = () => JSON.stringify([app.settings.settings(), app.layout.useLayout.getState(), app.data.useData.getState(), app.deck.useDeck.getState()])
 const answer = (yes: boolean) => vi.waitFor(() => { const a = app.ui.useUi.getState().ask; if (!a) throw new Error('no question yet'); a.done(yes) })
 
-beforeEach(async () => {
+async function freshApp() {
   vi.resetModules()
   localStorage.clear()
   sessionStorage.clear()
   opened.mockClear()
   globalThis.indexedDB = new IDBFactory()
-  app = await load()
+  return load()
+}
+
+// Let Vitest transform the cold module graph during collection. Each test still
+// gets its own modules and database, with hydration inside the timed hook.
+let initial: App | undefined = await freshApp()
+beforeEach(async () => {
+  app = initial ?? await freshApp()
+  initial = undefined
   await app.persist.ready()
   first = app.deck.useDeck.getState()
   // The checks below put their own buttons on an empty deck.

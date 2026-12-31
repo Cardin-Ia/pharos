@@ -1102,8 +1102,14 @@ async function talk() {
   check('it goes to what it talks about and covers nothing there', a.up + a.arrow > 0 && !a.covers.length && a.dark, `${a.up} times on a widget, ${a.arrow} times with an arrow. ${a.covers.slice(0, 2).join(', ')}`)
   check('and goes home afterwards', await until(async () => !(await t.locator('.buddy[data-up]').count()), 6000))
   // Quiet for an hour, and the way out of it.
-  await t.locator('.buddy-touch').focus(); await t.keyboard.press('Enter'); await spoken(t); await shot(t, 'talk-poked')
-  await t.getByRole('button', { name: 'Hush for an hour' }).click()
+  // The briefing can end while a signal is arriving. The buddy ignores
+  // pokes while carrying one, even before the arrival animation starts.
+  const hello = t.locator('.buddy:not([data-up]) > .buddy-touch:has(~ .buddy-card.small:empty)')
+  await hello.waitFor()
+  await hello.press('Enter')
+  const hush = t.getByRole('button', { name: 'Hush for an hour', exact: true })
+  await hush.waitFor(); await shot(t, 'talk-poked')
+  await hush.click()
   const mark = t.getByRole('button', { name: /is quiet until .* talk again/ })
   check('hush shows on the buddy', await mark.waitFor({ timeout: 3000 }).then(() => true, () => false)); await shot(t, 'talk-hush')
   await mark.click(); check('and one press ends it', await until(async () => !(await mark.count()), 3000))
