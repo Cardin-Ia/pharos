@@ -3,7 +3,7 @@ import { PutBox } from '../widgets/put'
 import { Guides } from '../ui/Guides'
 import { Routines } from '../ui/Routines'
 import { MotionConfig } from 'motion/react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { keyFrom, pressed } from '../core/keys'
 import { overlay } from '../platform/overlay'
 import { hideForApp } from '../core/rules'
@@ -241,31 +241,36 @@ const useSolid = () => useEffect(() => {
   if (platform.role !== 'island' && platform.role !== 'dock') return
   let was = false
   const say = (on: boolean) => { if (on !== was) platform.solid((was = on)) }
-  const move = (e: PointerEvent) => { if (!e.buttons) say(!!(e.target as Element).closest?.('.island, .dock, .dock-fly, .menu, dialog, .toasts p')) }
+  const move = (e: PointerEvent) => { if (!e.buttons) say(!!(e.target as Element).closest?.('.island, .dock, .dock-fly, .menu, dialog, .toasts p, .mate-touch, .mate-card, .arrivals li')) }
   const out = () => say(false)
   addEventListener('pointermove', move)
   document.documentElement.addEventListener('pointerleave', out)
   return () => { removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', out) }
 }, [])
 /** The others come along on the desktop, on the screen that talks. Clicks go through everywhere but on them. */
-function CrewOut() {
-  const { area, count } = cleanRoam(useSettings(s => s.roam))
-  const perched = area === 'window'
-  const on = useCrew((s) => s.ways.on !== false) && overlay.talks && (count ?? 8) > 1
+function DesktopBuddies() {
+  const { area, count = 8 } = cleanRoam(useSettings(s => s.roam))
+  const on = useCrew(s => s.ways.on !== false) && overlay.talks
+  const [seated, setSeated] = useState(false)
+  const host = platform.role === 'island' || platform.role === 'dock'
+  useEffect(() => host ? platform.on('seated', setSeated) : undefined, [host])
+  const surface = host ? seated : area === 'surfaces'
   useEffect(() => {
-    if (!on || perched) return
+    if (host || area === 'window') return
     let mine = false
     const move = (e: PointerEvent) => {
       if (e.buttons) return
-      const over = !!(e.target as Element).closest?.('.mate-touch, .mate-told, .mate-card')
+      const over = !!(e.target as Element).closest?.('.mate-touch, .mate-told, .mate-card, .arrivals li')
       if (over === mine) return
       mine = over
       if (over || !(e.target as Element).closest?.('.buddy button, .buddy-card')) platform.solid(over)
     }
     addEventListener('pointermove', move)
     return () => removeEventListener('pointermove', move)
-  }, [on, perched])
-  return on ? <Crew perched={perched} limit={(count ?? 8) - 1} /> : null
+  }, [host, area])
+  if (!count || (host && !seated)) return null
+  if (surface) return <Suspense><Crew surface limit={on ? count : 1} />{overlay.talks && platform.role !== 'island' && <Arrivals />}</Suspense>
+  return <Suspense><Buddy />{on && count > 1 && <Crew perched={area === 'window'} limit={count - 1} />}</Suspense>
 }
 const Contents = () => useUi((s) => s.sheet === 'modes') && <Suspense><ContentsSheet /></Suspense>
 /** The questions and messages widgets have, in a window without sheets of its own. */
@@ -283,12 +288,12 @@ export function App() {
     <LookNow value={look}>
       <MotionConfig reducedMotion={look.calm || still ? 'always' : 'never'}>
         {role === 'main' && <Main />}
-        {role === 'island' && <><Island /><Small /></>}
-        {role === 'dock' && <><Dock /><Small /></>}
+        {role === 'island' && <><Island /><DesktopBuddies /><Small /></>}
+        {role === 'dock' && <><Dock /><DesktopBuddies /><Small /></>}
         {role === 'tray' && <><Tray /><Small /></>}
         {role === 'bar' && <><BarWindow palette={Palette} /><Small /></>}
         {role === 'pop' && <><Suspense><PopWindow /></Suspense><Small /></>}
-        {role === 'buddy' && <Suspense><Buddy /><CrewOut /></Suspense>}
+        {role === 'buddy' && <DesktopBuddies />}
       </MotionConfig>
     </LookNow>
   )

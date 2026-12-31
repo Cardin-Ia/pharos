@@ -230,6 +230,7 @@ export interface Platform {
   /** An app that had been in front was closed. */
   on(event: 'ended', cb: (app: string) => void): () => void
   /** A screen came, went or changed. */
+  on(event: 'seated', cb: (on: boolean) => void): () => void
   on(event: 'screens', cb: () => void): () => void
   on(event: 'hotkey', cb: (pressed: { id: string; press?: number }) => void): () => void
   on(event: 'mode', cb: (mode: Mode) => void): () => void

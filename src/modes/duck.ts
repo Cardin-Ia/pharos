@@ -15,7 +15,7 @@ export function useDuck(box: RefObject<HTMLElement | null>, on: boolean): boolea
     const later = () => { if (is) back ??= setTimeout(() => put(false), LINGER) }
     const move = (e: PointerEvent) => {
       const el = box.current
-      if (!el) return
+      if (!el || (e.target as Element).closest?.('.mate-touch, .mate-card')) return
       // Its own place, whatever the slide is doing right now.
       const w = el.offsetWidth, left = (innerWidth - w) / 2, top = el.offsetTop
       if (makesRoom(is, { left, right: left + w, top, bottom: top + el.offsetHeight }, e.clientX, e.clientY)) put(true)

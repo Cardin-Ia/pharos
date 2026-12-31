@@ -49,6 +49,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     })
     if (role !== 'pop' && role !== 'buddy') open.set(role, w)
     w.on('closed', () => { if (open.get(role) === w) open.delete(role) })
+    if (role === 'island' || role === 'dock') w.webContents.on('did-finish-load', roam)
     void w.loadURL(`${HOME}?role=${role}${what}`)
     return w
   }
@@ -93,12 +94,12 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     const want: Partial<Record<Overlay, Electron.Rectangle>> = {}
     if (mode === 'island') { const width = Math.min(680, a.width); want.island = { x: Math.round(a.x + (a.width - width) / 2), y: a.y, width, height: Math.min(720, a.height) } }
     if (mode === 'dock') want.dock = { x: look.dock === 'left' ? a.x : a.x + a.width - 560, y: a.y, width: 560, height: a.height }
-    roam()
     for (const role of ['island', 'dock'] as const) {
       const box = want[role]
       if (box) overlay(role, box)
       else get(role)?.destroy()
     }
+    roam()
   }
 
   /** While the main window is in sight the buddies live inside it. */
@@ -107,9 +108,16 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     const passive = r.area === 'window'
     if (!passive || !roams()) ledge = null
     const want = new Map<string, { box: Electron.Rectangle; talks: boolean }>()
-    if (roams() && !(covered && r.makeWay)) {
-      const { on, talks } = roamScreens(r, screen.getAllDisplays(), screen.getPrimaryDisplay())
+    const host = mode === 'island' || mode === 'dock' ? get(mode) : null
+    const active = roams() && !(covered && r.makeWay)
+    const primary = screen.getPrimaryDisplay()
+    const { on, talks } = roamScreens(r, screen.getAllDisplays(), primary)
+    const seated = active && r.area === 'surfaces' && talks.id === primary.id
+    // The island and side dock know their rendered size and can move under the pointer.
+    host?.webContents.send('pharos:seated', seated)
+    if (active) {
       for (const d of on) {
+        if (host && seated && d.id === primary.id) continue
         if (r.count !== undefined && d.id !== talks.id) continue
         const box = passive && ledge ? windowLedge(d.workArea, ledge) : roamBox(r, d.workArea)
         if (box) want.set(String(d.id), { box, talks: passive || d.id === talks.id })
