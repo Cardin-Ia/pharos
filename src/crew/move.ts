@@ -81,10 +81,15 @@ export function step(m: Mate, dt: number, o: { calm: boolean; still?: boolean; m
     const hit = land?.y ?? (m.y >= o.floor ? o.floor : null)
     if (hit === null) return
     m.y = hit
-    b.thud = Math.max(b.thud, Math.min(0.95, Math.max(0.32, m.v.y / 860)))
+    const impactVx = Math.abs(m.v.x), impactVy = m.v.y
+    b.thud = Math.max(b.thud, Math.min(0.95, Math.max(0.32, impactVy / 860)))
     if (m.v.y > 360 && !o.still) { m.v.y *= -0.32; m.v.x *= 0.55; return }
     m.v = null; m.on = land ?? null; idle(m)
     if (land?.clock) { b.act = 'sit'; b.seat = true; b.mood = 'act'; b.until = 45 }
+    else if (!o.calm && !o.still) {
+      if (impactVx > 160) m.todo = [{ do: 'act', act: 'roll', s: 0.95 }]
+      else if (impactVy > 280) m.todo = [{ do: 'act', act: 'slip', s: 1.1 }, { do: 'act', act: 'crawl', s: 1.8 }]
+    }
     return
   }
   const s = m.todo[0]

@@ -57,6 +57,7 @@ describe('buddy', () => {
     expect(maxThud).toBeGreaterThan(0.3)
     expect(b.y).toBe(0); expect(b.vx).toBe(0); expect(b.vy).toBe(0)
     expect(b.home).toBeCloseTo(b.x / 500)
+    expect(['idle', 'act']).toContain(b.mood)
   })
   it('scales gentle throw by movement setting and stays still with reduced motion', () => {
     const calmV = gentleThrow(900, -900, 'energetic', true)

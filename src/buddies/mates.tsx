@@ -14,6 +14,12 @@ const step = (stride: number, side: number) => sin(stride * Math.PI * 2 + (side 
 const TO: Reach['to'] = {
   point: (p, s) => (p.dir === s ? [s * 1, 0.62, 0.3] : null), think: (_, s) => (s > 0 ? [0.2, 0.62, 0.78] : null), read: (_, s) => [s * 0.34, 0.4, 0.86], worry: (_, s) => [s * 0.46, 0.72, 0.62], shiver: (_, s) => [s * 0.18, 0.44, 0.74],
   peek: (_, s) => [s * 0.46, 0.4, 0.74], sit: (_, s) => [s * 0.72, 0.16, 0.24], umbrella: (_, s) => (s > 0 ? [0.88, 0.42, 0.36] : null), sulk: (_, s) => [s * -0.06, 0.42 + s * 0.05, 0.78], sleepy: (_, s) => (s > 0 ? [0.14, 0.66, 0.84] : null),
+  typing: (p, s) => [s * 0.22, 0.44 + 0.06 * sin(p.t * 14 + (s > 0 ? 0 : Math.PI)), 0.86],
+  hammer: (p, s) => (s > 0 ? [0.78, 0.68 + 0.26 * Math.max(-0.5, sin(p.t * 7)), 0.68] : [s * 0.3, 0.38, 0.72]),
+  draw: (p, s) => (s > 0 ? [0.12 + 0.14 * sin(p.t * 6), 0.56 + 0.08 * Math.cos(p.t * 4.5), 0.88] : [-0.28, 0.52, 0.84]),
+  polish: (p, s) => (s > 0 ? [0.14 + 0.06 * Math.cos(p.t * 7.5), 0.68 + 0.06 * sin(p.t * 7.5), 0.86] : [-0.18, 0.68, 0.82]),
+  crawl: (p, s) => [s * 0.36, 0.12 + 0.08 * Math.max(0, sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))), 0.65 + 0.18 * sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))],
+  sleepwalk: (_, s) => [s * 0.26, 0.62, 0.92],
 }
 /** What everything that celebrates, panics or dangles has in common. */
 const lively = (p: Pose) => Math.max(p.joy, p.alarm, p.hang, p.do.dance, p.do.twirl)

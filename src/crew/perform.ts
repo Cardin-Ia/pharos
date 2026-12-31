@@ -22,15 +22,15 @@ export const shows = {
   'Light shower': [['look', 1, 'up'], ['umbrella', 3.2], ['shiver', 1.5]],
   'Rain dance': [['umbrella', 2.4], ['dance', 3], ['twirl', 1.4]],
   'Slow break': [['stretch', 2.6], ['sit', 3], ['listen', 2]],
-  'Debug a problem': [['read', 2], ['worry', 1.4], ['think', 2], ['toss', 1.5]],
-  'Double check': [['read', 2.2], ['think', 1.5], ['read', 2]],
-  'Finish a list': [['read', 2.5], ['point', 1, 'right'], ['wave', 1.5]],
-  'Inspect the deck': [['think', 1], ['point', 1.2, 'left'], ['stretch', 1.3], ['look', 1, 'right']],
+  'Debug a problem': [['typing', 2.4], ['worry', 1.2], ['polish', 1.8], ['typing', 1.8]],
+  'Double check': [['polish', 2], ['think', 1.4], ['draw', 2]],
+  'Finish a list': [['read', 2.2], ['draw', 1.8], ['wave', 1.4]],
+  'Inspect the deck': [['think', 1], ['hammer', 2], ['stretch', 1.3], ['look', 1, 'right']],
   'Pose for a picture': [['wave', 1.5], ['twirl', 1.4], ['sit', 2]],
   'Fishing lesson': [['sit', 3.5], ['startle', 0.9], ['toss', 1.5]],
   'Pick a song': [['listen', 2], ['think', 1.5], ['dance', 3.2]],
-  'Find a quiet spot': [['look', 1, 'left'], ['look', 1, 'right'], ['sleepy', 2.5]],
-  'Balance trick': [['twirl', 1.4], ['stretch', 2], ['dizzy', 1.8], ['wave', 1.3]],
+  'Find a quiet spot': [['look', 1, 'left'], ['sleepwalk', 2.4], ['sleepy', 2.2]],
+  'Balance trick': [['twirl', 1.4], ['slip', 1.1], ['roll', 1], ['crawl', 1.4]],
 } satisfies Record<string, Beat[]>
 export type Show = keyof typeof shows
 const special: Record<Tool, Show | null> = {

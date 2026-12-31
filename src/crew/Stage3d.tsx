@@ -33,8 +33,8 @@ function Prints({ all, still }: { all: Live[]; still: boolean }) {
       const quick = m.b.goal !== null || m.v || m.b.mood === 'dragged' || m.b.mood === 'leap' || m.b.mood === 'celebrate' || m.b.thud > 0
       if (!g || !canvas || canvas.parentElement?.dataset.gone === '1' || now - l.drawn < (still ? 400 : quick ? 0 : 48)) continue
       l.drawn = now
-      const { hop, wide, tall, lean, spin } = stance(m.pose, still)
-      g.position.y = hop; g.scale.set(wide, tall, wide); g.rotation.set(0, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)
+      const { hop, wide, tall, lean, spin, pitch } = stance(m.pose, still)
+      g.position.y = hop; g.scale.set(wide, tall, wide); g.rotation.set(pitch, m.b.face * (0.6 + 0.45 * m.pose.walking) + spin, lean)
       for (const o of groups.current.values()) o.visible = o === g
       gl.render(scene, camera)
       const px = Math.round(size.width * viewport.dpr)

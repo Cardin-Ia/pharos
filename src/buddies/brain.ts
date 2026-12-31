@@ -7,6 +7,7 @@ export type Mood = 'idle' | 'walk' | 'deliver' | 'urgent' | 'celebrate' | 'sleep
 export const ACTS = {
   point: 6, wave: 2.6, think: 5, read: 9, twirl: 2.8, dance: 4, toss: 3, worry: 4.5, sleepy: 5, sit: Infinity, peek: Infinity, listen: 9,
   shiver: 4, umbrella: 9, sulk: 6, dizzy: 2.6, startle: 1, stretch: 2.8, look: 3.4,
+  typing: 6, hammer: 3.2, draw: 6, polish: 4.5, crawl: 3.6, slip: 1.4, roll: 1.1, sleepwalk: 4.8,
 } as const
 export type Act = keyof typeof ACTS
 export type Dir = 'left' | 'right' | 'up'
@@ -202,8 +203,8 @@ function arriveAt(b: Brain, room: Room) {
 export function chat(b: Brain, text: string) { b.talk = Math.min(4, 0.5 + text.length * 0.055) }
 /** Small things it does by itself while it stands about. */
 export function fidget(room: Room): Act {
-  const now: Act[] = [...(room.music ? ['listen', 'dance'] as const : []), ...(room.air === 'rain' || room.air === 'snow' ? ['umbrella'] as const : []), ...(room.air === 'cold' || room.air === 'snow' ? ['shiver'] as const : []), ...(room.night ? ['sleepy'] as const : [])]
-  const all: Act[] = [...now, ...now, 'look', 'look', 'stretch', 'think', 'read']
+  const now: Act[] = [...(room.music ? ['listen', 'dance'] as const : []), ...(room.air === 'rain' || room.air === 'snow' ? ['umbrella'] as const : []), ...(room.air === 'cold' || room.air === 'snow' ? ['shiver'] as const : []), ...(room.night ? ['sleepy', 'sleepwalk'] as const : [])]
+  const all: Act[] = [...now, ...now, 'look', 'look', 'stretch', 'think', 'read', 'polish', 'draw']
   return all[Math.min(all.length - 1, Math.floor(room.rand() * all.length))]!
 }
 export function carry(b: Brain, x: number, y: number, room: Room) { b.face += (Math.sign(x - b.x || b.face) - b.face) * 0.3; b.x = clamp(x, 0, room.width); b.y = clamp(y, 0, room.ceiling ?? Infinity) }
@@ -250,12 +251,17 @@ export function step(b: Brain, dt: number, room: Room) {
     if (Math.abs(b.vx) > 30) b.face += (Math.sign(b.vx) - b.face) * Math.min(1, dt * 8)
     if (b.y > 0) return
     b.y = 0
-    b.thud = room.calm ? 0 : Math.max(b.thud, Math.min(0.95, Math.max(0.32, Math.abs(b.vy) / 860)))
+    const impactVx = Math.abs(b.vx), impactVy = Math.abs(b.vy)
+    b.thud = room.calm ? 0 : Math.max(b.thud, Math.min(0.95, Math.max(0.32, impactVy / 860)))
     if (b.vy < -360 && !room.calm && !room.still) { b.vy *= -0.32; b.vx *= 0.55; return }
     b.vx = 0
     b.vy = 0
     b.home = room.width ? b.x / room.width : b.home
-    settle(b, room)
+    if (!room.calm && !room.still && !b.carrying && !room.rest) {
+      if (impactVx > 160) begin(b, 'roll')
+      else if (impactVy > 280) begin(b, 'slip')
+      else settle(b, room)
+    } else settle(b, room)
     return
   }
   if (b.mood === 'leap') {

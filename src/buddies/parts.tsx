@@ -228,7 +228,10 @@ export function lifted(p: Pose, side: 1 | -1): number {
   const right = side > 0
   return Math.max(
     right ? a.wave * (0.78 + 0.17 * sin(t * 10)) : 0, a.point * (p.dir ? (p.dir === side ? 0.44 + 0.015 * sin(t * 4) : 0) : right ? 0.96 : 0), a.twirl * 0.85, a.dance * (0.5 + 0.4 * sin(t * 5.4 + side * 1.57)),
-    a.toss * (right ? 1 : 0.4) * (0.62 + (since > 8.9 ? 0.2 : 0.24 * sin((since / 1.5) * Math.PI * 2))), a.startle * 0.85, a.stretch * 0.98, a.dizzy * (0.2 + 0.08 * sin(t * 4.6 + side)), a.listen * (0.08 + 0.05 * sin(t * 6.8 + side)))
+    a.toss * (right ? 1 : 0.4) * (0.62 + (since > 8.9 ? 0.2 : 0.24 * sin((since / 1.5) * Math.PI * 2))), a.startle * 0.85, a.stretch * 0.98, a.dizzy * (0.2 + 0.08 * sin(t * 4.6 + side)), a.listen * (0.08 + 0.05 * sin(t * 6.8 + side)),
+    a.hammer * (right ? Math.max(0.2, 0.92 - 0.72 * Math.max(0, sin(t * 7))) : 0.18),
+    a.slip * (0.85 + 0.15 * sin(t * 19 + side)),
+    a.sleepwalk * 0.42)
 }
 
 /** Two feet that take turns. */
@@ -238,11 +241,22 @@ export function Feet({ gap, children, lift = 0.2, reach = 0.24, out = 0.56 }: { 
   useFrame(() => ref.current?.children.forEach((f, i) => {
     const side = i ? 1 : -1
     const s = step(pose.stride, side)
-    f.position.set(side * gap, Math.max(0, s) * lift * pose.walking + (pose.hang ? -0.08 * pose.hang : 0), Math.cos(pose.stride * Math.PI * 2 + (side > 0 ? 0 : Math.PI)) * reach * pose.walking)
+    const { sit, crawl, slip, roll, sleepwalk } = pose.do
+    const crawlS = sin(pose.t * 6.5 + (side > 0 ? 0 : Math.PI))
+    const sleepS = sin(pose.t * 2.1 + (side > 0 ? 0 : Math.PI))
+    f.position.set(
+      side * gap * (1 - roll * 0.25),
+      Math.max(0, s) * lift * pose.walking + (pose.hang ? -0.08 * pose.hang : 0) + crawl * (0.08 + 0.08 * Math.max(0, crawlS)) + sleepwalk * 0.06 * Math.max(0, sleepS) + slip * (side > 0 ? 0.24 : 0),
+      Math.cos(pose.stride * Math.PI * 2 + (side > 0 ? 0 : Math.PI)) * reach * pose.walking + crawl * (-0.28 + 0.16 * crawlS) + sleepwalk * 0.14 * sleepS + slip * (side > 0 ? 0.34 : -0.08)
+    )
     // Sitting, the legs lie forward and the soles look at you.
-    const { sit } = pose.do
     f.position.y += 0.12 * sit; f.position.z += out * sit
-    f.rotation.set(sit * (-1.3 + 0.12 * sin(pose.t * 2.6 + i * 1.6)) + pose.hang * (0.6 + 0.4 * sin(pose.t * 7 + i * 2)) - Math.max(0, s) * 0.5 * pose.walking, side * 0.18, 0)
+    f.rotation.set(
+      sit * (-1.3 + 0.12 * sin(pose.t * 2.6 + i * 1.6)) + pose.hang * (0.6 + 0.4 * sin(pose.t * 7 + i * 2)) - Math.max(0, s) * 0.5 * pose.walking
+      + crawl * (0.55 - 0.25 * crawlS) + slip * (side > 0 ? -0.95 : 0.2) + roll * 0.8 + sleepwalk * 0.1 * sleepS,
+      side * 0.18,
+      0
+    )
   }))
   return <group ref={ref}><group>{children}</group><group>{children}</group></group>
 }

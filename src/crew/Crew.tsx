@@ -218,11 +218,19 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         const near = blocks(m), [from, to] = lane(l, m.x, near)
         if (l.hang) { m.todo = [{ do: 'leap', ...clear(m), high: 6 }]; continue }
         if (c.busy && w.focus === 'sleep') { m.b.mood = 'sleep'; m.b.age = 0; m.next = 30; continue }
-        if (c.busy) m.todo = [{ do: 'act', act: 'read', s: 14 }]
+        if (c.busy) {
+          const job = jobOf(crew(), m.id)
+          const work = job === 'builds' ? 'typing' : job === 'tasks' || job === 'deadlines' ? 'hammer' : job === 'notes' || job === 'day' ? 'draw' : job === 'signals' ? 'polish' : 'read'
+          m.todo = [{ do: 'act', act: work, s: 14 }]
+        }
         else if (sky && sky.snow > 0.05 && !calm && r < 0.12) { const side = m.x > (l.x0 + l.x1) / 2 ? -1 : 1, x = m.x + side * size * 0.62; if (x > l.x0 && x < l.x1) m.todo = [{ do: 'face', to: side }, { do: 'act', act: 'stretch', s: 2.4, dir: side > 0 ? 'right' : 'left' }, { do: 'call', run: () => put('snowman', { x, y: l.y }, 45) }, { do: 'cheer', s: 1.4 }] }
         else if (sky && sky.rain > 0.05 && r < 0.3) m.todo = [{ do: 'act', act: 'umbrella', s: 9 }]
         else if (!SHY.includes(m.id) && !calm && r < 0.12 * much && performance.now() - p.at < 4000 && Math.abs(p.x - m.x) < 620 && Math.abs(p.y - m.y) < 320) m.todo = [{ do: 'walk', x: Math.min(to, Math.max(from, p.x)), fast: 1.5 }, { do: 'act', act: 'look', s: 2.4, dir: 'up' }]
-        else if (m.energy < 0.25 || (c.night && r < 0.3)) { m.b.mood = 'sleep'; m.b.age = 0; m.next = 25; m.energy = Math.min(1, m.energy + 0.6) }
+        else if (m.energy < 0.25 || (c.night && r < 0.3)) {
+          if (!calm && !q.still && me.movement !== 'still' && r < 0.18) m.todo = [{ do: 'act', act: 'sleepwalk', s: 3.6 }, { do: 'sleep', s: 20 }]
+          else { m.b.mood = 'sleep'; m.b.age = 0 }
+          m.next = 25; m.energy = Math.min(1, m.energy + 0.6)
+        }
         else if (r < 0.42 * much) { m.todo = [{ do: 'walk', x: from + Math.random() * (to - from), fast: 0.8 + Math.random() * 0.8 }]; m.energy -= 0.05 }
         else if (r < 0.66 * much) {
           const others = ledges.current.filter((n) => n.id !== l.id && Math.abs(Math.max(n.x0, Math.min(n.x1, m.x)) - m.x) < 460 && !(n.hang && (calm || c.busy)) && Math.abs(n.y - l.y) < (n.hang ? 1100 : 560) && !(n.hang && list.some((o) => o !== m && o.on?.id === n.id)) && (n.hang || freeOn(n, m.x, near) !== null))

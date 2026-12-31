@@ -49,26 +49,42 @@ export function stance(pose: Pose, still: boolean) {
   const { t, do: a, since } = pose
   const start = still ? 0 : pose.mood === 'deliver' && pose.age < 0.55 ? Math.sin((pose.age / 0.55) * Math.PI) * 0.3 : 0
   const beat = Math.abs(Math.sin(t * 5.4))
+  const hammerBeat = still ? 0 : Math.pow(Math.max(0, Math.sin(t * 7)), 4)
+  const slipK = still ? 0.45 : Math.min(1, since / 0.35) * Math.max(0, 1 - Math.max(0, since - 0.85) / 0.5)
+  const rollK = still ? 0 : Math.min(1, (since % 0.9) / 0.9)
   const acted = still ? 0 : a.twirl * leapt(since % 1.4, 0.7) * 0.34 + a.dance * beat * 0.16 + a.toss * leapt((since % 1.5) - 0.2, 0.4) * 0.12 + a.startle * leapt(since, 0.38) * 0.4 + a.listen * Math.abs(Math.sin(t * 3.4)) * 0.05
+    + a.slip * Math.sin(Math.min(1, since / 0.55) * Math.PI) * 0.22 + a.roll * Math.sin(rollK * Math.PI) * 0.26 + a.crawl * Math.abs(Math.sin(t * 6.5)) * 0.04
   const hop = acted + Math.max(pose.joy * Math.abs(Math.sin(t * 6.6)) * 0.42, pose.alarm * Math.abs(Math.sin(t * 11)) * 0.17, start)
   const flat = (still ? 0 : Math.sin(Math.min(1, pose.thud) * Math.PI) * 0.26) + (pose.mood === 'poked' && !still ? Math.max(0, Math.sin(pose.age * 15)) * 0.13 * Math.max(0, 1 - pose.age * 1.4) : 0) + pose.nap * (0.04 + 0.02 * Math.sin(t * 1.5))
     + a.dance * (1 - beat) * 0.07 + a.sulk * 0.05 + a.worry * 0.03 + a.shiver * 0.04 - a.stretch * 0.1 * Math.sin(Math.min(1, still ? 0.5 : since / 2.6) * Math.PI)
+    + a.typing * 0.03 + a.hammer * hammerBeat * 0.09 + a.draw * 0.03 + a.crawl * 0.14 + a.roll * 0.12
   const breath = 0.012 * Math.sin(t * 2.2) * (1 - pose.hang)
   const step = pose.id && !still ? walk(pose.id, pose.stride, pose.walking) : { lift: 0, roll: 0, turn: 0 }
-  return { hop: hop + step.lift, wide: 1 + flat * 0.5, tall: 1 - flat + breath + pose.hang * 0.05, lean: step.roll + Math.sin(t * 5) * 0.12 * pose.hang + 0.05 * Math.sin(t * 13) * pose.alarm
-    + a.dance * 0.13 * Math.sin(t * 5.4) + a.shiver * 0.022 * Math.sin(t * 46) + a.dizzy * 0.13 * Math.sin(t * 4.6) + a.sleepy * (0.05 + 0.05 * Math.sin(t * 1.3)) - a.point * 0.06 * pose.dir + a.worry * 0.012 * Math.sin(t * 21) + a.wave * 0.035 * Math.sin(t * 10) + a.listen * 0.05 * Math.sin(t * 3.4) - a.think * 0.05,
+  return {
+    hop: hop + step.lift,
+    wide: 1 + flat * 0.5,
+    tall: 1 - flat + breath + pose.hang * 0.05,
+    lean: step.roll + Math.sin(t * 5) * 0.12 * pose.hang + 0.05 * Math.sin(t * 13) * pose.alarm
+      + a.dance * 0.13 * Math.sin(t * 5.4) + a.shiver * 0.022 * Math.sin(t * 46) + a.dizzy * 0.13 * Math.sin(t * 4.6) + a.sleepy * (0.05 + 0.05 * Math.sin(t * 1.3)) - a.point * 0.06 * pose.dir + a.worry * 0.012 * Math.sin(t * 21) + a.wave * 0.035 * Math.sin(t * 10) + a.listen * 0.05 * Math.sin(t * 3.4) - a.think * 0.05
+      + a.typing * (still ? 0 : 0.025 * Math.sin(t * 12)) + a.hammer * (still ? -0.06 : -0.09 * Math.sin(t * 7)) + a.draw * (still ? 0.05 : 0.05 + 0.03 * Math.sin(t * 4.2))
+      + a.polish * (still ? 0.04 : 0.05 * Math.sin(t * 5.5)) + a.crawl * (still ? 0.06 : 0.11 * Math.sin(t * 6.5))
+      + a.slip * (-0.52 * slipK + (still ? 0 : 0.08 * Math.sin(t * 22))) + a.roll * (still ? 0.35 : -rollK * Math.PI * 2)
+      + a.sleepwalk * (still ? 0.05 : 0.09 * Math.sin(t * 2.1)),
     // How far it has turned round its own middle.
-    spin: step.turn + (still ? 0 : a.twirl * turn(since, 1.4, 0.5)) + a.dance * 0.35 * Math.sin(t * 5.4) - a.sulk * 0.95 }
+    spin: step.turn + (still ? 0 : a.twirl * turn(since, 1.4, 0.5)) + a.dance * 0.35 * Math.sin(t * 5.4) - a.sulk * 0.95,
+    // Pitch forward/back for crawling and slipping.
+    pitch: a.crawl * 0.36 + a.typing * 0.08 + a.draw * 0.07 - a.slip * 0.24 * slipK,
+  }
 }
 /** How far the mouth is open: cheering, shouting, or a word when poked. */
 export const said = (p: Pose) => Math.max(p.joy, p.alarm * (0.6 + 0.4 * Math.sin(p.t * 17)), p.mood === 'poked' ? 1 - Math.min(1, p.age) : 0, p.hang * 0.7, p.talk * (0.35 + 0.45 * Math.sin(p.t * 19)) * (p.nap > 0.5 ? 0 : 1),
-  p.do.twirl * 0.8, p.do.dance * 0.5, p.do.toss * 0.7, p.do.startle * 0.8, p.do.wave * 0.45, yawn(p) * 0.95)
+  p.do.twirl * 0.8, p.do.dance * 0.5, p.do.toss * 0.7, p.do.startle * 0.8, p.do.wave * 0.45, p.do.slip * 0.9, p.do.hammer * 0.25, p.do.roll * 0.5, yawn(p) * 0.95)
 /** One long yawn in every round. */
 export const yawn = (p: Pose) => p.do.sleepy * (p.since > 8.9 ? 0 : Math.max(0, Math.sin(Math.min(1, Math.max(0, ((p.since % 4.6) - 0.6) / 2)) * Math.PI)))
 
 /** Eyes that curve up because something is good. */
-export const glad = (p: Pose) => Math.max(p.joy, p.do.twirl, p.do.dance)
-export const fret = (p: Pose) => Math.max(p.do.worry, p.do.shiver * 0.7)
+export const glad = (p: Pose) => Math.max(p.joy, p.do.twirl, p.do.dance, p.do.roll * 0.8)
+export const fret = (p: Pose) => Math.max(p.do.worry, p.do.shiver * 0.7, p.do.slip)
 export const sad = (p: Pose) => Math.max(fret(p), p.do.sulk * 0.8)
 
 /** What it is holding tells you what sort of signal came in, before you have read a word. */
@@ -94,10 +110,10 @@ export function feel(pose: Pose, b: Brain, dt: number, calm: boolean, look: { x:
   pose.hang = ease(pose.hang, b.mood === 'dragged' || b.mood === 'fall', 12)
   pose.thud = b.thud
   const act = b.mood === 'act' ? b.act : null
-  for (const k of Object.keys(pose.do) as Act[]) pose.do[k] = ease(pose.do[k], k === act, k === 'startle' ? 20 : 8)
+  for (const k of Object.keys(pose.do) as Act[]) pose.do[k] = ease(pose.do[k], k === act, k === 'startle' || k === 'slip' ? 20 : 8)
   pose.since = calm ? 9 : act ? b.age : pose.since
   if (act === 'point') pose.dir = b.dir === 'left' ? -1 : b.dir === 'right' ? 1 : 0
-  pose.cap = ease(pose.cap, b.night && b.mood === 'sleep', 5)
+  pose.cap = ease(pose.cap, (b.night && b.mood === 'sleep') || act === 'sleepwalk', 5)
   pose.high = ease(pose.high, b.y > 0 && b.mood !== 'dragged' && b.mood !== 'fall', 9)
   pose.talk = calm ? 0 : ease(pose.talk, b.talk > 0, 14)
   if (b.mood === 'leap') pose.hang = ease(pose.hang, 0.35, 14)
@@ -107,14 +123,16 @@ export function feel(pose: Pose, b: Brain, dt: number, calm: boolean, look: { x:
   pose.look.y = ease(pose.look.y, b.mood === 'sleep' ? 0 : gaze ? gaze[1] : Math.max(up, look.y), 7)
   // Two sines that rarely meet make blinks that never feel like a metronome.
   const blink = Math.sin(pose.t * 1.31) + Math.sin(pose.t * 2.17 + 1) > 1.93
-  pose.eyes = calm ? (b.mood === 'sleep' ? 0.08 : 1) : near(pose.eyes, b.mood === 'sleep' ? 0.08 : b.mood === 'celebrate' || act === 'twirl' || act === 'dance' ? 0.25 : blink ? 0.06 : act === 'sleepy' ? (yawn(pose) > 0.5 ? 0.06 : HALF) : 1, blink ? 34 : 18, dt)
+  const shutEyes = b.mood === 'sleep' || act === 'sleepwalk'
+  pose.eyes = calm ? (shutEyes ? 0.08 : 1) : near(pose.eyes, shutEyes ? 0.08 : b.mood === 'celebrate' || act === 'twirl' || act === 'dance' || act === 'roll' ? 0.25 : blink ? 0.06 : act === 'sleepy' ? (yawn(pose) > 0.5 ? 0.06 : HALF) : 1, blink ? 34 : 18, dt)
   if (!calm) {
     if (act === 'think') pose.eyes *= 0.78 + 0.15 * Math.sin(b.age * 3)
     if (act === 'listen') pose.eyes *= 0.7 + 0.3 * Math.cos(b.age * 3.4)
     if (act === 'sulk') pose.eyes *= 0.5
-    if (act === 'startle') pose.eyes *= 1 + 0.24 * Math.exp(-b.age * 3)
+    if (act === 'polish') pose.eyes *= 0.74
+    if (act === 'startle' || act === 'slip') pose.eyes *= 1 + 0.24 * Math.exp(-b.age * 3)
   }
-  if (calm && act) pose.eyes = act === 'sleepy' ? HALF : act === 'twirl' || act === 'dance' ? 0.25 : 1
+  if (calm && act) pose.eyes = act === 'sleepwalk' ? 0.08 : act === 'sleepy' ? HALF : act === 'twirl' || act === 'dance' || act === 'roll' ? 0.25 : act === 'polish' ? 0.74 : 1
 }
 /** Eyes that can hardly stay open. */
 export const HALF = 0.55
@@ -122,4 +140,5 @@ export const HALF = 0.55
 const GAZE: Partial<Record<Act, (age: number, dir: number) => [x: number, y: number]>> = {
   point: (_, dir) => (dir ? [dir, 0.15] : [0.1, 1]), think: () => [0.6, 0.9], read: (age) => [0.35 * Math.sin(age * 1.7), -0.95], toss: () => [0.2, 0.9],
   look: (age) => [age < 1.1 ? -1 : age < 2.2 ? 1 : 0, 0.2], sulk: () => [0.7, 0], sleepy: () => [0, -0.5], umbrella: () => [0, 0.8], dizzy: (age) => [Math.cos(age * 9), Math.sin(age * 9)], worry: (age) => [0.5 * Math.sin(age * 3), 0.2], startle: () => [0, 0.4],
+  typing: (age) => [0.18 * Math.sin(age * 4), -0.75], hammer: () => [0.25, -0.35], draw: (age) => [0.25 * Math.sin(age * 3.8), -0.65], polish: () => [0.1, -0.45], crawl: () => [0.2, 0.1], slip: () => [0, 0.7], roll: () => [0, 0], sleepwalk: () => [0, 0],
 }

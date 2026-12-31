@@ -24,7 +24,8 @@ export const COLUMNS = 10
 
 
 /** The acts have a sheet of their own. It is only fetched when the first act is played, so a page that just opened stays light. */
-export type ActClip = Exclude<Act, 'look' | 'point'> | 'pointSide' | 'pointUp' | 'dream'
+export type MoreClip = 'typing' | 'hammer' | 'draw' | 'polish' | 'crawl' | 'slip' | 'roll' | 'sleepwalk'
+export type ActClip = Exclude<Act, 'look' | 'point' | MoreClip> | 'pointSide' | 'pointUp' | 'dream'
 export const ACT_CLIPS: Record<ActClip, Play> = {
   pointSide: { n: 3, fps: 5, play: 'swing', rest: 1 }, pointUp: { n: 3, fps: 5, play: 'swing', rest: 1 }, wave: { n: 6, fps: 10, play: 'loop', rest: 1 }, think: { n: 4, fps: 3, play: 'swing', rest: 1 },
   read: { n: 4, fps: 2, play: 'swing', rest: 1 }, twirl: { n: 10, fps: 10 / 1.4, play: 'loop', rest: 9 }, dance: { n: 8, fps: 8 / 1.1636, play: 'loop', rest: 1 }, toss: { n: 9, fps: 6, play: 'loop', rest: 4 },
@@ -35,8 +36,26 @@ export const ACT_CLIPS: Record<ActClip, Play> = {
 export const ACT_ORDER = Object.keys(ACT_CLIPS) as ActClip[]
 export const ACT_START = Object.fromEntries(ACT_ORDER.map((c, i) => [c, ACT_ORDER.slice(0, i).reduce((a, k) => a + ACT_CLIPS[k].n, 0)])) as Record<ActClip, number>
 export const ACT_FRAMES = ACT_ORDER.reduce((a, k) => a + ACT_CLIPS[k].n, 0)
+
+/** Hand-made extra animations live in their own lazy sheet so phones only fetch them when used. */
+export const MORE_CLIPS: Record<MoreClip, Play> = {
+  typing: { n: 6, fps: 8, play: 'loop', rest: 1 },
+  hammer: { n: 6, fps: 7, play: 'loop', rest: 0 },
+  draw: { n: 6, fps: 5, play: 'loop', rest: 1 },
+  polish: { n: 6, fps: 6, play: 'loop', rest: 1 },
+  crawl: { n: 6, fps: 6, play: 'loop', rest: 1 },
+  slip: { n: 6, fps: 7, play: 'once', rest: 2 },
+  roll: { n: 8, fps: 8 / 0.9, play: 'loop', rest: 0 },
+  sleepwalk: { n: 6, fps: 4, play: 'loop', rest: 1 },
+}
+export const MORE_ORDER = Object.keys(MORE_CLIPS) as MoreClip[]
+export const MORE_START = Object.fromEntries(MORE_ORDER.map((c, i) => [c, MORE_ORDER.slice(0, i).reduce((a, k) => a + MORE_CLIPS[k].n, 0)])) as Record<MoreClip, number>
+export const MORE_FRAMES = MORE_ORDER.reduce((a, k) => a + MORE_CLIPS[k].n, 0)
+export const isMoreClip = (c: string | null): c is MoreClip => !!c && Object.hasOwn(MORE_CLIPS, c)
+export const moreFrame = (clip: MoreClip, age: number, still: boolean) => frame(MORE_CLIPS[clip], age, 0, still)
+
 /** Which act clip to show, if any. Looking about is only a matter of the eyes, and those are drawn live. */
-export function actClip(b: { mood: Mood; act: Act | null; dir: string; night: boolean }): ActClip | null {
+export function actClip(b: { mood: Mood; act: Act | null; dir: string; night: boolean }): ActClip | MoreClip | null {
   if (b.mood === 'sleep') return b.night ? 'dream' : null
   if (b.mood !== 'act' || !b.act || b.act === 'look') return null
   return b.act === 'point' ? (b.dir === 'up' ? 'pointUp' : 'pointSide') : b.act

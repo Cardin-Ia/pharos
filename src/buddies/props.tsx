@@ -63,7 +63,7 @@ export function HeadKit({ top, r, ears, ear, side = 0.5 }: { /** Where a cap sit
   }), [r, w, h, cup])
   useFrame(() => {
     const { t, since, do: a } = pose
-    show(cap.current, Math.max(pose.cap, a.sleepy))
+    show(cap.current, Math.max(pose.cap, a.sleepy, a.sleepwalk))
     if (cap.current) cap.current.rotation.z = 0.04 * sin(t * 1.5)
     show(phones.current, a.listen)
     show(stars.current, a.dizzy)
@@ -96,7 +96,14 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
   const { teal, cream } = useMemo(() => { const both = { teal: clay('#2f7f88', 0.42), cream: clay('#fff8e8', 0.55, 0, 0.3) }; both.teal.side = both.cream.side = THREE.DoubleSide; return both }, [])
   const wood = useClay('#8a5a35', 0.5)
   const gold = useClay('#ffc23d', 0.26, 0.3)
-  const [shut, leaf, brolly, ball] = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Mesh>(null)]
+  const steel = useClay('#556b78', 0.3, 0.65, 0.4)
+  const screen = useClay('#8bdcf0', 0.18, 0.1, 0.8)
+  const cloth = useClay('#ffd166', 0.72, 0, 0.1)
+  const [shut, leaf, brolly, ball, laptop, mallet, pad, pencil, glasses, rag] = [
+    useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Mesh>(null),
+    useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null),
+    useRef<THREE.Group>(null), useRef<THREE.Mesh>(null),
+  ]
   const dome = useRef<THREE.Group>(null)
   const geo = useMemo(() => {
     // Eight panels, every other one in cream, on a shallow dome.
@@ -105,6 +112,9 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
       cover: box(0.42, 0.52, 0.035, 0.014).translate(0.21, 0, 0), pages: box(0.38, 0.47, 0.04, 0.014).translate(0.2, 0, 0), leaf: box(0.36, 0.45, 0.008, 0.003).translate(0.19, 0, 0),
       panels: Array.from({ length: 8 }, (_, i) => panel(i).scale(1, 0.62, 1).translate(0, -0.62, 0)),
       hook: horn([[0, 0.12, 0], [0, 0, 0], [0.05, -0.08, 0], [0.12, -0.05, 0]], 0.035, 0.035, 1, 10, 16), star: starShape(0.2, 0.06),
+      deck: box(0.72, 0.05, 0.46, 0.016), lid: box(0.72, 0.46, 0.04, 0.014), keys: box(0.58, 0.018, 0.24, 0.006),
+      board: box(0.68, 0.52, 0.035, 0.012), paper: box(0.58, 0.42, 0.015, 0.005),
+      lens: new THREE.TorusGeometry(0.14, 0.024, 10, 28),
     }
   }, [])
   // It leans over so that the middle is above the head and not above the hand.
@@ -117,6 +127,25 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
     if (dome.current) dome.current.rotation.z = 0.05 * sin(t * 1.9)
     show(ball.current, a.toss)
     if (ball.current) { const k = since > 8.9 ? 0.5 : Math.max(0, Math.min(1, ((since % 1.5) - 0.35) / 1)); ball.current.position.set(star[0], star[1] + 4 * k * (1 - k) * 0.95, star[2]); ball.current.rotation.set(0, 0, k * Math.PI * 2) }
+    show(laptop.current, a.typing)
+    if (laptop.current) laptop.current.position.set(book[0], book[1] - 0.04 + 0.015 * sin(t * 14), book[2] + 0.06)
+    show(mallet.current, a.hammer)
+    if (mallet.current) {
+      const swing = Math.sin(t * 7)
+      mallet.current.position.set(pole[0] - 0.06, pole[1] + 0.26, pole[2] + 0.52)
+      mallet.current.rotation.set(-0.2 + 1.05 * Math.max(-0.5, swing), 0, -0.25)
+    }
+    show(pad.current, a.draw)
+    if (pad.current) pad.current.position.set(book[0] - 0.06, book[1] + 0.06, book[2] + 0.06)
+    show(pencil.current, a.draw)
+    if (pencil.current) {
+      pencil.current.position.set(book[0] + 0.08 + 0.14 * sin(t * 6), book[1] + 0.08 + 0.09 * Math.cos(t * 4.5), book[2] + 0.14)
+      pencil.current.rotation.set(0.5, 0, -0.55 + 0.14 * sin(t * 6))
+    }
+    show(glasses.current, a.polish)
+    if (glasses.current) glasses.current.position.set(book[0], book[1] + 0.18, book[2] + 0.04)
+    show(rag.current, a.polish)
+    if (rag.current) rag.current.position.set(book[0] + 0.15 + 0.06 * Math.cos(t * 7.5), book[1] + 0.18 + 0.06 * sin(t * 7.5), book[2] + 0.09)
   })
   return (
     <group name="hands">
@@ -131,6 +160,33 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
         <mesh material={wood} position={[0, long + 0.07, 0]}><sphereGeometry args={[0.04, 14, 10]} /></mesh>
       </group>
       <mesh ref={ball} geometry={geo.star} material={gold} visible={false} />
+      <group ref={laptop} visible={false}>
+        <mesh geometry={geo.deck} material={steel} />
+        <mesh geometry={geo.keys} material={teal} position={[0, 0.03, 0.06]} />
+        <group position={[0, 0.02, -0.22]} rotation-x={-0.36}>
+          <mesh geometry={geo.lid} material={steel} position={[0, 0.22, 0]} />
+          <mesh position={[0, 0.22, 0.022]} material={screen}><planeGeometry args={[0.58, 0.34]} /></mesh>
+        </group>
+      </group>
+      <group ref={mallet} visible={false}>
+        <mesh material={wood} position={[0, 0.24, 0]}><cylinderGeometry args={[0.035, 0.035, 0.54, 12]} /></mesh>
+        <mesh material={steel} position={[0, 0.52, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.11, 0.11, 0.34, 16]} /></mesh>
+      </group>
+      <group ref={pad} rotation-x={-0.35} rotation-y={0.22} visible={false}>
+        <mesh geometry={geo.board} material={wood} />
+        <mesh geometry={geo.paper} material={cream} position={[0, 0, 0.022]} />
+      </group>
+      <group ref={pencil} visible={false}>
+        <mesh material={gold} position={[0, 0.14, 0]}><cylinderGeometry args={[0.032, 0.032, 0.32, 12]} /></mesh>
+        <mesh material={red} position={[0, 0.31, 0]}><cylinderGeometry args={[0.032, 0.032, 0.05, 12]} /></mesh>
+        <mesh material={wood} position={[0, -0.05, 0]} rotation-x={Math.PI}><coneGeometry args={[0.032, 0.09, 12]} /></mesh>
+      </group>
+      <group ref={glasses} visible={false}>
+        <mesh geometry={geo.lens} material={steel} position={[-0.16, 0, 0]} />
+        <mesh geometry={geo.lens} material={steel} position={[0.16, 0, 0]} />
+        <mesh material={steel} position={[0, 0.02, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.018, 0.018, 0.1, 8]} /></mesh>
+      </group>
+      <mesh ref={rag} material={cloth} scale={[1.1, 0.9, 0.35]} visible={false}><sphereGeometry args={[0.11, 16, 12]} /></mesh>
     </group>
   )
 }
