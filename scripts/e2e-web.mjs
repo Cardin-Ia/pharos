@@ -2333,7 +2333,99 @@ async function company() {
   check('it greets somebody who walks past', met); if (!met) { await p.context().close(); return }
   await p.keyboard.press(','); await p.locator('dialog[open]').waitFor(); check('and stops for a dialog', await until(async () => !(await p.locator('.buddy[data-company]').count()), 2500)); await p.context().close()
 }
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, company, deckResize, appCrew }
+/** The main buddy can be dropped onto the dashboard clock digits without hiding the time, and gently thrown visibly on the dashboard. */
+async function throwClock() {
+  const dragBuddy = async (p, toX, toY, fling = false) => {
+    const touch = p.locator('.buddy-touch')
+    const box = await touch.boundingBox()
+    const sx = box.x + box.width / 2, sy = box.y + box.height / 2
+    await p.mouse.move(sx, sy)
+    await p.mouse.down()
+    // Move past the 6px drag threshold first.
+    await p.mouse.move(sx + 10, sy + 10, { steps: 2 })
+    if (fling) {
+      await p.mouse.move(toX - 180, toY + 70, { steps: 6 })
+      await p.mouse.move(toX, toY, { steps: 5 })
+    } else {
+      await p.mouse.move(toX, toY, { steps: 8 })
+      await p.waitForTimeout(140)
+    }
+    await p.mouse.up()
+  }
+  const p = await open({ viewport: { width: 1360, height: 900 } })
+  await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click().catch(() => {})
+  await p.locator('.buddy').waitFor({ timeout: 20000 })
+  await p.keyboard.press('Control+k'); await p.locator('.palette input').fill('switch to 2d'); await p.waitForTimeout(200); await p.keyboard.press('Enter')
+  await p.locator('.clock .clock-time > .roll').first().waitFor({ timeout: 10000 })
+  await p.waitForTimeout(500)
+  const digit = await p.locator('.clock .clock-time > .roll').last().boundingBox()
+  await dragBuddy(p, digit.x + digit.width / 2, digit.y + digit.height / 2, false)
+  const sat = await until(async () => p.evaluate(() => {
+    const b = document.querySelector('.buddy')
+    const skin = document.querySelector('.buddy-skin')
+    return !!(b && b.hasAttribute('data-up') && b.dataset.mood === 'act' && skin && skin.style.clipPath.includes('inset('))
+  }), 4000)
+  check('buddy drops onto the dashboard clock and clips above the time', sat)
+  await shot(p, 'clock-sit')
+  // Drag off the clock and gently fling right and slightly up.
+  const thrown = p.evaluate(() => new Promise((done) => {
+    const seen = { fell: false, minX: 9999, maxX: -9999, minY: 9999, maxY: -9999, xs: [] }
+    const start = performance.now()
+    const tick = () => {
+      const b = document.querySelector('.buddy')
+      if (b) {
+        const r = b.getBoundingClientRect()
+        if (b.dataset.mood === 'fall') {
+          seen.fell = true
+          seen.minX = Math.min(seen.minX, r.left)
+          seen.maxX = Math.max(seen.maxX, r.right)
+          seen.minY = Math.min(seen.minY, r.top)
+          seen.maxY = Math.max(seen.maxY, r.bottom)
+          seen.xs.push(Math.round(r.left))
+        }
+      }
+      if (performance.now() - start < 2400) requestAnimationFrame(tick)
+      else done({ ...seen, spreadX: seen.xs.length ? Math.max(...seen.xs) - Math.min(...seen.xs) : 0 })
+    }
+    requestAnimationFrame(tick)
+  }))
+  await p.waitForTimeout(80)
+  await dragBuddy(p, 760, 420, true)
+  const arc = await thrown
+  check('a gentle throw on the dashboard visibly arcs inside the screen', arc.fell && arc.spreadX > 40 && arc.minX >= -2 && arc.maxX <= 1362 && arc.minY >= -2, JSON.stringify({ fell: arc.fell, spreadX: arc.spreadX, minX: Math.round(arc.minX), maxX: Math.round(arc.maxX), minY: Math.round(arc.minY) }))
+  await p.context().close()
+
+  // With reduced motion the buddy still sits cleanly on the clock and never arcs when flung.
+  const r = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' })
+  await r.getByRole('button', { name: /^(Skip|Close)/ }).first().click().catch(() => {})
+  await r.locator('.buddy').waitFor({ timeout: 20000 })
+  await r.locator('.clock .clock-time > .roll').first().waitFor({ timeout: 10000 })
+  await r.waitForTimeout(500)
+  const rDigit = await r.locator('.clock .clock-time > .roll').last().boundingBox()
+  await dragBuddy(r, rDigit.x + rDigit.width / 2, rDigit.y + rDigit.height / 2, false)
+  const calmSat = await until(async () => r.evaluate(() => {
+    const b = document.querySelector('.buddy')
+    return !!(b && b.hasAttribute('data-up') && b.dataset.mood === 'act')
+  }), 3000)
+  await r.waitForTimeout(1200)
+  const stillSat = await r.evaluate(() => !!document.querySelector('.buddy')?.hasAttribute('data-up'))
+  check('buddy stays seated on the clock with reduced motion', calmSat && stillSat)
+  const calmThrow = p.isClosed() ? r.evaluate(() => new Promise((done) => {
+    let fell = false
+    const start = performance.now()
+    const tick = () => {
+      if (document.querySelector('.buddy')?.dataset.mood === 'fall') fell = true
+      if (performance.now() - start < 900) requestAnimationFrame(tick)
+      else done(fell)
+    }
+    requestAnimationFrame(tick)
+  })) : Promise.resolve(false)
+  await r.waitForTimeout(60)
+  await dragBuddy(r, 760, 420, true)
+  check('with reduced motion a fling stays still and does not fall', !(await calmThrow))
+  await r.context().close()
+}
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, company, deckResize, appCrew, throwClock }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

@@ -144,20 +144,29 @@ export function clockObstacles(root: HTMLElement, area: Box): Box[] {
     if (card && card.contains(el)) continue
     add(el.getBoundingClientRect())
   }
-  for (const el of root.querySelectorAll<HTMLElement>('.clock-time > i, .clock-time > small, .clock-date')) add(el.getBoundingClientRect())
+  for (const el of root.querySelectorAll<HTMLElement>('.clock-time > small, .clock-date')) add(el.getBoundingClientRect())
+  for (const el of root.querySelectorAll<HTMLElement>('.clock-time > i')) {
+    const b = digitInkBox(el)
+    if (b) add(b)
+  }
   for (const roll of root.querySelectorAll<HTMLElement>('.clock-time > .roll')) {
     const b = digitInkBox(roll)
     if (b) add(b)
   }
   if (card) {
-    for (const r of pieces(area, `[data-item="${card.dataset.item}"]`)) {
-      const insideClock = [...root.querySelectorAll('.clock-time, .clock-date')].some((c) => {
-        const cr = c.getBoundingClientRect()
-        return r.left >= cr.left - 2 && r.right <= cr.right + 2 && r.top >= cr.top - 2 && r.bottom <= cr.bottom + 2
-      })
-      const btn = root.getBoundingClientRect()
-      const isClockBtn = Math.abs(r.left - btn.left) < 2 && Math.abs(r.right - btn.right) < 2 && Math.abs(r.top - btn.top) < 2 && Math.abs(r.bottom - btn.bottom) < 2
-      if (!insideClock && !isClockBtn) add(r)
+    const insideCard = { left: area.left, right: area.right, top: area.top, bottom: area.bottom }
+    const addRect = (r: DOMRect) => { if (r.width > 1 && r.height > 1 && r.right > insideCard.left && r.left < insideCard.right && r.bottom > insideCard.top && r.top < insideCard.bottom) out.push(r) }
+    for (const el of card.querySelectorAll('button, a, input, textarea, select, summary, img, svg, canvas, video, iframe, progress, meter, [role=button], [role=img], [contenteditable]')) {
+      if (root === el || root.contains(el)) continue
+      addRect(el.getBoundingClientRect())
+    }
+    const range = document.createRange()
+    const words = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
+    while (words.nextNode()) {
+      const t = words.currentNode as Text
+      if (!t.data.trim() || t.parentElement?.closest('.sr, style, script') || root.contains(t)) continue
+      range.selectNodeContents(t)
+      for (const r of range.getClientRects()) addRect(r)
     }
   }
   return out

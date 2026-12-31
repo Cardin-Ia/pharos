@@ -18,7 +18,7 @@ import { touch } from './facts'
 import { theSpeaker } from './speaker'
 import { ui, useUi } from '../store/ui'
 import { useArrivals } from '../ui/Beam'
-import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, gentleThrow, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, THROW_GRAVITY, walkTo, type Act, type Brain, type Room } from './brain'
+import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, gentleThrow, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, walkTo, type Act, type Brain, type Room } from './brain'
 import { BUDDIES } from './list'
 import { feel, newPose } from './pose'
 import { whileSeen } from './awake'
@@ -270,7 +270,7 @@ export default function Buddy() {
         ? perchOnClock(p.el.closest<HTMLElement>('.clock') ?? p.el, full(), { digit: p.el, x: shown.left + p.left, size: p.size })
         : perchOn(p.el, full(), { peek: p.peek, x: shown.left + p.left, size: p.size })
       const same = ok && !!ok.clock === !!p.clock && ok.peek === p.peek && Math.abs(ok.x - shown.left - p.left) < 10
-      if (!same || taken() || calm || !settings().talk.sit || (performance.now() > p.until && !brain.current.carrying)) comeDown()
+      if (!same || taken() || (!p.clock && calm) || !settings().talk.sit || (performance.now() > p.until && !brain.current.carrying)) comeDown()
     }
     seated.current = check
     return whileSeen(900, check)
@@ -501,6 +501,10 @@ export default function Buddy() {
       seat.current = null; homing.current = false; setSmall(null)
       quiet(); lift(b)
       if (settings().talk.chat === 'chatty') react('dragged')
+      carry(b, e.clientX - g.dx, innerHeight - e.clientY - g.dy, room.current)
+      g.v = { x: 0, y: 0 }
+      g.at = performance.now()
+      return
     }
     if (!g.up) return
     const now = performance.now(), dt = Math.max(8, now - g.at) / 1000
@@ -515,11 +519,11 @@ export default function Buddy() {
     grab.current = null
     if (!g?.up) return
     const b = brain.current, s = full(), top = ground() - s * FEET
-    // Check whether it was let go above a clock number so it can sit right on the time.
+    // Check whether it was let go on or above a clock number so it can sit right on the time.
     const feetY = top - b.y + s * FEET
     const cx = b.x + s / 2
     if (!own && settings().talk.sit && !b.carrying) {
-      const target = clockDigits().find((d) => cx >= d.box.left - 32 && cx <= d.box.right + 32 && feetY <= d.box.top + 28 && feetY >= d.box.top - 220)
+      const target = clockDigits().find((d) => cx >= d.box.left - 32 && cx <= d.box.right + 32 && feetY <= d.box.bottom + 24 && feetY >= d.box.top - 220)
       const perched = target && perchOnClock(target.root, s, { digit: target.el })
       if (perched && target) {
         const py = ground() - (perched.y + perched.size * FEET)
@@ -528,7 +532,7 @@ export default function Buddy() {
           setSmall(perched.size)
           b.x = perched.x - (s - perched.size) / 2
           b.y = py
-          b.vx = 0; b.vy = 0; b.seat = true; b.thud = calm ? 0 : 0.45
+          b.mood = 'idle'; b.vx = 0; b.vy = 0; b.seat = true; b.thud = calm ? 0 : 0.45
           perform(b, 'sit')
           touch()
           return
@@ -537,15 +541,10 @@ export default function Buddy() {
     }
     const old = performance.now() - g.at > 90
     const v = old ? { x: 0, y: 0 } : gentleThrow(g.v.x, g.v.y, movement, calm)
-    // Predict where a gentle throw will travel so it never flies over a widget card.
     const upV = -v.y
-    const flight = upV === 0 && b.y <= 0 ? 0 : (upV + Math.sqrt(Math.max(0, upV * upV + 2 * THROW_GRAVITY * b.y))) / THROW_GRAVITY
-    const landX = Math.max(0, Math.min(room.current.width, b.x + v.x * flight))
-    const apex = b.y + (upV > 0 ? (upV * upV) / (2 * THROW_GRAVITY) : 0)
-    const past = !own && (
-      crosses({ x: b.x, y: top - b.y }, { x: b.x, y: top }, s) ||
-      (v.x !== 0 && crosses({ x: Math.min(b.x, landX), y: top - apex }, { x: Math.max(b.x, landX), y: top }, s))
-    )
+    const thrown = v.x !== 0 || upV !== 0
+    // Let an intentional gentle throw arc and squash visibly on the dashboard; non-thrown drops still skip cards.
+    const past = !own && !thrown && crosses({ x: b.x, y: top - b.y }, { x: b.x, y: top }, s)
     const dropRoom = past ? { ...room.current, calm: true } : room.current
     drop(b, dropRoom, { x: v.x, y: upV })
     pendingSave.current = b.mood === 'fall'
