@@ -19,6 +19,7 @@ import { options } from '../ownboard'
 import { AddLine, DayInput, Edit, F, LeftOver, Tints, useAllWidgets, useCarry, useWidgetId } from './bits'
 import { focusSoon } from './life-bits'
 import { HeldRow } from '../../../ui/HeldRow'
+import { taskThing, type Thing } from '../../across'
 import { changeLine, removeLine, taskMenu, type Moves } from '../../rowmenu'
 
 type Board = Extract<Paper, { kind: 'board' }>
@@ -81,7 +82,8 @@ export default function OwnBoard() {
     if (x.col !== to.id) go(x, to)
     else if (x.card && on?.card) put((p) => ({ cards: moved(p.cards, x.id, on.id) }))
   }
-  const carry = useCarry('data-spot', land)
+  const carry = useCarry('data-spot', land, (k) => { const x = all.find((y) => y.id === k); return x ? thingOf(x) : null })
+  const thingOf = (x: Lies): Thing => (x.task ? taskThing(x.id)! : { kind: 'text', title: x.title, text: x.card.note ? `${x.title}\n${x.card.note}` : undefined })
   const held = carry.held && all.find((x) => x.id === carry.held!.id)
   const over = carry.held?.over
   const overCol = over && (over.startsWith('c:') ? over.slice(2) : all.find((x) => `k:${x.id}` === over)?.col)
@@ -162,7 +164,7 @@ export default function OwnBoard() {
                 <HeldRow name={x.title} menu={() => {
                   const moves: Moves = columns.filter((y) => y.id !== c.id).map((y) => [y.title, () => go(x, y)])
                   return x.task ? taskMenu(x.id, { change: () => setOpen(x), moves, remove: () => remove(x) }) : [changeLine(() => setOpen(x)), ...(moves.length ? ['line' as const] : []), ...moves.map(([n, run]) => ({ label: `Move to ${n}`, run })), 'line', removeLine(() => remove(x))]
-                }} key={x.id} data-spot={`k:${x.id}`} data-tint={x.card?.tint} className={cx('l-card', x.done && 'done', held?.id === x.id && 'held', over === `k:${x.id}` && held?.card && x.card && held.id !== x.id && held.col === c.id && 'before')} onPointerDown={carry.start(x.id, x.title, true)}>
+                }} give={() => thingOf(x)} key={x.id} data-spot={`k:${x.id}`} data-tint={x.card?.tint} className={cx('l-card', x.done && 'done', held?.id === x.id && 'held', over === `k:${x.id}` && held?.card && x.card && held.id !== x.id && held.col === c.id && 'before')} onPointerDown={carry.start(x.id, x.title, true)}>
                   {x.task && <button type="button" className="l-tick" role="checkbox" aria-checked={x.done} aria-label={`${x.title} is done`} onPointerDown={(e) => e.stopPropagation()} onClick={() => tick(x.id)}>{x.done && <Check size={11} strokeWidth={3.5} />}</button>}
                   <button type="button" className="l-open" onClick={() => setOpen(x)}><b>{x.title}</b>{x.task?.due && !x.done ? <small className={cx(x.task.due < now && (!x.task.dueDay || dayKey(x.task.due) < dayKey(now)) && 'late')}>{dueText(x.task.due, now, { h24, allDay: x.task.dueDay })}</small> : x.card?.note && <small className="own-note">{x.card.note}</small>}</button>
                   <button type="button" className="icon-btn grip" data-grip={x.id} aria-label={`Move ${x.title}, now ${c.title}. Drag it, or use the arrow keys.`} title="Drag to move" onPointerDown={(e) => { e.stopPropagation(); carry.start(x.id, x.title)(e) }} onKeyDown={keys(x, shown)}><GripVertical size={13} aria-hidden /></button>

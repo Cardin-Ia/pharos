@@ -1,6 +1,6 @@
 import { addTo } from '../core/goals'
 import { dayKey, plusDays } from '../core/numbers'
-import { EMPTY, moveTo, type Cup, type Job, type Paper, type Stage, type ThingsData } from '../core/things'
+import { type Clip, EMPTY, moveTo, type Cup, type Job, type Paper, type Stage, type ThingsData } from '../core/things'
 import { timeLeft, watchTime } from '../core/timers'
 import { saved, uid } from './persist'
 import { toast } from './ui'
@@ -101,4 +101,15 @@ export const watchGo = () => { const now = Date.now(); set((s) => (s.watch.since
 export const watchStop = () => { const now = Date.now(); set((s) => ({ watch: { had: watchTime(s.watch, now), laps: s.watch.laps } })) }
 export const watchLap = () => { const now = Date.now(); set((s) => ({ watch: { ...s.watch, laps: [...s.watch.laps, watchTime(s.watch, now)].slice(-200) } })) }
 export const watchClear = () => { const old = get().watch; set({ watch: EMPTY.watch }); if (watchTime(old, Date.now())) toast('Stopwatch cleared.', 'info', { label: 'Undo', run: () => set((s) => (s.watch.had || s.watch.since ? {} : { watch: old })) }) }
+/** Puts one on the clipboard shelf. The same text again only moves up. */
+export const shelve = (c: Clip, most: number) => set((s) => {
+  const same = s.clips.find((x) => x.kind !== 'picture' && c.kind !== 'picture' && x.text === c.text)
+  let room = most
+  return { clips: [same ? { ...same, at: c.at } : c, ...s.clips.filter((x) => x !== same)].filter((x) => x.pinned || room-- > 0) }
+})
+/** Back to the order it was in, with what had to make room. What came or went since then stays that way. */
+export const unshelve = (was: Clip[]) => {
+  const after = get().clips, has = (l: Clip[], id: string) => l.some((c) => c.id === id)
+  return () => set((s) => ({ clips: [...s.clips.filter((c) => !has(was, c.id) && !has(after, c.id)), ...was.filter((c) => has(s.clips, c.id) || !has(after, c.id)).map((c) => ({ ...(s.clips.find((x) => x.id === c.id) ?? c), at: c.at }))] }))
+}
 export { uid }

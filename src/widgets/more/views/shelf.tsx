@@ -5,7 +5,7 @@ import { hostOf } from '../../../core/embed'
 import { asClip, type Clip } from '../../../core/things'
 import { platform } from '../../../platform'
 import { getPicture, putPicture } from '../../../store/pictures'
-import { edit, takeOut, uid, useThings } from '../../../store/things'
+import { edit, shelve, takeOut, uid, unshelve, useThings } from '../../../store/things'
 import { toast } from '../../../store/ui'
 import { ago, Button, cx, IconButton, useNow } from '../../../ui/kit'
 import { useMine } from '../../options'
@@ -37,12 +37,7 @@ export default function Shelf() {
   const clips = useThings((s) => s.clips)
   const now = useNow(60e3)
   const box = useRef<HTMLDivElement>(null)
-  const put = (c: Clip) => useThings.setState((s) => {
-    // The same text again only moves up.
-    const same = s.clips.find((x) => x.kind !== 'picture' && c.kind !== 'picture' && x.text === c.text)
-    let room = o.most
-    return { clips: [same ? { ...same, at: c.at } : c, ...s.clips.filter((x) => x !== same)].filter((x) => x.pinned || room-- > 0) }
-  })
+  const put = (c: Clip) => shelve(c, o.most)
   const text = (raw: string) => { const c = asClip(raw); if (c) put({ id: uid(), at: Date.now(), ...c }); return !!c }
   const pictures = async (files: Blob[]) => { for (const f of files) { const id = uid(); try { await putPicture(id, f); put({ id, at: Date.now(), kind: 'picture', name: f instanceof File ? f.name.slice(0, 80) : 'Picture' }) } catch (e) { toast((e as Error).message, 'bad') } } }
   const take = (d: DataTransfer) => { const p = picturesOf(d); if (p.length) { void pictures(p); return true } return text(d.getData('text/uri-list').split('\n').find((x) => x && !x.startsWith('#')) || d.getData('text')) }
@@ -51,10 +46,8 @@ export default function Shelf() {
     (d) => void (async () => {
       const was = useThings.getState().clips, p = picturesOf(d)
       if (p.length) await pictures(p); else if (!take(d)) { toast('Text, links and pictures can go here.', 'bad'); return }
-      const after = useThings.getState().clips, has = (l: Clip[], id: string) => l.some((c) => c.id === id)
-      if (after === was) return
-      // Back to the order it was in, with what had to make room. What came or went since then stays that way.
-      toast('Added to the shelf.', 'good', { label: 'Undo', run: () => useThings.setState((s) => ({ clips: [...s.clips.filter((c) => !has(was, c.id) && !has(after, c.id)), ...was.filter((c) => has(s.clips, c.id) || !has(after, c.id)).map((c) => ({ ...(s.clips.find((x) => x.id === c.id) ?? c), at: c.at }))] })) })
+      if (useThings.getState().clips === was) return
+      toast('Added to the shelf.', 'good', { label: 'Undo', run: unshelve(was) })
     })())
   const both = useCallback((el: HTMLDivElement | null) => { box.current = el; ref(el) }, [ref])
   const latest = useRef(take)
@@ -100,13 +93,13 @@ function Row({ c, now }: { c: Clip; now: number }) {
   const take = () => void (c.kind === 'picture' ? copyPicture(c.id) : copy(c.text))
   const pin = () => edit('clips', c.id, (x) => { const { pinned, ...rest } = x; return (pinned ? rest : { ...rest, pinned: true }) as Clip })
   return (
-    <HeldRow name={name} className={cx(c.pinned && 'pinned')} menu={() => [
+    <HeldRow name={name} give={() => (c.kind === 'picture' ? { kind: 'picture', title: c.name, id: c.id, from: 'shelf' } : c.kind === 'link' ? { kind: 'link', title: c.text, url: c.text, from: 'shelf' } : { kind: 'text', title: name, text: c.text, from: 'shelf' })} className={cx(c.pinned && 'pinned')} menu={() => [
       { label: 'Copy it', icon: <Copy size={16} />, run: take },
       ...(c.kind === 'link' ? [{ label: 'Open', icon: <ArrowUpRight size={16} />, run: () => void platform.openUrl(c.text) }] : []),
       { label: c.pinned ? 'Unpin' : 'Keep at the top', icon: <Pin size={16} />, run: pin }, 'line', removeLine(() => takeOut('clips', c.id, name)),
     ]}>
       <button type="button" className="clip" aria-label={`Copy ${name}`} onClick={take}>
-        {c.kind === 'picture' ? (pic ? <img src={pic} alt="" /> : <i aria-hidden />) : <i aria-hidden>{c.kind === 'link' ? <LinkIcon size={14} /> : <Type size={14} />}</i>}
+        {c.kind === 'picture' ? (pic ? <img src={pic} alt="" draggable={false} /> : <i aria-hidden />) : <i aria-hidden>{c.kind === 'link' ? <LinkIcon size={14} /> : <Type size={14} />}</i>}
         <span><b>{c.kind === 'link' ? c.text.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : c.kind === 'picture' ? (pic === null ? 'This picture is no longer here' : c.name) : c.text}</b><small>{c.kind === 'link' ? hostOf(c.text) : c.kind === 'text' && c.text.length > 80 ? `${c.text.length} characters` : ''}{c.kind === 'link' || (c.kind === 'text' && c.text.length > 80) ? ', ' : ''}{ago(c.at, now)}</small></span>
       </button>
       <span className="row-do">

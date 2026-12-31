@@ -4,6 +4,7 @@ import { platform } from '../platform'
 import type { MailBox, MailItem } from '../platform/types'
 import { ago, cx } from '../ui/kit'
 import { HeldRow } from '../ui/HeldRow'
+import { webThing } from './across'
 import { webMenu } from './rowmenu'
 
 export type Tab = MailBox | 'waiting'
@@ -17,7 +18,7 @@ export const Tabs = <T extends Tab>({ tab, set, all = ['inbox', 'sent', 'drafts'
 )
 export const MailRows = ({ list, now, none }: { list: MailItem[]; now: number; none: string }) => (
   <ul className="rows mail">
-    {list.map((x) => { const to = x.box === 'sent' || x.box === 'drafts', who = to ? (x.who ? `To ${x.who}` : 'Nobody yet') : x.from; return <HeldRow name={x.subject || who} menu={() => webMenu({ title: x.subject || who, url: x.url })} key={`${x.to ?? ''}${x.id}`} className={cx(x.unread && !to && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{(to ? x.who || '?' : x.from).replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{who}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button>{!to && <Reply mail={x} />}</HeldRow> })}
+    {list.map((x) => { const to = x.box === 'sent' || x.box === 'drafts', who = to ? (x.who ? `To ${x.who}` : 'Nobody yet') : x.from; return <HeldRow name={x.subject || who} menu={() => webMenu({ title: x.subject || who, url: x.url })} give={() => webThing(x.subject || who, x.url)} key={`${x.to ?? ''}${x.id}`} className={cx(x.unread && !to && 'unread')}><button type="button" onClick={() => platform.openUrl(x.url)}><span className="avatar" aria-hidden>{(to ? x.who || '?' : x.from).replace(/["']/g, '').trim()[0]?.toUpperCase()}</span><span><b>{who}</b><em>{x.subject}</em><small>{x.snippet}</small></span><time>{ago(x.at, now)}</time></button>{!to && <Reply mail={x} />}</HeldRow> })}
     {!list.length && <li className="quiet">{none}</li>}
   </ul>
 )

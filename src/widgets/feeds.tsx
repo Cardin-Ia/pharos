@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitFork, GitPullRequest, MapPin, MessageSquare, Plus, Star, Tag } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleDot, GitCommitHorizontal, GitFork, GitPullRequest, MapPin, MessageSquare, Plus, Star, Tag } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useCalendarDay } from '../engine/calendars'
 import { reachTo, useFeed } from '../engine/feeds'
@@ -10,6 +10,12 @@ import { useSettings } from '../store/settings'
 import { ago, chartKeys, cx, IconButton, timeOf, useNow } from '../ui/kit'
 import { LinkView } from './link'
 import { useOptions } from './options'
+import { taskThing } from './across'
+import { taskMenu } from './rowmenu'
+import { tick } from '../today/do'
+import { useData } from '../store/data'
+import { dayKey } from '../core/numbers'
+import { HeldRow } from '../ui/HeldRow'
 import { FeedView } from './parts'
 
 const sameDay = (a: number, b: Date) => new Date(a).toDateString() === b.toDateString()
@@ -23,6 +29,8 @@ export function Calendar() {
   const [off, setOff] = useState(0)
   const day = midnight(off)
   useCalendarDay(day.getTime())
+  const tasks = useData((s) => s.tasks)
+  const due = (n: number) => (o.tasks ? tasks.filter((t) => t.due && sameDay(t.due, midnight(n)) && (o.past || !t.done)) : [])
   const go = (to: number) => { setOff(to); reachTo(midnight(to).getTime()) }
   return (
     <FeedView feed={feed} name="calendar" tab="connections" connect={{ title: 'Your calendar goes here', text: caps.desktop ? 'Paste your private iCal link and events show up on this day view.' : 'Add an .ics file from your calendar. A private iCal link works too, if your calendar lets browsers read it.', button: 'Connect a calendar' }}>
@@ -33,19 +41,20 @@ export function Calendar() {
         const loaded = day.getTime() >= from && midnight(off + 1).getTime() <= to
         const timed = events.filter((e) => !e.allDay)
         return (
-          <div className="cal">
+          <div className="cal" data-day={dayKey(day.getTime())}>
             {o.week && <div className="week">
               <IconButton label="Earlier" onClick={() => go(off - 7)}><ChevronLeft size={15} /></IconButton>
               {Array.from({ length: 7 }, (_, i) => {
                 const o = off - ((midnight(off).getDay() + 6) % 7) + i
                 const d = midnight(o)
                 const n = during(o).length
-                return <button key={i} type="button" aria-pressed={o === off} className={cx(o === 0 && 'today')} onClick={() => go(o)} aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${n} events`}><small>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</small><b>{d.getDate()}</b><i>{'•'.repeat(Math.min(3, n))}</i></button>
+                return <button key={i} type="button" data-day={dayKey(d.getTime())} aria-pressed={o === off} className={cx(o === 0 && 'today')} onClick={() => go(o)} aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${n} events${due(o).length ? `, ${due(o).length} tasks` : ''}`}><small>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</small><b>{d.getDate()}</b><i>{'•'.repeat(Math.min(3, n + due(o).length))}</i></button>
               })}
               <IconButton label="Later" onClick={() => go(off + 7)}><ChevronRight size={15} /></IconButton>
             </div>}
             <ul className="agenda">
               {events.filter((e) => e.allDay).map((e) => <li key={e.uid} className="allday">{e.title}</li>)}
+              {due(off).map((t) => <HeldRow key={t.id} name={t.title} className={cx('cal-task', t.done && 'done')} menu={() => taskMenu(t.id)} give={() => taskThing(t.id)}><button type="button" className="tick" role="checkbox" aria-checked={t.done} aria-label={t.title} onClick={() => tick(t.id)}><Check size={13} strokeWidth={3} aria-hidden /></button><span><b>{t.title}</b></span>{!t.dueDay && <small>{timeOf(t.due!, clock24)}</small>}</HeldRow>)}
               {timed.map((e, i) => {
                 const live = e.start <= now && e.end > now
                 const line = off === 0 && now < e.start && (i === 0 || timed[i - 1]!.start <= now)
@@ -58,7 +67,7 @@ export function Calendar() {
                   </li>
                 )
               })}
-              {!loaded ? <li className="quiet">{feed.busy ? 'Looking further ahead' : 'This day has not been loaded.'}</li> : !events.length && <li className="quiet">Open water. Nothing planned{off === 0 ? ' today' : ''}.</li>}
+              {!loaded ? <li className="quiet">{feed.busy ? 'Looking further ahead' : 'This day has not been loaded.'}</li> : !events.length && !due(off).length && <li className="quiet">Open water. Nothing planned{off === 0 ? ' today' : ''}.</li>}
             </ul>
           </div>
         )

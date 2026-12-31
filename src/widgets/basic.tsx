@@ -20,6 +20,7 @@ import { FeedView } from './parts'
 import { hasFiles, hasText, linesOf, useLanding } from './landing'
 import { HeldRow } from '../ui/HeldRow'
 import { copy } from './more/views/bits'
+import { deadlineThing, taskThing } from './across'
 import { changeLine, deadlineMenu, removeLine, takeAway, taskMenu } from './rowmenu'
 
 const DAY = 86400e3
@@ -131,7 +132,7 @@ export function Deadlines() {
   const over = first.at <= now
   return (
     <div className="deadlines">
-      <HeldRow as="button" name={first.title} menu={() => deadlineMenu(first, () => edit(first))} type="button" className={cx('dl-hero', first.at - now < DAY && 'soon')} onClick={() => edit(first)}>
+      <HeldRow as="button" name={first.title} menu={() => deadlineMenu(first, () => edit(first))} give={() => deadlineThing(first)} type="button" className={cx('dl-hero', first.at - now < DAY && 'soon')} onClick={() => edit(first)}>
         <span className="dl-count" role="timer" aria-label={`${left.d} days ${left.h} hours ${left.m} minutes`}>
           {over ? <b>Due</b> : left.d > 0 ? <><b>{left.d}</b><small>d</small><b>{left.h}</b><small>h</small></> : <><b>{left.h}</b><small>h</small><b>{String(left.m).padStart(2, '0')}</b><small>m</small><b>{String(left.s).padStart(2, '0')}</b><small>s</small></>}
         </span>
@@ -141,7 +142,7 @@ export function Deadlines() {
       <ul className="dl-rest">
         {rest.slice(0, o.rest).map((d) => {
           const l = split(Math.max(0, d.at - now))
-          return <HeldRow name={d.title} menu={() => deadlineMenu(d, () => edit(d))} key={d.id}><button type="button" onClick={() => edit(d)}><span>{d.title}</span><b>{l.d > 0 ? `${l.d}d` : `${l.h}h ${l.m}m`}</b></button></HeldRow>
+          return <HeldRow name={d.title} menu={() => deadlineMenu(d, () => edit(d))} give={() => deadlineThing(d)} key={d.id}><button type="button" onClick={() => edit(d)}><span>{d.title}</span><b>{l.d > 0 ? `${l.d}d` : `${l.h}h ${l.m}m`}</b></button></HeldRow>
         })}
         <li><button type="button" className="add" onClick={add}><Plus size={14} /> Add a deadline</button></li>
       </ul>
@@ -196,7 +197,7 @@ export function Tasks() {
       toast(`${ids.length === 1 ? 'Task added.' : `${ids.length} tasks added.`}${all.length > 50 ? ' The rest was left out, 50 at a time is the most.' : ''}`, 'good', { label: 'Undo', run: () => ids.forEach(removeTask) })
     })
   const row = (t: (typeof tasks)[number]) => (
-    <HeldRow as={motion.li} name={t.title} menu={() => taskMenu(t.id, { change: () => setEditing(t.id) })} layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
+    <HeldRow as={motion.li} name={t.title} menu={() => taskMenu(t.id, { change: () => setEditing(t.id) })} give={() => taskThing(t.id)} layout="position" key={t.id} className={cx(t.done && 'done')} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={{ duration: 0.22 }}>
       <button type="button" className="tick" role="checkbox" aria-checked={t.done} aria-label={t.title} onClick={() => { if (toggleTask(t.id)) cheer() }}><Check size={13} strokeWidth={3} /></button>
       {editing === t.id
         ? <input autoFocus defaultValue={t.title} aria-label="Edit task" onBlur={(e) => { const v = e.target.value.trim(); if (v) editTask(t.id, { title: v }); setEditing(null) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
@@ -251,7 +252,7 @@ export function Notes() {
       {sign}
       {notes.map((x) => {
         const [head, ...body] = x.text.split('\n')
-        return <HeldRow as="button" name={head || 'Empty note'} menu={() => [changeLine(() => setOpen(x.id), 'Open'), { label: 'Copy the text', icon: <Copy size={16} />, run: () => void copy(x.text) }, { label: 'Next color', icon: <Palette size={16} />, run: () => editNote(x.id, { tint: (x.tint + 1) % 6 }) }, 'line', removeLine(() => takeAway('notes', x, removeNote))]} type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></HeldRow>
+        return <HeldRow as="button" name={head || 'Empty note'} menu={() => [changeLine(() => setOpen(x.id), 'Open'), { label: 'Copy the text', icon: <Copy size={16} />, run: () => void copy(x.text) }, { label: 'Next color', icon: <Palette size={16} />, run: () => editNote(x.id, { tint: (x.tint + 1) % 6 }) }, 'line', removeLine(() => takeAway('notes', x, removeNote))]} give={() => (x.text.trim() ? { kind: 'note', id: x.id, title: head || 'Note', text: x.text } : null)} type="button" key={x.id} className="note" data-tint={x.tint} onClick={() => setOpen(x.id)}><b>{head || 'Empty note'}</b><span>{body.join('\n').trim()}</span></HeldRow>
       })}
       <button type="button" className="note add" onClick={() => setOpen(addNote())}><Plus size={18} /> New note</button>
     </div>

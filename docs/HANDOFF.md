@@ -93,9 +93,27 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - Dragging goes through `useCarry`, with `Sign` on the column. Text from elsewhere goes through `useLanding`. On a phone the form of a card has the column in it, as the next one is often off the screen.
 - Browser checks `ownboard` and `owntasks`, unit test `tests/ownboard.test.ts`. A drag with a real finger was not tried.
 
+## Dragging rows between widgets
+
+- What goes where. The row stays where it was and the other widget gets it as well. A task that lands on a board, a day or the timer is the same task, not a copy.
+
+  | From | To |
+  | --- | --- |
+  | Tasks, and tasks on any board, planner, calendar or Your day | Weekly planner (a day, or no day), Calendar (a day), Your day (today), Kanban board and Custom board (a column), Priority matrix (a box), Focus timer (starts it), Reminders and Deadlines (needs a date), Notes, Checklist, Shelf |
+  | Deadlines, notes, checklist lines, reminders, cards of a Custom board | The same places, and Tasks. On a day or a task board they become a task |
+  | Mail, news, assignments, Quick links, links on the Shelf | The same places, with the address kept in Notes, Checklist, Shelf, Custom board and Quick links |
+  | A picture on the Shelf | Photo frame only |
+
+- `src/widgets/across.ts` holds the pairs. `TAKES` has one entry for each widget that takes something: it gives the words, the reason when it cannot, and `run`, which returns the way back. A new pair is one entry there. The drag and the menu both go by it.
+- `src/widgets/carry.ts` is the pointer, for `useCarry` too. It works with real pointer events, not the drag and drop of the browser, because a draggable row would lose its menu. A widget without places lights up as a whole, a day or column lights up on its own, and the words go along with the pointer. Escape lets go. Near the top or bottom edge the page scrolls along.
+- A row passes `give` to `HeldRow`. With a mouse the whole row can be dragged. A finger scrolls, so only the handles on boards and lists carry with a finger. The menu of every such row has "Put it in another widget" (`src/widgets/put.tsx`), by long press, right click or the menu key. It lists only places on this page that would take it, and is not there when none would, or in a window of its own.
+- The calendar has a new setting, Your tasks, which is off. The first drop turns it on and says so, and Undo turns it off again. Without a connected calendar it asks for one first.
+- Left out: onto the Shortcuts deck, Scratchpad, Sticky note, Reading list and Time tracker, all of which say that they do not take it. Dragging to another page is not possible either.
+- Checked in Chromium with a real mouse and with the keyboard, and the menu at 390 pixels (`across`, `across2`, `tests/across.test.ts`). Not tried on a real phone, and dragging a handle to another widget by finger was not tested.
+
 ## Drag targets and empty states
 
-- Done for every widget that takes drops: Tasks, Notes, Photos, Quick links, Shelf and the Shortcuts deck. The deck only takes its own buttons, to put them in another order, so there the target is one key (`Sign`) and not the card. World clock, Habits, Checklist and the boards carry their rows with `useCarry`, which is no drop, and were left alone. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
+- Done for every widget that takes drops: Tasks, Notes, Photos, Quick links, Shelf and the Shortcuts deck. The deck only takes its own buttons, to put them in another order, so there the target is one key (`Sign`) and not the card. World clock, Habits, Checklist and the boards carry their rows with `useCarry`. How rows go from one widget to another is in the next section. Tasks and Notes took no drops at all before, and a file dropped on them could make the browser leave Pharos to open it.
 - `useLanding` in `src/widgets/landing.tsx` makes the whole card the target. It says in words what a drop will do, and turns red with the reason when something cannot land. Other widgets can use it. It took the place of the older `useDrop`, which is gone.
 - Tasks makes one task of each line, at most 50, and reads a day or time in it. Notes makes one note of a text, or of each text file up to 200 KB, 20 at a time. Photos takes pictures, Quick links one web address at a time, and Shelf text, links and pictures. Every drop can be undone, and on the Shelf that also brings back what had to make room.
 - An open note and the form of a link are left alone, since their text boxes take text by themselves. A drag that only moves something, like a deck key, is ignored.
