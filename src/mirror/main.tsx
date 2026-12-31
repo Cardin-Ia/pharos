@@ -10,12 +10,17 @@ import Buddy from '../buddies/Buddy'
 import Crew from '../crew/Crew'
 import { useCrew } from '../crew/state'
 import { activeProfile, useLayout } from '../store/layout'
+import { qualityOnPage, useQuality } from '../store/quality'
 import { useSettings } from '../store/settings'
 import { useData } from '../store/data'
 import { useLive } from '../store/live'
+import { useLife } from '../store/life'
+import { useThings } from '../store/things'
+import { useNotifs } from '../store/notifs'
 import { useDeck } from '../store/deck'
 
 document.documentElement.dataset.role = 'main'
+qualityOnPage()
 const root = createRoot(document.getElementById('root')!)
 const storage = 'pharos:mirror:v1'
 let selected = ''
@@ -24,7 +29,7 @@ function View() {
   const profile = useLayout(activeProfile)
   const buddy = useSettings(s => s.buddy.on)
   const crew = useCrew(s => s.ways.on)
-  const low = useSettings(s => s.performance === 'low')
+  const { low } = useQuality()
   return <LookNow value={look}>
     <div inert><Backdrop />{buddy && <Suspense><Buddy />{crew && <Crew />}</Suspense>}</div>
     <div className="stage" data-mode="dashboard">
@@ -48,6 +53,9 @@ function display(value: unknown) {
     live: ReturnType<typeof useLive.getState>
     data: ReturnType<typeof useData.getState>
     crew: ReturnType<typeof useCrew.getState>
+    things: ReturnType<typeof useThings.getState>
+    life: ReturnType<typeof useLife.getState>
+    notifs: ReturnType<typeof useNotifs.getState>
     pages: string[]
     boards: ReturnType<typeof useDeck.getState>['boards'][string][]
   }
@@ -56,6 +64,9 @@ function display(value: unknown) {
   useLayout.setState(s.layout)
   useSettings.setState(s.settings)
   useData.setState(s.data)
+  useThings.setState(s.things)
+  useLife.setState(s.life)
+  useNotifs.setState(s.notifs)
   if (s.live.tokens.data) {
     s.live.tokens.data.roots = []
     s.live.tokens.data.errors = []
@@ -69,19 +80,22 @@ function display(value: unknown) {
   useDeck.setState({ pages: s.pages, boards: Object.fromEntries(s.boards.map(b => [b.id, b])) })
   root.render(<View />)
 }
-function start(p: Paired) {
+function disconnected() {
   root.render(<main className="mishap">Not connected</main>)
+}
+function start(p: Paired) {
+  disconnected()
   connect(p, { state() {}, screen: display, status(status) {
     if (status === 'removed') {
-      localStorage.removeItem(storage)
+      try { localStorage.removeItem(storage) } catch { /* Private browsing. */ }
       root.render(<Join />)
-    } else if (status === 'looking') root.render(<main className="mishap">Not connected</main>)
+    } else if (status === 'looking') disconnected()
   } })
 }
 async function join(secret: string, scan = false) {
   try {
     const p = await pair(location.origin, secret, scan ? 'scan' : 'code', 'Mirror', 'mirror')
-    localStorage.setItem(storage, JSON.stringify(p))
+    try { localStorage.setItem(storage, JSON.stringify(p)) } catch { /* This tab only. */ }
     start(p)
   } catch { root.render(<Join error />) }
 }
@@ -96,7 +110,14 @@ function Join({ error = false }) {
 }
 const secret = readAddress(location.href)?.secret
 history.replaceState(null, '', '/')
-const saved = localStorage.getItem(storage)
+function remembered(): Paired | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(storage) ?? 'null')
+    if (typeof p?.id === 'string' && /^[\w-]{43}$/.test(p.key)) return { ...p, url: location.origin }
+  } catch { /* Missing or damaged pairing. */ }
+  return null
+}
+const saved = remembered()
 if (secret) void join(secret, true)
-else if (saved) start(JSON.parse(saved))
+else if (saved) start(saved)
 else root.render(<Join />)

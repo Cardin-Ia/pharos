@@ -147,15 +147,16 @@ export function connect(p: Paired, on: { screen?(value: unknown): void; state(pa
       wait = Math.min(wait * 2, 15_000)
     }
   }
+  const offline = () => { if (on.screen) stream?.abort() }
   const wake = () => { wait = 1000; nap?.end() }
   let bed: ReturnType<typeof setTimeout> | undefined
   const seen = () => { clearTimeout(bed); if (document.hidden) bed = setTimeout(() => stream?.abort(), 60_000); else wake() }
-  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', seen); addEventListener('online', wake) }
+  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', seen); addEventListener('online', wake); addEventListener('offline', offline) }
   void listen()
 
   return {
     wake,
-    stop: () => { stopped = true; stream?.abort(); nap?.end(); clearTimeout(bed); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', seen); removeEventListener('online', wake) } },
+    stop: () => { stopped = true; stream?.abort(); nap?.end(); clearTimeout(bed); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', seen); removeEventListener('online', wake); removeEventListener('offline', offline) } },
     async say(v) {
       const place = v.do === 'slide' ? { run, turn: ++turn } : {}
       const what = JSON.stringify(v)

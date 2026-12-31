@@ -263,6 +263,8 @@ export function createPhone({ mirror, page, act, store, vault, allow, joined, go
 
   function open(body: Record<string, unknown>, reply: Reply, site: string | null) {
     const device = devices.find(d => d.id === body.id)
+    // A temporarily locked key is not a revocation. Let the client retry.
+    if (!device && typeof body.id === 'string' && retained.has(body.id)) return reply(423)
     if (!device || !openAsked(device.key, body as { id: string })) return often('strangers', LIMITS.strangers) ? reply(429) : reply(401)
     // An opening that was sent before is somebody repeating what they heard.
     const used = seenOf(opened, device)

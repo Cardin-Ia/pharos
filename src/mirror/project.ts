@@ -1,13 +1,15 @@
 // The same schema runs before IPC and again before encryption. A leaf accepts
 // scalars only, including when an imported layout contains unexpected objects.
-type Schema = true | { [name: string]: Schema } | [Schema]
+const mapIds = Symbol('widget and task IDs')
+const mapDays = Symbol('calendar days')
+type Schema = typeof mapIds | typeof mapDays | true | { [name: string]: Schema } | [Schema]
 const fields = (names: string) => Object.fromEntries(names.split(' ').map(n => [n, true as const]))
 const box = fields('left right top height pitch order')
 const cells: Schema = [fields('i x y w h minW minH maxW maxH')]
 const page: Schema = {
   id: true, name: true, layouts: { lg: cells, md: cells, sm: cells, xs: cells },
   items: [{ id: true, active: true, on: true, free: { lg: box, md: box, sm: box },
-    widgets: [{ id: true, type: true, set: fields('title seconds style zone format digital face date size color lines count compact limit board days') }] }],
+    widgets: [{ id: true, type: true, set: fields('title seconds style zone format digital face date size color lines count compact limit board days accent add allDay art ask boat chart columns corners done fade first font from hello hours look order page paint past range rest tasks week') }] }],
 }
 const feed = (data: Schema): Schema => ({ data, at: true, okAt: true, busy: true })
 const schema: Schema = {
@@ -18,6 +20,31 @@ const schema: Schema = {
     fonts: fields('display body displayWeight stretch upper'),
   }], buddy: fields('on id size x'), place: fields('name') },
   crew: { mates: [true], ways: { on: true } },
+  notifs: { list: [fields('id title body source kind priority ts read snoozedUntil dismissedAt')] },
+  things: {
+    classes: [{ ...fields('id title room from to start end tint'), days: [true] }],
+    jobs: [{ ...fields('id company role stage due follow createdAt'), dates: fields('saved applied interview offer no') }],
+    habits: [{ ...fields('id title createdAt'), days: [true], done: [true] }],
+    counts: [fields('id title at day allDay yearly createdAt')],
+    zones: [fields('id zone name')], timers: [fields('id label total endsAt left rang')],
+    watch: { had: true, since: true, laps: [true] },
+    papers: [{
+      ...fields('id kind text tint updatedAt'), items: [fields('id text done')],
+      links: [fields('id title')], columns: [fields('id title tint done')],
+      cards: [fields('id title col note tint')], at: mapIds,
+    }],
+    goals: [{ ...fields('id title target unit from span since by step'), days: mapDays }],
+  },
+  life: {
+    columns: [fields('id title tint done')], cards: mapIds, quads: mapIds, sizes: mapIds,
+    projects: [{ ...fields('id title tint due note createdAt'), steps: [{ ...fields('id title done'), needs: [true] }] }],
+    tracks: [fields('id title from to tint')], wheel: [fields('id title')],
+    fish: [fields('id title kind tint')], meals: [fields('id title day at')],
+    subs: [fields('id title price every next tint')], money: [fields('id title day amount kind')],
+    books: [fields('id title by state page pages stars tint')], backlog: [fields('id title kind state stars tint')],
+    parcels: [fields('id title carrier state eta')], milestones: [fields('id title day tint note')],
+    bed: fields('from to'), fedAt: true,
+  },
   data: {
     tasks: [fields('id title done createdAt doneAt due dueDay')],
     notes: [fields('id text tint updatedAt')],
@@ -46,6 +73,11 @@ function pick(s: Schema, value: unknown): unknown {
   }
   if (Array.isArray(s)) return Array.isArray(value) ? value.map(v => pick(s[0], v)) : undefined
   if (typeof value !== 'object') return
+  if (s === mapIds || s === mapDays) {
+    const key = s === mapDays ? /^\d{4}-\d{2}-\d{2}$/ : /^[a-z0-9_-]{1,64}$/i
+    return Object.fromEntries(Object.entries(value).filter(([id, v]) => key.test(id) &&
+      (typeof v === 'number' || (s === mapIds && typeof v === 'string' && key.test(v)))))
+  }
   return Object.fromEntries(Object.entries(s).filter(([k]) => Object.hasOwn(value, k)).map(([k, rule]) => [k, pick(rule, (value as Record<string, unknown>)[k])]))
 }
 export const project = (input: unknown) => pick(schema, input)

@@ -48,7 +48,7 @@ function start() {
   const data = (name: string) => join(app.getPath('userData'), name)
   if (testing && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true)
   const windows = createWindows(iconFile('icon.png'), jsonFile(data('pops.json'), {}))
-  const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
+  const settingsFile = jsonFile<Partial<DesktopSettings> & { version?: number }>(data('desktop.json'), {})
   const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, ...permissionDefaults }
   // desktop.json v1 had no mirror. Preserve all existing ports and permissions.
   const saved = { mirror: { enabled: false, port: 4274 }, ...defaults, ...settingsFile.load() }
@@ -248,7 +248,7 @@ function start() {
         mirror: port(patch.mirror, settings.mirror!), webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
       }
       if (patch.mirror || patch.phone || patch.webhook || patch.site) await parts.serve(next)
-      settingsFile.save({ ...next, version: 2 } as DesktopSettings)
+      settingsFile.save({ ...next, version: 2 })
       const previous = settings
       settings = next
       apply(next, previous)
