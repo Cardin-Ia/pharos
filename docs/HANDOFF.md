@@ -170,3 +170,10 @@ Mac window riding and hiding behind the Dock remain open. The Mac helper in elec
 - Rapid Shift+ArrowUp presses could make the grid save an older height over a newer one. The deck kept switching between two and three rows until React stopped the page with error #185.
 - Keyboard edits already update the layout. Grid.tsx now saves pointer changes on release and leaves the grid's layout reports out of the save path. The saved format is unchanged.
 - Run `node scripts/e2e-web.mjs deckResize` to check six quick presses on the move button at 1440x900 and 1920x1080, retained focus and growing the deck again.
+
+## The main buddy and the crew
+
+- `src/crew/lead.ts` has the rules and no page in it. The main buddy waves at a crew member who walks past, at most every 4 minutes, and about one time in three with a short line. It joins at most one scene in five, with a matching act from where it stands. It never walks over, so it covers nothing. A joined scene counts toward their friendship, which shows on the card of a crew member.
+- `Buddy.tsx` puts what it allows in `leader.now` and `Crew.tsx` asks. Alerts, its own words, being picked up and being pressed end a greeting or a joined scene. So do focus, quiet hours, a hush, a dialog, layout editing and social set to off. With reduced motion or the battery saver neither happens.
+- A hello is never read aloud and never opens a row on the page. Without a free place for it, it is dropped.
+- Checked with unit tests in `tests/crew.test.ts` and the browser part `company` (greeting and a dialog). A joined scene, a real phone and the desktop overlay were not watched on screen. Left for later: lines between the main buddy and one certain crew member, and running along in tag or catch.

@@ -24,6 +24,7 @@ export function MateCard({ id, at, close, hang }: { id: BuddyId; hang?: () => bo
   const [q, setQ] = useState(''), [reply, setReply] = useState<Answer | null>(null), [busy, setBusy] = useState(false), [love, setLove] = useState(0)
   const [hears, setHears] = useState(false), mic = useRef<(() => void) | null>(null)
   useEffect(() => () => mic.current?.(), [])
+  const main = useSettings((s) => s.buddy.id)
   const voiceAllowed = useSettings((s) => s.allow?.speech !== false)
   useEffect(() => { if (!voiceAllowed) mic.current?.() }, [voiceAllowed])
   const talk = () => { if (mic.current) { mic.current(); return } setHears(true); mic.current = listen((t) => setQ(t), (why) => { mic.current = null; setHears(false); if (why) setReply({ text: why }); else field.current?.focus({ preventScroll: true }) }) }
@@ -50,7 +51,7 @@ export function MateCard({ id, at, close, hang }: { id: BuddyId; hang?: () => bo
   }
   const memory = recall(s, id, Date.now())
   const entry = reply ? s.log.find((e) => e.id === reply.entry) : s.log.find((e) => e.who === id && e.state === 'offer')
-  const friends = here.filter((x) => x !== id).map((x) => ({ x, ...bond(crew(), id, x) })).sort((a, b) => b.times - a.times || +(a.kind === 'new') - +(b.kind === 'new')).slice(0, 3)
+  const friends = [...new Set([...here, main])].filter((x) => x !== id).map((x) => ({ x, ...bond(crew(), id, x) })).sort((a, b) => b.times - a.times || +(a.kind === 'new') - +(b.kind === 'new')).slice(0, 3)
   return createPortal(
     <div ref={box} className="mate-card" role="dialog" aria-label={name} tabIndex={-1} style={{ '--buddy': who.color } as React.CSSProperties}>
       <header><img src={`./buddies/${id}.webp`} alt="" width={42} height={60} /><span><b>{name}</b><small>{who.about}</small></span><IconButton label="Close" onClick={close}><X size={16} /></IconButton></header>

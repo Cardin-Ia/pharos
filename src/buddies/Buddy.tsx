@@ -6,6 +6,7 @@ import { canDraw } from '../backgrounds/can'
 import { Safe } from '../backgrounds/Backdrop'
 import { alone } from '../backgrounds/pace'
 import { heldBy } from '../core/notify'
+import { leader, type Lead } from '../crew/lead'
 import { platform } from '../platform'
 import { useLayout, type WidgetType } from '../store/layout'
 import { useNotifs } from '../store/notifs'
@@ -16,7 +17,7 @@ import { touch } from './facts'
 import { theSpeaker } from './speaker'
 import { ui, useUi } from '../store/ui'
 import { useArrivals } from '../ui/Beam'
-import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, walkTo, type Brain, type Room } from './brain'
+import { arrive, carry, celebrate, cheer, CHEERS, chat, delivered, drop, leapTo, lift, newBrain, nudge, perform, pointAt, poke, rest, step, walkTo, type Act, type Brain, type Room } from './brain'
 import { BUDDIES } from './list'
 import { feel, newPose } from './pose'
 import { whileSeen } from './awake'
@@ -300,6 +301,23 @@ export default function Buddy() {
   }
   const { words, say, relay, close: quiet, react, first, line } = useTalk(holder ?? usual.id, card, top, body)
 
+  // What the crew may ask of it: a wave, or to join in from where it stands.
+  const mine = useRef<Act | null>(null), busy = useRef({ top, words, gone: false })
+  busy.current = { top, words, gone: away || !!holder || !!guest }
+  useEffect(() => {
+    const b = brain.current
+    const l: Lead = {
+      id: main,
+      free: () => { const n = busy.current; return !n.top && !n.words && !n.gone && !press.current.down && !room.current.rest && !b.carrying && !lit.current && (b.mood === 'idle' || (b.mood === 'act' && (b.act === 'sit' || b.act === 'peek'))) },
+      cut: () => { const n = busy.current; return !!n.top || !!(n.words && !n.words.light) || n.gone || b.mood === 'dragged' || b.mood === 'fall' || b.mood === 'poked' || !!b.carrying },
+      play: (act, seconds, face, why) => { if (!perform(b, act, { seconds, dir: face < 0 ? 'left' : 'right' })) return; b.face = face; mine.current = act; if (box.current) box.current.dataset.company = why },
+      say: (text) => say(text, { light: true }),
+      stop: () => { if (mine.current && b.mood === 'act' && b.act === mine.current) rest(b, room.current); mine.current = null; delete box.current?.dataset.company; if (busy.current.words?.light) quiet() },
+    }
+    leader.now = l
+    return () => { l.stop(); if (leader.now === l) leader.now = null }
+  }, [main, say, quiet])
+
   const around = useRef(() => {})
   // Keeps clear of the page. Things move under it when somebody scrolls, so it is looked at then and a few times a second.
   useEffect(() => {
@@ -376,6 +394,8 @@ export default function Buddy() {
       // Nothing moves away from under a finger. The words wait a moment, or stay where they are.
       // The row as it was last set. What is measured can be halfway there.
       const need = by || !sky ? 0 : h + 16, now = sky ? parseFloat(sky.style.getPropertyValue('--says')) || 0 : 0
+      // A hello is not worth moving the page for.
+      if (!by && sky && busy.current.words?.light) { c.style.visibility = 'hidden'; quiet(); return }
       const wait = pressing() && !!sky && Math.abs(need - now) > 1
       // A row that is high enough already takes the words, and gets its new height later.
       if (wait && !(need && need < now)) { c.style.visibility = need ? 'hidden' : ''; return }
@@ -402,7 +422,7 @@ export default function Buddy() {
     addEventListener('scroll', soon, { passive: true, capture: true })
     addEventListener('resize', soon)
     return () => { stop(); size.disconnect(); cancelAnimationFrame(raf); spot.current = { by: null, apart: null }; card.current?.removeAttribute('data-apart'); if (card.current) card.current.style.visibility = ''; const shut = () => { if (!pressing()) { if (!document.querySelector('[data-apart]')) bar?.style.removeProperty('--says') } else setTimeout(shut, 200) }; shut(); setTimeout(() => { if (!document.querySelector('[data-apart]')) root.style.overflowAnchor = '' }, 500); removeEventListener('scroll', soon, { capture: true }); removeEventListener('resize', soon) }
-  }, [own, speaking, docked, turn])
+  }, [own, speaking, docked, turn, quiet])
 
   useEffect(() => {
     // Pressing the buddy itself, or its words, is what makes it talk.

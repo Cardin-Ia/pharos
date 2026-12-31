@@ -24,7 +24,7 @@ import { TOTAL } from './natural'
 import { alertIn, carrierOf, wordsFor } from './who'
 
 export interface Choice { id: string; label: string; run: () => void }
-export interface Words { n: number; text: string; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number]; /** The person asked for these words, so they are not lost to a signal. */ keep?: true; /** Somebody else than usual says it. */ by?: BuddyId }
+export interface Words { n: number; text: string; /** Only a hello. Anything else may take its place at once. */ light?: true; do: Choice[]; /** Which line of a briefing this is. */ step?: [now: number, of: number]; /** The person asked for these words, so they are not lost to a signal. */ keep?: true; /** Somebody else than usual says it. */ by?: BuddyId }
 /** What the rest of the buddy does along with the words. */
 export interface Body {
   /** Moves its mouth. */
@@ -62,14 +62,14 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
   const script = useRef<{ lines: Line[]; at: number } | null>(null)
 
   const aloud = useCallback((text: string, important = false, by = now.current.id) => { const s = settings(); if (s.voice.on && (!s.voice.importantOnly || important) && !hushed(s, Date.now()) && !quietNow(s, new Date())) void theSpeaker().speak(text, by, s.voice, () => now.current.body.chat(text)) }, [])
-  const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true; by?: BuddyId } = {}) => {
+  const say = useCallback((text: string, o: { do?: Choice[]; step?: Words['step']; keep?: true; by?: BuddyId; light?: true } = {}) => {
     // Cut off before anybody could read it: it comes round again.
     if (cur.current?.keep && Date.now() - since.current < 1500) later.unshift(cur.current.text)
     // Not there to be read yet.
     since.current = Infinity
     now.current.body.chat(text)
-    aloud(text, false, o.by)
-    put({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }), ...(o.by && { by: o.by }) })
+    if (!o.light) aloud(text, false, o.by)
+    put({ n: ++count, text, do: o.do ?? [], step: o.step, ...(o.keep && { keep: true as const }), ...(o.by && { by: o.by }), ...(o.light && { light: true as const }) })
   }, [aloud, put])
   /** For a rule the person made. */
   const relay = useCallback((text: string) => { if (now.current.top || cur.current?.keep || later.length) later.push(text); else say(text, { keep: true }) }, [say])
@@ -164,7 +164,7 @@ export function useTalk(id: BuddyId, card: React.RefObject<HTMLElement | null>, 
     const f = gather()
     const { top, body } = now.current, words = cur.current
     const focusing = f.timer?.kind === 'work' && !!f.timer.endsAt
-    const speaking = !!words || !!script.current || taken()
+    const speaking = (!!words && !words.light) || !!script.current || taken()
     const { memory } = useBuddy.getState()
     const t = speaking ? null : think(f, remembered(memory, useNotifs.getState().sent, f.now), { ...s.talk, brief: s.talk.brief && worthReading(f), hushUntil: s.hushUntil })
     body.live(f, speaking || !!top || !!t)

@@ -186,3 +186,50 @@ describe('where they stand', () => {
     expect(freeOn({ ...top, x1: 260 }, 230, [roomOf(at(230, top), gap)])).toBeNull()
   })
 })
+
+import { company, GREET_EVERY, join, newCompany, type Lead } from '../src/crew/lead'
+
+describe('the main buddy among the crew', () => {
+  const set = (rand = () => 0.1) => {
+    const did: string[] = [], now = { t: 20_000, free: true, cut: false, open: true }, c = newCompany(0)
+    const lead: Lead = { id: 'wick', free: () => now.free, cut: () => now.cut, play: (act, _s, face, why) => did.push(`${why} ${act} ${face}`), say: (t) => did.push(t), stop: () => did.push('stop') }
+    const m = newMate('gus', 400, deck, 100); m.todo = [{ do: 'walk', x: 900 }]; m.b.mood = 'walk'
+    const met: string[] = [], look = (mates = [m], quiet = false) => company(c, { lead, at: { left: 200, width: 200, bottom: deck.y, height: 200 }, mates, now: now.t, open: () => now.open, rand, name: () => 'Gus', quiet, met: (tone, x) => met.push(`${tone} ${x.id}`) })
+    return { did, now, c, lead, m, met, look }
+  }
+  it('waves at somebody who walks past, who waves back and walks on, and then not for minutes', () => {
+    const { did, now, m, look } = set(); look()
+    expect(did).toEqual(['greet wave 1', 'Hey, Gus.']); expect(m.todo.map((s) => s.do)).toEqual(['act', 'walk'])
+    m.todo.shift(); now.t += 8000; look(); expect(did.pop()).toBe('stop')
+    now.t += GREET_EVERY - 9000; look(); expect(did).toHaveLength(2)
+    now.t += 1000; look(); expect(did).toHaveLength(4)
+  })
+  it('says nothing when chatter is off', () => { const { did, m, look } = set(); look([m], true); expect(did).toEqual(['greet wave 1']) })
+  it('leaves everybody alone who is far away, in a scene or standing', () => {
+    const { did, m, look } = set()
+    m.x = 900; look(); m.x = 400; m.scene = 'race'; look(); m.scene = null; m.b.mood = 'idle'; look(); m.b.mood = 'walk'; m.y = 100; look()
+    expect(did).toEqual([])
+  })
+  it('does nothing at a bad moment, and stops when one begins', () => {
+    const { did, now, look } = set()
+    now.open = false; look(); now.open = true; now.free = false; look(); expect(did).toEqual([])
+    now.free = true; look(); now.open = false; look(); expect(did.at(-1)).toBe('stop')
+  })
+  it('joins at most one scene in five', () => {
+    const { c, lead, m } = set(); let n = 0
+    for (let i = 0; i < 50; i++) { join(c, 'dance', [m], { lead, open: () => true, rand: () => 0 }); if (c.scene) { n++; c.scene = null } }
+    expect(n).toBe(10)
+    for (let i = 0; i < 9; i++) join(c, 'fight', [m], { lead, open: () => true, rand: () => 0 })
+    expect(c.scene).toBeNull()
+  })
+  it('begins with the others, ends with them, and an alert ends it for all of them', () => {
+    for (const how of ['over', 'cut'] as const) {
+      const { c, did, now, lead, m, met, look } = set(); c.since = 4; m.scene = 'dance'
+      join(c, 'dance', [m], { lead, open: () => true, rand: () => 0 }); look(); expect(did).toEqual([])
+      m.b.mood = 'act'; look(); look(); expect(did).toEqual(['scene dance 1']); expect(met).toEqual(['dance gus'])
+      if (how === 'over') m.scene = null; else now.cut = true
+      look(); expect(did.at(-1)).toBe('stop'); expect(c.scene).toBeNull(); expect(m.scene).toBeNull()
+      if (how === 'cut') expect(m.todo).toEqual([])
+    }
+  })
+})

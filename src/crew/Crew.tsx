@@ -24,6 +24,7 @@ import { useUi } from '../store/ui'
 import { useDays } from '../today/useDay'
 import { BANTER } from './banter'
 import { accept, decline, propose, think, today } from './jobs'
+import { company, join, leader, newCompany } from './lead'
 import { playNow, tell, useNowCrew } from './live'
 import { MateCard } from './MateCard'
 import { edgeTrip, glide, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
@@ -72,7 +73,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
   useEffect(() => { for (const id of kept.current.keys()) if (!here.includes(id)) { kept.current.delete(id); drawn.current.delete(id) } useNowCrew.setState({ here }) }, [here])
   useEffect(() => () => useNowCrew.setState({ here: [], menu: null }), [])
 
-  const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, rest: 0, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
+  const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, rest: 0, meet: 0, company: newCompany(performance.now()), recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
   // Keep a map of readable areas even between ledges, when a buddy is in the air.
   const obstacles = useRef<ReturnType<typeof pieces>>([])
   const refresh = useRef(true)
@@ -148,6 +149,13 @@ export function Crew({ perched = false }: { perched?: boolean }) {
       if (Math.abs(x - m.x) < 4 && Math.abs(to.y - m.y) < 4) { m.on = to; return }
       stop(m)
       m.todo = [to.id === m.on?.id && Math.abs(to.y - m.y) < 4 && to.x1 > to.x0 ? { do: 'walk', x, fast } : { do: 'leap', x, to }]
+    }
+    /** A moment for the main buddy to play along. Looked up now, since a dialog or a timer can begin at any time. */
+    const open = () => { const s = settings(), t = useData.getState().timer; return !calm && !q.still && w.social !== 'off' && !(t?.kind === 'work' && t.endsAt) && !hushed(s, Date.now()) && !quietNow(s, new Date()) && !taken() }
+    if ((c.meet -= dt) <= 0) {
+      c.meet = 0.15
+      company(c.company, { lead: leader.now, at: lead, mates: c.off || c.rest > 0 ? [] : list, now: performance.now(), open, rand: Math.random, name: nameOf, quiet: w.chatter === 'silent' || settings().talk.chat === 'quiet',
+        met: (tone, m) => { if (leader.now && leader.now.id !== m.id) lived(leader.now.id, m.id, tone) } })
     }
     // A widget that scrolls takes along whoever stands on it.
     const moved = scrollY - c.scroll
@@ -243,7 +251,8 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         const light = daylight(hourNow(), sky?.sun)
         const tone = choose(Math.random, { sunset: light.evening && light.glow > 0.9, tired: a.energy < 0.25 || b.energy < 0.25,
           favorites: [a, b].map((m) => recall(crew(), m.id, Date.now()).favorite), bond: bondNow, mischief: w.mischief, music: c.music, night: c.night, focus: c.busy, recent: c.recent, count: free.length })
-        if (tone) begin(tone, tone === 'photobomb' ? free.slice(0, 3) : ['work', 'dance', 'nap'].includes(tone) ? free.slice(0, 5) : [a, b])
+        const cast = tone === 'photobomb' ? free.slice(0, 3) : tone && ['work', 'dance', 'nap'].includes(tone) ? free.slice(0, 5) : [a, b]
+        if (tone && begin(tone, cast)) join(c.company, tone, cast, { lead: leader.now, open, rand: Math.random })
       }
     }
     if ((c.think -= dt) <= 0) {

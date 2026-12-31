@@ -2323,7 +2323,17 @@ async function mates() {
   await fromMenu(p, 'Settings'); check('an open dialog still sends them away', await until(async () => await inSight() === 0, 5000)); await p.keyboard.press('Escape'); check('and they come back', await until(async () => await inSight() === 6, 5000))
   await p.getByRole('button', { name: 'Edit layout' }).click(); check('so does editing the layout', await until(async () => await inSight() === 0, 5000)); await p.context().close()
 }
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, deckResize, appCrew }
+/** The main buddy waves at somebody of the crew who walks past, and an open dialog ends that. */
+async function company() {
+  const p = await open({ viewport: { width: 1360, height: 900 } }); await p.getByRole('button', { name: /^(Skip|Close)/ }).first().click()
+  await p.getByRole('button', { name: 'Add a page' }).click(); await p.getByRole('textbox', { name: 'Name the new page' }).fill('Empty'); await p.keyboard.press('Enter'); await p.locator('.board.editing, .blank').first().waitFor(); await p.keyboard.press('Escape')
+  // On a narrow page, with everybody lively, somebody comes by soon.
+  await fromMenu(p, 'Settings'); const set = p.locator('dialog[open]'); await set.getByRole('button', { name: 'Crew', exact: true }).first().click(); await set.getByRole('radiogroup', { name: 'How much they move' }).or(set.getByRole('group', { name: 'How much they move' })).getByText('Energetic').click(); await p.keyboard.press('Escape'); await set.waitFor({ state: 'detached' }); await p.setViewportSize({ width: 800, height: 900 })
+  const met = await until(() => p.locator('.buddy[data-company="greet"]').count(), 100000); await p.waitForTimeout(300); await shot(p, 'company')
+  check('it greets somebody who walks past', met); if (!met) { await p.context().close(); return }
+  await p.keyboard.press(','); await p.locator('dialog[open]').waitFor(); check('and stops for a dialog', await until(async () => !(await p.locator('.buddy[data-company]').count()), 2500)); await p.context().close()
+}
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, company, deckResize, appCrew }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)
