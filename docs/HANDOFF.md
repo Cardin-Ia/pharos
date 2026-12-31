@@ -1,5 +1,9 @@
 # Handoff
 
+## Version 3.1.2
+
+[Desktop buddies](releases/v3.1.2.md) use optional `roam.count` and the new `surfaces` area. An absent count keeps the existing screen and crew rules. No store migration is needed. Electron chooses the host window. `Crew.tsx` fits seats to the rendered edge using the clock foot line. The passive Windows ledge stays click-through. Keep the native focus assertion in the desktop tests because a renderer can accept simulated typing even while its window lacks focus.
+
 ## Version 3.1.1
 
 The [mirror](releases/v3.1.1.md) is a separate instance of createPhone on private port 4274. Its build has its own asset list, CSP and request budget. Review src/mirror/project.ts whenever adding a widget. A value absent from the schema stays on the desktop.
