@@ -79,6 +79,7 @@ interface Options {
   run?: (file: string, args: string[]) => Promise<string>
   /** Hears the name of the app in front each time it changes. */
   front?(app: string): void
+  current?(app: string): void
   /** Hears the name of an app that was running and no longer is. */
   closed?(app: string): void
   /** Hears when something starts or stops filling the screen. Only Windows is asked: a Mac keeps such a window on a space of its own. */
@@ -89,7 +90,7 @@ interface Options {
 /** Lines like `12) "Safari" ASN:0x0-0x1f01f:` from a Mac. */
 export const macApps = (text: string) => [...text.matchAll(/^\s*\d+\) "([^"\n]{1,80})" ASN/gm)].map((m) => m[1]!)
 
-export function createSystem({ platform, front, closed, full, patience = 10_000, rest = 30_000, every = 2000, ...o }: Options) {
+export function createSystem({ platform, front, current, closed, full, patience = 10_000, rest = 30_000, every = 2000, ...o }: Options) {
   const start = o.start ?? (() => spawn(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')], { windowsHide: true }))
   let windowReads = new AbortController()
   const run = o.run ?? ((file: string, args: string[]) => new Promise<string>((yes, no) => { execFile(file, args, { timeout: patience, signal: file.endsWith('/lsappinfo') ? windowReads.signal : undefined }, (e, out) => (e ? no(e) : yes(out.trim()))) }))
@@ -174,6 +175,7 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
   let filled = false
   let screens: ReturnType<typeof setInterval> | undefined
   const fills = async () => { const timer = screens; const now = (await ask('full').catch(() => '0')) === '1'; if (screens && screens === timer && now !== filled) { filled = now; full?.(now) } }
+  let focused = ''
   let looking = false
   async function look() {
     if (looking) return
@@ -182,6 +184,9 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
     const now = await app()
     if (turn !== generation) return
     looking = false
+    // A game rule ends even on a return to Pharos. Keep the deck's last app separately.
+    const name = now && !/^(pharos|electron)$/i.test(now) ? now : ''
+    if (watch && focused !== name) { focused = name; current?.(name) }
     // Pharos itself does not count, or opening it to look at the deck would change the page.
     if (!watch || !now || now === last || /^(pharos|electron)$/i.test(now)) return
     last = now
@@ -195,12 +200,13 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
       if (platform !== 'win32' && platform !== 'darwin') return
       if (!on || !ending) { clearInterval(ends); ends = undefined }
       else ends ??= setInterval(() => void leaving(), every * 2)
-      if (!on) { generation++; looking = false; clearInterval(watch); watch = undefined; last = ''; met = new Set(); return }
+      if (!on) { generation++; looking = false; clearInterval(watch); watch = undefined; focused = ''; last = ''; met = new Set(); return }
       watch ??= setInterval(() => void look(), every)
       void look()
     },
     /** The app in front, for as long as it is watched. */
     front: () => last || null,
+    current: () => focused,
     async ledge(handle: number) {
       if (platform !== 'win32' || !Number.isSafeInteger(handle)) return null
       const turn = generation
@@ -218,7 +224,7 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
       generation++
       windowReads.abort()
       windowReads = new AbortController()
-      looking = false; last = ''; met.clear(); filled = false
+      looking = false; focused = ''; last = ''; met.clear(); filled = false
       clearInterval(watch); clearInterval(ends); clearInterval(screens)
       watch = undefined; ends = undefined; screens = undefined
       sleep()

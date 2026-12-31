@@ -24,6 +24,7 @@ interface Dependencies {
   /** What paired devices ask for, and what the person should hear about them. */
   link: Pick<Parameters<typeof createPhone>[0], 'act' | 'allow' | 'joined' | 'gone' | 'watching' | 'sites'>
   front(app: string): void
+  current?(app: string): void
   closed?(app: string): void
   full?(on: boolean): void
   /** Seconds since somebody touched the computer, and whether Pharos itself is in front. */
@@ -39,11 +40,11 @@ interface Server { port: number; close(): Promise<void> }
 const picture = (path: string) => { try { return readFileSync(path) } catch { return undefined } }
 
 /** The modules behind the desktop features, put together in one place. */
-export function createParts({ data, vault, self, fetch, incoming, link, front, closed, full, idle, ourselves, icon, phoneHost }: Dependencies) {
+export function createParts({ data, vault, self, fetch, incoming, link, front, current, closed, full, idle, ourselves, icon, phoneHost }: Dependencies) {
   const secrets = createSecrets({ path: data('keys.json'), vault })
   const logs = createLogs()
   const media = createMedia({ platform: process.platform })
-  const system = createSystem({ platform: process.platform, front, closed, full })
+  const system = createSystem({ platform: process.platform, front, current, closed, full })
   const appTime = createAppTime({ store: jsonFile(data('apptime.json'), { days: [] }), front: () => (ourselves?.() ? 'Pharos' : system.front()), idle: idle ?? (() => 0) })
   const local = createLocal()
   const stats = createStats({ self, folder: data('.') })

@@ -16,6 +16,7 @@ interface SystemState {
   volume: Volume | null
   /** The app in front. Only its name, only in memory, and only looked at while a page asks for it. */
   front: string | null
+  current: string | null
   /** The ones that were in front lately, to choose from. */
   apps: string[]
   /** While somebody chooses apps for a page. */
@@ -26,4 +27,4 @@ interface SystemState {
   sliding: number | null
 }
 /** How the computer is right now. Never saved. */
-export const useSystem = create<SystemState>(() => ({ volume: null, front: null, apps: [], choosing: false, phones: 0, sliding: null }))
+export const useSystem = create<SystemState>(() => ({ volume: null, front: null, current: null, apps: [], choosing: false, phones: 0, sliding: null }))

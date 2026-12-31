@@ -63,3 +63,17 @@ export function windowLedge(area: Box, front: Box): Box | null {
   if (width < 400 || height < 240 || front.y >= area.y + area.height || front.height < 100) return null
   return { x, y: front.y - height, width, height }
 }
+
+/** Left edges in the overlay's own coordinates. Leave the lead buddy's whole
+ * picture clear. If the window narrows, the last few wait out of sight. */
+export function windowSeats(width: number, size: number, count: number, lead: { left: number; right: number }): number[] {
+  const seats: number[] = []
+  if (size <= 0 || width < size) return seats
+  const gap = 8
+  const side = (start: number, end: number) => {
+    for (let x = start; x + size <= end && seats.length < count; x += size + gap) seats.push(x)
+  }
+  side(0, Math.min(width, lead.left - gap))
+  side(Math.max(0, lead.right + gap), width)
+  return seats
+}

@@ -75,6 +75,7 @@ function start() {
       encrypt: (text) => safeStorage.encryptString(text), decrypt: (bytes) => safeStorage.decryptString(bytes),
     },
     incoming: (body) => windows.send('main', 'incoming', body),
+    current: name => { if (settings.windowInfo && asked.front) windows.send('main', 'current', name) },
     icon: join(__dirname, '../dist-desktop/icon-180.png'), front: (name) => { if (settings.windowInfo && asked.front) windows.tell('front', name) }, closed: (name) => { if (settings.windowInfo && asked.ending) windows.tell('ended', name) },
     idle: () => powerMonitor.getSystemIdleTime(), ourselves: () => windows.focused(), full: (on) => windows.cover(on),
     link: {
@@ -216,6 +217,7 @@ function start() {
       windows.perch(null, 0)
       parts.system.stop()
       windows.tell('front', '')
+      windows.send('main', 'current', '')
       windows.cover(false)
     }
     // Only a packaged app has a stable path to start at login.
@@ -325,7 +327,13 @@ function start() {
     tokens: () => settings.fileWatching ? parts.tokens() : filesOff,
     officialUsage: (_, p, days, team) => parts.officialUsage(p, days, team),
     stats: () => parts.stats(),
-    watchFront: (_, on, ending) => { asked = { front: on === true, ending: ending === true }; follow(); if (on !== true) windows.tell('front', '') },
+    watchFront: (_, on, ending) => {
+      asked = { front: on === true, ending: ending === true }
+      follow()
+      if (!asked.front) windows.tell('front', '')
+      // App time may already be watching the same app when a game rule is enabled.
+      windows.send('main', 'current', settings.windowInfo && asked.front ? parts.system.current() : '')
+    },
     clips: () => clips.read(),
     clip: (_, what, id) => { if (!settings.clipboardAccess) return; if (what === 'copy') clips.copy(id); else if (what === 'drop') clips.drop(String(id)); else if (what === 'clear') clips.drop() },
     clipboard: (_, text) => {
@@ -414,7 +422,7 @@ function start() {
       if (settings.windowInfo && windows.needsLedge()) windows.perch(rect, handle)
     } catch { windows.perch(null, 0) }
     finally { readingLedge = false }
-  }, 1000)
+  }, 80)
   app.on('second-instance', () => windows.show())
   app.on('activate', () => windows.show())
   app.on('window-all-closed', () => {})

@@ -1,6 +1,7 @@
 import { recordActivity } from '../store/activity'
 import { findAction } from '../core/actions'
-import { closeTo, fill, fits, mayRun, onTime, type Happening } from '../core/rules'
+import { closeTo, fill, fits, forFrontApp, mayRun, onTime, type Happening } from '../core/rules'
+import { BUDDIES } from '../buddies/list'
 import { quietNow } from '../core/notify'
 import type { Action, Rule } from '../core/types'
 import { caps, platform } from '../platform'
@@ -77,12 +78,26 @@ async function effects(r: Rule, said: Record<string, string>, own: boolean, now:
   // Somebody who is trying a rule out is looking, and wants to be told each time.
   const gone = (what: string, id: string) => { results.push(`Missing ${what}`); lost(r, what, trying ? `${id}:${now}` : id) }
   for (const e of r.then) {
+    if (forFrontApp(e) && !(r.when.type === 'app' && r.when.what === 'front')) continue
     // Nobody pressed this, so it is not part of what somebody is recording.
-    const loud = e.type === 'button' ? () => {} : quietly()
+    const loud = e.type === 'button' || e.type === 'widget' ? () => {} : quietly()
     switch (e.type) {
       case 'notify': notify({ title: fill(e.title, said) || r.name, body: e.body && fill(e.body, said), source: 'Rules', kind: 'info', priority: e.priority, own, rule: true, reason: `Rule “${r.name}”.`, button: e.button }); break
       case 'say': if (own || !quietNow(settings(), new Date(now))) speak(fill(e.text, said)); else results.push('Speech skipped during quiet time'); break
       case 'theme': if (findTheme(e.theme, settings().customThemes).id === e.theme) settings().set({ theme: e.theme, background: null }); else gone('look', e.theme); break
+      case 'hideCrew': break // Follows the front app in App, including when the rule is turned off.
+      case 'buddy': {
+        if (!BUDDIES.some(b => b.id === e.id)) { gone('buddy', e.id); break }
+        const { buddy, set } = settings()
+        if (!buddy.on || buddy.id !== e.id) set({ buddy: { ...buddy, on: true, id: e.id } })
+        break
+      }
+      case 'widget': {
+        if (!platform.pop) { results.push('Desktop required'); break }
+        const { openRuleWidget } = await import('../popout/pops')
+        if (!await openRuleWidget(e.id)) gone('widget', e.id)
+        break
+      }
       case 'profile': { const l = useLayout.getState(); const p = l.profiles.find((x) => x.id === e.profile); if (!p) gone('layout', e.profile); else if (l.active !== p.id) { l.setProfile(p.id); toast(`${r.name}: ${p.name} layout`) } break }
       case 'mode': if (e.mode !== 'tray' || caps.tray) setMode(e.mode); else results.push('Tray unavailable'); break
       case 'dnd': if (settings().dnd !== (e.value === 'on')) toggleDnd(e.value); break

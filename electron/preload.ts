@@ -5,7 +5,7 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'ended', 'screens', 'permissions']
+const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'current', 'ended', 'screens', 'permissions']
 const mac = process.platform === 'darwin'
 
 // Native copy, cut and paste events can bypass the browser clipboard API.

@@ -148,6 +148,25 @@ describe('one signal for one thing', () => {
 })
 
 describe('rules at work', () => {
+  it('brings a buddy and existing widgets out with a layout without changing the pages or the hide switch', async () => {
+    const a = await app()
+    const open = vi.fn(async () => {})
+    a.platform.pop = { open, close: vi.fn() }
+    const { profiles } = a.layout.getState()
+    const page = profiles[0]!.pages[0]!
+    const widgets = page.items.slice(0, 2).map(i => i.widgets[0]!.id + '@' + page.id)
+    const { buddy, roam, set } = a.settings.getState()
+    set({ roam: { ...roam, hidden: true } })
+    await a.acts.tryOut({ id: 'app', name: 'Work', on: true, when: { type: 'app', app: 'Editor', what: 'front' },
+      then: [{ type: 'profile', profile: profiles[1]!.id }, { type: 'buddy', id: 'wisp' },
+        ...widgets.map(id => ({ type: 'widget' as const, id })), { type: 'widget', id: 'gone@page' }] }, {})
+    expect(a.layout.getState().active).toBe(profiles[1]!.id)
+    expect(a.layout.getState().profiles).toEqual(profiles)
+    expect(a.settings.getState().buddy).toEqual({ ...buddy, on: true, id: 'wisp' })
+    expect(a.settings.getState().roam.hidden).toBe(true)
+    expect(open).toHaveBeenCalledTimes(2)
+    for (const id of widgets) expect(open).toHaveBeenCalledWith('w:' + id, expect.objectContaining({ inactive: true }))
+  })
   it('runs once when two tabs see at the same moment that it is time', async () => {
     const one = await app()
     one.rules.getState().put({ name: 'Noon', on: true, when: { type: 'time', at: 720, days: [] }, then: [{ type: 'notify', title: 'Lunch', priority: 'normal' }] })

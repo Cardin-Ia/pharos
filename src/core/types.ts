@@ -197,6 +197,9 @@ export type Trigger =
   /** An app on this computer comes to the front, or is closed. Only its name is known. */
   | { type: 'app'; what: 'front' | 'end'; app: string }
 export type Effect =
+  | { type: 'buddy'; id: import('../store/settings').BuddyId }
+  | { type: 'widget'; id: string }
+  | { type: 'hideCrew' }
   | { type: 'notify'; title: string; body?: string; priority: Priority; button?: string }
   | { type: 'profile'; profile: string }
   | { type: 'theme'; theme: string }

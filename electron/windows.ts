@@ -173,8 +173,15 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   }
   function pop(show: unknown, size: any) {
     if (typeof show !== 'string' || !SHOW.test(show)) return
+    const inactive = size?.inactive === true && show.startsWith('w:')
     const old = pops.get(show)
-    if (old && !old.isDestroyed()) { old.show(); old.focus(); return }
+    if (old && !old.isDestroyed()) {
+      if (inactive) { if (!old.isVisible()) old.showInactive() }
+      else { old.show(); old.focus() }
+      return
+    }
+    // An automatic rule must never close a window the user opened.
+    if (inactive && pops.size >= MOST_POPS) return
     if (pops.size >= MOST_POPS) [...pops.values()][0]?.close()
     const fit = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : d)
     const w = make('pop', {
@@ -184,7 +191,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     pops.set(show, w)
     w.setAlwaysOnTop(true, 'floating')
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false, skipTransformProcessType: true })
-    w.once('ready-to-show', () => w.show())
+    w.once('ready-to-show', () => inactive ? w.showInactive() : w.show())
     let soon: ReturnType<typeof setTimeout> | null = null
     const keep = () => { soon = null; if (w.isDestroyed()) return; const { [show]: _, ...rest } = places.load(); places.save(Object.fromEntries([...Object.entries(rest).slice(-60), [show, w.getBounds()]])) }
     for (const ev of ['move', 'resize'] as const) w.on(ev as 'move', () => { soon ??= setTimeout(keep, 400) })

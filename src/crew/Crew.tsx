@@ -9,7 +9,8 @@ import { pace } from '../backgrounds/pace'
 import { dayPart } from '../buddies/mind'
 import { quietNow } from '../core/notify'
 import { nowOn } from '../engine/player'
-import { fidget, type Room } from '../buddies/brain'
+import { windowSeats } from '../core/roam'
+import { fidget, perform, type Room } from '../buddies/brain'
 import { hushed } from '../buddies/habits'
 import { BUDDIES } from '../buddies/list'
 import { pieces, taken } from '../buddies/page'
@@ -41,7 +42,7 @@ let count = 0
 
 /** Everybody besides the main buddy. They walk along the floor and the tops of the widgets, and now and then something happens between them. */
 const SHY: BuddyId[] = ['mochi', 'bob', 'pearl', 'barnaby', 'pebble', 'wisp']
-export function Crew() {
+export function Crew({ perched = false }: { perched?: boolean }) {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
   const editing = useUi((s) => s.editing)
@@ -112,6 +113,28 @@ export function Crew() {
   const turn = useCallback((dt: number) => {
     const c = clock.current, w = { ...WAYS, ...crew().ways }, list = [...kept.current.values()].map((l) => l.m)
     const carrier = document.querySelector<HTMLElement>('.buddy'), lead = carrier?.getBoundingClientRect(), gap = size * 0.72, ground = floor()
+    // The native overlay moves with the window. Keep each seat fixed inside
+    // it, without starting walks or scenes, and yield to the signal card.
+    if (perched) {
+      const busy = useData.getState().timer
+      const hide = !lead?.width || !lead.height || carrier?.querySelector('.buddy-card > *') ||
+        (busy?.kind === 'work' && busy.endsAt && w.focus === 'hide')
+      const seats = hide ? [] : windowSeats(innerWidth, size, list.length, lead)
+      for (const m of list) {
+        const el = dom.current.get(m.id)
+        if (!el) continue
+        const left = carrier?.dataset.carrier === m.id ? undefined : seats.shift()
+        const gone = left === undefined ? '1' : ''
+        if (el.dataset.gone !== gone) el.dataset.gone = gone
+        if (left === undefined) continue
+        if (m.b.act !== 'sit') perform(m.b, 'sit')
+        m.b.age += dt
+        m.pose.id = m.id
+        feel(m.pose, m.b, dt, calm, { x: 0, y: 0 })
+        el.style.transform = `translate3d(${left}px, ${ground - size * FEET}px, 0)`
+      }
+      return
+    }
     /** Where this one should not stand: next to the others, or in front of the main buddy. */
     const blocks = (m: Mate): Box[] => [...list.filter((o) => o !== m && o.b.mood !== 'dragged' && !o.v && !o.on?.hang).map((o) => roomOf(o, gap)),
       ...(lead?.width ? [{ left: lead.left + lead.width * 0.16 - size * 0.3 - 6, right: lead.right - lead.width * 0.16 + size * 0.3 + 6, top: lead.top + lead.height * 0.1, bottom: lead.bottom + size * 0.7 }] : [])]
@@ -268,7 +291,7 @@ export function Crew() {
         if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, d.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, d.x - at))}px`) }
       }
     }
-  }, [size, calm, q, begin, put])
+  }, [size, calm, q, begin, put, perched])
 
   // Somebody asked for a scene, or finished something worth a party.
   const wish = useNowCrew((s) => s.ask), cheers = useUi((s) => s.cheer)
@@ -305,7 +328,7 @@ export function Crew() {
   if (editing) return null
   return (
     <>
-      <div className="crew" data-calm={calm || undefined}>
+      <div className="crew" inert={perched} data-calm={calm || undefined}>
         {!flat && <Safe><Suspense><Stage3d all={all} turn={turn} still={still} size={size} /></Suspense></Safe>}
         {props.map((p) => <span key={p.n} className="crew-thing" data-thing={p.thing} aria-hidden style={{ left: p.at.x, top: p.at.y, '--s': `${p.s}s`, '--dx': `${(p.to?.x ?? p.at.x) - p.at.x}px`, '--dy': `${(p.to?.y ?? p.at.y) - p.at.y}px`, '--size': `${size}px` } as React.CSSProperties}>{p.thing in FACE ? <i className={FACE[p.thing as keyof typeof FACE]} /> : p.thing === 'desk' ? <i className="desk" /> : Array.from({ length: p.thing === 'dust' ? 6 : 14 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span>)}
         {all.map((l) => {

@@ -79,6 +79,16 @@ const address = (show: Show, how: 'top' | 'window') => { const u = new URL('inde
 /** The windows this tab opened itself. In a browser that is one at a time, so the next one takes its place. */
 let mine: { show: Show; w: Window } | null = null
 
+// A foreground rule must not take focus from the app that triggered it.
+export async function openRuleWidget(id: string) {
+  if (!platform.pop) return false
+  const found = widgetOf(id)
+  const show = `w:${id}` as const
+  if (!found?.page || id !== `${found.w.id}@${found.page}` || !isShow(show)) return false
+  await platform.pop.open(show, { ...sizeOf(show), inactive: true })
+  return true
+}
+
 /** Opens it in a window of its own. Has to come from a click. True when it is out, or on its way. */
 export async function popOut(what: Show): Promise<boolean> {
   const from = activePage(useLayout.getState())

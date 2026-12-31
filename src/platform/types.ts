@@ -209,7 +209,7 @@ export interface Platform {
   notify(n: { title: string; body?: string; silent: boolean }): void
   win(cmd: 'minimize' | 'maximize' | 'close' | 'quit' | 'show'): void
   /** Pop-outs that stay on top, in the desktop app. What is shown goes by the names in src/popout/pops.ts. */
-  pop?: { open(show: string, size: { width: number; height: number }): Promise<void>; close(show: string): Promise<void> }
+  pop?: { open(show: string, size: { width: number; height: number; inactive?: boolean }): Promise<void>; close(show: string): Promise<void> }
   /** Island and buddy windows: whether the pointer is over something solid. */
   solid(on: boolean): void
   on(event: 'tick', cb: () => void): () => void
@@ -225,7 +225,7 @@ export interface Platform {
   on(event: 'phones', cb: (n: number) => void): () => void
   on(event: 'permissions', cb: (settings: DesktopSettings) => void): () => void
   /** The name of the app that came to the front. */
-  on(event: 'front', cb: (app: string) => void): () => void
+  on(event: 'front' | 'current', cb: (app: string) => void): () => void
   /** An app that had been in front was closed. */
   on(event: 'ended', cb: (app: string) => void): () => void
   /** A screen came, went or changed. */

@@ -6,6 +6,9 @@ import { MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
 import { keyFrom, pressed } from '../core/keys'
 import { overlay } from '../platform/overlay'
+import { hideForApp } from '../core/rules'
+import { useRules } from '../store/rules'
+import { useSystem } from '../store/keys'
 import { cleanRoam } from '../core/roam'
 import { setMode, toggleDnd, toggleFocus } from '../engine/run'
 import { Backdrop, Safe } from '../backgrounds/Backdrop'
@@ -150,7 +153,9 @@ function Main() {
   const saved = useSettings((s) => s.roam)
   const roam = useMemo(() => cleanRoam(saved), [saved])
   // One key hides all of them, in here and outside.
-  const buddy = buddyOn && !roam.hidden
+  const front = useSystem(s => s.current)
+  const game = useRules(s => hideForApp(s.rules, front))
+  const buddy = buddyOn && !roam.hidden && !game
   const mini = useSettings((s) => s.mini)
   useKeys()
   useTitle()
@@ -244,9 +249,10 @@ const useSolid = () => useEffect(() => {
 }, [])
 /** The others come along on the desktop, on the screen that talks. Clicks go through everywhere but on them. */
 function CrewOut() {
+  const perched = useSettings(s => s.roam?.area === 'window')
   const on = useCrew((s) => s.ways.on !== false) && overlay.talks
   useEffect(() => {
-    if (!on) return
+    if (!on || perched) return
     let mine = false
     const move = (e: PointerEvent) => {
       if (e.buttons) return
@@ -257,8 +263,8 @@ function CrewOut() {
     }
     addEventListener('pointermove', move)
     return () => removeEventListener('pointermove', move)
-  }, [on])
-  return on ? <Crew /> : null
+  }, [on, perched])
+  return on ? <Crew perched={perched} /> : null
 }
 const Contents = () => useUi((s) => s.sheet === 'modes') && <Suspense><ContentsSheet /></Suspense>
 /** The questions and messages widgets have, in a window without sheets of its own. */

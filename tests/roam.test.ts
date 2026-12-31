@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { cleanRoam, ROAM, windowLedge, roamBox, roamScreens } from '../src/core/roam'
-import { cleanRule, fits, mayRun, whenText } from '../src/core/rules'
+import { cleanRoam, ROAM, windowSeats, windowLedge, roamBox, roamScreens } from '../src/core/roam'
+import { cleanRule, hideForApp, fits, mayRun, whenText } from '../src/core/rules'
 import { createSystem, macApps } from '../electron/volume'
 
 const area = { x: 100, y: 40, width: 1200, height: 900 }
@@ -54,4 +54,51 @@ it('only uses the clear strip above a window on a selected screen', () => {
   expect(windowLedge(area, front)).toEqual({ x: 100, y: 40, width: 700, height: 360 })
   for (const change of [{ y: 230 }, { x: 1300 }, { width: 320 }, { y: 950 }, { height: 10 }])
     expect(windowLedge(area, { ...front, ...change })).toBeNull()
+})
+
+it('keeps the crew on the moving ledge and clear of the lead and taskbar', () => {
+  const work = { x: -1200, y: 0, width: 1200, height: 850 }
+  const window = { x: -1100, y: 500, width: 850, height: 420 }
+  const first = windowLedge(work, window)!
+  const next = windowLedge(work, { ...window, x: -1050, y: 540 })!
+  expect(next).toEqual({ ...first, x: first.x + 50, y: first.y + 40 })
+  expect(windowLedge(work, { ...window, y: 850 })).toBeNull()
+  expect(windowLedge(work, { ...window, y: 200 })).toBeNull()
+  const seats = windowSeats(first.width, 122, 7, { left: 300, right: 500 })
+  expect(seats).toEqual([0, 130, 508, 638])
+  expect(windowSeats(400, 122, 7, { left: 100, right: 300 })).toEqual([])
+  expect(windowSeats(850, 122, 1, { left: 0, right: 300 })).toEqual([308])
+})
+
+it('accepts saved app actions only for the foreground trigger and hides only while matched', () => {
+  const when = { type: 'app', app: 'Sailing.exe', what: 'front' }
+  const then = [{ type: 'buddy', id: 'wisp' }, { type: 'widget', id: 'clock@page' }, { type: 'hideCrew' }]
+  const cleaned = cleanRule({ when, then: [...then, { type: 'buddy', id: 'unknown' }, { type: 'widget', id: 'bad' }] })!
+  expect(cleaned.then).toEqual(then)
+  expect(cleaned.on).toBe(false)
+  expect(cleanRule({ when: { ...when, what: 'end' }, then })).toBeNull()
+  expect(cleanRule({ when: { type: 'signal' }, then })).toBeNull()
+  const rule = { ...cleaned, id: 'game' }
+  expect(hideForApp([rule], 'Sailing')).toBe(false)
+  rule.on = true
+  expect(hideForApp([rule], 'sailing')).toBe(true)
+  expect(hideForApp([rule], 'Mail')).toBe(false)
+  expect(hideForApp([rule], null)).toBe(false)
+})
+
+it('clears game focus in Pharos without changing the app used by the deck', async () => {
+  let name = 'Game'
+  const front = vi.fn(), current = vi.fn()
+  const s = createSystem({ platform: 'darwin', front, current, every: 10, run: async (_, args) =>
+    args[0] === 'front' ? 'ASN' : `"LSDisplayName"="${name}"` })
+  try {
+    s.watch(true)
+    await vi.waitFor(() => expect(current).toHaveBeenCalledWith('Game'))
+    name = 'Pharos'
+    await vi.waitFor(() => expect(current).toHaveBeenLastCalledWith(''))
+    expect(s.front()).toBe('Game')
+    name = 'Game'
+    await vi.waitFor(() => expect(current).toHaveBeenLastCalledWith('Game'))
+    expect(front).toHaveBeenCalledTimes(1)
+  } finally { s.stop() }
 })

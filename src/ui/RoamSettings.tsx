@@ -8,7 +8,7 @@ import { HotkeyInput } from './DeckEditor'
 import { DesktopBadge, Row, Segmented, Switch } from './kit'
 
 const HINTS: Record<RoamArea, string> = {
-  window: 'On Windows, they rest above the front window when there is room. Turn on Window info in Desktop settings. They stay behind apps and let clicks through.',
+  window: 'On Windows, hide Pharos and the crew rides above the front window. They stay behind apps and the taskbar, let clicks through and hide if space runs out. Requires Window info in Desktop settings.',
   off: 'They stay inside the window of Pharos.', bottom: 'They walk along the bottom of the screen.',
   areas: 'They stay in the part you pick below.', full: 'They may go anywhere. Clicks still reach what is behind them.',
 }

@@ -2227,6 +2227,62 @@ async function across2() {
   await p.context().close()
 }
 /** Everybody of the crew stays in sight: next to each other, behind the main buddy, and out of the way of a press. */
+async function appCrew() {
+  const p = await open({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' }, true)
+  await p.keyboard.press('r')
+  await p.getByRole('button', { name: 'New rule', exact: true }).click()
+  const form = p.locator('.rule-edit')
+  await form.getByLabel('Name of the rule').fill('Editor tools')
+  await form.getByLabel('When', { exact: true }).selectOption('app')
+  await form.getByPlaceholder('Like Code or Spotify').fill('Editor')
+  const action = form.getByLabel('Do', { exact: true }).last()
+  await action.selectOption('buddy')
+  await form.getByLabel('Main buddy').selectOption('wisp')
+  for (const name of ['Shortcuts deck', 'Tasks']) {
+    await form.getByRole('button', { name: 'And also' }).click()
+    await action.selectOption('widget')
+    const widget = form.getByLabel('Widget to pop out').last()
+    await widget.selectOption(await widget.locator('option').filter({ hasText: name }).first().getAttribute('value'))
+  }
+  await form.getByRole('button', { name: 'And also' }).click()
+  await action.selectOption('profile')
+  await form.getByRole('button', { name: 'Save the rule' }).click()
+  const rule = p.locator('.rule-words').filter({ hasText: 'Editor tools' })
+  check('an app rule names its buddy, both widgets and layout', /Wisp.*Shortcuts deck.*Tasks.*layout/.test(await rule.innerText()))
+  await rule.click()
+  check('the choices survive reopening the rule', await form.getByLabel('Main buddy').inputValue() === 'wisp' && await form.getByLabel('Widget to pop out').count() === 2)
+  await action.selectOption('hideCrew')
+  check('a game can hide the crew temporarily', await form.getByText(/For a game in a window/).isVisible())
+  // The overlay page can draw in Chromium. Native stacking and input need Windows.
+  await p.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('pharos-demo:state')
+    request.onsuccess = () => {
+      const tx = request.result.transaction('stores', 'readwrite')
+      const store = tx.objectStore('stores')
+      const read = store.get('settings')
+      read.onsuccess = () => {
+        const record = read.result ?? { version: 0, rev: 'test', state: {} }
+        Object.assign(record.state, { roam: { area: 'window' }, buddyDetail: '2d' })
+        store.put(record, 'settings')
+      }
+      tx.oncomplete = () => { request.result.close(); resolve() }
+      tx.onabort = () => reject(tx.error)
+    }
+  }))
+  await p.setViewportSize({ width: 1000, height: 300 })
+  await p.goto(`http://localhost:${PORT}/?role=buddy`)
+  const seated = () => p.evaluate(() => {
+    const lead = document.querySelector('.buddy')?.getBoundingClientRect()
+    const mates = [...document.querySelectorAll('.crew[inert] .mate[data-gone=""]')].map(m => m.getBoundingClientRect())
+    return lead && mates.length > 0 && mates.every((m, i) => m.left >= 0 && m.right <= innerWidth &&
+      (m.right <= lead.left || m.left >= lead.right) && (!i || mates[i - 1].right <= m.left))
+  })
+  check('the sitting crew leaves room for the main buddy', await until(seated, 15000))
+  await p.setViewportSize({ width: 480, height: 260 })
+  check('the crew fits a shorter ledge', await until(seated))
+  await p.context().close()
+}
+
 async function mates() {
   const p = await open({ viewport: { width: 1360, height: 900 } }, true); await p.locator('.mate').first().waitFor({ state: 'attached' })
   await fromMenu(p, 'Settings'); const set = p.locator('dialog[open]'); await set.getByRole('button', { name: 'Crew', exact: true }).first().click(); const pick = set.locator('.crew-pick button'); await pick.first().waitFor()
@@ -2267,7 +2323,7 @@ async function mates() {
   await fromMenu(p, 'Settings'); check('an open dialog still sends them away', await until(async () => await inSight() === 0, 5000)); await p.keyboard.press('Escape'); check('and they come back', await until(async () => await inSight() === 6, 5000))
   await p.getByRole('button', { name: 'Edit layout' }).click(); check('so does editing the layout', await until(async () => await inSight() === 0, 5000)); await p.context().close()
 }
-const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, deckResize }
+const parts = { file, cloud, signin, music, connect, calendars, modes, mini, follow, looks, dress, edit, buddy, aside, topleft, talk, start, scroll, signal, phone, pocket, days, world, today, share, keys, model, voice, bubble, peeks, landing, landing2, landing3, empties, empties2, empties3, empties4, empties5, ownboard, owntasks, brings, thumb, thumb2, rows, onedeck, freePlacement, topbar, hanging, across, across2, mates, deckResize, appCrew }
 // SHARD=2/4 takes the second quarter of them, so that several machines can share the work.
 const [turn, of] = (process.env.SHARD ?? '1/1').split('/').map(Number)
 const asked = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(parts)).filter((_, i) => i % of === turn - 1)

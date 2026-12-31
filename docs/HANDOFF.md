@@ -138,10 +138,24 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - The helper tests cover permission changes, refusal, display changes and player selection with stand-ins. Try a real Mac with Automation and Accessibility allowed and denied, and Windows with two displays. Test closed, minimized and maximized apps. There is no general Mac audio mixer.
 - The desktop widgets, routine and meeting actions, clipboard tools and screenshot tasks already exist. Check them on hardware.
 
-## On a window
+## On a window and app rules (partial, hardware checks still open)
 
-- On Windows, choose On a window under Where they walk. This needs Window info and a hidden Pharos window. The main buddy sits in the strip above the front app. It waits out of sight if there is no room. The overlay stays behind applications and passes clicks through. Check real window stacking, DPI, display changes, full screen, permission changes and the hide shortcut on a PC. Mac window perching remains open.
-- Window tools passed 1209 tests with one skipped. The perch change passed the targeted roam, desktop permission and music tests with one Windows-only skip. Web and Electron builds passed, as did peeks, buddy and looks. No physical desktop or phone checks.
+Windows reuses the main buddy's opt-in overlay. It checks the front window about every 80 ms while needed, with only one request in flight. Other crew members sit in the same window and make room for the main buddy, messages and the taskbar. The whole overlay stays behind apps. It needs at least 400 by 240 points of clear work area above a captioned window on a selected display.
+
+Mac window riding and hiding behind the Dock remain open. The Mac helper in electron/app-windows.ts takes a snapshot on request and may require Accessibility permission. It cannot continuously track the front window and guarantee a position behind apps and the Dock. Do not use the always-on-top overlay as a substitute.
+
+### Check on a real Windows PC
+
+1. On a clean install confirm On a window is off. Pick several buddies, enable Window info and choose Where they walk > On a window. Hide Pharos. With a restored app low on the screen, confirm the main buddy and crew sit above the title bar in pixel and 3D modes. Repeat with reduced motion, the crew off and a large main buddy.
+2. Drag the app slowly and quickly. Resize it, move it across displays at different scales and negative coordinates, deselect a display and unplug it. Check the seats follow, spare buddies disappear as space runs out, and there is no stale or doubled overlay. Maximize and restore. Put the taskbar at different edges where supported, including auto-hide. The crew must never draw over it.
+3. Move another window behind the crew, click and type through their positions and check that text, controls and the caret stay clear. Trigger a signal, take a screenshot and change foreground apps. Look for flashes or stolen focus. Check the global hide shortcut twice and open Pharos again. Revoke Window info while dragging. The overlay and tracking must stop.
+4. With Make way for full screen enabled, enter and leave a full screen game or presentation. Verify the crew hides and returns only if it was visible before.
+
+### Check on Windows and Mac
+
+1. Enable Window info. In Rules choose An app opens or closes > comes to the front. Add a main buddy, two existing widgets including a Shortcuts deck, and a layout using And also. Save, restart and switch to the app. Verify its keyboard focus stays put, existing widget data and settings appear, and the chosen buddy and layout stay selected. Check the deck's existing app mapping. Add Switch mode and confirm the requested mode opens as usual. Select the app repeatedly. No duplicate pop-outs should appear. Close a widget and switch back. A full set of six pop-outs must not evict another window.
+2. Delete a chosen widget and check the missing widget notice. Switch Window info off and confirm new switches do nothing. Test a windowed game with Hide the crew while in front. Switch to Pharos, then another app, then back. Disable the rule while active. Check the shortcut still wins if buddies were manually hidden. On Mac also test moving to and from a full screen Space. Confirm there is no On a window option.
+3. Verify browser and phone copies of the rule stay inactive without desktop events. A rule selects the main buddy until changed. Widget windows stay open until closed. The game action only lasts while the matching app is in front.
 
 ## Combined checks
 

@@ -92,6 +92,7 @@ export const frontPage = (d: Deck, app: string | null): string | null => {
 /** Runs where the engine runs: listens for the app in front while a page wants to know, and keeps shared keys fresh for phones. */
 export function watchSystem() {
   platform.on('phones', (n) => useSystem.setState({ phones: n }))
+  platform.on('current', app => useSystem.setState({ current: app || null }))
   platform.on('front', (app) => useSystem.setState((s) => ({ front: app || null, apps: app ? [app, ...s.apps.filter((x) => x !== app)].slice(0, 8) : [] })))
   let watching = ''
   const need = () => {
@@ -101,7 +102,7 @@ export function watchSystem() {
     if (now === (watching || 'falsefalse')) return
     watching = now
     platform.watchFront(on, ending)
-    if (!on) useSystem.setState({ front: null, apps: [] })
+    if (!on) useSystem.setState({ front: null, current: null, apps: [] })
   }
   need()
   useDeck.subscribe(need)

@@ -2,12 +2,15 @@ import { canHear } from '../engine/player'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { allActions, findAction, needsDesktop } from '../core/actions'
-import { fromOutside, mayRun, thenText, whenText } from '../core/rules'
+import { BUDDIES } from '../buddies/list'
+import { WIDGETS } from '../widgets'
+import { validPanel } from '../core/workspaces'
+import { forFrontApp, fromOutside, mayRun, thenText, whenText } from '../core/rules'
 import type { Effect, Rule, Trigger } from '../core/types'
 import { tryOut } from '../engine/rules'
 import { caps } from '../platform'
 import { useDeck } from '../store/deck'
-import { useLayout } from '../store/layout'
+import { useLayout, type Profile } from '../store/layout'
 import { useSystem } from '../store/keys'
 import { useNotifs } from '../store/notifs'
 import { useRules } from '../store/rules'
@@ -30,8 +33,16 @@ const WHEN: { type: Trigger['type']; name: string; make: () => Trigger }[] = [
 ]
 const THEN: { type: Effect['type']; name: string }[] = [
   { type: 'notify', name: 'Send me a signal' }, { type: 'say', name: 'Have the buddy say something' }, { type: 'profile', name: 'Switch layout' }, { type: 'theme', name: 'Change the look' },
+  { type: 'buddy', name: 'Choose the main buddy' }, { type: 'widget', name: 'Pop out a widget' }, { type: 'hideCrew', name: 'Hide the crew while in front' },
   { type: 'mode', name: 'Switch mode' }, { type: 'dnd', name: 'Do not disturb' }, { type: 'button', name: 'Press one of my buttons' },
 ]
+const frontApp = (t: Trigger) => t.type === 'app' && t.what === 'front'
+const appWidgets = (profiles: Profile[]) => profiles.flatMap(profile => profile.pages.flatMap(page =>
+  page.items.flatMap((item, i) => item.widgets.map((w, k) => ({
+    id: `${w.id}@${page.id}`,
+    label: `${profile.name} / ${page.name} / ${WIDGETS[w.type]?.name ?? w.type} (card ${i + 1}${item.widgets.length > 1 ? ', tab ' + (k + 1) : ''})`,
+  }))))).filter(w => validPanel.test('w:' + w.id))
+
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
@@ -60,7 +71,7 @@ function AppEdit({ t, set }: { t: Extract<Trigger, { type: 'app' }>; set: (t: Tr
       <label className="rule-line">The app<input list="rule-apps" value={t.app} maxLength={80} placeholder="Like Code or Spotify" onChange={(e) => set({ ...t, app: e.target.value })} /></label>
       <datalist id="rule-apps">{seen.map((a) => <option key={a} value={a} />)}</datalist>
       <label className="rule-line">When it<Pickbox label="Comes to the front or closes" value={t.what} set={(v) => set({ ...t, what: v as 'front' | 'end' })}><option value="front">comes to the front</option><option value="end">is closed</option></Pickbox></label>
-      <p className="fine">{caps.system ? 'Switch to the app once and it shows up in the list. Pharos only looks at the name of the app in front, and forgets it again.' : 'This works in the desktop app for Windows and Mac.'}</p>
+      <p className="fine">{caps.system ? 'Turn on Window info in Desktop settings. Switch to the app once and it shows up in the list. Pharos only looks at the name of the app in front, and forgets it again.' : 'This works in the desktop app for Windows and Mac.'}</p>
     </>
   )
 }
@@ -87,19 +98,29 @@ function ThenEdit({ e, when, set, drop }: { e: Effect; when: Trigger; set: (e: E
   const profiles = useLayout((s) => s.profiles)
   const custom = useSettings((s) => s.customThemes)
   const deck = useDeck()
+  const widgets = frontApp(when) || e.type === 'widget' ? appWidgets(profiles) : []
   const buttons = allActions(deck).filter((a) => caps.commands || !needsDesktop(a))
   const make = (type: Effect['type']): Effect => ({
+    buddy: { type: 'buddy', id: BUDDIES[0]!.id }, widget: { type: 'widget', id: widgets[0]?.id ?? '' }, hideCrew: { type: 'hideCrew' },
     notify: { type: 'notify', title: '', priority: 'normal' }, say: { type: 'say', text: '' }, profile: { type: 'profile', profile: profiles[0]!.id }, theme: { type: 'theme', theme: THEMES[0]!.id },
     mode: { type: 'mode', mode: 'minimal' }, dnd: { type: 'dnd', value: 'on' }, button: { type: 'button', id: buttons[0]?.id ?? '' },
   } as Record<Effect['type'], Effect>)[type]
   const picked = e.type === 'button' ? findAction(deck, e.id) : undefined
   return (
     <li className="rule-then">
-      <div className="step-head"><Pickbox label="Do" value={e.type} set={(v) => set(make(v as Effect['type']))}>{THEN.map((x) => <option key={x.type} value={x.type} disabled={x.type === 'button' && !buttons.length}>{x.name}</option>)}</Pickbox><span className="grow" />{drop && <IconButton label="Take this away" onClick={drop}><X size={14} /></IconButton>}</div>
+      <div className="step-head"><Pickbox label="Do" value={e.type} set={(v) => set(make(v as Effect['type']))}>{THEN.filter(x => frontApp(when) || x.type === e.type || !['buddy', 'widget', 'hideCrew'].includes(x.type)).map((x) => <option key={x.type} value={x.type} disabled={(x.type === 'button' && !buttons.length) || (x.type === 'widget' && !widgets.length)}>{x.name}</option>)}</Pickbox><span className="grow" />{drop && <IconButton label="Take this away" onClick={drop}><X size={14} /></IconButton>}</div>
       {e.type === 'notify' && <><input aria-label="What it says" placeholder="What it says" maxLength={140} value={e.title} onChange={(x) => set({ ...e, title: x.target.value })} /><div className="btn-line"><Pickbox label="How important" value={e.priority} set={(v) => set({ ...e, priority: v as typeof e.priority })}><option value="low">Quiet</option><option value="normal">Normal</option><option value="high">Important</option><option value="urgent">Urgent</option></Pickbox>
         {buttons.length > 0 && <Pickbox label="Button on it" value={e.button ?? ''} set={(v) => set({ ...e, button: v || undefined })}><option value="">No button on it</option>{buttons.map((a) => <option key={a.id} value={a.id}>With "{a.label}"</option>)}</Pickbox>}</div></>}
       {e.type === 'say' && <input aria-label="What the buddy says" placeholder="What the buddy says" maxLength={200} value={e.text} onChange={(x) => set({ ...e, text: x.target.value })} />}
       {(e.type === 'say' || e.type === 'notify') && fromOutside(when) && <p className="fine">{'{title}'} becomes {when.type === 'song' ? 'the song, {artist} who it is by' : when.type === 'deadline' ? 'what is due, {left} how long is left' : when.type === 'signal' ? 'the title of the signal, {source} where it came from' : when.type === 'task' ? 'the name of the task' : when.type === 'app' ? 'the name of the app' : 'what the focus block was for'}.</p>}
+      {forFrontApp(e) && !frontApp(when) && <p className="fine">Choose an app coming to the front or change this action.</p>}
+      {e.type === 'buddy' && <><Pickbox label="Main buddy" value={e.id} set={id => set({ ...e, id: id as typeof e.id })}>{BUDDIES.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Pickbox>
+        <p className="fine">Turns this buddy on and keeps them as your main buddy. Hide all buddies still takes priority.</p></>}
+      {e.type === 'widget' && <><Pickbox label="Widget to pop out" value={e.id} set={id => set({ ...e, id })}>
+        {!widgets.some(w => w.id === e.id) && <option value={e.id}>(missing widget)</option>}
+        {widgets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}</Pickbox>
+        <p className="fine">Opens a desktop window until you close it. Choose And also to add another widget or your Shortcuts deck.</p></>}
+      {e.type === 'hideCrew' && <p className="fine">For a game in a window. Switch apps to bring the crew back. Full screen games already hide roaming buddies when Make way for full screen is on.</p>}
       {e.type === 'profile' && <Pickbox label="Layout" value={e.profile} set={(v) => set({ ...e, profile: v })}>{!profiles.some((p) => p.id === e.profile) && <option value={e.profile}>(gone)</option>}{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Pickbox>}
       {e.type === 'theme' && <Pickbox label="Look" value={e.theme} set={(v) => set({ ...e, theme: v })}>{![...THEMES, ...custom].some((t) => t.id === e.theme) && <option value={e.theme}>(gone)</option>}{[...THEMES, ...custom].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Pickbox>}
       {e.type === 'mode' && <Pickbox label="Mode" value={e.mode} set={(v) => set({ ...e, mode: v as typeof e.mode })}>{MODES.filter((m) => m.id !== 'tray' || caps.tray).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Pickbox>}
@@ -110,7 +131,7 @@ function ThenEdit({ e, when, set, drop }: { e: Effect; when: Trigger; set: (e: E
   )
 }
 
-const ready = (d: Draft) => (d.when.type !== 'app' || !!d.when.app.trim()) && d.then.length > 0 && d.then.every((e) => (e.type === 'notify' ? e.title.trim() : e.type === 'say' ? e.text.trim() : e.type === 'button' ? e.id : true))
+const ready = (d: Draft) => (d.when.type !== 'app' || !!d.when.app.trim()) && d.then.length > 0 && d.then.every(e => !forFrontApp(e) || frontApp(d.when)) && d.then.every((e) => (e.type === 'notify' ? e.title.trim() : e.type === 'say' ? e.text.trim() : e.type === 'button' ? e.id : true))
 
 function Edit({ start, done }: { start: Draft; done: () => void }) {
   const [d, setD] = useState(start)
@@ -144,7 +165,8 @@ const useNames = () => {
   const profiles = useLayout((s) => s.profiles)
   const custom = useSettings((s) => s.customThemes)
   const deck = useDeck()
-  return { profile: (id: string) => profiles.find((p) => p.id === id)?.name, theme: (id: string) => { const t = findTheme(id, custom); return t.id === id ? t.name : undefined }, button: (id: string) => { const a = findAction(deck, id); return a ? `"${a.label}"` : undefined } }
+  const widgets = appWidgets(profiles)
+  return { widget: (id: string) => widgets.find(w => w.id === id)?.label, profile: (id: string) => profiles.find((p) => p.id === id)?.name, theme: (id: string) => { const t = findTheme(id, custom); return t.id === id ? t.name : undefined }, button: (id: string) => { const a = findAction(deck, id); return a ? `"${a.label}"` : undefined } }
 }
 
 /** "When this happens, do that." All of it stays and runs on this device. */

@@ -1,3 +1,5 @@
+import { BUDDIES } from '../buddies/list'
+import { validPanel } from './workspaces'
 import { isPrivileged, stepsOf } from './actions'
 import { clockText } from './when'
 import type { Action, Deadline, Effect, Mode, Notif, Priority, Rule, Task, Trigger } from './types'
@@ -83,9 +85,19 @@ export function whenText(t: Trigger, h24 = false): string {
     case 'app': return t.what === 'front' ? `When ${t.app || 'an app'} comes to the front` : `When ${t.app || 'an app'} is closed`
   }
 }
-export function thenText(e: Effect, names: { profile: (id: string) => string | undefined; theme: (id: string) => string | undefined; button: (id: string) => string | undefined }): string {
+export const forFrontApp = (e: Effect) => e.type === 'buddy' || e.type === 'widget' || e.type === 'hideCrew'
+
+/** A game can make room temporarily without touching the manual hide switch. */
+export function hideForApp(rules: Rule[], app: string | null) {
+  return !!app && rules.some(r => r.on && r.when.type === 'app' && fits(r.when, { type: 'app', what: 'front', app }) && r.then.some(e => e.type === 'hideCrew'))
+}
+
+export function thenText(e: Effect, names: { widget?: (id: string) => string | undefined; profile: (id: string) => string | undefined; theme: (id: string) => string | undefined; button: (id: string) => string | undefined }): string {
   switch (e.type) {
     case 'notify': return `send "${e.title}"${e.button ? ` with the button ${names.button(e.button) ?? '(gone)'}` : ''}`
+    case 'buddy': return `make ${BUDDIES.find(b => b.id === e.id)?.name ?? '(gone)'} the main buddy`
+    case 'widget': return `pop out ${names.widget?.(e.id) ?? '(missing widget)'}`
+    case 'hideCrew': return 'hide the crew while this app is in front'
     case 'profile': return `switch to the ${names.profile(e.profile) ?? '(gone)'} layout`
     case 'theme': return `change the look to ${names.theme(e.theme) ?? '(gone)'}`
     case 'mode': return `switch to ${e.mode}`
@@ -114,7 +126,11 @@ export function cleanRule(o: any): Omit<Rule, 'id'> | null {
     : w.type === 'app' && (w.what === 'front' || w.what === 'end') && text(w.app, 80) ? { type: 'app', what: w.what, app: text(w.app, 80) }
     : w.type === 'task' || w.type === 'open' ? { type: w.type } : null
   const then = (o.then as any[]).slice(0, 8).flatMap((e): Effect[] => {
+    if (e && forFrontApp(e) && !(when?.type === 'app' && when.what === 'front')) return []
     switch (e?.type) {
+      case 'buddy': return BUDDIES.some(b => b.id === e.id) ? [{ type: 'buddy', id: e.id }] : []
+      case 'widget': return typeof e.id === 'string' && /^[^@]+@[^@]+$/.test(e.id) && validPanel.test('w:' + e.id) ? [{ type: 'widget', id: e.id }] : []
+      case 'hideCrew': return [{ type: 'hideCrew' }]
       case 'notify': return text(e.title, 140) ? [{ type: 'notify', title: text(e.title, 140), ...(text(e.body, 300) && { body: text(e.body, 300) }), priority: PRIORITY.includes(e.priority) ? e.priority : 'normal', ...(text(e.button, 80) && { button: text(e.button, 80) }) }] : []
       case 'profile': return text(e.profile, 80) ? [{ type: 'profile', profile: text(e.profile, 80) }] : []
       case 'theme': return text(e.theme, 80) ? [{ type: 'theme', theme: text(e.theme, 80) }] : []
