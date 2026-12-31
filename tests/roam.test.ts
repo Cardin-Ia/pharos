@@ -102,3 +102,10 @@ it('clears game focus in Pharos without changing the app used by the deck', asyn
     expect(front).toHaveBeenCalledTimes(1)
   } finally { s.stop() }
 })
+
+it('keeps 3.1.0 roaming intact and accepts only whole desktop counts', () => {
+  const saved = { area: 'areas', parts: [1, 4], screens: ['7'], hidden: false, alone: true, aware: true, key: 'Alt+B', makeWay: false }
+  expect(cleanRoam(saved)).toEqual(saved)
+  for (const count of [0, 1, 3, 8]) expect(cleanRoam({ ...saved, count })).toEqual({ ...saved, count })
+  for (const count of [null, '0', -1, 1.2, 9]) expect(cleanRoam({ ...saved, count })).toEqual(saved)
+})

@@ -34,6 +34,12 @@ export function RoamSettings() {
       <Row title="Where they walk" hint={off ? 'With the desktop app they can leave the window and walk on your screen.' : HINTS[r.area]} wide>
         <Segmented label="Where they walk" value={r.area} set={(area) => setRoam({ area })} options={[{ id: 'off', name: 'Off', disabled: off }, { id: 'bottom', name: 'Bottom', disabled: off }, { id: 'areas', name: 'Chosen part', disabled: off }, { id: 'full', name: 'Whole screen', disabled: off }, ...(platform.os === 'win32' ? [{ id: 'window' as const, name: 'On a window' }] : [])]} />
       </Row>
+      {out && <Row title="Desktop buddies" hint="While minimized or in the tray. A limit keeps them on the screen that talks.">
+        <select aria-label="Desktop buddies" value={r.count ?? ''} onChange={e => setRoam({ count: e.target.value === '' ? undefined : Number(e.target.value) })}>
+          <option value="">As usual</option><option value="0">None</option><option value="1">Main buddy only</option>
+          {[2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>Up to {n}</option>)}
+        </select>
+      </Row>}
       {out && r.area === 'areas' && <Row title="The part of the screen" hint="Pick one or more pieces. What lies between them belongs to it." wide>
         <div className="roam-map" role="group" aria-label="Pieces of the screen">{PLACES.map((name, i) => {
           const has = r.parts.includes(i)
@@ -48,7 +54,7 @@ export function RoamSettings() {
       </Row>}
       {out && platform.os !== 'linux' && <Row title="Make way for full screen" hint={platform.os === 'darwin' ? 'On a Mac they never follow onto the space of a full screen app.' : 'Out of sight while a game, a film or a presentation fills the screen.'}><Switch label="Make way for full screen" disabled={platform.os === 'darwin'} on={platform.os === 'darwin' || r.makeWay} set={(makeWay) => setRoam({ makeWay })} /></Row>}
       <Row title="Shortcut to hide or show them" hint="Works while other apps are in front." badge={off}><HotkeyInput disabled={off} value={r.key} set={(key) => setRoam({ key })} /></Row>
-      <Row title="Start with only the buddies" hint="The dashboard stays closed. The icon near the clock opens it." badge={off}><Switch label="Start with only the buddies" disabled={!out} on={!off && r.alone} set={(alone) => setRoam({ alone })} /></Row>
+      <Row title="Start with only the buddies" hint="The dashboard stays closed. The icon near the clock opens it." badge={off}><Switch label="Start with only the buddies" disabled={!out || r.count === 0} on={!off && r.alone} set={(alone) => setRoam({ alone })} /></Row>
       <Row title="Notice the app in front" hint="Lets them react to it. Only its name is looked at, on this computer, and nothing is written down." badge={!caps.system}><Switch label="Notice the app in front" disabled={!caps.system} on={caps.system && r.aware} set={(aware) => setRoam({ aware })} /></Row>
     </section>
   )

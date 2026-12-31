@@ -249,8 +249,9 @@ const useSolid = () => useEffect(() => {
 }, [])
 /** The others come along on the desktop, on the screen that talks. Clicks go through everywhere but on them. */
 function CrewOut() {
-  const perched = useSettings(s => s.roam?.area === 'window')
-  const on = useCrew((s) => s.ways.on !== false) && overlay.talks
+  const { area, count } = cleanRoam(useSettings(s => s.roam))
+  const perched = area === 'window'
+  const on = useCrew((s) => s.ways.on !== false) && overlay.talks && (count ?? 8) > 1
   useEffect(() => {
     if (!on || perched) return
     let mine = false
@@ -264,7 +265,7 @@ function CrewOut() {
     addEventListener('pointermove', move)
     return () => removeEventListener('pointermove', move)
   }, [on, perched])
-  return on ? <Crew perched={perched} /> : null
+  return on ? <Crew perched={perched} limit={(count ?? 8) - 1} /> : null
 }
 const Contents = () => useUi((s) => s.sheet === 'modes') && <Suspense><ContentsSheet /></Suspense>
 /** The questions and messages widgets have, in a window without sheets of its own. */

@@ -44,7 +44,7 @@ let count = 0
 
 /** Everybody besides the main buddy. They walk along the floor and the tops of the widgets, and now and then something happens between them. */
 const SHY: BuddyId[] = ['mochi', 'bob', 'pearl', 'barnaby', 'pebble', 'wisp']
-export function Crew({ perched = false }: { perched?: boolean }) {
+export function Crew({ perched = false, limit = 7 }: { perched?: boolean; limit?: number }) {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
   const editing = useUi((s) => s.editing)
@@ -52,7 +52,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
   const q = useQuality()
   const [wide, setWide] = useState(innerWidth)
   useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
-  const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
+  const here = useMemo(() => matesOf({ mates }, main).slice(0, Math.min(limit, roomFor(wide))), [mates, main, wide, limit])
   const size = Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
   const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
   const steps = useRef(new Map<BuddyId, number>())

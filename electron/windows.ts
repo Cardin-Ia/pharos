@@ -107,9 +107,10 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     const passive = r.area === 'window'
     if (!passive || !roams()) ledge = null
     const want = new Map<string, { box: Electron.Rectangle; talks: boolean }>()
-    if (look.buddy && !r.hidden && !(covered && r.makeWay) && !visible()) {
+    if (roams() && !(covered && r.makeWay)) {
       const { on, talks } = roamScreens(r, screen.getAllDisplays(), screen.getPrimaryDisplay())
       for (const d of on) {
+        if (r.count !== undefined && d.id !== talks.id) continue
         const box = passive && ledge ? windowLedge(d.workArea, ledge) : roamBox(r, d.workArea)
         if (box) want.set(String(d.id), { box, talks: passive || d.id === talks.id })
         if (passive && box) break
@@ -127,7 +128,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     }
   }
   /** Whether the buddies have a window of their own right now, or would have if nothing filled the screen. */
-  const roams = () => look.buddy && look.roam.area !== 'off' && !look.roam.hidden && !visible()
+  const roams = () => look.buddy && look.roam.count !== 0 && look.roam.area !== 'off' && !look.roam.hidden && !visible()
 
   /** The command bar in a window of its own, on the screen where the pointer is. */
   function bar() {
@@ -228,7 +229,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
       known = true
       // On a Mac, living in the menu bar means being out of the Dock.
       if (mac) { if (next === 'tray') app.dock?.hide(); else void app.dock?.show() }
-      const alone = launching && look.roam.alone && look.buddy && look.roam.area !== 'off' && !look.roam.hidden
+      const alone = launching && look.roam.alone && look.buddy && look.roam.count !== 0 && look.roam.area !== 'off' && !look.roam.hidden
       if (alone) { /* Only the buddies. The icon near the clock brings the rest. */ }
       else if (!launching) { if (APART.has(next)) main()?.hide(); else show() }
       // The island and the dock stand in for the main window from the start. Hidden in the tray, a start by hand still shows it once.

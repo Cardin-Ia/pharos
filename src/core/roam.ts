@@ -2,6 +2,8 @@
 export type RoamArea = 'off' | 'bottom' | 'areas' | 'full' | 'window'
 export interface Roam {
   area: RoamArea
+  /** Includes the main buddy. Omitted keeps the usual crew on all selected displays. */
+  count?: number
   /** The screens, by the id the desktop side gives them. Empty is the main one. */
   screens: string[]
   /** Pieces of the screen, three across and two down, counted like reading. */
@@ -29,6 +31,7 @@ export function cleanRoam(v: unknown): Roam {
   const yes = (k: 'makeWay' | 'hidden' | 'alone' | 'aware') => (typeof o[k] === 'boolean' ? (o[k] as boolean) : ROAM[k])
   const parts = [...new Set(list(o.parts).filter((n): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 6))].sort()
   return {
+    ...(typeof o.count === 'number' && Number.isInteger(o.count) && o.count >= 0 && o.count <= 8 ? { count: o.count } : {}),
     area: AREAS.includes(o.area as RoamArea) ? (o.area as RoamArea) : ROAM.area,
     screens: list(o.screens).filter((s): s is string => typeof s === 'string' && s.length < 40).slice(0, 12),
     parts: parts.length ? parts : ROAM.parts,
