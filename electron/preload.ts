@@ -68,6 +68,7 @@ const bridge: Platform = {
   settings: { get: () => call('settings.get'), set: (p) => call('settings.set', p) },
   hotkeys: (list) => call('hotkeys', list),
   webhookToken: (rotate) => call('webhookToken', rotate),
+  mirror: { info: (fresh) => call('mirror.info', fresh), revoke: (id) => call('mirror.revoke', id), publish: (s) => tell('mirror.publish', s) },
   phone: { info: (fresh) => call('phone.info', fresh), revoke: (id) => call('phone.revoke', id), publish: (s) => tell('phone.publish', s) },
   notify: (n) => tell('notify', n),
   win: (cmd) => tell('win', cmd),

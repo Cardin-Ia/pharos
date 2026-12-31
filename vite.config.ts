@@ -53,7 +53,7 @@ ${code}`)
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), mode !== 'desktop' && [policy, offline]],
+  plugins: [react(), mode !== 'mirror' && mode !== 'desktop' && [policy, offline]],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     outDir: mode === 'desktop' ? 'dist-desktop' : 'dist',

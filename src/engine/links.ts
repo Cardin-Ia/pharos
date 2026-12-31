@@ -54,6 +54,7 @@ let runs = 0
 const looked = new Map<string, number>()
 /** Loads a connection again when its copy is no longer fresh. `force` is the person pressing the button. */
 export function loadLink(id: string, force = false, day?: number): Promise<void> {
+  if (import.meta.env.MODE === 'mirror') return Promise.resolve()
   const l = allLinks().find((x) => x.id === id)
   const src = l && SOURCES[l.source]
   if (!l || !src || !l.on) return Promise.resolve()
@@ -156,6 +157,7 @@ export function useLinked<D = any>(source: string, only = ''): Linked<D>[] {
   const links = useMemo(() => (isDemo ? demoLinks : saved).filter((l) => l.source === source && l.on && (!only || l.id === only)), [saved, source, only])
   const ids = links.map((l) => l.id).join()
   useEffect(() => {
+    if (import.meta.env.MODE === 'mirror') return
     const all = () => { if (!document.hidden) for (const id of ids.split(',')) if (id) void loadLink(id) }
     all()
     const t = setInterval(all, Math.max(5000, Math.min(60e3, SOURCES[source]?.every ?? 60e3)))

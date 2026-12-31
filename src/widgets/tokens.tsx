@@ -35,7 +35,7 @@ export function useUsage() {
   const custom = useSettings((s) => s.prices)
   const codexFast = useSettings((s) => s.codexFast)
   const prices = useMemo(() => indexPrices(mergePrices(custom), codexFast), [custom, codexFast])
-  const local = caps.logs || isDemo
+  const local = caps.logs || isDemo || import.meta.env.MODE === 'mirror'
   // Every total depends on which day it is, so a new one starts at midnight on its own.
   const today = localDay(useNow(30e3))
   const own = local ? feed.data?.buckets : imported?.buckets

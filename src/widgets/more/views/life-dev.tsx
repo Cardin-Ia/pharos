@@ -45,6 +45,7 @@ export function Status() {
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const load = useCallback(async (force: boolean) => {
+    if (import.meta.env.MODE === 'mirror') return
     const due = ids.split(',').filter((k) => k && (force || Date.now() - (asked.get(k)?.at ?? 0) > 3 * 60e3))
     if (!due.length) return
     setBusy(true)
