@@ -25,7 +25,7 @@ import { BANTER } from './banter'
 import { accept, decline, propose, think, today } from './jobs'
 import { playNow, tell, useNowCrew } from './live'
 import { MateCard } from './MateCard'
-import { edgeTrip, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
+import { edgeTrip, glide, idle, newMate, step, stop, type Ledge, type Mate, type Meet } from './move'
 import { again, clearSpot, freeOn, lane, ledgesOf, roomOf } from './places'
 import { choose, play, type Thing, type Tone } from './scenes'
 import { bond, crew, jobOf, JOBS, lived, putOne, wearOf, matesOf, roomFor, useCrew, WAYS, waysOf } from './state'
@@ -53,6 +53,8 @@ export function Crew() {
   const size = Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
   const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
   const steps = useRef(new Map<BuddyId, number>())
+  /** Where each one was last drawn, and how far that is from where it really is. */
+  const drawn = useRef(new Map<BuddyId, { x: number; y: number; dx: number; dy: number }>())
   const dom = useRef(new Map<BuddyId, HTMLDivElement>())
   const said = useRef(new Map<BuddyId, HTMLParagraphElement>())
   const [props, setProps] = useState<Prop[]>([])
@@ -66,10 +68,10 @@ export function Crew() {
     kept.current.set(id, l)
     return l
   }), [here, size])
-  useEffect(() => { for (const id of kept.current.keys()) if (!here.includes(id)) kept.current.delete(id); useNowCrew.setState({ here }) }, [here])
+  useEffect(() => { for (const id of kept.current.keys()) if (!here.includes(id)) { kept.current.delete(id); drawn.current.delete(id) } useNowCrew.setState({ here }) }, [here])
   useEffect(() => () => useNowCrew.setState({ here: [], menu: null }), [])
 
-  const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
+  const clock = useRef({ look: 0, main: 0, scene: 14, think: 20, scroll: scrollY, rest: 0, recent: [] as Tone[], off: true, busy: false, quiet: false, night: false, music: false })
   // Keep a map of readable areas even between ledges, when a buddy is in the air.
   const obstacles = useRef<ReturnType<typeof pieces>>([])
   const refresh = useRef(true)
@@ -116,6 +118,9 @@ export function Crew() {
     const clear = (m: Mate) => clearSpot(ledges.current, m.x, m.y, blocks(m), { id: 'deck', x0: size / 2, x1: innerWidth - size / 2, y: ground })
     /** Off to the nearest clear place, unless this is it. */
     const settle = (m: Mate, fast = 1) => {
+      // It sets off from where it is seen.
+      const d = drawn.current.get(m.id)
+      if (d && Math.hypot(d.x - m.x, d.y - m.y) > 8) { m.x = d.x; m.y = d.y; d.dx = d.dy = 0 }
       const { to, x } = clear(m)
       if (Math.abs(x - m.x) < 4 && Math.abs(to.y - m.y) < 4) { m.on = to; return }
       stop(m)
@@ -123,13 +128,17 @@ export function Crew() {
     }
     // A widget that scrolls takes along whoever stands on it.
     const moved = scrollY - c.scroll
-    if (moved) { c.scroll = scrollY; c.look = Math.min(c.look, 0.18); for (const l of ledges.current) if (l.id !== 'deck') l.y -= moved; for (const m of list) if (m.on && m.on.id !== 'deck' && m.b.mood !== 'dragged') { m.y -= moved; if (m.from) m.from.y -= moved } }
+    if (moved) { c.scroll = scrollY; c.rest = 0.15; c.look = 0; for (const l of ledges.current) if (l.id !== 'deck') l.y -= moved; for (const m of list) if (m.on && m.on.id !== 'deck' && m.b.mood !== 'dragged') { m.y -= moved; if (m.from) m.from.y -= moved } }
+    else c.rest = Math.max(0, c.rest - dt)
+    // Nobody goes anywhere else until the page is still.
+    const scrolling = c.rest > 0
+    let eased = scrolling
     if (refresh.current || c.look <= dt || moved) {
       refresh.current = false
       obstacles.current = pieces({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, '[data-item], .top, .overview, .guide, .buddy-card')
     }
-    if ((c.look -= dt) <= 0) {
-      c.look = 2.4
+    if ((c.look -= dt) <= 0 && !scrolling) {
+      c.look = 2.4; eased = true
       const s = settings(), t = useData.getState().timer
       c.busy = t?.kind === 'work' && !!t.endsAt; c.quiet = hushed(s, Date.now()) || !!quietNow(s, new Date()); c.night = dayPart(Date.now()) === 'night'; c.music = !!nowOn()?.playing
       c.off = taken() || (c.busy && w.focus === 'hide')
@@ -148,7 +157,7 @@ export function Crew() {
       }
     }
     // The main buddy goes first. Whoever is in its place makes room at once.
-    if (!c.off && (c.main -= dt) <= 0) {
+    if (!c.off && !scrolling && (c.main -= dt) <= 0) {
       c.main = 0.2
       const r = lead
       if (r?.width) for (const m of list) {
@@ -171,7 +180,7 @@ export function Crew() {
     const down = ground
     if (!c.off) for (const m of list) {
       const me = waysOf(crew(), m.id)
-      if (!m.todo.length && !m.v && m.b.mood !== 'dragged' && (m.next -= dt) <= 0) {
+      if (!scrolling && !m.todo.length && !m.v && m.b.mood !== 'dragged' && (m.next -= dt) <= 0) {
         const r = Math.random(), l = m.on, much = { still: 0, relaxed: 0.45, active: 1, energetic: 1.7 }[me.movement] * (q.lively)
         m.next = (5 + Math.random() * 11) / Math.max(0.5, much)
         if (!l) continue
@@ -198,9 +207,11 @@ export function Crew() {
           m.todo = performShow(wearOf(crew(), m.id).tool)
         } else { const act = fidget({ width: 0, calm, rest: false, rand: Math.random, music: c.music, night: c.night } as Room); m.todo = [{ do: 'act', act: act === 'umbrella' ? 'sit' : act, s: 3 + Math.random() * 4 }]; m.energy = Math.min(1, m.energy + 0.03) }
       }
+      const s = m.todo[0]?.do
+      if (scrolling && !m.t && !m.v && (s === 'leap' || s === 'climb' || s === 'slide')) continue
       step(m, dt, { calm, meet: meet.current, ledges: ledges.current, floor: down, wide: innerWidth, speed: speed[me.movement] })
     }
-    if (!c.off && (c.scene -= dt) <= 0) {
+    if (!c.off && !scrolling && (c.scene -= dt) <= 0) {
       const pause = { off: 1e9, rare: 150, normal: 46, frequent: 17 }[w.social]
       c.scene = w.social === 'off' ? 30 : pause * (0.6 + Math.random() * 0.8)
       const free = list.filter((m) => m.on && !m.scene && !m.v && m.b.mood !== 'dragged' && m.b.mood !== 'sleep' && useNowCrew.getState().menu !== m.id).sort(() => Math.random() - 0.5)
@@ -223,7 +234,14 @@ export function Crew() {
     for (const m of list) {
       const el = dom.current.get(m.id)
       if (!el) continue
-      const left = m.x - size / 2, top = m.y - size * FEET
+      // It is drawn a little behind where it is, and waits at the edge of the screen when its card scrolls away.
+      const free = m.v || m.b.mood === 'dragged', y = free || m.from || !m.on ? m.y : Math.min(ground, Math.max(size * FEET, m.y))
+      const d = drawn.current.get(m.id) ?? { x: m.x, y, dx: 0, dy: 0 }
+      if (eased && !free) { d.dx = d.x - m.x; d.dy = d.y - y }
+      ;[d.dx, d.dy] = calm || c.off ? [0, 0] : glide(d.dx, d.dy, dt)
+      d.x = m.x + d.dx; d.y = y + d.dy
+      drawn.current.set(m.id, d)
+      const left = d.x - size / 2, top = d.y - size * FEET
       m.pose.id = m.id
       feel(m.pose, m.b, dt, calm, { x: Math.max(-1, Math.min(1, (pointer.current.x - m.x) / 420)), y: Math.max(-1, Math.min(1, (top + size * 0.45 - pointer.current.y) / 420)) })
       el.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`
@@ -247,7 +265,7 @@ export function Crew() {
       const p = said.current.get(m.id)
       if (p) {
         if (p.textContent !== (m.says ?? '')) { p.textContent = m.says ?? ''; p.hidden = !m.says }
-        if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, m.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, m.x - at))}px`) }
+        if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, d.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, d.x - at))}px`) }
       }
     }
   }, [size, calm, q, begin, put])

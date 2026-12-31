@@ -2252,6 +2252,18 @@ async function mates() {
   check('a press goes through whoever stands in front of something', !seen.caught)
   check('two that stand still are soon apart', seen.close < 1500, `${Math.round(seen.close)} ms`)
   check('they are drawn behind the main buddy', await p.evaluate(() => +getComputedStyle(document.querySelector('.crew')).zIndex < +getComputedStyle(document.querySelector('.buddy')).zIndex))
+  // A wheel, there and back. What counts is every frame until the page has settled.
+  await p.mouse.move(680, 500); const rolled = p.evaluate(() => new Promise((done) => {
+    const from = performance.now(), was = new Map(), out = { most: 0, who: '', frames: 0, moved: 0 }; let last = -1e9, y = scrollY
+    const look = () => {
+      const now = performance.now(); if (scrollY !== y) { out.moved += Math.abs(scrollY - y); y = scrollY; last = now }
+      for (const m of document.querySelectorAll('.mate')) { const t = new DOMMatrix(m.style.transform), b = was.get(m), far = b ? Math.hypot(t.e - b.e, t.f - b.f) : 0; was.set(m, t); if (now - last < 150) { out.frames++; if (far > out.most) { out.most = far; out.who = `${m.dataset.mate} ${m.dataset.mood}` } } }
+      if (now - from < 5000) requestAnimationFrame(look); else done(out)
+    }
+    requestAnimationFrame(look)
+  }))
+  for (const by of [120, 120, 120, 120, 0, -120, -120, -120, -120, 0, 120, 120, 120, 0, -120, -120, -120]) { if (by) await p.mouse.wheel(0, by); await p.waitForTimeout(by ? 90 : 600) }
+  const roll = await rolled; check('they glide along with a wheel, and never jump', roll.moved > 600 && roll.frames > 60 && roll.most <= 31, JSON.stringify(roll))
   await fromMenu(p, 'Settings'); check('an open dialog still sends them away', await until(async () => await inSight() === 0, 5000)); await p.keyboard.press('Escape'); check('and they come back', await until(async () => await inSight() === 6, 5000))
   await p.getByRole('button', { name: 'Edit layout' }).click(); check('so does editing the layout', await until(async () => await inSight() === 0, 5000)); await p.context().close()
 }

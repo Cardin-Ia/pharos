@@ -113,6 +113,14 @@ function begin(m: Mate, s: Step, o: { meet: Meet }) {
   else if (s.do === 'say') { m.says = s.text; b.talk = Math.min(3, 0.4 + s.text.length * 0.05); if (b.mood === 'walk') idle(m) } else if (s.do === 'meet') { const all = o.meet.get(s.key) ?? new Set(); all.add(m.id); o.meet.set(s.key, all) }
 }
 
+/** What is left of the way between where it is drawn and where it is. Gone in about 200 ms, and never a big jump in one frame. */
+export function glide(x: number, y: number, dt: number): [x: number, y: number] {
+  const far = Math.hypot(x, y)
+  if (far < 0.5) return [0, 0]
+  const left = 1 - Math.min(1 - Math.exp(-dt / 0.06), 28 / far)
+  return [x * left, y * left]
+}
+
 /** Walk to the side of the higher card, then travel vertically. Only use an
  * edge shared by two open landing areas. A gap calls for a jump instead. */
 export function edgeTrip(from: Ledge, to: Ledge, x: number): Step[] | null {

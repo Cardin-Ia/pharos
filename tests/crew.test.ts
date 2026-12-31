@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { accept, planDay, propose, splitTask, think, today, undoEntry } from '../src/crew/jobs'
-import { edgeTrip, newMate, step, type Ledge, type Mate } from '../src/crew/move'
+import { edgeTrip, glide, newMate, step, type Ledge, type Mate } from '../src/crew/move'
 import { choose, play, SCENES, type Tone } from '../src/crew/scenes'
 import { BANTER } from '../src/crew/banter'
 import { bond, crew, jobOf, matesOf, useCrew } from '../src/crew/state'
@@ -142,6 +142,19 @@ it('uses the same open edge to climb and slide and skips blocked sides', () => {
 })
 
 import { clearSpot, freeOn, lane, roomOf } from '../src/crew/places'
+
+describe('when the page scrolls', () => {
+  it('glides after its card, at most 30 px in a frame, and is there about 200 ms later', () => {
+    let y = 500, off = 0, most = 0, seen = y
+    const frame = (by = 0, dt = 1 / 60) => { y -= by; off += by; off = glide(0, off, dt)[1]; most = Math.max(most, Math.abs(y + off - seen)); seen = y + off }
+    frame(100); for (let i = 0; i < 12; i++) frame()
+    expect(Math.abs(off)).toBeLessThan(5)
+    // A hard spin of the wheel, also on a slow machine.
+    for (let i = 0; i < 40; i++) frame(i % 3 ? 0 : 120, i % 2 ? 1 / 60 : 1 / 12)
+    for (let i = 0; i < 90; i++) frame()
+    expect(most).toBeLessThanOrEqual(30); expect(seen).toBe(y)
+  })
+})
 
 describe('where they stand', () => {
   const gap = 80, floor: Ledge = { id: 'deck', x0: 55, x1: 1305, y: 890 }
