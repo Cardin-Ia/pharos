@@ -63,7 +63,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 ## 8 Desktop
 - [x] Several screens, chosen pieces, full screen makes way, shortcut to hide everybody, buddies only, the crew on the overlay. Hands-on desktop checks pending.
 - [x] Clipboard tools, screenshot to a task, meeting mode and routines. Hands-on desktop checks pending.
-- [~] App layout rule template, local extraction from selected or copied text, daily routine prompts and Downloads category suggestions. Still open: sitting on other app windows.
+- [~] App layout rule template, local extraction from selected or copied text, daily routine prompts and Downloads category suggestions. On Windows, Where they walk > On a window lets the main buddy sit above the front app. Requires Window info. Test stacking, mixed screen scales and hiding on a real PC. No Mac window perch yet.
 - [x] File suggestions from recent downloads, copied local paths and recent opens, including project folders. Merged from desktop-features. Needs a native check.
 - [x] Reviewed the Electron additions since 1583376. Decisions and limits in PLAN.md.
 

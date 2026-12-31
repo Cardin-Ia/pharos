@@ -1,7 +1,7 @@
 import { fitPanel, MAX_PANELS, validPanel, workspaceOf } from '../src/core/workspaces'
 import { join } from 'node:path'
 import { app, BrowserWindow, screen, type WebContents } from 'electron'
-import { cleanRoam, roamBox, roamScreens, type Roam } from '../src/core/roam'
+import { cleanRoam, roamBox, roamScreens, windowLedge, type Roam } from '../src/core/roam'
 import type { Mode } from '../src/core/types'
 import type { Role } from '../src/platform/types'
 import type { jsonFile } from './files'
@@ -22,9 +22,11 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   /** Pop-outs, by what they show. A closed one is gone from here and from memory. */
   const pops = new Map<string, BrowserWindow>()
   /** The windows the buddies walk in, one for each screen they may be on. */
-  const crew = new Map<string, { w: BrowserWindow; talks: boolean }>()
+  const crew = new Map<string, { w: BrowserWindow; talks: boolean; passive: boolean }>()
   /** Something fills the screen, so they stay out of it. */
   let covered = false
+  let ledge: Electron.Rectangle | null = null
+  let awayForPicture = false
   /** The main window waits with showing itself until it is known that no island or dock takes its place. */
   let waits: ReturnType<typeof setTimeout> | null = null
   let quitting = false
@@ -68,13 +70,14 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   }
 
   function overlay(role: Overlay, box: Electron.Rectangle, clickable = false, what = '') {
+    const passive = role === 'buddy' && look.roam.area === 'window'
     const old = role === 'buddy' ? null : get(role)
     if (old) { old.setBounds(box); return old }
     const w = make(role, {
       ...box, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      skipTaskbar: true, hasShadow: false, alwaysOnTop: true, focusable: role !== 'buddy', backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
+      skipTaskbar: true, hasShadow: false, alwaysOnTop: !passive, opacity: passive ? 0 : 1, focusable: role !== 'buddy', backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
     }, what)
-    w.setAlwaysOnTop(true, role === 'tray' ? 'pop-up-menu' : 'floating')
+    if (!passive) w.setAlwaysOnTop(true, role === 'tray' ? 'pop-up-menu' : 'floating')
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false, skipTransformProcessType: true })
     if (!clickable) {
       w.setIgnoreMouseEvents(true, { forward: true })
@@ -101,16 +104,26 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   /** While the main window is in sight the buddies live inside it. */
   function roam() {
     const r = look.roam
+    const passive = r.area === 'window'
+    if (!passive || !roams()) ledge = null
     const want = new Map<string, { box: Electron.Rectangle; talks: boolean }>()
     if (look.buddy && !r.hidden && !(covered && r.makeWay) && !visible()) {
       const { on, talks } = roamScreens(r, screen.getAllDisplays(), screen.getPrimaryDisplay())
-      for (const d of on) { const box = roamBox(r, d.workArea); if (box) want.set(String(d.id), { box, talks: d.id === talks.id }) }
+      for (const d of on) {
+        const box = passive && ledge ? windowLedge(d.workArea, ledge) : roamBox(r, d.workArea)
+        if (box) want.set(String(d.id), { box, talks: passive || d.id === talks.id })
+        if (passive && box) break
+      }
     }
-    for (const [id, c] of crew) if (want.get(id)?.talks !== c.talks) { crew.delete(id); if (!c.w.isDestroyed()) c.w.destroy() }
+    for (const [id, c] of crew) if (c.passive !== passive || want.get(id)?.talks !== c.talks) { crew.delete(id); if (!c.w.isDestroyed()) c.w.destroy() }
     for (const [id, { box, talks }] of want) {
       const old = crew.get(id)
-      if (old && !old.w.isDestroyed()) { old.w.setBounds(box); continue }
-      crew.set(id, { w: overlay('buddy', box, false, `&screen=${encodeURIComponent(id)}${talks ? '' : '&talks=no'}`), talks })
+      if (old && !old.w.isDestroyed()) {
+        const b = old.w.getBounds()
+        if (b.x !== box.x || b.y !== box.y || b.width !== box.width || b.height !== box.height) old.w.setBounds(box)
+        continue
+      }
+      crew.set(id, { passive, w: overlay('buddy', box, false, `&screen=${encodeURIComponent(id)}${talks ? '' : '&talks=no'}`), talks })
     }
   }
   /** Whether the buddies have a window of their own right now, or would have if nothing filled the screen. */
@@ -130,12 +143,13 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
   async function aside<T>(job: () => Promise<T>): Promise<T> {
     const away = [...open.values(), ...[...crew.values()].map((c) => c.w), ...pops.values()].filter((w) => !w.isDestroyed() && w.isVisible())
     const front = main()?.isFocused()
+    awayForPicture = true
     for (const w of away) w.setOpacity(0)
     try {
       // The system needs a moment to draw what was behind.
       await new Promise((ok) => setTimeout(ok, 260))
       return await job()
-    } finally { for (const w of away) if (!w.isDestroyed()) w.setOpacity(1); if (front) main()?.focus() }
+    } finally { awayForPicture = false; for (const w of away) if (!w.isDestroyed() && !(look.roam.area === 'window' && w === get('buddy'))) w.setOpacity(1); if (front) main()?.focus() }
   }
 
   function show() {
@@ -219,6 +233,20 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     },
     setLook(next: { buddy: boolean; dock: 'left' | 'right'; roam?: unknown }) { look = { ...next, roam: cleanRoam(next.roam) }; arrange() },
     bar, aside,
+    needsLedge: () => process.platform === 'win32' && look.roam.area === 'window' && roams() && !quitting,
+    ledgeHandle() {
+      const w = get('buddy')
+      return w?.isVisible() ? w.getNativeWindowHandle().readUInt32LE() : 0
+    },
+    perch(rect: Electron.Rectangle | null, handle: number) {
+      if (look.roam.area !== 'window' || quitting) return
+      const w = get('buddy')
+      // New overlays start transparent. Only show after the helper has put
+      // this very window behind the apps, even when the front window moves.
+      ledge = rect && roams() ? screen.screenToDipRect(null, rect) : null
+      roam()
+      if (handle && w && !w.isDestroyed() && w === get('buddy') && w.getNativeWindowHandle().readUInt32LE() === handle && !awayForPicture && w.getOpacity() === 0) w.setOpacity(1)
+    },
     roams, makesWay: () => look.roam.makeWay,
     /** Something started or stopped filling the screen. */
     cover(on: boolean) { if (on !== covered) { covered = on; roam() } },
@@ -226,6 +254,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     /** Goes by the window that asks, since the buddies can have several. */
     solid(c: WebContents, on: boolean) {
       const w = [open.get('island'), open.get('dock'), ...[...crew.values()].map((x) => x.w)].find((x) => x && !x.isDestroyed() && x.webContents === c)
+      if (look.roam.area === 'window' && w === get('buddy')) return
       w?.setIgnoreMouseEvents(!on, { forward: true })
     },
     /** The little window that drops from the tray or menu bar icon. */

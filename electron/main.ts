@@ -213,6 +213,7 @@ function start() {
     }
     if (!next.windowInfo && previous?.windowInfo) {
       otherWindows.clear()
+      windows.perch(null, 0)
       parts.system.stop()
       windows.tell('front', '')
       windows.cover(false)
@@ -403,6 +404,17 @@ function start() {
   powerMonitor.on('resume', () => windows.send('main', 'tick'))
   for (const ev of ['display-metrics-changed', 'display-added', 'display-removed'] as const) screen.on(ev as 'display-added', () => { windows.arrange(); windows.send('main', 'screens') })
   setInterval(looksFull, 3000)
+  let readingLedge = false
+  if (process.platform === 'win32') setInterval(async () => {
+    if (readingLedge || !settings.windowInfo || !windows.needsLedge()) return
+    readingLedge = true
+    try {
+      const handle = windows.ledgeHandle()
+      const rect = await parts.system.ledge(handle)
+      if (settings.windowInfo && windows.needsLedge()) windows.perch(rect, handle)
+    } catch { windows.perch(null, 0) }
+    finally { readingLedge = false }
+  }, 1000)
   app.on('second-instance', () => windows.show())
   app.on('activate', () => windows.show())
   app.on('window-all-closed', () => {})

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { cleanRoam, ROAM, roamBox, roamScreens } from '../src/core/roam'
+import { cleanRoam, ROAM, windowLedge, roamBox, roamScreens } from '../src/core/roam'
 import { cleanRule, fits, mayRun, whenText } from '../src/core/rules'
 import { createSystem, macApps } from '../electron/volume'
 
@@ -45,4 +45,13 @@ it('hears which app is in front on a Mac, and when it is gone', async () => {
   open = ['Finder', 'Mail']
   await vi.waitFor(() => expect(closed).toHaveBeenCalledWith('Safari'))
   s.stop()
+})
+
+it('only uses the clear strip above a window on a selected screen', () => {
+  const front = { x: 0, y: 400, width: 800, height: 300 }
+  expect(cleanRoam({ area: 'window' }).area).toBe('window')
+  expect(roamBox({ ...ROAM, area: 'window' }, area)).toBeNull()
+  expect(windowLedge(area, front)).toEqual({ x: 100, y: 40, width: 700, height: 360 })
+  for (const change of [{ y: 230 }, { x: 1300 }, { width: 320 }, { y: 950 }, { height: 10 }])
+    expect(windowLedge(area, { ...front, ...change })).toBeNull()
 })

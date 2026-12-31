@@ -38,12 +38,26 @@ public static class Sys {
     if (n == "Progman" || n == "WorkerW" || (GetWindowLong(h, -16) & 0xC00000) == 0xC00000) return "0";
     return r.l <= m.all.l && r.t <= m.all.t && r.r >= m.all.r && r.b >= m.all.b ? "1" : "0";
   }
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out Rect rect, int size);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
+  public static string Ledge(uint owner, long overlay) {
+    var h = GetForegroundWindow(); uint pid; Rect r;
+    GetWindowThreadProcessId(h, out pid);
+    if (pid == 0 || pid == owner || (GetWindowLong(h, -16) & 0xC00000) != 0xC00000) return "none";
+    if (DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(Rect))) != 0) return "none";
+    if (overlay != 0) {
+      var w = new IntPtr(overlay); uint who; GetWindowThreadProcessId(w, out who);
+      // HWND_BOTTOM with no move, size or activation. Only our own window.
+      if (who != owner || !SetWindowPos(w, new IntPtr(1), 0, 0, 0, 0, 19)) return "none";
+    }
+    return r.l + "," + r.t + "," + (r.r-r.l) + "," + (r.b-r.t);
+  }
   public static string Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == 0 ? "" : Process.GetProcessById((int)pid).ProcessName; }
 }
 '@
 while($null -ne ($c=[Console]::In.ReadLine())){try{$p=$c.Split(' ')
-switch($p[0]){'read'{}'set'{[Sys]::Set([int]$p[1])}'mute'{[Sys]::Mute($p[1] -eq '1')}'front'{[Console]::Out.WriteLine([Sys]::Front());continue}'full'{[Console]::Out.WriteLine([Sys]::Full());continue}'apps'{[Console]::Out.WriteLine(((Get-Process).ProcessName|Sort-Object -Unique) -join "\`t");continue}}
-if($p[0] -notin 'front','full','apps'){[Console]::Out.WriteLine([Sys]::Read())}
+switch($p[0]){'ledge'{[Console]::Out.WriteLine([Sys]::Ledge([uint32]$p[1],[long]$p[2]));continue}'read'{}'set'{[Sys]::Set([int]$p[1])}'mute'{[Sys]::Mute($p[1] -eq '1')}'front'{[Console]::Out.WriteLine([Sys]::Front());continue}'full'{[Console]::Out.WriteLine([Sys]::Full());continue}'apps'{[Console]::Out.WriteLine(((Get-Process).ProcessName|Sort-Object -Unique) -join "\`t");continue}}
+if($p[0] -notin 'front','full','apps','ledge'){[Console]::Out.WriteLine([Sys]::Read())}
 }catch{[Console]::Out.WriteLine('error')}}`
 
 const NONE = 'This sound output does not let its volume be read.'
@@ -187,6 +201,14 @@ export function createSystem({ platform, front, closed, full, patience = 10_000,
     },
     /** The app in front, for as long as it is watched. */
     front: () => last || null,
+    async ledge(handle: number) {
+      if (platform !== 'win32' || !Number.isSafeInteger(handle)) return null
+      const turn = generation
+      const line = await ask('ledge ' + process.pid + ' ' + handle)
+      if (turn !== generation || !/^-?\d+,-?\d+,\d+,\d+$/.test(line)) return null
+      const [x, y, width, height] = line.split(',').map(Number)
+      return { x, y, width, height }
+    },
     watchFull(on: boolean) {
       if (platform !== 'win32') return
       if (!on) { clearInterval(screens); screens = undefined; if (filled) { filled = false; full?.(false) } return }

@@ -194,3 +194,8 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 - The Mac mixer controls Music and Spotify with the same player controls used by Now playing. Only playing apps qualify. Apply changes one player and checks the level. No system audio capture or driver.
 - Keep named Pharos pop-out groups as they are. A separate session snapshot of up to 32 other app windows stays in the main process. Save only on request. Do not store titles, relaunch apps or restore across display changes. Windows matches the process start time and main window handle. Mac matches the running app by process and launch time and skips multiple windows. Ask in a native dialog before moving anything. Forget the snapshot when Window info is revoked, data is erased or the app quits.
 - Keep Kanban and Custom board separate. Kanban shares task positions and columns across copies. Custom board keeps columns and card positions per widget. Merging them would change existing layouts.
+
+**Sitting on other windows**
+
+- On Windows add an opt-in area to Where they walk. The existing helper reads just the front window rectangle for this option. Only draw above a captioned window on a selected screen with at least 400 by 240 points free. Keep the overlay transparent until Windows puts it behind apps, pass clicks through and stop when Window info is off. The main buddy uses the existing sitting pose.
+- Leave Mac perching open. The Mac workspace helper runs on demand and can require Accessibility consent. It cannot safely give a continuously updated place behind other windows.

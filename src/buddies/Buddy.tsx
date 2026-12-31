@@ -84,7 +84,10 @@ export default function Buddy() {
   const ground = () => { const el = box.current!; return el.offsetTop + el.offsetHeight - full() * (1 - FEET) }
   const pose = useMemo(() => ({ ...newPose(), id }), [id])
   const brain = useRef<Brain>(null!)
-  brain.current ??= newBrain(home, Math.max(0, innerWidth - span()))
+  if (!brain.current) {
+    brain.current = newBrain(home, Math.max(0, innerWidth - span()))
+    if (platform.role === 'buddy' && settings().roam?.area === 'window') perform(brain.current, 'sit')
+  }
   const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })
   const room = useRef<Room>({ width: 0, calm, rest: false, rand: Math.random })
   const top = list[0]

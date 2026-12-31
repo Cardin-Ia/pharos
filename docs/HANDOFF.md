@@ -117,3 +117,8 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 - App volume now handles Music and Spotify independently on Mac. Window workspaces keeps the old named Pharos groups. Save positions makes a temporary group of other open applications. Restore positions asks in the main process. Window info must be on. See electron/app-windows.ts.
 - The helper tests cover permission changes, refusal, display changes and player selection with stand-ins. Try a real Mac with Automation and Accessibility allowed and denied, and Windows with two displays. Test closed, minimized and maximized apps. There is no general Mac audio mixer.
 - The desktop widgets, routine and meeting actions, clipboard tools and screenshot tasks already exist. Check them on hardware. Keep the two board widgets separate for their different sharing behavior.
+
+## On a window
+
+- On Windows, choose On a window under Where they walk. This needs Window info and a hidden Pharos window. The main buddy sits in the strip above the front app. It waits out of sight if there is no room. The overlay stays behind applications and passes clicks through. Check real window stacking, DPI, display changes, full screen, permission changes and the hide shortcut on a PC. Mac window perching remains open.
+- Window tools passed 1209 tests with one skipped. The perch change passed the targeted roam, desktop permission and music tests with one Windows-only skip. Web and Electron builds passed, as did peeks, buddy and looks. No physical desktop or phone checks.

@@ -8,6 +8,7 @@ import { HotkeyInput } from './DeckEditor'
 import { DesktopBadge, Row, Segmented, Switch } from './kit'
 
 const HINTS: Record<RoamArea, string> = {
+  window: 'On Windows, they rest above the front window when there is room. Turn on Window info in Desktop settings. They stay behind apps and let clicks through.',
   off: 'They stay inside the window of Pharos.', bottom: 'They walk along the bottom of the screen.',
   areas: 'They stay in the part you pick below.', full: 'They may go anywhere. Clicks still reach what is behind them.',
 }
@@ -31,7 +32,7 @@ export function RoamSettings() {
       <h3>On the desktop {off && <DesktopBadge />}</h3>
       <Row title="Hide all buddies" hint="In Pharos and on the desktop."><Switch label="Hide all buddies" on={r.hidden} set={(hidden) => setRoam({ hidden })} /></Row>
       <Row title="Where they walk" hint={off ? 'With the desktop app they can leave the window and walk on your screen.' : HINTS[r.area]} wide>
-        <Segmented label="Where they walk" value={r.area} set={(area) => setRoam({ area })} options={[{ id: 'off', name: 'Off', disabled: off }, { id: 'bottom', name: 'Bottom', disabled: off }, { id: 'areas', name: 'Chosen part', disabled: off }, { id: 'full', name: 'Whole screen', disabled: off }]} />
+        <Segmented label="Where they walk" value={r.area} set={(area) => setRoam({ area })} options={[{ id: 'off', name: 'Off', disabled: off }, { id: 'bottom', name: 'Bottom', disabled: off }, { id: 'areas', name: 'Chosen part', disabled: off }, { id: 'full', name: 'Whole screen', disabled: off }, ...(platform.os === 'win32' ? [{ id: 'window' as const, name: 'On a window' }] : [])]} />
       </Row>
       {out && r.area === 'areas' && <Row title="The part of the screen" hint="Pick one or more pieces. What lies between them belongs to it." wide>
         <div className="roam-map" role="group" aria-label="Pieces of the screen">{PLACES.map((name, i) => {

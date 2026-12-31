@@ -1,5 +1,5 @@
 /** Where the buddies may walk on the desktop, outside of the window of Pharos. */
-export type RoamArea = 'off' | 'bottom' | 'areas' | 'full'
+export type RoamArea = 'off' | 'bottom' | 'areas' | 'full' | 'window'
 export interface Roam {
   area: RoamArea
   /** The screens, by the id the desktop side gives them. Empty is the main one. */
@@ -21,7 +21,7 @@ export const ROAM: Roam = { area: 'bottom', screens: [], parts: [3, 4, 5], makeW
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Screen { id: string; name: string; main: boolean; width: number; height: number }
 
-const AREAS: RoamArea[] = ['off', 'bottom', 'areas', 'full']
+const AREAS: RoamArea[] = ['off', 'bottom', 'areas', 'full', 'window']
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 /** What was saved before, or came over from the page, made whole. */
 export function cleanRoam(v: unknown): Roam {
@@ -39,7 +39,7 @@ export function cleanRoam(v: unknown): Roam {
 
 /** The part of one screen the window for the buddies covers. Chosen pieces that do not touch are joined by what is between them. */
 export function roamBox(r: Pick<Roam, 'area' | 'parts'>, a: Box): Box | null {
-  if (r.area === 'off') return null
+  if (r.area === 'off' || r.area === 'window') return null
   if (r.area === 'full') return { ...a }
   if (r.area === 'bottom' || !r.parts.length) { const height = Math.min(460, a.height); return { x: a.x, y: a.y + a.height - height, width: a.width, height } }
   const [cols, rows] = [r.parts.map((p) => p % 3), r.parts.map((p) => Math.floor(p / 3))]
@@ -53,4 +53,13 @@ export function roamScreens<T extends { id: number | string }>(r: Pick<Roam, 'sc
   const on = all.filter((d) => r.screens.includes(String(d.id)))
   if (!on.length) return { on: [main], talks: main }
   return { on, talks: on.find((d) => d.id === main.id) ?? on[0]! }
+}
+
+/** Keep the overlay completely outside the window and on one chosen display. */
+export function windowLedge(area: Box, front: Box): Box | null {
+  const x = Math.max(area.x, front.x)
+  const width = Math.min(area.x + area.width, front.x + front.width) - x
+  const height = Math.min(460, front.y - area.y)
+  if (width < 400 || height < 240 || front.y >= area.y + area.height || front.height < 100) return null
+  return { x, y: front.y - height, width, height }
 }
