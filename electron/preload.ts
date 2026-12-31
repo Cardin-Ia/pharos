@@ -72,6 +72,7 @@ const bridge: Platform = {
   notify: (n) => tell('notify', n),
   win: (cmd) => tell('win', cmd),
   pop: { open: (show, size) => call('pop.open', show, size), close: (show) => call('pop.close', show) },
+  buddyInput: (open) => tell('buddyInput', open),
   solid: (on) => tell('solid', on),
   on: (event: string, cb: (x: any) => unknown) => {
     if (!EVENTS.includes(event)) return () => {}

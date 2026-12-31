@@ -3,6 +3,7 @@ import { SCENES } from './scenes'
 import { Heart, Mic, Send, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { platform } from '../platform'
 import { useModel } from '../ask-model/connection'
 import { BUDDIES } from '../buddies/list'
 import { useSettings, type BuddyId } from '../store/settings'
@@ -34,6 +35,11 @@ export function MateCard({ id, at, close, hang }: { id: BuddyId; hang?: () => bo
     el.style.left = `${Math.min(innerWidth - w - 10, Math.max(10, p.x - w / 2))}px`
     el.style.top = `${Math.max(10, Math.min(innerHeight - h - 10, p.y - h - 6 > 10 ? p.y - h - 6 : p.y + 70))}px`
   })
+  useEffect(() => {
+    if (platform.role !== 'buddy') return
+    platform.buddyInput?.(true)
+    return () => platform.buddyInput?.(false)
+  }, [])
   const last = useRef(close); last.current = close
   useEffect(() => {
     const was = document.activeElement as HTMLElement | null

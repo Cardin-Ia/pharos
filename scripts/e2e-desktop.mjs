@@ -113,6 +113,30 @@ try {
 
   // A macro, made and pressed in the real editor.
   await page.getByRole('button', { name: 'Skip setup' }).click()
+  // Ask and Tell share a field. Browser automation alone can type even into
+  // an unfocused renderer, so also check where native keystrokes would go.
+  const typeToMate = async (w, role) => {
+    await w.locator('.mate:not([data-gone="1"]):not([data-under="1"]) .mate-touch').first().click()
+    const input = w.getByRole('textbox', { name: /^Ask or tell / })
+    await input.click()
+    const focused = () => app.evaluate(({ BrowserWindow }, roleName) => BrowserWindow.getFocusedWindow()?.webContents.getURL().includes('role=' + roleName), role)
+    check(`the ${role} window receives keyboard focus`, await until(focused, 3000))
+    for (const text of ['What is due today?', 'Set a timer for 10 minutes']) {
+      await w.keyboard.type(text)
+      check(`${role} accepts "${text}"`, await input.inputValue() === text)
+      await w.keyboard.press('ControlOrMeta+a')
+      await w.keyboard.press('Backspace')
+    }
+    await w.keyboard.press('Escape')
+    await input.waitFor({ state: 'detached' })
+  }
+  await typeToMate(page, 'main')
+  await page.evaluate(() => window.pharos.win('close'))
+  const floating = await until(async () => app.windows().find(w => w.url().includes('role=buddy')))
+  await typeToMate(floating, 'buddy')
+  check('typing leaves the dashboard in the tray', !(await has('main')).shown)
+  await page.evaluate(() => window.pharos.win('show'))
+  await until(async () => (await has('main')).shown)
   await page.getByRole('button', { name: /^(Menu|Change mode)$/ }).first().click()
   await page.getByRole('menuitemradio', { name: /^Deck/ }).click()
   const deck = page.locator('.deck-mode')

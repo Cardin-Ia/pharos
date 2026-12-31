@@ -212,6 +212,7 @@ export interface Platform {
   pop?: { open(show: string, size: { width: number; height: number; inactive?: boolean }): Promise<void>; close(show: string): Promise<void> }
   /** Island and buddy windows: whether the pointer is over something solid. */
   solid(on: boolean): void
+  buddyInput?(open: boolean): void
   on(event: 'tick', cb: () => void): () => void
   /** What a script sent to the webhook, exactly as it came. It goes through parseWebhook here too. */
   on(event: 'incoming', cb: (body: unknown) => void): () => void

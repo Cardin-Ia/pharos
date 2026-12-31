@@ -75,7 +75,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     if (old) { old.setBounds(box); return old }
     const w = make(role, {
       ...box, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      skipTaskbar: true, hasShadow: false, alwaysOnTop: !passive, opacity: passive ? 0 : 1, focusable: role !== 'buddy', backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
+      skipTaskbar: true, hasShadow: false, alwaysOnTop: !passive, opacity: passive ? 0 : 1, focusable: role !== 'buddy' || (!passive && process.platform === 'linux'), backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
     }, what)
     if (!passive) w.setAlwaysOnTop(true, role === 'tray' ? 'pop-up-menu' : 'floating')
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false, skipTransformProcessType: true })
@@ -258,6 +258,14 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     /** Something started or stopped filling the screen. */
     cover(on: boolean) { if (on !== covered) { covered = on; roam() } },
     screens: () => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Screen ${i + 1}`, main: d.id === main, width: d.bounds.width, height: d.bounds.height })) },
+    // Linux only supports focusable at creation. showInactive keeps startup passive.
+    buddyInput(c: WebContents, active: boolean) {
+      const w = get('buddy')
+      if (!w || w.webContents !== c || look.roam.area === 'window') return
+      if (process.platform !== 'linux') w.setFocusable(active)
+      if (active) w.focus()
+      else if (w.isFocused()) w.blur()
+    },
     /** Goes by the window that asks, since the buddies can have several. */
     solid(c: WebContents, on: boolean) {
       const w = [open.get('island'), open.get('dock'), ...[...crew.values()].map((x) => x.w)].find((x) => x && !x.isDestroyed() && x.webContents === c)
