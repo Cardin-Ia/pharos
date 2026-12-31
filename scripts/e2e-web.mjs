@@ -193,7 +193,11 @@ async function empties5() {
 /** The board with columns and cards of its own. */
 const pocketApp = () => open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' })
 /** A finger that stays where it is for a moment. */
-const holder = (m, cdp) => async (l) => { await l.evaluate((x) => x.scrollIntoView({ block: 'center' })); await m.waitForTimeout(120); const r = await l.boundingBox(), at = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await m.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(150) }
+const holder = (m, cdp) => async (l) => { 
+  await l.evaluate((x) => x.scrollIntoView({ block: 'center' }))
+  // On a busy machine the page is still settling, and the finger would land next to it.
+  let r, was, same = 0; for (let i = 0; i < 40 && same < 3; i++) { await m.waitForTimeout(100); r = await l.boundingBox(); const now = JSON.stringify(r); same = now === was ? same + 1 : 0; was = now }
+  const at = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at }); await m.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await m.waitForTimeout(150) }
 /** Holding a row inside a widget. */
 async function rows() {
   const m = await bare(['Kanban board', 'Checklist', 'Quick links', 'Timers']); m.setDefaultTimeout(9000)
