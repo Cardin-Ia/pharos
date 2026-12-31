@@ -75,3 +75,4 @@
 .crew:not([data-calm]) .mate[data-travel=climb] > :is(canvas,.sprite) { animation: climb-grip 340ms ease-in-out infinite alternate; }
 .crew:not([data-calm]) .mate[data-travel=slide] > :is(canvas,.sprite) { rotate: -14deg; transform-origin: 50% 80%; }
 @keyframes climb-grip { from { rotate: -7deg; translate: -2px 2px; } to { rotate: 7deg; translate: 2px -2px; } }
+.mate > canvas, .mate .sprite canvas { clip-path: var(--gesture-room, none); }

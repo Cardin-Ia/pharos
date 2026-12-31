@@ -1,3 +1,4 @@
+import { durations } from '../buddies/gestures'
 import type { Act } from '../buddies/brain'
 import type { Step } from './move'
 import type { Tool } from './state'
@@ -5,6 +6,9 @@ import type { Tool } from './state'
 /** A performance is a short sequence. The pose mixer eases between beats. */
 type Beat = [Act, number, ('left' | 'right' | 'up')?]
 export const shows = {
+  'Facepalm': [['facepalm', durations.facepalm]],
+  'Applause': [['applause', durations.applause]],
+  'Dramatic faint': [['faint', durations.faint]],
   'Check the map': [['read', 2.8], ['think', 1.2], ['point', 1.5, 'right']],
   'Spot a sail': [['look', 1.2, 'left'], ['startle', 0.7], ['wave', 2.3]],
   'Look for land': [['look', 1.2, 'right'], ['look', 1.4, 'left'], ['point', 2, 'up']],

@@ -54,3 +54,23 @@ export function clearSpot(all: Ledge[], x: number, y: number, blocks: Box[], flo
   const at = spots(floor, x, blocks).sort((a, b) => many(a) - many(b) || Math.abs(a - x) - Math.abs(b - x))[0]!
   return { to: { ...floor, x0: at, x1: at }, x: at }
 }
+
+/** A raised hand or a falling body can go past the usual standing space.
+ * Keep the largest clear side of each obstruction, even on a moving ledge. */
+export function gestureRoom(x: number, bottom: number, size: number, obstacles: Box[]) {
+  const left = x - size / 2, top = bottom - size
+  let l = left, r = left + size, t = top, b = bottom
+  for (const box of obstacles) {
+    if (box.left >= r || box.right <= l || box.top >= b || box.bottom <= t) continue
+    const before = (box.left - l) * (b - t), after = (r - box.right) * (b - t)
+    const above = (box.top - t) * (r - l), below = (b - box.bottom) * (r - l)
+    const best = Math.max(before, after, above, below)
+    if (best <= 0) return 'inset(50%)'
+    if (best === above) b = box.top
+    else if (best === below) t = box.bottom
+    else if (best === before) r = box.left
+    else l = box.right
+  }
+  if (l === left && r === left + size && t === top && b === bottom) return ''
+  return `inset(${Math.ceil(t - top)}px ${Math.ceil(left + size - r)}px ${Math.ceil(bottom - b)}px ${Math.ceil(l - left)}px)`
+}

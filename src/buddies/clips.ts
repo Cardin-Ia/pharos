@@ -1,3 +1,4 @@
+import { durations, gestures, isGesture, type Gesture } from './gestures'
 import type { Act, Mood } from './brain'
 
 /** One frame is this many cells square. */
@@ -25,15 +26,21 @@ export const COLUMNS = 10
 
 /** The acts have a sheet of their own. It is only fetched when the first act is played, so a page that just opened stays light. */
 export type ActClip = Exclude<Act, 'look' | 'point'> | 'pointSide' | 'pointUp' | 'dream'
+const extra = Object.fromEntries(gestures.map(name => [name, {
+  n: Math.round(durations[name] * 12) + 1, fps: 12, play: 'once', rest: 0,
+}])) as Record<Gesture, Play>
 export const ACT_CLIPS: Record<ActClip, Play> = {
+  ...extra,
   pointSide: { n: 3, fps: 5, play: 'swing', rest: 1 }, pointUp: { n: 3, fps: 5, play: 'swing', rest: 1 }, wave: { n: 6, fps: 10, play: 'loop', rest: 1 }, think: { n: 4, fps: 3, play: 'swing', rest: 1 },
   read: { n: 4, fps: 2, play: 'swing', rest: 1 }, twirl: { n: 10, fps: 10 / 1.4, play: 'loop', rest: 9 }, dance: { n: 8, fps: 8 / 1.1636, play: 'loop', rest: 1 }, toss: { n: 9, fps: 6, play: 'loop', rest: 4 },
   worry: { n: 4, fps: 8, play: 'loop', rest: 0 }, sleepy: { n: 9, fps: 9 / 4.6, play: 'loop', rest: 0 }, sit: { n: 4, fps: 3, play: 'swing', rest: 1 }, peek: { n: 3, fps: 3, play: 'swing', rest: 1 },
   listen: { n: 8, fps: 8 / 1.848, play: 'loop', rest: 1 }, shiver: { n: 2, fps: 12, play: 'loop', rest: 0 }, umbrella: { n: 4, fps: 3, play: 'swing', rest: 1 }, sulk: { n: 3, fps: 2, play: 'swing', rest: 1 },
   dizzy: { n: 8, fps: 8, play: 'loop', rest: 0 }, startle: { n: 5, fps: 10, play: 'once', rest: 2 }, stretch: { n: 5, fps: 3.4, play: 'swing', rest: 4 }, dream: { n: 4, fps: 2, play: 'swing', rest: 0 },
 }
-export const ACT_ORDER = Object.keys(ACT_CLIPS) as ActClip[]
-export const ACT_START = Object.fromEntries(ACT_ORDER.map((c, i) => [c, ACT_ORDER.slice(0, i).reduce((a, k) => a + ACT_CLIPS[k].n, 0)])) as Record<ActClip, number>
+export const ACT_ORDER = Object.keys(ACT_CLIPS).filter(c => !isGesture(c)) as ActClip[]
+const offsets = (list: ActClip[]) => list.map((c, i) => [c, list.slice(0, i).reduce((a, k) => a + ACT_CLIPS[k].n, 0)])
+export const ACT_START = Object.fromEntries([...offsets(ACT_ORDER), ...offsets(gestures)]) as Record<ActClip, number>
+export const GESTURE_FRAMES = gestures.reduce((a, k) => a + extra[k].n, 0)
 export const ACT_FRAMES = ACT_ORDER.reduce((a, k) => a + ACT_CLIPS[k].n, 0)
 /** Which act clip to show, if any. Looking about is only a matter of the eyes, and those are drawn live. */
 export function actClip(b: { mood: Mood; act: Act | null; dir: string; night: boolean }): ActClip | null {

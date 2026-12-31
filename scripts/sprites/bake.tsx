@@ -4,7 +4,8 @@ import { useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import * as THREE from 'three'
 import { BODY } from '../../src/buddies/bodies'
-import { ACT_CLIPS, ACT_FRAMES, ACT_ORDER, type ActClip, CLIPS, COLUMNS, FRAMES, ORDER, type Clip } from '../../src/buddies/clips'
+import { gesture, gestures, isGesture } from '../../src/buddies/gestures'
+import { GESTURE_FRAMES, ACT_CLIPS, ACT_FRAMES, ACT_ORDER, type ActClip, CLIPS, COLUMNS, FRAMES, ORDER, type Clip } from '../../src/buddies/clips'
 import { drawFace, type Face } from '../../src/buddies/face'
 import { Held, PoseNow } from '../../src/buddies/parts'
 import { doing, newPose, stance, type Pose } from '../../src/buddies/pose'
@@ -42,6 +43,10 @@ function poseForAct(clip: ActClip, i: number): Partial<Pose> & { face: number; b
   const breathe = 0.03 * Math.cos(swing * Math.PI)
   const act = (o: Partial<Pose> & { breathe?: number; shake?: number }, name = clip as keyof Pose['do']) => ({ face: TURN, mood: 'act' as const, age: 9, do: doing(name), ...o })
   const slow = { t: 0.3 + swing * 1.4, breathe }
+  if (isGesture(clip)) {
+    const since = i / ACT_CLIPS[clip].fps
+    return act({ t: since, since, motion: gesture(clip, since) })
+  }
   switch (clip) {
     case 'pointSide': return act({ t: swing * 0.78 - 0.39, dir: 1 }, 'point')
     case 'pointUp': return act({ t: swing * 0.78 - 0.39, dir: 0, breathe, look: { x: 0, y: 0.8 } }, 'point')
@@ -168,23 +173,23 @@ function find(px: Uint8Array, n: number, id: number): [number, number, number] |
   return [r(sx / c / SUB + 0.5 / SUB), r(n - sy / c / SUB - 0.5 / SUB), r((hi - lo + 1) / SUB)]
 }
 
-async function bakeBody(id: keyof typeof BODY, n: number, acts = false) {
+async function bakeBody(id: keyof typeof BODY, n: number, acts: boolean | 'gestures' = false) {
   const Body = BODY[id]
   await mount(<Body />)
   const paint = new Paint()
   const sheet = document.createElement('canvas')
-  sheet.width = n * COLUMNS; sheet.height = n * Math.ceil((acts ? ACT_FRAMES : FRAMES) / COLUMNS)
+  sheet.width = n * COLUMNS; sheet.height = n * Math.ceil((acts === 'gestures' ? GESTURE_FRAMES : acts ? ACT_FRAMES : FRAMES) / COLUMNS)
   const ctx = sheet.getContext('2d')!
   const faces: Face[] = []
   let held: [number, number] = [0, 0]
   let at = 0
-  const all = acts ? ACT_ORDER.flatMap((clip) => Array.from({ length: ACT_CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: poseForAct(clip, i) }))) : ORDER.flatMap((clip) => Array.from({ length: CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: { shake: 1, ...poseFor(clip, i) } })))
+  const all = acts ? (acts === 'gestures' ? [...gestures] as ActClip[] : ACT_ORDER).flatMap((clip) => Array.from({ length: ACT_CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: poseForAct(clip, i) }))) : ORDER.flatMap((clip) => Array.from({ length: CLIPS[clip].n }, (_, i) => ({ clip: clip as string, i, how: { shake: 1, ...poseFor(clip, i) } })))
   for (const { clip, i, how } of all) {
     const { scene, advance, camera } = state!
     const { face, breathe = 0, shake = 1, ...p } = how
     Object.assign(pose, newPose(), { dt: 0 }, p)
     const s = stance(pose, false)
-    holder.position.y = s.hop; holder.scale.set(s.wide, s.tall + breathe, s.wide); holder.rotation.set(0, face * (0.6 + 0.45 * pose.walking) + s.spin, s.lean * shake)
+    holder.position.set(s.shift, s.hop, 0); holder.scale.set(s.wide, s.tall + breathe, s.wide); holder.rotation.set(0, face * (0.6 + 0.45 * pose.walking) + s.spin, s.lean * shake)
     advance(0)
     scene.updateMatrixWorld(true)
     const get = (name: string) => scene.getObjectByName(name)

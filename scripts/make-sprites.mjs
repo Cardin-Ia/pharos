@@ -20,8 +20,14 @@ try {
   const out = `${root}public/buddies/`
   mkdirSync(out, { recursive: true })
   const save = (url, name) => sharp(Buffer.from(url.split(',')[1], 'base64')).png({ palette: true, compressionLevel: 9, effort: 10 }).toFile(out + name)
-  const faces = {}
+  const gesturesOnly = process.argv.includes('--gestures')
+  const faces = {}, marks = {}
   for (const id of BUDDIES) {
+    const gestures = await page.evaluate(([id, n]) => window.bakeBody(id, n, 'gestures'), [id, cells])
+    const file = await save(gestures.png, id + '.gestures.png')
+    console.log(id, gestures.faces.length, 'gesture frames,', file.size, 'bytes')
+    marks[id] = gestures.faces
+    if (gesturesOnly) continue
     const { png, portrait, ...rest } = await page.evaluate(([id, n]) => window.bakeBody(id, n), [id, cells])
     const { size } = await save(png, `${id}.sheet.png`)
     const more = await page.evaluate(([id, n]) => window.bakeBody(id, n, true), [id, cells])
@@ -30,8 +36,11 @@ try {
     await sharp(Buffer.from(portrait.split(',')[1], 'base64')).trim().png({ palette: true }).toFile(`${out}${id}.2d.png`)
     console.log(id, rest.faces.length, 'frames,', size, 'bytes, and', more.faces.length, 'for acts,', acts.size, 'bytes')
   }
-  await save(await page.evaluate((n) => window.bakeThings(n, 26), cells), 'things.png')
-  writeFileSync(`${root}src/buddies/faces.json`, JSON.stringify(faces) + '\n')
+  writeFileSync(root + 'src/buddies/gestureFaces.json', JSON.stringify(marks) + '\n')
+  if (!gesturesOnly) {
+    await save(await page.evaluate((n) => window.bakeThings(n, 26), cells), 'things.png')
+    writeFileSync(`${root}src/buddies/faces.json`, JSON.stringify(faces) + '\n')
+  }
 } finally {
   await browser.close()
   await server.close()

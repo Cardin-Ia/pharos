@@ -34,6 +34,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] Editable local replies to mail and jobs on chosen weekdays at a chosen time while Pharos runs.
 
 ## 3 Models and animation
+- [x] All 17 buddies have new 3D and pixel movements. High-five in Catch, hug in Play fight, handshake in Trading and whisper in A chat. Facepalm, applause and dramatic faint are solo performances. Reduced motion keeps the buddies still.
 - [x] New 3D bodies with faces, blinking, breathing and hats that move
 - [x] 54 actions, clips and short performances including combinations, new eye expressions and 16 walks
 

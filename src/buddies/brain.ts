@@ -1,3 +1,4 @@
+import { durations } from './gestures'
 import type { Priority } from '../core/types'
 
 /** What a buddy is doing. No drawing and no page in here, so it can be tested by itself. */
@@ -5,6 +6,7 @@ export type Mood = 'idle' | 'walk' | 'deliver' | 'urgent' | 'celebrate' | 'sleep
 
 /** Little performances, with how many seconds each lasts. The ones without an end stay until something else happens. */
 export const ACTS = {
+  ...durations,
   point: 6, wave: 2.6, think: 5, read: 9, twirl: 2.8, dance: 4, toss: 3, worry: 4.5, sleepy: 5, sit: Infinity, peek: Infinity, listen: 9,
   shiver: 4, umbrella: 9, sulk: 6, dizzy: 2.6, startle: 1, stretch: 2.8, look: 3.4,
 } as const

@@ -35,8 +35,8 @@ function Rig({ brain, still, children }: { brain: RefObject<Brain>; still: boole
   useFrame(() => {
     const b = brain.current
     const g = all.current!
-    const { hop, wide, tall, lean, spin } = stance(pose, still)
-    g.position.y = hop
+    const { shift, hop, wide, tall, lean, spin } = stance(pose, still)
+    g.position.set(shift, hop, 0)
     g.scale.set(wide, tall, wide)
     g.rotation.set(0, b.face * (0.6 + 0.45 * pose.walking) + spin, lean)
     const height = Math.min(1, b.y / 160 + hop * 0.8)

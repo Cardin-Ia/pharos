@@ -1,3 +1,4 @@
+import { durations, type Gesture } from '../buddies/gestures'
 import type { Act } from '../buddies/brain'
 import type { BuddyId } from '../store/settings'
 import type { Ledge, Mate, Step } from './move'
@@ -9,6 +10,7 @@ export interface Talk { tone: Tone; lines: string[]; a?: BuddyId; b?: BuddyId }
 /** Things that lie or fly about while a scene goes on. */
 export type Thing = 'ball' | 'dust' | 'desk' | 'snowman' | 'gift' | 'hat' | 'confetti' | 'note' | 'fish' | 'steps'
 export interface Stage {
+  drawnSize?: number
   /** Where the scene plays, and how far it may spread. */
   ledge: Ledge
   ledges: Ledge[]
@@ -21,9 +23,9 @@ export interface Stage {
 }
 export const SCENES: Record<Tone, { name: string; about: string }> = {
   sunset: { name: 'Watch the sunset', about: 'Sit together and watch the last light.' },
-  tease: { name: 'Teasing', about: 'Somebody runs off with somebody else’s hat.' }, chat: { name: 'A chat', about: 'Two of them catch up.' }, argue: { name: 'An argument', about: 'About nothing at all. They turn their backs.' },
-  help: { name: 'A helping hand', about: 'One pulls the other up.' }, prank: { name: 'A prank', about: 'Hides, waits, jumps out.' }, photobomb: { name: 'Photobomb', about: 'A picture with one too many in it.' }, catch: { name: 'Catch', about: 'With a beach ball.' },
-  tag: { name: 'Tag', about: 'You are it.' }, race: { name: 'A race', about: 'From one end to the other.' }, fight: { name: 'Play fight', about: 'A cloud of dust, then a hug.' }, trade: { name: 'Trading', about: 'One treasure for another.' },
+  tease: { name: 'Teasing', about: 'Somebody runs off with somebody else’s hat.' }, chat: { name: 'A chat', about: 'Two friends catch up and share a secret.' }, argue: { name: 'An argument', about: 'About nothing at all. They turn their backs.' },
+  help: { name: 'A helping hand', about: 'One pulls the other up.' }, prank: { name: 'A prank', about: 'Hides, waits, jumps out.' }, photobomb: { name: 'Photobomb', about: 'A picture with one too many in it.' }, catch: { name: 'Catch', about: 'Pass a beach ball and finish with a high-five.' },
+  tag: { name: 'Tag', about: 'You are it.' }, race: { name: 'A race', about: 'From one end to the other.' }, fight: { name: 'Play fight', about: 'A cloud of dust, then a hug.' }, trade: { name: 'Trading', about: 'Shake hands and swap treasures.' },
   fish: { name: 'Fishing', about: 'From the edge of a widget.' }, work: { name: 'Working together', about: 'Around a very small desk.' }, dance: { name: 'Dancing', about: 'All at once, nearly in time.' }, nap: { name: 'A nap', about: 'Side by side.' }, party: { name: 'A party', about: 'Because you finished something.' },
 }
 const NAUGHTY = new Set<Tone>(['tease', 'prank', 'photobomb', 'fight'])
@@ -75,7 +77,7 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
   const to = (m: Mate, ...s: Step[]) => { list.get(m)!.push(...s) }
   const act = (what: Act, s: number, m?: Mate): Step => ({ do: 'act', act: what, s, ...(m && { face: side(m) }) })
   /** Gets there, over the air if it stands somewhere else. */
-  const come = (m: Mate, x: number, fast = 1.3) => { if (m.on?.id !== ledge.id) to(m, { do: 'leap', x, to: ledge }); to(m, { do: 'walk', x, fast }) }
+  const come = (m: Mate, x: number, fast = 1.3) => { if (m.on?.id !== ledge.id || m.x < ledge.x0 || m.x > ledge.x1 || Math.abs(m.y - ledge.y) > 4) to(m, { do: 'leap', x, to: ledge }); to(m, { do: 'walk', x, fast }) }
   const meet = (k: string, who = cast) => { for (const m of who) to(m, { do: 'meet', key: key + k, n: who.length }) }
   const say = (talk = st.talk) => {
     if (!st.chatty) return
@@ -90,6 +92,15 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
     }
   }
   const together = () => { come(a, at(a)); come(b, at(b)); meet('here'); to(a, { do: 'face', to: side(a) * 0.9 }); to(b, { do: 'face', to: side(b) * 0.9 }) }
+  // Both wait for the slower partner before making contact.
+  const pair = (name: Gesture, spacing: number, reply: Gesture = name) => {
+    const half = Math.min(wide / 2, (st.drawnSize ? st.drawnSize * .36 : gap / 2) * spacing)
+    const margin = Math.min(wide / 2, half + gap * .16)
+    const center = Math.max(ledge.x0 + margin, Math.min(ledge.x1 - margin, mid))
+    for (const m of [a, b]) to(m, { do: 'walk', x: center - side(m) * half }, { do: 'face', to: side(m) * .27 })
+    meet(name, [a, b])
+    for (const m of [a, b]) to(m, { do: 'act', act: m === a ? name : reply, face: side(m) * .27, s: durations[name] })
+  }
   const foot = ledge.y
   switch (tone) {
     case 'sunset':
@@ -110,14 +121,14 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       if (st.bond === 'guardian') { to(a, act('umbrella', 3, a)); to(b, act('sit', 3, b)) }
       if (st.bond === 'best') { for (const m of [a, b]) to(m, act('dance', 2, m)) }
       if (st.bond === 'pranks') { to(a, act('peek', 1.2, a)); to(b, act('startle', 1.2, b)) }
-       to(a, act('wave', 1.4, a)); to(b, act('wave', 1.4, b)); say(); to(a, act('think', 1.6, a)); to(b, { do: 'cheer', s: 1.2 }); break
+      pair('whisper', .8, 'hearSecret'); say(); to(a, act('think', 1.6, a)); to(b, { do: 'cheer', s: 1.2 }); break
     case 'argue': together(); say(); to(a, act('sulk', 4)); to(b, act('sulk', 4)); meet('calm'); to(a, act('look', 1.4, a)); to(b, act('look', 1.4, b)); to(a, act('wave', 1.6, a)); to(b, act('wave', 1.6, b)); break
     case 'tease': {
       together(); to(a, { do: 'call', run: () => put('hat', { x: a.x, y: foot - a.size }, 5, { x: side(a) > 0 ? ledge.x0 : ledge.x1, y: foot - a.size }) }); to(b, act('startle', 0.8, b))
       const away = side(a) > 0 ? ledge.x0 : ledge.x1
       to(a, { do: 'walk', x: away, fast: 3.4 }); to(b, { do: 'walk', x: away - Math.sign(away - mid) * gap, fast: 3 }); meet('caught'); say(); to(a, { do: 'cheer', s: 1.4 }); to(b, act('sulk', 2)); break
     }
-    case 'fight': together(); say(); meet('go'); to(a, { do: 'walk', x: mid - 4, fast: 3 }, { do: 'call', run: () => put('dust', { x: mid, y: foot }, 3.2) }, act('dizzy', 3.2)); to(b, { do: 'walk', x: mid + 4, fast: 3 }, act('dizzy', 3.3)); meet('done'); to(a, { do: 'walk', x: at(a) }, act('wave', 1.6, a)); to(b, { do: 'walk', x: at(b) }, act('wave', 1.6, b)); break
+    case 'fight': together(); say(); meet('go'); to(a, { do: 'walk', x: mid - 4, fast: 3 }, { do: 'call', run: () => put('dust', { x: mid, y: foot }, 3.2) }, act('dizzy', 3.2)); to(b, { do: 'walk', x: mid + 4, fast: 3 }, act('dizzy', 3.3)); meet('done'); pair('hug', .72); break
     case 'tag': {
       together(); say(); const [l, r] = [ledge.x0, ledge.x1]
       const run = side(a) > 0 ? [r, l, mid] : [l, r, mid]
@@ -136,7 +147,7 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       for (const m of [a, b]) { come(m, x(m)); to(m, { do: 'face', to: side(m) * 0.8 }) }
       meet('here'); say(); meet('throw')
       for (let i = 0; i < 6; i++) { const [f, t] = i % 2 ? [b, a] : [a, b]; to(f, { do: 'call', run: () => put('ball', hand(f), 0.95, hand(t)) }, act('startle', 0.95, f)); to(t, act('stretch', 0.95, t)) }
-      to(a, { do: 'cheer', s: 1.4 }); to(b, { do: 'cheer', s: 1.4 }); break
+      pair('highFive', 1); break
     }
     case 'help': {
       const up = st.ledges.find((l) => l.id !== ledge.id && l.x1 - l.x0 > gap && l.x0 < mid + 420 && l.x1 > mid - 420)
@@ -150,7 +161,7 @@ export function play(tone: Tone, cast: Mate[], st: Stage): boolean {
       if (!c) return false
       together(); to(a, act('wave', 2, a)); to(b, act('wave', 2, b)); come(c, mid, 3.2); to(c, { do: 'cheer', s: 1.6 }); to(a, { do: 'call', run: () => put('note', { x: mid, y: foot - a.size * 1.1 }, 1.4) }); say(); to(c, act('twirl', 2)); break
     }
-    case 'trade': together(); say(); meet('swap'); to(a, { do: 'call', run: () => put('gift', { x: at(a), y: foot - a.size * 0.5 }, 1.3, { x: at(b), y: foot - b.size * 0.5 }) }, act('stretch', 1.4, a)); to(b, act('stretch', 1.4, b)); to(a, act('look', 1.4)); to(b, { do: 'cheer', s: 1.4 }); break
+    case 'trade': together(); say(); pair('handshake', .94); meet('swap'); to(a, { do: 'call', run: () => put('gift', { x: at(a), y: foot - a.size * 0.5 }, 1.3, { x: at(b), y: foot - b.size * 0.5 }) }, act('stretch', 1.4, a)); to(b, act('stretch', 1.4, b)); to(a, act('look', 1.4)); to(b, { do: 'cheer', s: 1.4 }); break
     case 'fish': come(a, ledge.x1, 1); to(a, act('sit', 13)); come(b, ledge.x1 - gap, 1); to(b, { do: 'wait', s: 1 }); say(); to(b, act('look', 3, b)); to(b, act('sit', 5)); to(a, { do: 'call', run: () => put('fish', { x: a.x + 14, y: foot }, 1.6, { x: a.x, y: foot - a.size }) }, { do: 'cheer', s: 2 }); to(b, { do: 'cheer', s: 1.5 }); break
     case 'work': for (const [i, m] of cast.entries()) { come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap * 1.1))); to(m, { do: 'face', to: i % 2 ? -0.6 : 0.6 }) } meet('desk'); to(a, { do: 'call', run: () => put('desk', { x: mid, y: foot }, 16) }); say(); for (const m of cast) to(m, act('read', 9 + rand() * 5)); break
     case 'dance': for (const [i, m] of cast.entries()) come(m, Math.min(ledge.x1, Math.max(ledge.x0, mid + (i - (cast.length - 1) / 2) * gap))); meet('floor'); say(); meet('beat'); for (const m of cast) to(m, act('dance', 7), act('twirl', 2.8)); break
