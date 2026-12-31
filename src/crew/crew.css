@@ -77,3 +77,11 @@
 .crew:not([data-calm]) .mate[data-travel=slide] > :is(canvas,.sprite) { rotate: -14deg; transform-origin: 50% 80%; }
 @keyframes climb-grip { from { rotate: -7deg; translate: -2px 2px; } to { rotate: 7deg; translate: 2px -2px; } }
 .mate > canvas, .mate .sprite canvas { clip-path: var(--gesture-room, none); }
+
+/* Scale the entire picture and hit target about the same corner. A pixel
+   sprite otherwise rounds back up to whole device pixels on tiny ledges. */
+.crew[data-surface] .mate { transform-origin: 0 0; clip-path: inset(-20% 0 13.889%); }
+.crew[data-surface] .sprite canvas { width: 100% !important; height: 100% !important; left: 0 !important; }
+.crew[data-surface] .mate-touch { cursor: pointer; }
+[data-role='island'] #root:has(.crew[data-surface]) { padding-top: min(82px, 12vh); }
+[data-role='dock'] #root:has(.crew[data-surface]) .dock { max-height: calc(100dvh - 84px); }

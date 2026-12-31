@@ -5,7 +5,9 @@ const role = (process.argv.find((a) => a.startsWith('--role='))?.slice(7) ?? 'ma
 /** One door. The desktop side checks the name, the window it came from and every value. */
 const call = (name: string, ...args: unknown[]): Promise<any> => ipcRenderer.invoke('pharos', name, ...args)
 const tell = (name: string, ...args: unknown[]) => void call(name, ...args).catch(() => {})
-const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'current', 'ended', 'screens', 'permissions']
+const EVENTS = ['tick', 'incoming', 'hotkey', 'mode', 'verb', 'gone', 'joined', 'phones', 'front', 'current', 'ended', 'screens', 'permissions', 'seated']
+let seated = false
+ipcRenderer.on('pharos:seated', (_, on) => { seated = on === true })
 const mac = process.platform === 'darwin'
 
 // Native copy, cut and paste events can bypass the browser clipboard API.
@@ -73,8 +75,10 @@ const bridge: Platform = {
   notify: (n) => tell('notify', n),
   win: (cmd) => tell('win', cmd),
   pop: { open: (show, size) => call('pop.open', show, size), close: (show) => call('pop.close', show) },
+  buddyInput: (open) => tell('buddyInput', open),
   solid: (on) => tell('solid', on),
   on: (event: string, cb: (x: any) => unknown) => {
+    if (event === 'seated') cb(seated)
     if (!EVENTS.includes(event)) return () => {}
     // Somebody with a phone in their hand waits to hear what came of it.
     const verb = (x: any) => void Promise.resolve(cb(x)).catch(() => 'That did not work.').then((error) => tell('phone.done', x.n, error))

@@ -10,7 +10,7 @@ import { pace } from '../backgrounds/pace'
 import { dayPart } from '../buddies/mind'
 import { quietNow } from '../core/notify'
 import { nowOn } from '../engine/player'
-import { windowSeats } from '../core/roam'
+import { surfaceSeats, windowSeats } from '../core/roam'
 import { fidget, gentleThrow, perform, type Room } from '../buddies/brain'
 import { hushed } from '../buddies/habits'
 import { BUDDIES } from '../buddies/list'
@@ -44,7 +44,7 @@ let count = 0
 
 /** Everybody besides the main buddy. They walk along the floor and the tops of the widgets, and now and then something happens between them. */
 const SHY: BuddyId[] = ['mochi', 'bob', 'pearl', 'barnaby', 'pebble', 'wisp']
-export function Crew({ perched = false }: { perched?: boolean }) {
+export function Crew({ perched = false, surface = false, limit = 7 }: { perched?: boolean; surface?: boolean; limit?: number }) {
   const main = useSettings((s) => s.buddy.id), scale = useSettings((s) => s.buddy.size)
   const mates = useCrew((s) => s.mates), log = useCrew((s) => s.log)
   const editing = useUi((s) => s.editing)
@@ -52,8 +52,11 @@ export function Crew({ perched = false }: { perched?: boolean }) {
   const q = useQuality()
   const [wide, setWide] = useState(innerWidth)
   useEffect(() => { const f = () => setWide(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
-  const here = useMemo(() => matesOf({ mates }, main).slice(0, roomFor(wide)), [mates, main, wide])
-  const size = Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
+  const here = useMemo(() => {
+    const others = matesOf({ mates }, main)
+    return surface ? [main, ...others].slice(0, limit) : others.slice(0, Math.min(limit, roomFor(wide)))
+  }, [mates, main, wide, limit, surface])
+  const size = surface ? CELLS * 2 : Math.round((wide < 700 ? 76 : 122) * Math.min(1.4, scale))
   const ledges = useRef<Ledge[]>([]), meet = useRef<Meet>(new Map())
   const steps = useRef(new Map<BuddyId, number>())
   /** Where each one was last drawn, and how far that is from where it really is. */
@@ -124,15 +127,18 @@ export function Crew({ perched = false }: { perched?: boolean }) {
     const carrier = document.querySelector<HTMLElement>('.buddy'), lead = carrier?.getBoundingClientRect(), gap = size * 0.72, ground = floor()
     // The native overlay moves with the window. Keep each seat fixed inside
     // it, without starting walks or scenes, and yield to the signal card.
-    if (perched) {
+    if (perched || surface) {
       const busy = useData.getState().timer
-      const hide = !lead?.width || !lead.height || carrier?.querySelector('.buddy-card > *') ||
+      const edge = surface && document.querySelector('.island, .dock')?.getBoundingClientRect()
+      const spots = surface ? surfaceSeats(edge || { x: 0, y: innerHeight, width: innerWidth }, list.length, FEET) : []
+      const hide = (!surface && (!lead?.width || !lead.height || carrier?.querySelector('.buddy-card > *'))) ||
         (busy?.kind === 'work' && busy.endsAt && w.focus === 'hide')
-      const seats = hide ? [] : windowSeats(innerWidth, size, list.length, lead)
+      const seats = hide || !lead ? [] : windowSeats(innerWidth, size, list.length, lead)
       for (const m of list) {
         const el = dom.current.get(m.id)
         if (!el) continue
-        const left = carrier?.dataset.carrier === m.id ? undefined : seats.shift()
+        const spot = spots.shift()
+        const left = surface ? (hide && m.id !== main ? undefined : spot?.x) : carrier?.dataset.carrier === m.id ? undefined : seats.shift()
         const gone = left === undefined ? '1' : ''
         if (el.dataset.gone !== gone) el.dataset.gone = gone
         if (left === undefined) continue
@@ -140,7 +146,10 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         m.b.age += dt
         m.pose.id = m.id
         feel(m.pose, m.b, dt, calm, { x: 0, y: 0 })
-        el.style.transform = `translate3d(${left}px, ${ground - size * FEET}px, 0)`
+        const top = spot?.y ?? ground - size * FEET
+        m.x = left + (spot?.width ?? size) / 2
+        m.y = spot ? top + spot.height * FEET : ground
+        el.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${spot ? spot.width / size : 1})`
       }
       return
     }
@@ -331,17 +340,17 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         if (m.says) { const w = (p.dataset.said === m.says ? 0 : (p.dataset.w = `${p.offsetWidth}`, p.dataset.said = m.says, 0)) || +p.dataset.w!, at = Math.min(innerWidth - w - 8, Math.max(8, d.x - w / 2)); p.style.left = `${at - left}px`; p.style.setProperty('--tip', `${Math.min(w - 14, Math.max(14, d.x - at))}px`) }
       }
     }
-  }, [size, calm, q, begin, put, perched])
+  }, [size, calm, q, begin, put, perched, surface, main])
 
   // Somebody asked for a scene, or finished something worth a party.
   const wish = useNowCrew((s) => s.ask), cheers = useUi((s) => s.cheer)
   useEffect(() => {
-    if (!wish) return
+    if (surface || !wish) return
     const list = [...kept.current.values()].map((l) => l.m).filter((m) => !m.v && m.b.mood !== 'dragged'), first = list.find((m) => m.id === wish.who)
     list.forEach((m) => { if (m.b.mood === 'sleep') idle(m) })
     const cast = [...(first ? [first] : []), ...list.filter((m) => m !== first)]
     if (cast.length > 1) begin(wish.tone, ['work', 'dance', 'nap', 'party'].includes(wish.tone) ? cast : cast.slice(0, wish.tone === 'photobomb' ? 3 : 2))
-  }, [wish, begin])
+  }, [wish, begin, surface])
   const known = useRef(cheers)
   useEffect(() => { if (cheers !== known.current) { known.current = cheers; if (!calm) playNow('party') } }, [cheers, calm])
 
@@ -368,7 +377,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
   if (editing) return null
   return (
     <>
-      <div className="crew" inert={perched} data-calm={calm || undefined}>
+      <div className="crew" data-surface={surface || undefined} inert={perched} data-calm={calm || undefined}>
         {!flat && <Safe><Suspense><Stage3d all={all} turn={turn} still={still} size={size} /></Suspense></Safe>}
         {props.map((p) => <span key={p.n} className="crew-thing" data-thing={p.thing} aria-hidden style={{ left: p.at.x, top: p.at.y, '--s': `${p.s}s`, '--dx': `${(p.to?.x ?? p.at.x) - p.at.x}px`, '--dy': `${(p.to?.y ?? p.at.y) - p.at.y}px`, '--size': `${size}px` } as React.CSSProperties}>{p.thing in FACE ? <i className={FACE[p.thing as keyof typeof FACE]} /> : p.thing === 'desk' ? <i className="desk" /> : Array.from({ length: p.thing === 'dust' ? 6 : 14 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span>)}
         {all.map((l) => {
@@ -380,7 +389,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
               <p className="mate-says" hidden aria-hidden ref={(p) => { if (p) said.current.set(id, p); else said.current.delete(id) }} />
               {wants && !told && <b className="mate-wants" aria-hidden>!</b>}
               <button type="button" className="mate-touch" aria-haspopup="dialog" aria-expanded={menu === id} aria-label={`${nameOf(id)}, ${who.what}.${job ? ` ${JOBS[job].busy}.` : ''}${wants ? ' Has something for you.' : ''}`}
-                onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); grab.current = { id, x: e.clientX, y: e.clientY, dx: e.clientX - m.x, dy: e.clientY - m.y, up: false, v: { x: 0, y: 0 }, at: performance.now() } }}
+                onPointerDown={(e) => { if (surface || e.button) return; e.currentTarget.setPointerCapture(e.pointerId); grab.current = { id, x: e.clientX, y: e.clientY, dx: e.clientX - m.x, dy: e.clientY - m.y, up: false, v: { x: 0, y: 0 }, at: performance.now() } }}
                 onPointerMove={(e) => {
                   const g = grab.current
                   if (!g || g.id !== id) return
@@ -412,7 +421,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
           )
         })}
       </div>
-      {menu && mates.includes(menu) && menu !== main && <MateCard hang={!calm && document.querySelector('.top') ? () => hang(menu) : undefined} key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
+      {menu && here.includes(menu) && (surface || menu !== main) && <MateCard hang={!calm && document.querySelector('.top') ? () => hang(menu) : undefined} key={menu} id={menu} at={() => { const m = kept.current.get(menu)?.m; return m ? { x: m.x, y: surface ? dom.current.get(menu)?.getBoundingClientRect().top ?? m.y : m.y - size } : { x: wide / 2, y: innerHeight / 2 } }} close={() => useNowCrew.setState({ menu: null })} />}
       <Today />
     </>
   )

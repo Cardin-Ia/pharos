@@ -45,11 +45,26 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [web, browser]
     runs-on: ubuntu-latest
+    outputs: { url: "${{ steps.live.outputs.page_url }}" }
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: "${{ steps.live.outputs.page_url }}" }
     steps:
       - id: live
         uses: actions/deploy-pages@v4
+
+  check-pages:
+    needs: pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-pages.mjs "$PAGES_URL"
+        env: { PAGES_URL: "${{ needs.pages.outputs.url }}" }
 
   desktop:
     strategy:

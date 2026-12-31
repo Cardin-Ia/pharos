@@ -49,6 +49,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     })
     if (role !== 'pop' && role !== 'buddy') open.set(role, w)
     w.on('closed', () => { if (open.get(role) === w) open.delete(role) })
+    if (role === 'island' || role === 'dock') w.webContents.on('did-finish-load', roam)
     void w.loadURL(`${HOME}?role=${role}${what}`)
     return w
   }
@@ -75,7 +76,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     if (old) { old.setBounds(box); return old }
     const w = make(role, {
       ...box, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      skipTaskbar: true, hasShadow: false, alwaysOnTop: !passive, opacity: passive ? 0 : 1, focusable: role !== 'buddy', backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
+      skipTaskbar: true, hasShadow: false, alwaysOnTop: !passive, opacity: passive ? 0 : 1, focusable: role !== 'buddy' || (!passive && process.platform === 'linux'), backgroundColor: '#00000000', ...(mac ? { type: 'panel' } : {}),
     }, what)
     if (!passive) w.setAlwaysOnTop(true, role === 'tray' ? 'pop-up-menu' : 'floating')
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false, skipTransformProcessType: true })
@@ -93,12 +94,12 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     const want: Partial<Record<Overlay, Electron.Rectangle>> = {}
     if (mode === 'island') { const width = Math.min(680, a.width); want.island = { x: Math.round(a.x + (a.width - width) / 2), y: a.y, width, height: Math.min(720, a.height) } }
     if (mode === 'dock') want.dock = { x: look.dock === 'left' ? a.x : a.x + a.width - 560, y: a.y, width: 560, height: a.height }
-    roam()
     for (const role of ['island', 'dock'] as const) {
       const box = want[role]
       if (box) overlay(role, box)
       else get(role)?.destroy()
     }
+    roam()
   }
 
   /** While the main window is in sight the buddies live inside it. */
@@ -107,9 +108,17 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     const passive = r.area === 'window'
     if (!passive || !roams()) ledge = null
     const want = new Map<string, { box: Electron.Rectangle; talks: boolean }>()
-    if (look.buddy && !r.hidden && !(covered && r.makeWay) && !visible()) {
-      const { on, talks } = roamScreens(r, screen.getAllDisplays(), screen.getPrimaryDisplay())
+    const host = mode === 'island' || mode === 'dock' ? get(mode) : null
+    const active = roams() && !(covered && r.makeWay)
+    const primary = screen.getPrimaryDisplay()
+    const { on, talks } = roamScreens(r, screen.getAllDisplays(), primary)
+    const seated = active && r.area === 'surfaces' && talks.id === primary.id
+    // The island and side dock know their rendered size and can move under the pointer.
+    host?.webContents.send('pharos:seated', seated)
+    if (active) {
       for (const d of on) {
+        if (host && seated && d.id === primary.id) continue
+        if (r.count !== undefined && d.id !== talks.id) continue
         const box = passive && ledge ? windowLedge(d.workArea, ledge) : roamBox(r, d.workArea)
         if (box) want.set(String(d.id), { box, talks: passive || d.id === talks.id })
         if (passive && box) break
@@ -127,7 +136,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     }
   }
   /** Whether the buddies have a window of their own right now, or would have if nothing filled the screen. */
-  const roams = () => look.buddy && look.roam.area !== 'off' && !look.roam.hidden && !visible()
+  const roams = () => look.buddy && look.roam.count !== 0 && look.roam.area !== 'off' && !look.roam.hidden && !visible()
 
   /** The command bar in a window of its own, on the screen where the pointer is. */
   function bar() {
@@ -228,7 +237,7 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
       known = true
       // On a Mac, living in the menu bar means being out of the Dock.
       if (mac) { if (next === 'tray') app.dock?.hide(); else void app.dock?.show() }
-      const alone = launching && look.roam.alone && look.buddy && look.roam.area !== 'off' && !look.roam.hidden
+      const alone = launching && look.roam.alone && look.buddy && look.roam.count !== 0 && look.roam.area !== 'off' && !look.roam.hidden
       if (alone) { /* Only the buddies. The icon near the clock brings the rest. */ }
       else if (!launching) { if (APART.has(next)) main()?.hide(); else show() }
       // The island and the dock stand in for the main window from the start. Hidden in the tray, a start by hand still shows it once.
@@ -258,6 +267,14 @@ export function createWindows(icon: string, places: ReturnType<typeof jsonFile<P
     /** Something started or stopped filling the screen. */
     cover(on: boolean) { if (on !== covered) { covered = on; roam() } },
     screens: () => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Screen ${i + 1}`, main: d.id === main, width: d.bounds.width, height: d.bounds.height })) },
+    // Linux only supports focusable at creation. showInactive keeps startup passive.
+    buddyInput(c: WebContents, active: boolean) {
+      const w = get('buddy')
+      if (!w || w.webContents !== c || look.roam.area === 'window') return
+      if (process.platform !== 'linux') w.setFocusable(active)
+      if (active) w.focus()
+      else if (w.isFocused()) w.blur()
+    },
     /** Goes by the window that asks, since the buddies can have several. */
     solid(c: WebContents, on: boolean) {
       const w = [open.get('island'), open.get('dock'), ...[...crew.values()].map((x) => x.w)].find((x) => x && !x.isDestroyed() && x.webContents === c)

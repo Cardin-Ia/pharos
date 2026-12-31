@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { cleanRoam, ROAM, windowSeats, windowLedge, roamBox, roamScreens } from '../src/core/roam'
+import { FEET } from '../src/buddies/space'
+import { surfaceSeats, cleanRoam, ROAM, windowSeats, windowLedge, roamBox, roamScreens } from '../src/core/roam'
 import { cleanRule, hideForApp, fits, mayRun, whenText } from '../src/core/rules'
 import { createSystem, macApps } from '../electron/volume'
 
@@ -101,4 +102,36 @@ it('clears game focus in Pharos without changing the app used by the deck', asyn
     await vi.waitFor(() => expect(current).toHaveBeenLastCalledWith('Game'))
     expect(front).toHaveBeenCalledTimes(1)
   } finally { s.stop() }
+})
+
+it('keeps 3.1.0 roaming intact and accepts only whole desktop counts', () => {
+  const saved = { area: 'areas', parts: [1, 4], screens: ['7'], hidden: false, alone: true, aware: true, key: 'Alt+B', makeWay: false }
+  expect(cleanRoam(saved)).toEqual(saved)
+  for (const count of [0, 1, 3, 8]) expect(cleanRoam({ ...saved, count })).toEqual({ ...saved, count })
+  for (const count of [null, '0', -1, 1.2, 9]) expect(cleanRoam({ ...saved, count })).toEqual(saved)
+})
+
+it('sits on the work area edge above the taskbar, even on a display to the left', () => {
+  expect(roamBox({ area: 'surfaces', parts: [0] }, { ...area, x: -1200 }))
+    .toEqual({ x: -1200, y: 480, width: 1200, height: 460 })
+})
+it('fits the visible surface, keeps feet on the edge and drops trailing seats first', () => {
+  let last = 0
+  for (const width of [70, 120, 420, 1440]) {
+    const edge = { x: 12, y: 180, width }
+    const seats = surfaceSeats(edge, 8, FEET)
+    expect(seats[0]!.width).toBeGreaterThan(last)
+    last = seats[0]!.width
+    expect(seats.length).toBe(width === 70 ? 1 : width === 120 ? 2 : width === 420 ? 5 : 8)
+    let end = edge.x
+    for (const s of seats) {
+      expect(s.x).toBeGreaterThanOrEqual(end)
+      expect(s.y + FEET * s.height).toBeCloseTo(edge.y)
+      end = s.x + s.width
+      expect(end).toBeLessThanOrEqual(edge.x + width)
+    }
+    expect(surfaceSeats(edge, 1, FEET)).toHaveLength(1)
+    expect(surfaceSeats(edge, 0, FEET)).toEqual([])
+  }
+  expect(surfaceSeats({ x: 0, y: 8, width: 300 }, 2, FEET)).toEqual([])
 })

@@ -3,6 +3,7 @@ import { SCENES } from './scenes'
 import { Heart, Mic, Send, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { platform } from '../platform'
 import { useModel } from '../ask-model/connection'
 import { BUDDIES } from '../buddies/list'
 import { useSettings, type BuddyId } from '../store/settings'
@@ -34,6 +35,11 @@ export function MateCard({ id, at, close, hang }: { id: BuddyId; hang?: () => bo
     el.style.left = `${Math.min(innerWidth - w - 10, Math.max(10, p.x - w / 2))}px`
     el.style.top = `${Math.max(10, Math.min(innerHeight - h - 10, p.y - h - 6 > 10 ? p.y - h - 6 : p.y + 70))}px`
   })
+  useEffect(() => {
+    if (platform.role !== 'buddy' && platform.role !== 'island' && platform.role !== 'dock') return
+    platform.buddyInput?.(true)
+    return () => platform.buddyInput?.(false)
+  }, [])
   const last = useRef(close); last.current = close
   useEffect(() => {
     const was = document.activeElement as HTMLElement | null
@@ -64,10 +70,10 @@ export function MateCard({ id, at, close, hang }: { id: BuddyId; hang?: () => bo
       <div className="mate-do">
         <button type="button" onClick={() => { setLove(love + 1); tell(id, ['That is nice.', 'A bit to the left.', 'Again, please.', 'I like you too.'][love % 4]!) }}><Heart size={14} aria-hidden /> Pet</button>
         {hang && <button type="button" onClick={() => { if (hang()) close(); else setReply({ text: 'There is no clear spot under the bar right now.' }) }}>Hang from the bar</button>}
-        {here.length > 1 && GAMES.map(([t, n]) => <button key={t} type="button" onClick={() => { close(); playNow(t, id) }}>{n}</button>)}
+        {here.length > 1 && !here.includes(main) && GAMES.map(([t, n]) => <button key={t} type="button" onClick={() => { close(); playNow(t, id) }}>{n}</button>)}
       </div>
       {love > 0 && <span key={love} className="mate-hearts" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} style={{ '--i': i } as React.CSSProperties}>♥</i>)}</span>}
       {friends.length > 0 && <ul className="mate-bonds" aria-label={`How ${name} gets on`}>{friends.map((f) => <li key={f.x}><img src={`./buddies/${f.x}.webp`} alt="" width={20} height={28} /><span><b>{s.one[f.x]?.nick || BUDDIES.find((b) => b.id === f.x)!.name}</b><small>{BOND[f.kind]}</small></span></li>)}</ul>}
-      <footer><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'crew' }) }}>Everybody</button><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'settings', settingsTab: 'crew' }) }}>Clothes, job and habits</button><button type="button" className="link" onClick={() => { close(); toggleMate(id) }}>Send home</button></footer>
+      <footer><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'crew' }) }}>Everybody</button><button type="button" className="link" onClick={() => { close(); ui({ sheet: 'settings', settingsTab: 'crew' }) }}>Clothes, job and habits</button>{id !== main && <button type="button" className="link" onClick={() => { close(); toggleMate(id) }}>Send home</button>}</footer>
     </div>, document.body)
 }

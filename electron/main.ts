@@ -380,6 +380,11 @@ function start() {
     // The command bar in its own window may ask a question and change the text on the clipboard. It gets no further.
     const bar = role === 'bar' && (['clipboard', 'shot', 'secrets.present', 'settings.get'].includes(name) || (name === 'ask' && args[0] === 'ask-model'))
     const run = words ? mainOnly.ask : bar ? mainOnly[name] : Object.hasOwn(anyone, name) ? anyone[name] : role === 'main' && Object.hasOwn(mainOnly, name) ? mainOnly[name] : null
+    if (name === 'buddyInput' && page && (role === 'buddy' || role === 'island' || role === 'dock')) {
+      if (role === 'buddy') windows.buddyInput(e.sender, args[0] === true)
+      else if (args[0] === true) windows.get(role)?.focus()
+      return
+    }
     if (name === 'solid' && role && page) return windows.solid(e.sender, args[0] === true)
     if (!role || !page || !run) throw new Error('Not allowed.')
     if (role === 'pop' && name === 'win' && args[0] === 'close') return windows.closeSelf(e.sender)

@@ -19,6 +19,12 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 - **Windows:** in the blue box, choose *More info*, then *Run anyway*.
 - **Mac:** open it once, then go to System Settings, Privacy & Security, and choose *Open Anyway*. Use the arm64 file for Apple chips and x64 for Intel.
 
+## New in 3.1.2
+
+In **Settings → Desktop**, choose how many buddies stay with you while Pharos is minimized or in the tray, including none or just the main buddy. Choose **Surfaces only** under **Where they walk** to fit them to the floating island, side dock or taskbar. Your current setup stays the default.
+
+You can type in **Ask or tell** without bringing the dashboard back. See the [3.1.2 notes](docs/releases/v3.1.2.md).
+
 ## New in 3.1.1
 
 Use a phone, computer or Raspberry Pi as a read-only dashboard on trusted Wi-Fi. Pharos keeps sending changes while it runs in the tray.
