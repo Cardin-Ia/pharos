@@ -38,6 +38,7 @@ Rules that hold for all of it: usable without an account or AI. Nothing is sent,
 - [x] New 3D bodies with faces, blinking, breathing and hats that move
 - [x] 54 actions, clips and short performances including combinations, new eye expressions and 16 walks
 - [x] Eight new hand-made animations for all 17 buddies in 3D and pixel (typing, hammering, drawing, cleaning glasses, crawl, slip, roll, sleepwalk) in a lazy `.more.png` sprite sheet, tied to jobs, focus, throws, and sleep.
+- [x] Seven more hand-made animations for all 17 buddies in 3D and pixel (embarrassed, proud, confused, suspicious, waking up, snoring, playing a game) in `.more.png`, tied to existing scenes, conversations, focus jobs, and sleep transitions.
 
 ## 4 Wardrobe
 - [x] 9 hats, 3 glasses, 4 for the neck, 10 things to hold, hats by season

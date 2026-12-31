@@ -20,6 +20,13 @@ const TO: Reach['to'] = {
   polish: (p, s) => (s > 0 ? [0.14 + 0.06 * Math.cos(p.t * 7.5), 0.68 + 0.06 * sin(p.t * 7.5), 0.86] : [-0.18, 0.68, 0.82]),
   crawl: (p, s) => [s * 0.36, 0.12 + 0.08 * Math.max(0, sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))), 0.65 + 0.18 * sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))],
   sleepwalk: (_, s) => [s * 0.26, 0.62, 0.92],
+  embarrassed: (p, s) => [s * 0.26, 0.72 + 0.04 * sin(p.t * 4.2 + s), 0.74],
+  proud: (_, s) => [s * 0.68, 0.36, 0.24],
+  confused: (p, s) => (s > 0 ? [0.38, 1.18 + 0.05 * sin(p.t * 5.5), 0.42] : [-0.74, 0.56, 0.36]),
+  suspicious: (_, s) => (s > 0 ? [0.24, 1.0, 0.76] : [-0.36, 0.42, 0.62]),
+  wakeup: (p, s) => [s * 0.58, 0.9 + 0.3 * sin(Math.min(1, p.since / 2.2) * Math.PI), 0.24],
+  snore: (p, s) => [s * 0.52, 0.3 + 0.04 * sin(p.t * 2.4), 0.4],
+  gaming: (p, s) => [s * 0.24, 0.52 + 0.03 * sin(p.t * 14 + (s > 0 ? 0 : Math.PI)), 0.88],
 }
 /** What everything that celebrates, panics or dangles has in common. */
 const lively = (p: Pose) => Math.max(p.joy, p.alarm, p.hang, p.do.dance, p.do.twirl)

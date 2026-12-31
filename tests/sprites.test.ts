@@ -114,9 +114,10 @@ describe('acts', () => {
     for (const c of ['pointSide', 'pointUp', 'wave', 'think', 'read', 'sit', 'peek', 'listen', 'umbrella'] as const) for (let i = 0; i < ACT_CLIPS[c].n; i++) expect(faces[id].acts[ACT_START[c] + i]!.eyes.filter(Boolean), `${c} ${i}`).toHaveLength(2)
     expect(file(`${id}.acts.png`).length).toBeLessThan(40_000)
   })
-  it.each(ALL_BUDDIES)('%s has a .more.png sheet and face data for all eight extra animations', (id) => {
+  it.each(ALL_BUDDIES)('%s has a .more.png sheet and face data for all extra animations', (id) => {
     expect(size(`${id}.more.png`)).toEqual([CELLS * COLUMNS, CELLS * Math.ceil(MORE_FRAMES / COLUMNS)])
     expect((faces[id] as { more?: unknown[] }).more).toHaveLength(MORE_FRAMES)
+    for (const c of ['embarrassed', 'proud', 'confused', 'suspicious', 'wakeup', 'snore', 'gaming'] as const) expect(MORE_CLIPS[c]).toBeDefined()
     expect(file(`${id}.more.png`).length).toBeLessThan(40_000)
   })
   it('shows the pose at once and without movement when motion is reduced', () => {

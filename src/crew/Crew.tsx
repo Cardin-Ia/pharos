@@ -220,7 +220,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         if (c.busy && w.focus === 'sleep') { m.b.mood = 'sleep'; m.b.age = 0; m.next = 30; continue }
         if (c.busy) {
           const job = jobOf(crew(), m.id)
-          const work = job === 'builds' ? 'typing' : job === 'tasks' || job === 'deadlines' ? 'hammer' : job === 'notes' || job === 'day' ? 'draw' : job === 'signals' ? 'polish' : 'read'
+          const work = job === 'builds' ? 'typing' : job === 'tasks' || job === 'deadlines' ? 'hammer' : job === 'notes' || job === 'day' ? 'draw' : job === 'signals' ? 'suspicious' : 'read'
           m.todo = [{ do: 'act', act: work, s: 14 }]
         }
         else if (sky && sky.snow > 0.05 && !calm && r < 0.12) { const side = m.x > (l.x0 + l.x1) / 2 ? -1 : 1, x = m.x + side * size * 0.62; if (x > l.x0 && x < l.x1) m.todo = [{ do: 'face', to: side }, { do: 'act', act: 'stretch', s: 2.4, dir: side > 0 ? 'right' : 'left' }, { do: 'call', run: () => put('snowman', { x, y: l.y }, 45) }, { do: 'cheer', s: 1.4 }] }
@@ -228,6 +228,7 @@ export function Crew({ perched = false }: { perched?: boolean }) {
         else if (!SHY.includes(m.id) && !calm && r < 0.12 * much && performance.now() - p.at < 4000 && Math.abs(p.x - m.x) < 620 && Math.abs(p.y - m.y) < 320) m.todo = [{ do: 'walk', x: Math.min(to, Math.max(from, p.x)), fast: 1.5 }, { do: 'act', act: 'look', s: 2.4, dir: 'up' }]
         else if (m.energy < 0.25 || (c.night && r < 0.3)) {
           if (!calm && !q.still && me.movement !== 'still' && r < 0.18) m.todo = [{ do: 'act', act: 'sleepwalk', s: 3.6 }, { do: 'sleep', s: 20 }]
+          else if (!calm && !q.still && me.movement !== 'still' && r < 0.36) m.todo = [{ do: 'act', act: 'snore', s: 5.2 }, { do: 'sleep', s: 18 }]
           else { m.b.mood = 'sleep'; m.b.age = 0 }
           m.next = 25; m.energy = Math.min(1, m.energy + 0.6)
         }

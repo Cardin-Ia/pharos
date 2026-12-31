@@ -52,7 +52,7 @@ export function HeadKit({ top, r, ears, ear, side = 0.5 }: { /** Where a cap sit
   const red = useClay('#ea4a3f', 0.4)
   const gold = useClay('#ffc23d', 0.26, 0.3)
   const water = useClay('#6fc3ee', 0.15, 0, 1)
-  const [cap, phones, stars, drop, note, dots] = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Mesh>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null)]
+  const [cap, phones, stars, drop, note, dots, qmark] = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Mesh>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null)]
   const [w, h, cup] = ears
   const geo = useMemo(() => ({
     cap: horn([[0, -0.06, 0], [0, r * 0.7, 0], [r * 0.45, r * 1.25, 0.04], [r * 1.15, r * 1.1, 0.1], [r * 1.5, r * 0.55, 0.14]], r * 1.02, r * 0.16, 1.15, 28, 40),
@@ -60,10 +60,11 @@ export function HeadKit({ top, r, ears, ear, side = 0.5 }: { /** Where a cap sit
     band: new THREE.TorusGeometry(1, 0.045 / Math.max(w, 0.3), 12, 48, Math.PI).scale(w, h, Math.max(w, 0.3)),
     cup: new THREE.CylinderGeometry(cup, cup, cup * 0.62, 28).rotateZ(Math.PI / 2), pad: new THREE.CylinderGeometry(cup * 0.82, cup * 0.82, cup * 0.72, 28).rotateZ(Math.PI / 2),
     star: starShape(0.13, 0.035), drop: turned([[0, -0.09], [0.06, -0.06], [0.072, -0.005], [0.035, 0.075], [0, 0.14]], 24), flag: horn([[0, 0, 0], [0.08, -0.05, 0], [0.1, -0.14, 0]], 0.03, 0.015, 1, 8, 12),
+    qhook: horn([[-0.08, 0.18, 0], [-0.04, 0.27, 0], [0.06, 0.27, 0], [0.09, 0.18, 0], [0.01, 0.1, 0], [0.0, 0.02, 0]], 0.038, 0.034, 1, 10, 22),
   }), [r, w, h, cup])
   useFrame(() => {
     const { t, since, do: a } = pose
-    show(cap.current, Math.max(pose.cap, a.sleepy, a.sleepwalk))
+    show(cap.current, Math.max(pose.cap, a.sleepy, a.sleepwalk, a.snore))
     if (cap.current) cap.current.rotation.z = 0.04 * sin(t * 1.5)
     show(phones.current, a.listen)
     show(stars.current, a.dizzy)
@@ -75,6 +76,11 @@ export function HeadKit({ top, r, ears, ear, side = 0.5 }: { /** Where a cap sit
     if (note.current) { const k = (t * 0.55 + 0.35) % 1; note.current.position.set(ear[0] + side + 0.3 + 0.07 * sin(t * 3), ear[1] + 0.3 + k * 0.5, ear[2] + 0.1); note.current.scale.multiplyScalar(Math.max(0.01, Math.min(1, sin(k * Math.PI) * 1.9))) }
     show(dots.current, a.think)
     dots.current?.children.forEach((d, i) => d.scale.setScalar(since > 8.9 ? 1 : THREE.MathUtils.smoothstep((since % 3.4) - 0.25 * i, 0.1, 0.35) * (1 + 0.08 * sin(t * 3 + i))))
+    show(qmark.current, a.confused)
+    if (qmark.current) {
+      qmark.current.position.set(ear[0] + side + 0.24, ear[1] + 0.56 + 0.08 * sin(t * 3.4), ear[2] + 0.08)
+      qmark.current.rotation.z = -0.18 + 0.2 * sin(t * 2.6)
+    }
   })
   return (
     <group name="kit">
@@ -85,6 +91,7 @@ export function HeadKit({ top, r, ears, ear, side = 0.5 }: { /** Where a cap sit
       <mesh ref={drop} geometry={geo.drop} material={water} position={[ear[0] + side + 0.12, ear[1] + 0.3, ear[2] + 0.22]} visible={false} />
       <group ref={note} visible={false}><mesh material={dark} scale={[1.25, 0.9, 0.8]} rotation-z={0.35}><sphereGeometry args={[0.06, 18, 14]} /></mesh><mesh material={dark} position={[0.06, 0.13, 0]}><cylinderGeometry args={[0.014, 0.014, 0.26, 8]} /></mesh><mesh geometry={geo.flag} material={dark} position={[0.06, 0.26, 0]} /></group>
       <group ref={dots} position={[ear[0] + side + 0.14, ear[1] + 0.42, ear[2]]} visible={false}>{[[0, 0, 0.045], [0.12, 0.16, 0.07], [0.3, 0.36, 0.125]].map(([x, y, q], i) => <mesh key={i} material={cream} position={[x!, y!, 0]}><sphereGeometry args={[q, 20, 16]} /></mesh>)}</group>
+      <group ref={qmark} visible={false}><mesh geometry={geo.qhook} material={gold} /><mesh material={gold} position={[0, -0.07, 0]}><sphereGeometry args={[0.042, 14, 12]} /></mesh></group>
     </group>
   )
 }
@@ -99,10 +106,14 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
   const steel = useClay('#556b78', 0.3, 0.65, 0.4)
   const screen = useClay('#8bdcf0', 0.18, 0.1, 0.8)
   const cloth = useClay('#ffd166', 0.72, 0, 0.1)
-  const [shut, leaf, brolly, ball, laptop, mallet, pad, pencil, glasses, rag] = [
+  const bubbleMat = useClay('#cfefff', 0.12, 0, 1)
+  const padMat = useClay('#26343d', 0.42, 0.1, 0.6)
+  const green = useClay('#4fb477', 0.35)
+  const blue = useClay('#4a86e8', 0.35)
+  const [shut, leaf, brolly, ball, laptop, mallet, pad, pencil, glasses, rag, bubble, gamepad] = [
     useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Mesh>(null),
     useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null),
-    useRef<THREE.Group>(null), useRef<THREE.Mesh>(null),
+    useRef<THREE.Group>(null), useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null), useRef<THREE.Group>(null),
   ]
   const dome = useRef<THREE.Group>(null)
   const geo = useMemo(() => {
@@ -115,6 +126,7 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
       deck: box(0.72, 0.05, 0.46, 0.016), lid: box(0.72, 0.46, 0.04, 0.014), keys: box(0.58, 0.018, 0.24, 0.006),
       board: box(0.68, 0.52, 0.035, 0.012), paper: box(0.58, 0.42, 0.015, 0.005),
       lens: new THREE.TorusGeometry(0.14, 0.024, 10, 28),
+      controller: box(0.54, 0.26, 0.12, 0.05),
     }
   }, [])
   // It leans over so that the middle is above the head and not above the hand.
@@ -146,6 +158,17 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
     if (glasses.current) glasses.current.position.set(book[0], book[1] + 0.18, book[2] + 0.04)
     show(rag.current, a.polish)
     if (rag.current) rag.current.position.set(book[0] + 0.15 + 0.06 * Math.cos(t * 7.5), book[1] + 0.18 + 0.06 * sin(t * 7.5), book[2] + 0.09)
+    show(bubble.current, a.snore)
+    if (bubble.current) {
+      const swell = 0.65 + 0.45 * Math.max(0, sin(t * 2.4))
+      bubble.current.position.set(book[0] + 0.18, book[1] + 0.28, book[2] - 0.14)
+      bubble.current.scale.setScalar(Math.max(0.01, a.snore * swell))
+    }
+    show(gamepad.current, a.gaming)
+    if (gamepad.current) {
+      gamepad.current.position.set(book[0], book[1] + 0.06 + 0.025 * sin(t * 11), book[2] - 0.04)
+      gamepad.current.rotation.set(-0.32, 0, 0.08 * sin(t * 7.5))
+    }
   })
   return (
     <group name="hands">
@@ -187,6 +210,16 @@ export function HandKit({ book, pole, star }: { book: P3; /** Where the hand hol
         <mesh material={steel} position={[0, 0.02, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.018, 0.018, 0.1, 8]} /></mesh>
       </group>
       <mesh ref={rag} material={cloth} scale={[1.1, 0.9, 0.35]} visible={false}><sphereGeometry args={[0.11, 16, 12]} /></mesh>
+      <mesh ref={bubble} material={bubbleMat} visible={false}><sphereGeometry args={[0.18, 22, 18]} /></mesh>
+      <group ref={gamepad} visible={false}>
+        <mesh geometry={geo.controller} material={padMat} />
+        <mesh material={cream} position={[-0.15, 0.0, 0.068]}><boxGeometry args={[0.11, 0.035, 0.025]} /></mesh>
+        <mesh material={cream} position={[-0.15, 0.0, 0.068]}><boxGeometry args={[0.035, 0.11, 0.025]} /></mesh>
+        <mesh material={red} position={[0.18, 0.0, 0.068]}><sphereGeometry args={[0.028, 12, 10]} /></mesh>
+        <mesh material={gold} position={[0.12, 0.0, 0.068]}><sphereGeometry args={[0.028, 12, 10]} /></mesh>
+        <mesh material={green} position={[0.15, -0.045, 0.068]}><sphereGeometry args={[0.028, 12, 10]} /></mesh>
+        <mesh material={blue} position={[0.15, 0.045, 0.068]}><sphereGeometry args={[0.028, 12, 10]} /></mesh>
+      </group>
     </group>
   )
 }

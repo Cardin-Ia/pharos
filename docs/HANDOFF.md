@@ -12,7 +12,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 
 - Choose Wisp under Looks > Buddy. Wisp handles signals and floats with a swinging bell. Reduced motion holds the pose still.
 - A chat with Wick plays their fog watch scene. Bob is a fishing friend and Gus is a partner in pranks. Wisp has 185 lines across 37 situations.
-- The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames and 106 action frames. The buddy browser check selects Wisp with reduced motion on.
+- The model lives in `src/buddies/mates.tsx`. The sprite maker draws 62 regular frames, 106 action frames, and 90 extra frames in the lazy `.more.png` sheet (typing, hammering, drawing, cleaning glasses, crawl, slip, roll, sleepwalk, embarrassed, proud, confused, suspicious, waking up, snoring, playing a game). The buddy browser check selects Wisp with reduced motion on.
 
 ## Published
 

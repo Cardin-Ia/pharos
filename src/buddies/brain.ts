@@ -8,6 +8,7 @@ export const ACTS = {
   point: 6, wave: 2.6, think: 5, read: 9, twirl: 2.8, dance: 4, toss: 3, worry: 4.5, sleepy: 5, sit: Infinity, peek: Infinity, listen: 9,
   shiver: 4, umbrella: 9, sulk: 6, dizzy: 2.6, startle: 1, stretch: 2.8, look: 3.4,
   typing: 6, hammer: 3.2, draw: 6, polish: 4.5, crawl: 3.6, slip: 1.4, roll: 1.1, sleepwalk: 4.8,
+  embarrassed: 3.4, proud: 3.2, confused: 3.6, suspicious: 3.8, wakeup: 2.4, snore: 5.2, gaming: 6,
 } as const
 export type Act = keyof typeof ACTS
 export type Dir = 'left' | 'right' | 'up'
@@ -203,8 +204,8 @@ function arriveAt(b: Brain, room: Room) {
 export function chat(b: Brain, text: string) { b.talk = Math.min(4, 0.5 + text.length * 0.055) }
 /** Small things it does by itself while it stands about. */
 export function fidget(room: Room): Act {
-  const now: Act[] = [...(room.music ? ['listen', 'dance'] as const : []), ...(room.air === 'rain' || room.air === 'snow' ? ['umbrella'] as const : []), ...(room.air === 'cold' || room.air === 'snow' ? ['shiver'] as const : []), ...(room.night ? ['sleepy', 'sleepwalk'] as const : [])]
-  const all: Act[] = [...now, ...now, 'look', 'look', 'stretch', 'think', 'read', 'polish', 'draw']
+  const now: Act[] = [...(room.music ? ['listen', 'dance'] as const : []), ...(room.air === 'rain' || room.air === 'snow' ? ['umbrella'] as const : []), ...(room.air === 'cold' || room.air === 'snow' ? ['shiver'] as const : []), ...(room.night ? ['sleepy', 'sleepwalk', 'snore'] as const : [])]
+  const all: Act[] = [...now, ...now, 'look', 'look', 'stretch', 'think', 'read', 'polish', 'draw', 'confused', 'suspicious', 'gaming']
   return all[Math.min(all.length - 1, Math.floor(room.rand() * all.length))]!
 }
 export function carry(b: Brain, x: number, y: number, room: Room) { b.face += (Math.sign(x - b.x || b.face) - b.face) * 0.3; b.x = clamp(x, 0, room.width); b.y = clamp(y, 0, room.ceiling ?? Infinity) }
@@ -292,7 +293,10 @@ export function step(b: Brain, dt: number, room: Room) {
   if (b.mood === 'celebrate' && b.age > 2.8) settle(b, room)
   if (b.mood === 'poked' && b.age > 1.1) settle(b, room)
   if (b.mood === 'idle' && room.rest && b.age > 2) go(b, 'sleep')
-  if (b.mood === 'sleep' && !room.rest) settle(b, room)
+  if (b.mood === 'sleep' && !room.rest) {
+    if (!room.calm && !room.still && !b.carrying && !b.seat) begin(b, 'wakeup')
+    else settle(b, room)
+  }
   if (b.mood === 'act' && b.act === 'sit' && room.rest && b.age > 2) { b.act = null; go(b, 'sleep') }
   if (b.mood === 'idle' || b.mood === 'act') b.bored += dt
   if (b.mood !== 'idle' || room.calm || room.hush || room.still) return

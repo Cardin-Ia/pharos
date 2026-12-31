@@ -199,6 +199,29 @@ describe('what a buddy can act out', () => {
     const r = room({ hush: true }); const b = newBrain(0.5, r.width)
     chat(b, 'Hello there.'); expect(b.talk).toBeGreaterThan(0.5); run(b, r, 5); expect(b.talk).toBe(0)
   })
+  it('plays wakeup when leaving sleep unless calm or still', () => {
+    const resting = room({ rest: true }), awake = room({ rest: false })
+    const b = newBrain(0.5, awake.width)
+    run(b, resting, 3); expect(b.mood).toBe('sleep')
+    step(b, 0.1, awake); expect([b.mood, b.act]).toEqual(['act', 'wakeup'])
+
+    const bCalm = newBrain(0.5, awake.width)
+    run(bCalm, resting, 3); expect(bCalm.mood).toBe('sleep')
+    step(bCalm, 0.1, room({ rest: false, calm: true })); expect(bCalm.mood).toBe('idle')
+
+    const bStill = newBrain(0.5, awake.width)
+    run(bStill, resting, 3); expect(bStill.mood).toBe('sleep')
+    step(bStill, 0.1, room({ rest: false, still: true })); expect(bStill.mood).toBe('idle')
+  })
+  it('includes confused, suspicious, gaming, and night snore in fidgets', () => {
+    const can = (o: Partial<Room>) => { let i = 0; const r = room({ ...o, rand: () => (i++ % 40) / 40 }); return new Set(Array.from({ length: 40 }, () => fidget(r))) }
+    const day = can({})
+    expect(day).toContain('confused')
+    expect(day).toContain('suspicious')
+    expect(day).toContain('gaming')
+    expect(day).not.toContain('snore')
+    expect(can({ night: true })).toContain('snore')
+  })
 })
 
 describe('daylight', () => {

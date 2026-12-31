@@ -78,6 +78,13 @@ function poseForMore(clip: MoreClip, i: number): Partial<Pose> & { face: number;
     case 'slip': return act({ t: k * 0.75, since: 0.08 + k * 0.95, eyes: 1, look: { x: 0, y: 0.7 } })
     case 'roll': return act({ face: 0.85, t: k * 0.9, since: k * 0.9, eyes: 0.25 })
     case 'sleepwalk': return act({ face: 0.9, t: k * (Math.PI * 2 / 2.1), cap: 1, eyes: 0.08, look: { x: 0, y: 0 } })
+    case 'embarrassed': return act({ t: k * (Math.PI * 2 / 4.2), eyes: 0.82, look: { x: -0.45, y: -0.35 } })
+    case 'proud': return act({ t: k * (Math.PI * 2 / 2.6), eyes: 0.25, look: { x: 0, y: 0.25 } })
+    case 'confused': return act({ t: k * (Math.PI * 2 / 2.6), eyes: 0.92, look: { x: 0.35, y: 0.35 } })
+    case 'suspicious': return act({ t: k * (Math.PI * 2 / 1.6), eyes: 0.46, look: { x: 0.6 * Math.sin(k * Math.PI * 2), y: 0.08 } })
+    case 'wakeup': return act({ t: k * 2.2, since: k * 2.2, eyes: i < 2 ? 0.08 : i < 4 ? 0.5 : 1, look: { x: 0, y: i < 2 ? -0.3 : 0.25 } })
+    case 'snore': return act({ t: k * (Math.PI * 2 / 2.4), cap: 1, eyes: 0.08, look: { x: 0, y: 0 } })
+    case 'gaming': return act({ t: k * (Math.PI * 2 / 7.5), eyes: 0.9, look: { x: 0.14 * Math.sin(k * Math.PI * 2), y: -0.45 } })
   }
 }
 

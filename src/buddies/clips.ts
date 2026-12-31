@@ -24,7 +24,7 @@ export const COLUMNS = 10
 
 
 /** The acts have a sheet of their own. It is only fetched when the first act is played, so a page that just opened stays light. */
-export type MoreClip = 'typing' | 'hammer' | 'draw' | 'polish' | 'crawl' | 'slip' | 'roll' | 'sleepwalk'
+export type MoreClip = 'typing' | 'hammer' | 'draw' | 'polish' | 'crawl' | 'slip' | 'roll' | 'sleepwalk' | 'embarrassed' | 'proud' | 'confused' | 'suspicious' | 'wakeup' | 'snore' | 'gaming'
 export type ActClip = Exclude<Act, 'look' | 'point' | MoreClip> | 'pointSide' | 'pointUp' | 'dream'
 export const ACT_CLIPS: Record<ActClip, Play> = {
   pointSide: { n: 3, fps: 5, play: 'swing', rest: 1 }, pointUp: { n: 3, fps: 5, play: 'swing', rest: 1 }, wave: { n: 6, fps: 10, play: 'loop', rest: 1 }, think: { n: 4, fps: 3, play: 'swing', rest: 1 },
@@ -47,6 +47,13 @@ export const MORE_CLIPS: Record<MoreClip, Play> = {
   slip: { n: 6, fps: 7, play: 'once', rest: 2 },
   roll: { n: 8, fps: 8 / 0.9, play: 'loop', rest: 0 },
   sleepwalk: { n: 6, fps: 4, play: 'loop', rest: 1 },
+  embarrassed: { n: 5, fps: 5, play: 'swing', rest: 2 },
+  proud: { n: 5, fps: 4, play: 'swing', rest: 2 },
+  confused: { n: 6, fps: 4, play: 'loop', rest: 1 },
+  suspicious: { n: 6, fps: 4, play: 'swing', rest: 2 },
+  wakeup: { n: 6, fps: 3.5, play: 'once', rest: 5 },
+  snore: { n: 6, fps: 3, play: 'loop', rest: 2 },
+  gaming: { n: 6, fps: 8, play: 'loop', rest: 1 },
 }
 export const MORE_ORDER = Object.keys(MORE_CLIPS) as MoreClip[]
 export const MORE_START = Object.fromEntries(MORE_ORDER.map((c, i) => [c, MORE_ORDER.slice(0, i).reduce((a, k) => a + MORE_CLIPS[k].n, 0)])) as Record<MoreClip, number>

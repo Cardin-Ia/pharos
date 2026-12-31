@@ -22,6 +22,13 @@ const WICK: Reach['to'] = {
   polish: (p, s) => (s > 0 ? [0.14 + 0.06 * Math.cos(p.t * 7.5), 0.52 + 0.06 * sin(p.t * 7.5), 0.86] : [-0.18, 0.52, 0.82]),
   crawl: (p, s) => [s * 0.34, 0.08 + 0.08 * Math.max(0, sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))), 0.65 + 0.18 * sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))],
   sleepwalk: (_, s) => [s * 0.24, 0.44, 0.9],
+  embarrassed: (p, s) => [s * 0.26, 0.56 + 0.04 * sin(p.t * 4.2 + s), 0.72],
+  proud: (_, s) => [s * 0.66, 0.24, 0.22],
+  confused: (p, s) => (s > 0 ? [0.36, 1.06 + 0.05 * sin(p.t * 5.5), 0.4] : [-0.74, 0.42, 0.34]),
+  suspicious: (_, s) => (s > 0 ? [0.22, 0.88, 0.76] : [-0.34, 0.28, 0.6]),
+  wakeup: (p, s) => [s * 0.56, 0.78 + 0.3 * sin(Math.min(1, p.since / 2.2) * Math.PI), 0.24],
+  snore: (p, s) => [s * 0.48, 0.18 + 0.04 * sin(p.t * 2.4), 0.38],
+  gaming: (p, s) => [s * 0.24, 0.36 + 0.03 * sin(p.t * 14 + (s > 0 ? 0 : Math.PI)), 0.86],
 }
 function Wick() {
   const pose = usePose()
@@ -112,6 +119,13 @@ const GUS: Reach['to'] = {
   polish: (p, s) => (s > 0 ? [0.16 + 0.06 * Math.cos(p.t * 7.5), 0.9 + 0.06 * sin(p.t * 7.5), 0.86] : [-0.2, 0.9, 0.82]),
   crawl: (p, s) => [s * 0.38, 0.28 + 0.08 * Math.max(0, sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))), 0.65 + 0.18 * sin(p.t * 6.5 + (s > 0 ? Math.PI : 0))],
   sleepwalk: (_, s) => [s * 0.28, 0.88, 0.92],
+  embarrassed: (p, s) => [s * 0.32, 0.98 + 0.04 * sin(p.t * 4.2 + s), 0.72],
+  proud: (_, s) => [s * 0.68, 0.56, 0.24],
+  confused: (p, s) => (s > 0 ? [0.4, 1.4 + 0.05 * sin(p.t * 5.5), 0.42] : [-0.74, 0.74, 0.36]),
+  suspicious: (_, s) => (s > 0 ? [0.24, 1.24, 0.76] : [-0.36, 0.6, 0.62]),
+  wakeup: (p, s) => [s * 0.58, 1.12 + 0.3 * sin(Math.min(1, p.since / 2.2) * Math.PI), 0.24],
+  snore: (p, s) => [s * 0.52, 0.52 + 0.04 * sin(p.t * 2.4), 0.4],
+  gaming: (p, s) => [s * 0.26, 0.7 + 0.03 * sin(p.t * 14 + (s > 0 ? 0 : Math.PI)), 0.88],
 }
 function Gus() {
   const pose = usePose()
