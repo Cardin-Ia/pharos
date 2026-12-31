@@ -144,3 +144,7 @@ Paste everything under "Prompt" into Codex (gpt-6.3-astra), opened in a clone of
 ## Combined checks
 
 - Merged drag-between-widgets through be8b7c4. The combined web build and 1254 tests passed with one skipped. The across, across2, rows and landing2 browser checks passed. The earlier phase branches and wip/notes were left alone.
+
+## Grid timing
+
+- The 60 ms drag limit now uses the original full-page fixture even in isolation, one warm-up and three timed batches. See PLAN for the algorithm change. All 17 grid tests passed and the edit browser part passed at SLOW=3. The drag-between-widgets work also reached main independently at be8b7c4.

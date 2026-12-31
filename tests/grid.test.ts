@@ -102,10 +102,19 @@ describe('moving a card', () => {
     expect(gaps(reflow(page.layouts.lg!, tasks.id, { x: 0, y: 0 }, COLS.lg), COLS.lg)).toBe(0)
   })
   it('is quick enough to run while dragging, even on a full page', () => {
+    // Pin the original full-suite fixture even when this test runs alone.
+    seed = 1980565703
     const start = random(12, 40)
-    const t = performance.now()
-    for (let y = 0; y < 10; y++) reflow(start, 'c20', { x: 3, y: y * 3 }, 12)
-    expect((performance.now() - t) / 10).toBeLessThan(60)
+    const drag = () => {
+      const t = performance.now()
+      for (let y = 0; y < 10; y++) reflow(start, 'c20', { x: 3, y: y * 3 }, 12)
+      return (performance.now() - t) / 10
+    }
+    // Warm up this page size. A single scheduling pause or GC can spoil one
+    // batch. A sustained regression still fails at the original 60 ms limit.
+    drag()
+    const samples = [drag(), drag(), drag()].sort((a, b) => a - b)
+    expect(samples[1], 'ms per move: ' + samples.map(v => v.toFixed(1)).join(', ')).toBeLessThan(60)
   })
 })
 

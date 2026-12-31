@@ -203,3 +203,8 @@ It ships as 2.0.0, because 1.0.0 is already out and stays as it is. Nothing is t
 **Dragging between widgets**
 
 - Include the finished drag-between-widgets branch. Keep its shared drop and menu actions with undo. The combined build keeps Kanban task placement separate from Custom board placement.
+
+**Grid timing on shared runners**
+
+- Run 52869330446 measured 89 ms per move against 60 on Mac. The retry passed that check. Keep the same 40-card page by setting its original seed explicitly. Warm it once, then use the median of three complete ten-move batches. A single scheduling pause cannot decide the result. Two slow batches still fail at 60 ms per move. Report every batch on failure.
+- Profiling showed most time in close and drop. Reuse the heights and costs before each insertion across all horizontal positions. Swapping the insertion past a card in disjoint columns leaves heights and costs unchanged, so score only the first such position. Track placed IDs in a set. Compared 200 seeded moves and resizes against the previous implementation with identical outputs.

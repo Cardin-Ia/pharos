@@ -49,6 +49,7 @@ export function gaps(all: Cell[], cols: number): number {
 function seat(rest: Cell[], me: Cell, from: Cell, fill: boolean): Cell[] {
   const placed: Cell[] = [me]
   const still = rest.filter((c) => !hit(c, me))
+  const placedIds = new Set<string>()
   const inHole = (c: Cell, all: Cell[]) => {
     let best: Cell | null = null
     for (let x = from.x; x + c.w <= from.x + from.w; x++) for (let y = from.y; y + c.h <= from.y + Math.max(from.h, c.h); y++) {
@@ -58,9 +59,9 @@ function seat(rest: Cell[], me: Cell, from: Cell, fill: boolean): Cell[] {
     return best
   }
   for (const c of [...rest].sort(reading)) {
+    placedIds.add(c.i)
     if (clear(c, placed)) { placed.push(c); continue }
-    const waiting = still.filter((o) => o.i !== c.i && !placed.some((p) => p.i === o.i))
-    const at = inHole(c, [...placed, ...waiting])
+    const at = c.w <= from.w && inHole(c, [...placed, ...still.filter(o => !placedIds.has(o.i))])
     if (at) { placed.push(at); continue }
     let y = c.y
     while (!clear({ ...c, y }, placed)) y++
@@ -115,6 +116,9 @@ function close(all: Cell[], id: string, to: { x: number; y: number }, slack: num
   /** What is still open above where the last card begins, once all of them are down. */
   const open = (tops: Int32Array, last: number) => { let n = 0; for (let k = 0; k < cols; k++) if (tops[k]! < last) n += last - tops[k]!; return n * hole }
   const tops = new Int32Array(cols), after = new Int32Array(cols)
+  // Prefixes are shared by every horizontal position of the card being tried.
+  const heights = Array.from({ length: n }, () => new Int32Array(cols))
+  const costs = new Float64Array(n), depths = new Int32Array(n)
   let best = 0, low = 0
   for (const c of row) { best += drop(tops, c, X[c]!); low = Math.max(low, at) }
   best += open(tops, low)
@@ -129,17 +133,23 @@ function close(all: Cell[], id: string, to: { x: number; y: number }, slack: num
       for (let o = 0; o < n; o++) if (o !== c) { line(X[o]!); line(X[o]! + W[o]!) }
       row.copyWithin(k, k + 1)
       let nextX = X[c]!, nextAt = k
+      for (let q = 1; q < n; q++) {
+        const prior = row[q - 1]!, h = heights[q]!
+        h.set(heights[q - 1]!)
+        costs[q] = costs[q - 1]! + drop(h, prior, X[prior]!)
+        depths[q] = Math.max(depths[q - 1]!, at)
+      }
       for (const x of xs) {
-        tops.fill(0)
-        let before = 0, deep = 0
-        // What stands before it stays the same, so it is only counted once, and nothing later can make it less.
-        for (let to = 0; to < n && before < best; to++) {
-          after.set(tops)
-          let v = before + drop(after, c, x), last = Math.max(deep, at)
+        for (let to = 0; to < n && costs[to]! < best; to++) {
+          // Passing a card in disjoint columns changes neither landing height
+          // nor cost. Keep the first of those equivalent insertion points.
+          const previous = row[to - 1]
+          if (previous !== undefined && (X[previous]! >= x + w || x >= X[previous]! + W[previous]!)) continue
+          after.set(heights[to]!)
+          let v = costs[to]! + drop(after, c, x), last = Math.max(depths[to]!, at)
           for (let q = to; q < n - 1 && v < best; q++) { v += drop(after, row[q]!, X[row[q]!]!); if (at > last) last = at }
           if (v < best) v += open(after, last)
           if (v < best - 1e-9) { best = v; nextX = x; nextAt = to; better = true }
-          if (to < n - 1) { before += drop(tops, row[to]!, X[row[to]!]!); if (at > deep) deep = at }
         }
       }
       row.copyWithin(nextAt + 1, nextAt, n - 1)
