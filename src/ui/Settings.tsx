@@ -391,6 +391,34 @@ function Desktop() {
   )
 }
 
+function Mirror() {
+  const bridge = platform.mirror!
+  const [info, show] = useState<PhoneInfo | null>(null)
+  const [option, set] = useState<DesktopSettings['mirror']>()
+  const [img, image] = useState('')
+  const load = () => void bridge.info().then(show)
+  useEffect(() => {
+    void platform.settings.get().then(s => set(s?.mirror))
+    load()
+    const poll = setInterval(load, 3000)
+    return () => clearInterval(poll)
+  }, [])
+  useEffect(() => { if (info?.scan) void qr.toDataURL(info.scan, { margin: 2, width: 400 }).then(image) }, [info?.scan])
+  async function change(enabled: boolean) {
+    const r = await platform.settings.set({ mirror: { enabled, port: option?.port ?? 4274 } })
+    if (!r.ok) return toast(r.error, 'bad')
+    set(r.data.mirror)
+    load()
+  }
+  return <>
+    <Row title="Mirror to another screen" hint="Read-only access to your dashboard pages including private notes, tasks, calendar, and button labels. Custom photos and videos may show a placeholder. Use only on trusted Wi-Fi."><Switch label="Mirror to another screen" on={!!option?.enabled} set={change} /></Row>
+    {option?.enabled && info && <>
+      <div className="pair"><img src={img} alt="Pair a mirror" /><div>Scan or open <code>{info.url}</code> and enter <b className="pair-code">{info.code}</b></div></div>
+      <ul className="plain">{info.devices.map(x => <li key={x.id}><span>{x.name}<small>{x.here ? 'Connected now' : new Date(x.lastSeen).toLocaleString()}</small></span><Button small onClick={() => void bridge.revoke(x.id).then(load).catch(() => toast('Could not save removal', 'bad'))}>Remove</Button></li>)}</ul>
+    </>}
+  </>
+}
+
 function Phone() {
   const [d, setD] = useState<DesktopSettings | null>(null)
   const [p, setP] = useState<PhoneInfo | null>(null)
@@ -450,4 +478,4 @@ function About() {
 }
 
 /** Kept outside, as a view that is made anew on every draw would forget what it was doing. */
-const VIEWS: Record<string, () => React.ReactNode> = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: () => <><PhoneRows /><Phone /></>, data: YourData, about: About }
+const VIEWS: Record<string, () => React.ReactNode> = { general: General, alerts: Alerts, buddy: () => <BuddySettings whole />, crew: () => <Suspense><CrewSettings /></Suspense>, keys: Keys, connections: Connections, desktop: Desktop, phone: () => <><PhoneRows />{platform.mirror && <Mirror />}<Phone /></>, data: YourData, about: About }

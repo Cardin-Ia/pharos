@@ -16,6 +16,8 @@ import { transact, uid } from '../store/persist'
 import { usePhone } from '../store/phone'
 import { useRules } from '../store/rules'
 import { settings, useSettings } from '../store/settings'
+import { project } from '../mirror/project'
+import { useCrew } from '../crew/state'
 import { useLayout } from '../store/layout'
 import { toast } from '../store/ui'
 import { findTheme } from '../theme/themes'
@@ -171,9 +173,26 @@ export function servePhones() {
   platform.on('gone', endRuns)
   platform.on('joined', (name) => toast(`${name} is paired. You can remove it in Settings, under Phone.`, 'good'))
   if (!caps.phone) return
+  let sharing = false
+  const enabled = (s: { mirror?: { enabled: boolean } } | null) => { sharing = !!s?.mirror?.enabled; tell() }
   let soon: ReturnType<typeof setTimeout> | null = null
-  const tell = () => { soon ??= setTimeout(() => { soon = null; platform.phone.publish(hubNow()) }, 100) }
-  for (const store of [useDeck, useSettings, useData, useNotifs, useLive, useKeys, useSystem, useDoing, useRules, useLayout, useLinks, useBrought, usePhone]) (store.subscribe as (f: () => void) => void)(tell)
+  const tell = () => { soon ??= setTimeout(() => { soon = null; platform.phone.publish(hubNow())
+    if (sharing) {
+      const { pages, boards } = useDeck.getState()
+      const live = useLive.getState()
+      const calendar = live.calendar.data ?? { events: [], from: 0, to: 0 }
+      platform.mirror?.publish(project({
+        layout: useLayout.getState(), settings: { ...settings(), theme: themeNow() }, data: useData.getState(),
+        live: { ...live, calendar: { ...live.calendar, data: { ...calendar, events: [...calendar.events, ...alsoOn(calendar.events)] } } },
+        crew: useCrew.getState(), pages, boards: Object.values(boards),
+      }))
+    }
+   }, 100) }
+  if (platform.mirror) {
+    void platform.settings.get().then(enabled)
+    platform.on('permissions', enabled)
+  }
+  for (const store of [useCrew, useDeck, useSettings, useData, useNotifs, useLive, useKeys, useSystem, useDoing, useRules, useLayout, useLinks, useBrought, usePhone]) (store.subscribe as (f: () => void) => void)(tell)
   tell()
   // Dates pass by themselves.
   setInterval(tell, 60e3)

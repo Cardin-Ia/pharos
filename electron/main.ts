@@ -50,7 +50,8 @@ function start() {
   const windows = createWindows(iconFile('icon.png'), jsonFile(data('pops.json'), {}))
   const settingsFile = jsonFile<Partial<DesktopSettings>>(data('desktop.json'), {})
   const defaults: DesktopSettings = { launchAtLogin: false, startHidden: false, webhook: { enabled: false, port: 4271 }, phone: { enabled: false, port: 4272 }, site: { enabled: false, port: 4273 }, ...permissionDefaults }
-  const saved = { ...defaults, ...settingsFile.load() }
+  // desktop.json v1 had no mirror. Preserve all existing ports and permissions.
+  const saved = { mirror: { enabled: false, port: 4274 }, ...defaults, ...settingsFile.load() }
   let settings: DesktopSettings = { ...saved, ...permissions(saved, {}) }
   let clipboardVersion = 0
 
@@ -244,17 +245,17 @@ function start() {
       const next: DesktopSettings = {
         launchAtLogin: patch.launchAtLogin ?? settings.launchAtLogin, startHidden: patch.startHidden ?? settings.startHidden,
         ...permissions(settings, patch),
-        webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
+        mirror: port(patch.mirror, settings.mirror!), webhook: port(patch.webhook, settings.webhook), phone: port(patch.phone, settings.phone), site: port(patch.site, settings.site),
       }
-      if (patch.phone || patch.webhook || patch.site) await parts.serve(next)
-      settingsFile.save(next)
+      if (patch.mirror || patch.phone || patch.webhook || patch.site) await parts.serve(next)
+      settingsFile.save({ ...next, version: 2 } as DesktopSettings)
       const previous = settings
       settings = next
       apply(next, previous)
       windows.send('main', 'permissions', next)
       return { ok: true, data: settings }
     } catch (e) {
-      if (patch.phone || patch.webhook || patch.site) await parts.serve(settings).catch(() => {})
+      if (patch.mirror || patch.phone || patch.webhook || patch.site) await parts.serve(settings).catch(() => {})
       return { ok: false, error: (e as Error).message }
     }
   }
@@ -354,6 +355,9 @@ function start() {
     'settings.set': (_, patch) => change(patch ?? {}),
     hotkeys: (_, next) => (Array.isArray(next) ? hotkeys(next) : []),
     webhookToken: (_, rotate) => parts.webhookToken(rotate === true),
+    'mirror.info': (_, fresh) => parts.mirror.info(fresh === true),
+    'mirror.revoke': (_, id) => parts.mirror.revoke(id),
+    'mirror.publish': (_, state) => parts.mirror.publish(state),
     'phone.info': (_, fresh) => parts.phone.info(fresh === true),
     'phone.revoke': (_, id) => parts.phone.revoke(id),
     'phone.done': (_, n, error) => errands.done(n, error),

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cpus } from 'node:os'
 import type { DesktopSettings } from '../src/platform/types'
 import { jsonFile } from './files'
@@ -14,6 +15,9 @@ import { createMedia, createStats, type Self } from './stats'
 import { createRunning } from './system'
 import { createUsage } from './usage'
 import { startWebhook } from './webhook'
+
+declare const __ASSETS__: Record<string, string>
+const assets = typeof __ASSETS__ === 'undefined' ? {} : __ASSETS__
 
 interface Dependencies {
   data(name: string): string
@@ -51,6 +55,24 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
   const running = createRunning(cpus().length)
   const devices = jsonFile<SavedDevice[]>(data('phones.json'), [])
   const phone = createPhone({ page: phonePage, icon: picture(icon), vault, host: phoneHost, store: { load: devices.load, save: devices.save }, ...link })
+  const mirror = createPhone({
+    page: '', act: async () => 'Read only', vault, host: phoneHost ? lanAddress() ?? phoneHost : undefined,
+    store: jsonFile<SavedDevice[]>(data('mirrors.json'), []),
+    mirror: path => {
+      const type = assets[path]
+      if (!Object.hasOwn(assets, path)) return
+      const body = picture(join(__dirname, 'mirror', path === '/' ? 'mirror.html' : path.slice(1)))
+      return body && { body, type }
+    },
+  })
+  let mirrorServer: Server | null = null
+  let mirrorPort = 0
+  let mirrorAt: string | undefined
+  async function openMirror(port: number) {
+    const server = await mirror.start(port)
+    mirrorAt = lanAddress()
+    return server
+  }
   let phoneServer: Server | null = null
   let phoneAt: string | undefined
   /** Set while the phone deck should be up, also when the network is away and it cannot be. */
@@ -83,6 +105,10 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
   /** Follows the computer to another network, and tries again when there was none, as when it starts before the Wi-Fi does. */
   function mend() {
     busy = busy.then(async () => {
+      if (mirrorPort && (!mirrorServer || mirrorAt !== lanAddress())) {
+        await mirrorServer?.close()
+        mirrorServer = await openMirror(mirrorPort).catch(() => null)
+      }
       if (!phonePort || (phoneServer && lanAddress() === phoneAt)) return
       await phoneServer?.close()
       phoneServer = null
@@ -93,7 +119,7 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
   const mending = setInterval(() => void mend(), 30_000)
 
   return {
-    secrets,
+    secrets, mirror,
     media, stats, running, system, local, appTime,
     phone: {
       ...phone,
@@ -107,6 +133,9 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
     /** One change at a time, so two quick clicks cannot leave a server behind. */
     serve(s: Pick<DesktopSettings, 'phone' | 'site' | 'webhook'> & Partial<DesktopSettings>) {
       const run = busy.then(async () => {
+        mirrorPort = s.mirror?.enabled ? s.mirror.port : 0
+        mirrorServer = await match(mirrorServer, s.mirror ?? { enabled: false, port: 4274 }, openMirror)
+        if (!mirrorPort) mirror.off('mirror')
         phonePort = s.phone.enabled ? s.phone.port : null
         if (s.webhook.enabled && !token()) throw new Error('This computer has no safe place for the webhook token.')
         webhook = await match(webhook, s.webhook, (port) => startWebhook({ port, token: () => secrets.own.get('webhook'), incoming }))
@@ -119,7 +148,7 @@ export function createParts({ data, vault, self, fetch, incoming, link, front, c
       busy = run.catch(() => {})
       return run
     },
-    erase: async () => { secrets.erase(); phone.erase(); appTime.clear() },
-    stop: () => { clearInterval(mending); media.stop(); appTime.stop(); system.stop(); logs.stop(); void webhook?.close(); void phoneServer?.close(); void site?.close() },
+    erase: async () => { secrets.erase(); phone.erase(); mirror.erase(); appTime.clear() },
+    stop: () => { clearInterval(mending); media.stop(); appTime.stop(); system.stop(); logs.stop(); void webhook?.close(); void mirrorServer?.close(); void phoneServer?.close(); void site?.close() },
   }
 }

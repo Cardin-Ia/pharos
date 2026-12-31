@@ -215,6 +215,7 @@ export function saved<T extends object>(name: string, init: StateCreator<T>, opt
   }
   store.setState = ((p: Patch<T>) => {
     show(p as T)
+    if (import.meta.env.MODE === 'mirror') return
     entry.ops.push({ op: p, at: ++clock })
     saveSoon()
   }) as typeof store.setState
@@ -326,11 +327,11 @@ export const clearSaved = () => queue(async () => {
   await dropDatabase(BACKUPS)
 })
 
-if (typeof window !== 'undefined') {
+if (import.meta.env.MODE !== 'mirror' && typeof window !== 'undefined') {
   hear((w) => {
     if ('saved' in w) void queue(() => load(w.saved.flatMap((n) => entries.get(n) ?? []))).catch(() => {})
     if ('erased' in w) startOver()
   })
 }
 
-export const uid = () => crypto.randomUUID().slice(0, 8) + Date.now().toString(36).slice(-4)
+export const uid = () => crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0') + Date.now().toString(36).slice(-4)

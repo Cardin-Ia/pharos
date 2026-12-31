@@ -102,6 +102,7 @@ export interface DesktopSettings {
   launchAtLogin: boolean
   startHidden: boolean
   webhook: { enabled: boolean; port: number }
+  mirror?: { enabled: boolean; port: number }
   phone: { enabled: boolean; port: number }
   /** The Pharos website in a browser on this same computer. */
   site: { enabled: boolean; port: number }
@@ -126,7 +127,7 @@ export interface PhoneInfo {
   safe: boolean
   /** True while a removed device is not off the saved list yet. */
   unsaved: boolean
-  devices: { id: string; name: string; kind: 'phone' | 'web'; lastSeen: number; here: boolean }[]
+  devices: { id: string; name: string; kind: 'phone' | 'web' | 'mirror'; lastSeen: number; here: boolean }[]
 }
 
 /** A press that was not made here, with the number the desktop side gave it. */
@@ -205,6 +206,7 @@ export interface Platform {
   settings: { get(): Promise<DesktopSettings | null>; set(patch: Partial<DesktopSettings>): Promise<Result<DesktopSettings>> }
   hotkeys(list: { id: string; keys: string }[]): Promise<string[]>
   webhookToken(rotate?: boolean): Promise<string | null>
+  mirror?: Platform['phone']
   phone: { info(newCode?: boolean): Promise<PhoneInfo | null>; revoke(id: string): Promise<void>; publish(state: unknown): void }
   notify(n: { title: string; body?: string; silent: boolean }): void
   win(cmd: 'minimize' | 'maximize' | 'close' | 'quit' | 'show'): void

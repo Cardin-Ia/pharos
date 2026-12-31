@@ -1,5 +1,17 @@
 # Handoff
 
+## Version 3.1.1
+
+The [mirror](releases/v3.1.1.md) is a separate instance of createPhone on private port 4274. Its build has its own asset list, CSP and request budget. Review src/mirror/project.ts whenever adding a widget. A value absent from the schema stays on the desktop.
+
+### Upgrade audit
+
+- Keep io.github.cardin-ia.pharos, productName Pharos, Electron's default userData and app://pharos/index.html. PHAROS_DATA is for unpackaged tests. A different origin, OS account or profile can look like a fresh install.
+- IndexedDB pharos:state, object store stores, keeps revisioned documents. settings includes appearance and preferences. layout v3 keeps profiles, pages, widget IDs, options and responsive positions. links holds connection configuration and key names including calendars. bulk holds imported data including ICS. The media and backups databases are separate. Demo uses pharos-demo:. Keep document migrations independent of the package version. Feed results are in memory.
+- Browser secrets use pharos:secret: in sessionStorage or localStorage when remembered. pharos:linked stores the website pairing and pharos:paired is on the phone's LAN origin. The mirror uses pharos:mirror:v1 for its credential only. Clearing site data, changing the LAN address or changing ports can require pairing again.
+- Under userData, desktop.json v2 adds mirror. The unversioned v1 file inherits the disabled default while retaining existing ports and permissions. approvals.json, pops.json and apptime.json hold approvals, window placement and activity. keys.json uses Electron safeStorage for secrets including the webhook, account credentials and saved Canvas cookies. phones.json keeps phone and website keys. mirrors.json is separate. Both keep encrypted records through a temporary decrypt failure. Revoke and erase remove them. New pairings without secure storage last only for the session.
+- tests/fixtures/upgrade.json and phones.json came from 51e700f with fake data and the test vault. tests/upgrade.test.ts and desktop-phone.test.ts exercise document loading and device recovery. They do not exercise installer replacement, real credentials or OS key stores. Browser Google access expires after about an hour. An unsigned Mac build may need Keychain approval again.
+
 ## Version 3.1.0
 
 - [Changes since 3.0.0](releases/v3.1.0.md). The release starts from main at aba7d12. Build 52918138751 passed including Pages. All three animation branches are in that commit. Keep the existing sprite sheets.

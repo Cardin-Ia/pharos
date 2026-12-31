@@ -19,6 +19,16 @@ Download it from [Releases](https://github.com/Cardin-Ia/pharos/releases). The i
 - **Windows:** in the blue box, choose *More info*, then *Run anyway*.
 - **Mac:** open it once, then go to System Settings, Privacy & Security, and choose *Open Anyway*. Use the arm64 file for Apple chips and x64 for Intel.
 
+## New in 3.1.1
+
+Use a phone, computer or Raspberry Pi as a read-only dashboard on trusted Wi-Fi. Pharos keeps sending changes while it runs in the tray.
+
+1. In the desktop app, open **Settings → Phone** and turn on **Mirror to another screen**.
+2. On the other screen, scan the mirror QR code or open the address beside it and enter the six digits. The phone deck has its own code.
+3. Choose a page and scroll. Select **Low power / 2D** for a slower device.
+
+A mirror can see private dashboard content including notes, messages, calendar entries and tasks. It cannot press buttons or edit anything. Custom photos and videos may show a placeholder. The browser keeps its pairing credential. Use Remove to revoke access. No account or cloud relay is needed. Keep the port private and never forward or tunnel it. Pairing and updates are encrypted, but the browser loads the app over HTTP. Use a network you trust.
+
 ## New in 3.1.0
 
 Meet Wisp and try a gentle throw. Drop a buddy above a large clock digit in Dashboard or Minimal view. Watch two crew members finish Catch with a high-five. All 17 buddies have new gestures, work movements and expressions in pixel and 3D modes.
