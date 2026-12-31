@@ -702,3 +702,47 @@ describe('phone deck', () => {
     expect(await phone.info()).toBeNull()
   })
 })
+
+it('retains unreadable 3.1.0 pairings across saves until revoked or erased', async () => {
+  const store = memory()
+  const saved = JSON.parse((await import('node:fs')).readFileSync('tests/fixtures/phones.json', 'utf8'))
+  store.save(saved)
+  const a = await setup({ store, vault: { ...vault, decrypt() { throw Error('locked') } } })
+  await a.phone.revoke(saved[0].id)
+  expect(store.load()).toEqual(saved.slice(1))
+  const b = await setup({ store })
+  expect((await b.phone.info())?.devices[0].id).toBe(saved[1].id)
+  a.phone.erase()
+  expect(store.load()).toEqual([])
+})
+
+it('isolates the mirror, rejects writes and projects only display fields on each update', async () => {
+  const phone = await setup()
+  const deckOnly = await phone.pair()
+  const m = await setup({ mirror: () => undefined })
+  expect(await m.status(m.request('/link/open', openStart(deckOnly.id, deckOnly.key).ask))).toBe(401)
+  expect(await m.status(m.request('/link/hear', {}))).not.toBe(200)
+  expect(await m.status(m.request('/../phones.json'))).toBe(404)
+  const screen = await m.pair()
+  const session = await m.session(screen)
+  expect(await m.status(m.request('/link/say', m.closed(session, 'say', { do: 'read' })))).toBe(403)
+  expect(m.act).not.toHaveBeenCalled()
+  const stream = m.hear(session)
+  await vi.waitFor(() => expect(stream.parts()).toHaveLength(1))
+  m.phone.publish({
+    connections: [{ id: 'test', source: 'canvas', keys: ['fake-key'], set: { token: 'fake-token' },
+      feed: { data: { courses: [{ id: 'math', name: 'Math', url: 'https://private.example' }], token: 'hidden' } } }],
+    settings: { theme: 'night', key: 'fake-token', webhook: 'fake-hook' },
+    boards: [{ slots: [{ action: { label: 'Home', command: 'fake-command', path: '/home/secret', url: 'https://private.example' } }] }],
+    data: { tasks: [{ title: 'Lunch', picture: '/home/secret' }] },
+  })
+  await vi.waitFor(() => expect(stream.parts()).toHaveLength(2))
+  expect(stream.parts()[1]).toEqual({ now: expect.any(Number), screen: {
+    connections: [{ id: 'test', source: 'canvas', feed: { data: { courses: [{ id: 'math', name: 'Math' }] } } }],
+    settings: { theme: 'night' }, boards: [{ slots: [{ action: { label: 'Home' } }] }],
+    data: { tasks: [{ title: 'Lunch' }] },
+  } })
+  await m.phone.revoke(screen.id)
+  await stream.done
+  expect(await m.status(m.request('/link/open', openStart(screen.id, screen.key).ask))).toBe(401)
+})

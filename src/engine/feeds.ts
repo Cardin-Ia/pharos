@@ -100,6 +100,7 @@ const asked = new Map<FeedName, number>()
  * so an account that was just disconnected cannot show up again.
  */
 export function refresh(k: FeedName, force = false): Promise<void> {
+  if (import.meta.env.MODE === 'mirror') return Promise.resolve()
   if (second) return fromMain(k, undefined, force, k === 'calendar' ? far : undefined)
   const cur = k === 'calendar' ? localCalendar : useLive.getState()[k]
   const now = busy.get(k)
@@ -166,6 +167,7 @@ export async function keepFeedsRight<T>(work: () => Promise<T>): Promise<T> {
 /** Keeps a feed fresh for as long as something on screen uses it. */
 export function useFeed<K extends FeedName>(k: K): LiveState[K] {
   useEffect(() => {
+    if (import.meta.env.MODE === 'mirror') return
     void refresh(k)
     const t = setInterval(() => { if (!document.hidden) void refresh(k) }, Math.max(STALE[k], 2000))
     // Back from another window, where something may have been paused or changed.

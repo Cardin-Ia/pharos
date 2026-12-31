@@ -48,7 +48,7 @@ async function post(url: string, path: string, body: unknown, signal: AbortSigna
 }
 
 /** Pairs this device. It is only paired once the computer has proved that it knew the code too. */
-export async function pair(url: string, secret: string, by: By, name: string, kind: 'phone' | 'web'): Promise<Paired> {
+export async function pair(url: string, secret: string, by: By, name: string, kind: 'phone' | 'web' | 'mirror'): Promise<Paired> {
   const me = pairStart(secret, by)
   const { y } = await (await post(url, '/link/pair', me.ask)).json() as { y: string }
   const keys = me.finish(y)
@@ -67,7 +67,7 @@ const AGAIN = 2 * 60_000
 const PATIENT = new Set<Verb['do']>(['task', 'note', 'remind', 'page', 'tick'])
 
 /** Stays connected for as long as the page is in sight, and says what changed. */
-export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: number): void; status(s: Status): void }): Line {
+export function connect(p: Paired, on: { screen?(value: unknown): void; state(parts: Partial<Hub>, ahead: number): void; status(s: Status): void }): Line {
   const key = toBytes(p.key, 32)
   let session: Promise<Session> | null = null
   let stopped = false
@@ -120,6 +120,18 @@ export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: numbe
             text = text.slice(end + 1)
             if (i === 0) { wait = 1000; on.status('on') }
             alive()
+            if (on.screen) {
+              if ('screen' in parts) {
+                if (parts.screen === 'removed') {
+                  stopped = true
+                  clearTimeout(watch)
+                  on.status('removed')
+                  return
+                }
+                on.screen(parts.screen)
+              }
+              continue
+            }
             on.state(cleanParts(parts), typeof now === 'number' ? now - Date.now() : 0)
           }
         }
@@ -135,15 +147,16 @@ export function connect(p: Paired, on: { state(parts: Partial<Hub>, ahead: numbe
       wait = Math.min(wait * 2, 15_000)
     }
   }
+  const offline = () => { if (on.screen) stream?.abort() }
   const wake = () => { wait = 1000; nap?.end() }
   let bed: ReturnType<typeof setTimeout> | undefined
   const seen = () => { clearTimeout(bed); if (document.hidden) bed = setTimeout(() => stream?.abort(), 60_000); else wake() }
-  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', seen); addEventListener('online', wake) }
+  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', seen); addEventListener('online', wake); addEventListener('offline', offline) }
   void listen()
 
   return {
     wake,
-    stop: () => { stopped = true; stream?.abort(); nap?.end(); clearTimeout(bed); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', seen); removeEventListener('online', wake) } },
+    stop: () => { stopped = true; stream?.abort(); nap?.end(); clearTimeout(bed); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', seen); removeEventListener('online', wake); removeEventListener('offline', offline) } },
     async say(v) {
       const place = v.do === 'slide' ? { run, turn: ++turn } : {}
       const what = JSON.stringify(v)

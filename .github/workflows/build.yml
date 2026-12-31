@@ -78,6 +78,26 @@ jobs:
         env:
           # mac.identity is "-" (local ad hoc signing, no signing secrets).
           CSC_FOR_PULL_REQUEST: ${{ runner.os == 'macOS' }}
+      # Exercise the published installer upgrade on the disposable PR runner.
+      - name: Install Pharos 3.1.0 before the Windows upgrade
+        if: runner.os == 'Windows' && github.event_name == 'pull_request' && github.head_ref == 'feat/screen-mirror'
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'Pharos-3.1.0-win-x64.exe'
+          Invoke-WebRequest 'https://github.com/Cardin-Ia/pharos/releases/download/v3.1.0/Pharos-3.1.0-win-x64.exe' -OutFile $old
+          if ((Get-FileHash $old).Hash -ne '67a171afb44eb3d37b34a116f699ccf5fa31403987500bc1a690672073a05785') { throw 'Unexpected 3.1.0 installer' }
+          $install = Start-Process $old -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw '3.1.0 installation failed' }
+          $exe = "$env:LOCALAPPDATA\Programs\Pharos\Pharos.exe"
+          if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '3.1.0*') { throw 'Expected Pharos 3.1.0' }
+          $data = Join-Path $env:APPDATA 'Pharos'
+          New-Item $data -ItemType Directory -Force | Out-Null
+          '{"phone":{"enabled":false,"port":4282},"launchAtLogin":false}' | Set-Content "$data\desktop.json" -Encoding utf8NoBOM
+          Copy-Item tests/fixtures/phones.json "$data\phones.json"
+          Start-Process $exe
+          Start-Sleep 12
+          Stop-Process -Name Pharos -Force
+          Start-Sleep 2
       # Installs what was just built, the way a person would get it, and sees whether it starts and stays up.
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -88,6 +108,12 @@ jobs:
           $p = Start-Process $exe -PassThru
           Start-Sleep 15
           if ($p.HasExited -or -not (Get-Process Pharos -ErrorAction SilentlyContinue)) { throw "Pharos did not stay open" }
+          if ($env:GITHUB_HEAD_REF -eq 'feat/screen-mirror') {
+            if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '3.1.1*') { throw 'Installer did not upgrade to 3.1.1' }
+            $data = Join-Path $env:APPDATA 'Pharos'
+            if ((Get-Content "$data\desktop.json" -Raw | ConvertFrom-Json).phone.port -ne 4282) { throw 'Lost the port preference' }
+            if ((Get-FileHash "$data\phones.json").Hash -ne (Get-FileHash tests/fixtures/phones.json).Hash) { throw 'Lost saved pairings' }
+          }
           Get-Process Pharos | Format-Table Id, MainWindowTitle
           Stop-Process -Name Pharos -Force
       - if: runner.os == 'macOS'

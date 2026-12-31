@@ -9,13 +9,17 @@ import { caps, platform } from '../platform'
 import { type DataState, useData } from '../store/data'
 import { isTrusted, useDeck } from '../store/deck'
 import { useKeys, useSystem } from '../store/keys'
-import { useLinks, useBrought } from '../store/links'
+import { broughtBy, useLinks, useBrought } from '../store/links'
 import { useLive } from '../store/live'
 import { useNotifs } from '../store/notifs'
 import { transact, uid } from '../store/persist'
 import { usePhone } from '../store/phone'
 import { useRules } from '../store/rules'
 import { settings, useSettings } from '../store/settings'
+import { useThings } from '../store/things'
+import { useLife } from '../store/life'
+import { project } from '../mirror/project'
+import { useCrew } from '../crew/state'
 import { useLayout } from '../store/layout'
 import { toast } from '../store/ui'
 import { findTheme } from '../theme/themes'
@@ -171,9 +175,59 @@ export function servePhones() {
   platform.on('gone', endRuns)
   platform.on('joined', (name) => toast(`${name} is paired. You can remove it in Settings, under Phone.`, 'good'))
   if (!caps.phone) return
+  let sharing = false
   let soon: ReturnType<typeof setTimeout> | null = null
-  const tell = () => { soon ??= setTimeout(() => { soon = null; platform.phone.publish(hubNow()) }, 100) }
-  for (const store of [useDeck, useSettings, useData, useNotifs, useLive, useKeys, useSystem, useDoing, useRules, useLayout, useLinks, useBrought, usePhone]) (store.subscribe as (f: () => void) => void)(tell)
+  function publish() {
+    soon = null
+    platform.phone.publish(hubNow())
+    if (!sharing) return
+    const { pages, boards } = useDeck.getState()
+    const live = useLive.getState()
+    const calendar = live.calendar.data
+    const events = [...(calendar?.events ?? []), ...alsoOn(calendar?.events)]
+    const layout = useLayout.getState()
+    const profile = layout.profiles.find(p => p.id === layout.active) ?? layout.profiles[0]
+    const widgets = profile.pages.flatMap(p => p.items.flatMap(item => item.widgets))
+    const ids = new Set(widgets.map(w => w.id))
+    const types = new Set(widgets.map(w => w.type))
+    const visible = (...names: string[]) => names.some(name => types.has(name))
+    const sources: Record<string, string[]> = {
+      feed: ['news'], builds: ['builds', 'deploys', 'ghcenter'], ghnotices: ['ghcenter'],
+      canvas: ['assignments', 'grades'], bart: ['transit'], markets: ['markets', 'finance'],
+      sports: ['matches'], valorant: ['matches'], discord: ['discord'],
+    }
+    const connections = useLinks.getState().links.flatMap(({ id, name, source, on }) =>
+      on && Object.hasOwn(sources, source) && visible(...sources[source]) ? [{ id, name, source, feed: broughtBy(id) }] : [])
+    const things = useThings.getState()
+    const life = useLife.getState()
+    platform.mirror?.publish(project({
+      layout: { active: profile.id, profiles: [profile] },
+      settings: { ...settings(), theme: themeNow() }, data: useData.getState(),
+      live: { ...live, calendar: { ...live.calendar, data: calendar || events.length ? { ...calendar, events } : null } },
+      things: { ...things, papers: things.papers.filter(p => ids.has(p.id)) },
+      connections,
+      life: {
+        ...life,
+        money: visible('finance') ? life.money : [],
+        subs: visible('finance', 'subs') ? life.subs : [],
+        books: visible('reading', 'shelf') ? life.books : [],
+        parcels: visible('packages') ? life.parcels : [],
+        projects: visible('projects', 'workload') ? life.projects : [],
+      },
+      notifs: { list: useNotifs.getState().list.filter(n => !n.dismissedAt) },
+      crew: useCrew.getState(), pages, boards: Object.values(boards),
+    }))
+  }
+  const tell = () => { soon ??= setTimeout(publish, 100) }
+  const enabled = (s: { mirror?: { enabled: boolean } } | null) => {
+    sharing = !!s?.mirror?.enabled
+    tell()
+  }
+  if (platform.mirror) {
+    void platform.settings.get().then(enabled)
+    platform.on('permissions', enabled)
+  }
+  for (const store of [useLife, useThings, useCrew, useDeck, useSettings, useData, useNotifs, useLive, useKeys, useSystem, useDoing, useRules, useLayout, useLinks, useBrought, usePhone]) (store.subscribe as (f: () => void) => void)(tell)
   tell()
   // Dates pass by themselves.
   setInterval(tell, 60e3)
