@@ -137,6 +137,9 @@ export function Crew() {
         ledges.current = ledgesOf({ width: document.documentElement.clientWidth, ground, size })
         for (const m of list) {
           if (m.b.mood === 'dragged' || m.v) continue
+          // The page may have moved since it jumped off, so it lands where that place is now.
+          const s = m.todo[0]
+          if (m.from && (s?.do === 'leap' || s?.do === 'climb' || s?.do === 'slide')) { const to = again(s.to, ledges.current, s.do === 'leap' ? s.x : m.x); if (to) s.to = to; else settle(m); continue }
           const same = again(m.on, ledges.current, m.x)
           if (same && m.x > same.x0 - 30 && m.x < same.x1 + 30) { m.on = same; if (m.b.mood !== 'leap' && m.b.goal === null) { m.y = same.y; m.x = Math.min(same.x1, Math.max(same.x0, m.x)) } continue }
           // What it stood on is gone or somebody needs the place, so it finds another.
